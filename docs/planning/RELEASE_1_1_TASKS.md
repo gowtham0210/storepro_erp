@@ -1,0 +1,210 @@
+# StorePro — Release 1.1 Task Breakdown
+
+**Source:** PRD.md §5 (Release 1.1), FR-064, FR-070 to FR-074, FR-082, MODULES.md, MVP_TASKS.md
+**Scope:** P1 items only: **supplier dues, customer credit, enhanced retail returns, configurable pricing**, plus the reports and release work they need. Electronics, restaurant, pharmacy, sync and licensing are excluded and listed at the end.
+
+**Task ID format:** `M<module>-<nn>`, with module numbers from MODULES.md. Numbers continue after the MVP tasks, so `M15-08` is the first new Suppliers & Purchases task (the MVP ended at `M15-07`). `R11-nn` is for release-wide work that belongs to no single module.
+**Size (rough estimate for one developer):** S = up to 1 day · M = 2–3 days · L = 4–5 days. Sizes are planning placeholders and should be re-estimated by the team.
+
+**Status:** Not started. The Phase 7 (MVP release readiness) tasks that are still open (M30-05, M30-10, DOC-01, PILOT-01 and the real code-signing certificate) are **on hold**, and are not part of this file. Release 1.1 is built on top of the MVP code in `main`.
+
+---
+
+## Ground rules carried over from the MVP
+
+These keep the new work consistent with the MVP's design. They are not tasks.
+
+- **Money and quantities** use the integer minor units and fixed-precision helpers (`M02-07`, `M02-08`). No floats.
+- **Don't store what can be derived** (`docs/data-model.md` §1). A customer's balance and a supplier's balance are **views over an append-only ledger**, never a number someone can edit.
+- **Append-only history.** Credit, payments, repayments, credit notes and price changes are never edited or deleted. A mistake is fixed by a **reversing entry** that points at the original.
+- **One transaction per business event.** A credit sale, a repayment, a supplier payment, an exchange: each saves all its rows and its audit entry in one transaction, with an injected-failure test (as in `M15-07`, `M16-07`).
+- **Permission + audit on everything** that moves money or changes a price (`M06`, `M07`). Cashiers needing a manager's approval use the existing approval flow.
+- **Migrations are forward-only.** Release 1.1 adds migrations `0008` onwards. Each new migration gets an upgrade test from the previous version (`M30-09` pattern).
+- **Credit is not cash.** A sale on credit, a repayment and a supplier payment must never be mixed into "cash received" in reports (FR-082).
+
+---
+
+## Phase 8 — Decisions & Foundations
+
+Settle the open questions first. Everything after this phase depends on the answers.
+
+### R11 · Release 1.1 Planning & Shared Foundations
+
+| ID | Task | Depends on | Size |
+|---|---|---|---|
+| R11-01 | Decide the credit policy with the store owner: who may buy on credit, per-customer limit or none, grace period, whether a sale over the limit is blocked or needs manager approval, interest/late fee (default: none). Record it in `docs/customers.md` | — | S |
+| R11-02 | Decide the supplier-payment policy: payment methods allowed (cash, UPI, bank transfer, cheque), part-payment against a bill vs. on-account payment, early-payment discount (default: none). Record it in `docs/purchasing.md` | — | S |
+| R11-03 | Decide the returns policy: return window (days), returns without an invoice (allowed? with what limit?), refund to store credit vs. cash, restocking fee (default: none) | — | S |
+| R11-04 | Decide the pricing scope: price lists, customer-specific prices, quantity slabs, date-limited offers, rounding of derived prices. Cut anything that is not asked for by a pilot store | — | S |
+| R11-05 | Design note `docs/ledgers.md`: the shared append-only **party ledger** pattern used by customers and suppliers (entry types, sign convention, reversal rule, derived balance view, opening balance) | R11-01, R11-02 | M |
+| R11-06 | Add new permissions to the registry (`credit.sell`, `credit.collect`, `credit.limit.override`, `supplier.pay`, `purchase.return`, `return.noinvoice`, `price.manage`, `report.profit`) and map them to roles; update `docs/permissions.md` and the access-control test that lists every channel | M06-03 | S |
+| R11-07 | Version bump to `1.1.0`, release branch, changelog file | — | S |
+
+**Done when:** every decision above is written down, the ledger design is reviewed, and the new permissions exist with tests.
+
+---
+
+## Phase 9 — Supplier Dues
+
+FR-064: track recorded supplier payments and outstanding balances. Built first because it only reads existing purchase data and adds outflow entries; it proves the ledger pattern before customer credit uses it.
+
+### M15 · Suppliers & Purchases (Release 1.1 scope)
+
+| ID | Task | Depends on | Size |
+|---|---|---|---|
+| M15-08 | Migration `0008`: `supplier_payments`, `supplier_payment_allocations`, `supplier_credit_notes` (+ lines), and the view `v_supplier_ledger` / `v_supplier_balances` (posted receipts − payments − credit notes + opening balance) | R11-05, M02-09 | L |
+| M15-09 | Supplier opening balance: enter what is already owed at go-live, once per supplier, audited | M15-08 | S |
+| M15-10 | Supplier payment service: record a payment (method, reference, date, note) as one append-only entry; permission `supplier.pay`; audit | M15-08, M12-01, R11-06 | M |
+| M15-11 | Allocate a payment to one or more bills, or leave it **on account**; a bill shows paid / part-paid / unpaid (derived, never stored); over-allocation blocked | M15-10 | M |
+| M15-12 | Reverse a mistaken payment with a reversing entry (reason required, manager approval); the original stays visible | M15-10 | S |
+| M15-13 | Purchase return: return received goods to a supplier from a posted receipt; quantity cannot exceed what is still on hand and what was received; posts a stock movement out | M15-08, M14-01 | L |
+| M15-14 | Supplier credit note: created by a purchase return or entered directly; reduces the balance; can be settled against a later bill | M15-13 | M |
+| M15-15 | Due dates and payment terms per supplier (e.g. net 15); each bill gets a due date from the terms | M15-08 | S |
+| M15-16 | Supplier statement screen: opening balance, bills, payments, credit notes, running balance, and a date range | M15-10, M15-14 | M |
+| M15-17 | **Stock → Suppliers** list shows balance owed and overdue amount; filter "owes money" and "overdue"; **Pay supplier** action | M15-11, M15-15 | M |
+| M15-18 | Print a supplier payment voucher and a supplier statement on the receipt/A4 engine (`M13`) | M15-16, M13-02 | M |
+| M15-19 | Tests: balance equals bills − payments − credit notes; payment never changes stock; reversal restores the balance; part-payment status; atomic save under an injected audit failure; permissions | M15-11, M15-14 | M |
+
+**Done when:** an owner can see who they owe, how much and since when, record a payment against a bill or on account, return goods to a supplier, and print a statement, with the balance always agreeing with the entries.
+
+---
+
+## Phase 10 — Customer Credit
+
+FR-082: credit transactions and repayments are recorded as such, never treated as cash received. Depends on the policy in `R11-01`.
+
+### M17 · Customers & Credit (Release 1.1 scope)
+
+| ID | Task | Depends on | Size |
+|---|---|---|---|
+| M17-04 | Migration `0009`: `customer_credit_entries` (sale on credit, repayment, reversal, adjustment, opening balance), `customer_credit_limit`, view `v_customer_balances`; extend `payment_methods` with a `credit` (on account) kind | R11-05, M12-01 | L |
+| M17-05 | Credit limit and "allow credit" flag per customer; store-wide default; limit cannot be set without `credit.limit.override` | M17-04, R11-06 | S |
+| M17-06 | Customer opening balance: enter what is already owed at go-live, once per customer, audited | M17-04 | S |
+| M17-07 | **Pay on credit** at the counter: a customer must be attached; the unpaid part of the bill goes on the customer's account; works in a split with cash/UPI; saved atomically with the sale | M17-04, M11-12, M12-02 | L |
+| M17-08 | Limit check at checkout: block, or ask a manager to approve, when the new balance would pass the limit; show balance and headroom on the bill | M17-07, M17-05 | M |
+| M17-09 | Repayment service: record money received against a customer's balance (method, reference, date); permission `credit.collect`; appears as **repayment**, not as a sale; audit | M17-04, M12-01 | M |
+| M17-10 | Allocate a repayment to specific invoices or leave it on account; an invoice shows paid / part-paid / unpaid (derived) | M17-09 | M |
+| M17-11 | Reverse a wrong repayment or wrong credit entry with a reversing entry (reason, manager approval) | M17-09 | S |
+| M17-12 | Void and return behaviour: voiding a credit sale removes it from the balance through a reversal; a return on a credit sale reduces the balance before any cash is refunded | M17-07, M16-04 | M |
+| M17-13 | Customer account screen: balance, limit, invoices outstanding with age, repayments, running ledger, date range | M17-10 | M |
+| M17-14 | **Sell → Customers** list shows balance and overdue; filter "owes money"; **Collect payment** action; customer picker at the counter shows the balance | M17-13 | M |
+| M17-15 | Print a repayment receipt and a customer statement on the `M13` engine; repayment receipt says "Payment received", not a sale invoice | M17-09, M13-02 | M |
+| M17-16 | Reminder list: customers whose balance is older than N days, with phone numbers, exportable as CSV (no message sending in this release) | M17-13, M22-03 | S |
+| M17-17 | CSV import of customers with opening balances (extends the `M22` importer: validate, preview, atomic commit) | M17-06, M22-02 | M |
+| M17-18 | Tests: credit sale posts the unpaid part exactly once; repayment is not counted as sales; limit enforced and overridden; void/return reduce the balance; reversal; split payments; atomic failure; permissions | M17-12 | L |
+
+**Done when:** a regular customer can buy on credit within their limit, pay it back in parts, and the owner can see every rupee owed and every repayment without the sales reports changing.
+
+---
+
+## Phase 11 — Enhanced Returns & Configurable Pricing
+
+### M16 · Returns & Refunds (Release 1.1 scope)
+
+| ID | Task | Depends on | Size |
+|---|---|---|---|
+| M16-08 | Return policy settings: return window in days, items that cannot be returned (per product flag), whether a manager can override the window | R11-03, M03-01 | M |
+| M16-09 | Enforce the policy in `quoteReturn` / `ReturnService`; an expired return needs `return.create` + manager approval, recorded in the audit entry | M16-08 | M |
+| M16-10 | Refund to **store credit**: the refund is added to the customer's account balance instead of paid out (needs a customer; uses the M17 ledger, as a negative balance, i.e. credit in the customer's favour) | M17-04, M16-04 | M |
+| M16-11 | Refund against a credit sale: reduce what the customer owes first, then refund only the excess (links to `M17-12`) | M17-12 | S |
+| M16-12 | Return without an invoice: permission `return.noinvoice`, a per-return value limit, product chosen manually, reason required, refunded at the current catalogue price or an entered amount (manager approval) | R11-03, M16-04 | L |
+| M16-13 | Exchange in one step: take the return, then bill the replacement on the same screen; the difference is paid or refunded once; both documents are linked | M16-04, M11-12 | L |
+| M16-14 | Return reason codes (damaged, wrong item, expired, changed mind, other) chosen per return line; configurable list | M16-04 | S |
+| M16-15 | Returns report: by period, product, reason code, cashier and disposition, with value refunded and goods written off; CSV export | M19-01, M22-03, M16-14 | M |
+| M16-16 | Tests: window enforced and overridden; store-credit refund moves the balance and not the till; no-invoice limit; exchange net amount and atomic save; reasons on the report | M16-13 | M |
+
+### M10 · Pricing, Discount & Tax Engine (Release 1.1 scope: configurable pricing)
+
+Scope depends on `R11-04`. The items below are the usual set; cut what the pilot stores do not need.
+
+| ID | Task | Depends on | Size |
+|---|---|---|---|
+| M10-08 | Migration `0010`: `price_lists`, `price_list_items` (variant, price, optional from/to date, optional minimum quantity), `customers.price_list_id`; default list is the catalogue selling price | R11-04, M09-02 | L |
+| M10-09 | Price resolution as a pure function in `src/shared/pricing.ts`: customer's list → quantity slab → date window → catalogue price; the **same function** is used by billing, the screen and tests | M10-08, M10-02 | M |
+| M10-10 | Price list management screen: create/edit/archive a list, add items, bulk-set a percentage over or under the catalogue price, and import from CSV; permission `price.manage`; audit | M10-08, M22-02 | L |
+| M10-11 | Assign a price list to a customer (e.g. Wholesale); show the list name on the bill and in the invoice history | M10-09, M17-01 | S |
+| M10-12 | Quantity slabs ("buy 10 or more at ₹X") for a product; the cashier sees which slab applied | M10-09 | M |
+| M10-13 | Scheduled price changes: a new selling price takes effect from a date; the old price remains in history; sales keep the price they were made at | M10-08 | M |
+| M10-14 | Date-limited offers: a percentage or fixed-amount offer on a product or category for a period; offers do not stack unless configured; the applied offer is stored on the sale line | M10-09 | L |
+| M10-15 | Below-cost and below-margin warning when a price or offer is set under cost or under the store's minimum margin; override needs `price.manage` | M10-10, M15-05 | S |
+| M10-16 | Keep the line calculation unchanged: price resolution happens **before** `calculateBill`; extend the 60-bill SQLite property test with resolved prices and offers | M10-09, M10-06 | M |
+| M10-17 | Tests: list/slab/date precedence; offer plus bill discount; role discount limits still apply; held bills keep the price they were held at; invoices reprint with the price they were sold at | M10-14 | M |
+
+**Done when:** a wholesale customer is billed on their own price list, a slab and a dated offer apply by themselves, every sale keeps the price it was made at, and no price rule can bypass the discount limits.
+
+---
+
+## Phase 12 — Reports, Release Readiness
+
+### M19 · Reports & Dashboard (Release 1.1 scope)
+
+| ID | Task | Depends on | Size |
+|---|---|---|---|
+| M19-10 | Receivables report: balance per customer, ageing buckets (0–30, 31–60, 61–90, 90+ days), total owed; CSV export | M17-13, M22-03 | M |
+| M19-11 | Payables report: balance per supplier, ageing, overdue, due this week; CSV export | M15-16, M22-03 | M |
+| M19-12 | Profit and margin report: sales minus cost of goods sold, by day, product, category; cost uses the cost recorded on the sale line; definitions added to `src/shared/reports.ts` | M19-02, M15-05 | L |
+| M19-13 | Credit and collections in the dashboard: money owed to the store, money the store owes, and "collected today" (cash + UPI + repayments) kept separate from sales | M19-10, M19-11 | M |
+| M19-14 | Reports by cashier, by category and by customer | M19-04 | M |
+| M19-15 | Reconciliation tests: every new report equals totals worked out separately from the ledgers; credit never appears in cash collected; repayments never appear in sales | M19-12, M19-13 | M |
+
+### M20 · Backup & Restore (Release 1.1 scope)
+
+| ID | Task | Depends on | Size |
+|---|---|---|---|
+| M20-08 | Extend the backup → restore → consistency test to include ledgers, price lists and credit notes; restore an MVP (schema 7) backup into 1.1 and keep every balance | M20-07, M15-08, M17-04, M10-08 | M |
+
+### M30 · QA & Release
+
+| ID | Task | Depends on | Size |
+|---|---|---|---|
+| M30-11 | Upgrade test: MVP v7 database with real sales, purchases and returns → 1.1 migrations; pre-migration safety backup made; no existing figure changes | M30-09, M10-08 | M |
+| M30-12 | Keyboard-only billing test extended: credit sale, repayment, exchange, price-list customer | M30-06, M17-07, M16-13 | S |
+| M30-13 | Failure-scenario tests: crash mid credit sale, mid repayment, mid exchange; nothing half-saved | M30-07, M17-07 | M |
+| M30-14 | Performance: customer list with 20,000 customers and 200,000 ledger entries; supplier statement; price resolution per scan stays within the PRD §11 scan target | M30-08, M10-09 | M |
+| M30-15 | Acceptance test plan for Release 1.1 (extends PRD §12): supplier dues, credit, returns, pricing, reports; results tracked | All | L |
+| DOC-03 | Update the user guide: paying suppliers, selling on credit, collecting repayments, exchanges, price lists, new reports | All | M |
+| DOC-04 | Update `docs/backup-and-recovery.md` and release notes: what changed, how to upgrade, how to roll back from the safety backup | M30-11 | S |
+| PILOT-02 | Pilot in one grocery store that sells on credit; collect consented feedback and balance-accuracy checks | All | L |
+
+---
+
+## Suggested Order
+
+1. **Phase 8** decisions and ledger design (one week at most; do not start Phase 10 without `R11-01`).
+2. **Phase 9** supplier dues (smallest, proves the ledger pattern).
+3. **Phase 10** customer credit (largest, touches billing).
+4. **Phase 11** returns and pricing (returns first because store credit needs Phase 10; pricing can run in parallel with returns if two people are available).
+5. **Phase 12** reports, upgrade tests, acceptance, pilot.
+
+Tasks that can run in parallel once Phase 8 is done: Phase 9 and `M10-08` to `M10-10` (pricing data and screens), because they touch different tables and screens.
+
+---
+
+## Open Decisions Blocking Tasks
+
+| Decision | Blocks |
+|---|---|
+| Credit policy: who may buy on credit, limit rules, late fees (`R11-01`) | M17-04 to M17-18, M16-10 |
+| Supplier payment methods and part-payment rules (`R11-02`) | M15-08 to M15-18 |
+| Return window, no-invoice returns, store credit (`R11-03`) | M16-08 to M16-16 |
+| Pricing scope: which of lists, slabs, dated prices and offers are really needed (`R11-04`) | M10-08 to M10-17 |
+| GST on purchase returns and credit notes, and input tax credit (PRD §15; still pending a GST practitioner) | M15-13, M15-14 |
+| Exact invoice wording for credit sales and for repayment receipts | M17-15, M16-13 |
+| Reference store size for the new reports (extends the MVP size-targets decision) | M30-14 |
+| Which of these P1 items the first pilot store will actually use | Order of Phases 9–11 |
+
+---
+
+## Out of Release 1.1 Scope (deferred)
+
+- Interest, late fees and automatic reminders (SMS, WhatsApp, email) on overdue credit.
+- Loyalty points and per-customer discounts (separate from price lists).
+- GST input credit and full purchase-tax accounting.
+- Bank reconciliation, cheque tracking and a general ledger or accounts module.
+- Merging duplicate customers and suppliers.
+- Online payment collection and payment links.
+- Electronics serial numbers and warranty tracking (M25, Release 1.2).
+- Restaurant ordering, tables and kitchen tickets (M26, Release 1.3).
+- Pharmacy batches, expiry and regulated workflows (M27, Release 1.4).
+- Multi-counter and multi-store synchronization (M28, Release 2).
+- Licensing, activation and auto-update (M29, open decision).
