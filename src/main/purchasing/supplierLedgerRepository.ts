@@ -2,7 +2,8 @@ import type {
   SupplierBill,
   SupplierBillPaymentStatus,
   SupplierPaymentAllocation,
-  SupplierPaymentMethod
+  SupplierPaymentMethod,
+  SupplierPaymentReversal
 } from '@shared/ipc/contract'
 import { Repository } from '../db/repository'
 
@@ -192,14 +193,14 @@ export class SupplierLedgerRepository extends Repository {
   // ---- Bills and allocations (M15-11) -------------------------------------
 
   /** A supplier's posted bills, oldest first, with how much of each is still owed. */
-  listBills(supplierId: number, outstandingOnly: boolean): SupplierBill[] {
+  listBills(supplierId: number, outstandingOnly: boolean): Omit<SupplierBill, 'overdue'>[] {
     return this.db.all<
       Omit<SupplierBill, 'paymentStatus'> & { paymentStatus: SupplierBillPaymentStatus }
     >(
       `SELECT goods_receipt_id AS goodsReceiptId, receipt_number AS receiptNumber,
                 supplier_invoice_number AS supplierInvoiceNumber,
                 supplier_invoice_date AS supplierInvoiceDate, posted_at AS postedAt,
-                total_minor AS totalMinor, allocated_minor AS paidMinor,
+                payment_due_date AS dueDate, total_minor AS totalMinor, allocated_minor AS paidMinor,
                 outstanding_minor AS outstandingMinor, payment_status AS paymentStatus
          FROM v_supplier_bills
          WHERE supplier_id = ? ${outstandingOnly ? 'AND outstanding_minor > 0' : ''}
@@ -208,13 +209,15 @@ export class SupplierLedgerRepository extends Repository {
     )
   }
 
-  findBill(goodsReceiptId: number): (SupplierBill & { supplierId: number }) | null {
+  findBill(
+    goodsReceiptId: number
+  ): (Omit<SupplierBill, 'overdue'> & { supplierId: number }) | null {
     return (
-      this.db.get<SupplierBill & { supplierId: number }>(
+      this.db.get<Omit<SupplierBill, 'overdue'> & { supplierId: number }>(
         `SELECT goods_receipt_id AS goodsReceiptId, receipt_number AS receiptNumber,
                 supplier_id AS supplierId, supplier_invoice_number AS supplierInvoiceNumber,
                 supplier_invoice_date AS supplierInvoiceDate, posted_at AS postedAt,
-                total_minor AS totalMinor, allocated_minor AS paidMinor,
+                payment_due_date AS dueDate, total_minor AS totalMinor, allocated_minor AS paidMinor,
                 outstanding_minor AS outstandingMinor, payment_status AS paymentStatus
          FROM v_supplier_bills WHERE goods_receipt_id = ?`,
         [goodsReceiptId]
@@ -254,6 +257,43 @@ export class SupplierLedgerRepository extends Repository {
       amount_minor: allocation.amountMinor,
       allocated_by_user_id: allocation.userId,
       allocated_at: this.now()
+    })
+  }
+
+  // ---- Reversals (M15-12) --------------------------------------------------
+
+  findPaymentReversal(supplierPaymentId: number): SupplierPaymentReversal | null {
+    return (
+      this.db.get<SupplierPaymentReversal>(
+        `SELECT r.occurred_at AS reversedAt, r.reason, u.display_name AS reversedByName,
+                a.display_name AS approvedByName
+         FROM supplier_ledger_entries r
+         JOIN users u ON u.user_id = r.recorded_by_user_id
+         LEFT JOIN users a ON a.user_id = r.approved_by_user_id
+         WHERE r.reverses_supplier_payment_id = ?`,
+        [supplierPaymentId]
+      ) ?? null
+    )
+  }
+
+  /** The reversal's amount is the payment's, worked out by the ledger view. */
+  insertPaymentReversal(reversal: {
+    supplierId: number
+    supplierPaymentId: number
+    reason: string
+    userId: number
+    approvedByUserId: number | null
+  }): number {
+    const now = this.now()
+    return this.insert('supplier_ledger_entries', {
+      supplier_id: reversal.supplierId,
+      kind: 'reversal',
+      occurred_at: now,
+      reason: reversal.reason,
+      reverses_supplier_payment_id: reversal.supplierPaymentId,
+      recorded_by_user_id: reversal.userId,
+      approved_by_user_id: reversal.approvedByUserId,
+      recorded_at: now
     })
   }
 }

@@ -365,7 +365,9 @@ function createServices(
     purchases: new PurchaseRepository(db, clock),
     suppliers: supplierRepository,
     audit,
-    currency: () => storeRepository.get()?.currency ?? DEFAULT_CURRENCY
+    currency: () => storeRepository.get()?.currency ?? DEFAULT_CURRENCY,
+    timeZone: () => storeRepository.get()?.timeZone ?? 'Asia/Kolkata',
+    clock
   })
   const supplierAccounts = new SupplierAccountService({
     db,

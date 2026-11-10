@@ -110,6 +110,7 @@ interface ReceiptRow {
   created_at: number
   posted_at: number | null
   posted_by_name: string | null
+  payment_due_date: string | null
 }
 
 /** Quantity × cost per line, rounded exactly as `multiplyByQuantity` does (half up). */
@@ -127,7 +128,7 @@ const RECEIPT_SELECT = `SELECT g.goods_receipt_id, g.receipt_number,
          g.supplier_id, s.name AS supplier_name, link.purchase_order_id,
          po.order_number, g.supplier_invoice_number, g.supplier_invoice_date,
          cu.display_name AS created_by_name, g.created_at, g.posted_at,
-         pu.display_name AS posted_by_name
+         pu.display_name AS posted_by_name, g.payment_due_date
   FROM goods_receipts g
   JOIN suppliers s ON s.supplier_id = g.supplier_id
   JOIN users cu ON cu.user_id = g.created_by_user_id
@@ -526,10 +527,11 @@ export class PurchaseRepository extends Repository {
   }
 
   /** Posting freezes the receipt and, through the ledger view, adds its quantities to stock. */
-  postReceipt(goodsReceiptId: number, userId: number): void {
+  postReceipt(goodsReceiptId: number, userId: number, paymentDueDate: string | null): void {
     this.update('goods_receipts', 'goods_receipt_id', goodsReceiptId, {
       posted_at: this.now(),
-      posted_by_user_id: userId
+      posted_by_user_id: userId,
+      payment_due_date: paymentDueDate
     })
   }
 
@@ -583,6 +585,7 @@ export class PurchaseRepository extends Repository {
       createdAt: row.created_at,
       postedAt: row.posted_at,
       postedByName: row.posted_by_name,
+      paymentDueDate: row.payment_due_date,
       totalMinor: sumTotals(lines),
       lines
     }
@@ -626,6 +629,7 @@ export class PurchaseRepository extends Repository {
       line_count: number
       total_minor: number
       payment_status: SupplierBillPaymentStatus | null
+      payment_due_date: string | null
     }>(
       `SELECT g.goods_receipt_id, g.receipt_number,
               CASE WHEN g.posted_at IS NULL THEN 'draft' ELSE 'posted' END AS status,
@@ -636,7 +640,8 @@ export class PurchaseRepository extends Repository {
               (SELECT coalesce(sum(${LINE_TOTAL}), 0) FROM goods_receipt_items l
                WHERE l.goods_receipt_id = g.goods_receipt_id) AS total_minor,
               (SELECT b.payment_status FROM v_supplier_bills b
-               WHERE b.goods_receipt_id = g.goods_receipt_id) AS payment_status
+               WHERE b.goods_receipt_id = g.goods_receipt_id) AS payment_status,
+              g.payment_due_date
        ${from}
        ${whereSql}
        ORDER BY occurred_at DESC, g.goods_receipt_id DESC
@@ -656,7 +661,8 @@ export class PurchaseRepository extends Repository {
         occurredAt: row.occurred_at,
         lineCount: row.line_count,
         totalMinor: row.total_minor,
-        paymentStatus: row.payment_status
+        paymentStatus: row.payment_status,
+        paymentDueDate: row.payment_due_date
       }))
     }
   }

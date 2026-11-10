@@ -25,7 +25,8 @@ function readable(input: SupplierInput): Record<string, unknown> {
     phone: input.phone,
     email: input.email,
     address: input.address,
-    taxRegistrationNumber: input.taxRegistrationNumber
+    taxRegistrationNumber: input.taxRegistrationNumber,
+    paymentTermsDays: input.paymentTermsDays ?? null
   }
 }
 
@@ -48,7 +49,10 @@ export class SupplierService {
         action: 'supplier.created',
         actor,
         entity: { type: 'supplier', id },
-        details: { name: input.name }
+        details: {
+          name: input.name,
+          ...(input.paymentTermsDays != null ? { paymentTermsDays: input.paymentTermsDays } : {})
+        }
       })
       return id
     })
@@ -61,7 +65,12 @@ export class SupplierService {
     db.transaction(() => {
       const before = this.require(input.supplierId)
       this.assertNameFree(input.name, input.supplierId)
-      const changes = changesBetween(readable(before), readable(input))
+      const after = {
+        ...input,
+        paymentTermsDays:
+          input.paymentTermsDays === undefined ? before.paymentTermsDays : input.paymentTermsDays
+      }
+      const changes = changesBetween(readable(before), readable(after))
       if (!changes) return
       suppliers.updateDetails(input.supplierId, input)
       audit.change({

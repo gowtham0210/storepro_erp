@@ -14,7 +14,7 @@ import {
   GOODS_RECEIPT_STATUS_FILTERS,
   PURCHASE_ORDER_STATUS_FILTERS
 } from '@shared/schemas/purchasing'
-import { formatStoreTime } from '@shared/storeTime'
+import { businessDateOf, formatStoreTime } from '@shared/storeTime'
 import { useCan } from '../auth/permissions'
 import {
   Alert,
@@ -159,6 +159,8 @@ export default function PurchasesPage(): React.JSX.Element {
     }
   ]
 
+  // Read once when the page opens; enough to mark bills overdue (M15-15).
+  const [today] = useState(() => businessDateOf(Date.now(), timeZone))
   const receiptColumns: Column<GoodsReceiptListItem>[] = [
     {
       id: 'number',
@@ -198,14 +200,26 @@ export default function PurchasesPage(): React.JSX.Element {
     {
       id: 'payment',
       header: 'Payment',
-      cell: (r) =>
-        r.paymentStatus ? (
-          <Badge tone={BILL_PAYMENT_STATUS[r.paymentStatus].tone}>
-            {BILL_PAYMENT_STATUS[r.paymentStatus].label}
-          </Badge>
-        ) : (
-          <span className="text-fg-muted">–</span>
+      cell: (r) => {
+        if (!r.paymentStatus) return <span className="text-fg-muted">–</span>
+        // M15-15: past its due date with something still to pay.
+        const overdue =
+          r.paymentStatus !== 'paid' && r.paymentDueDate !== null && r.paymentDueDate < today
+        return (
+          <div>
+            {overdue ? (
+              <Badge tone="danger">Overdue</Badge>
+            ) : (
+              <Badge tone={BILL_PAYMENT_STATUS[r.paymentStatus].tone}>
+                {BILL_PAYMENT_STATUS[r.paymentStatus].label}
+              </Badge>
+            )}
+            {r.paymentDueDate && r.paymentStatus !== 'paid' && (
+              <div className="tabular text-sm text-fg-muted">Due {r.paymentDueDate}</div>
+            )}
+          </div>
         )
+      }
     }
   ]
 

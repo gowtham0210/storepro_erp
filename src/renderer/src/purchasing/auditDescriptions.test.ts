@@ -72,6 +72,18 @@ describe('audit descriptions for purchases, expenses, customers and returns (M15
       'PV000001 · Anand Wholesale · all on account'
     ],
     [
+      'supplier.payment_reversed',
+      {
+        paymentNumber: 'PV000001',
+        supplier: 'Anand Wholesale',
+        amount: '₹2,000.00',
+        method: 'Cheque',
+        paidOn: '2026-10-18',
+        reason: 'Cheque bounced'
+      },
+      'PV000001 · Anand Wholesale · ₹2,000.00 by Cheque on 2026-10-18 — Cheque bounced'
+    ],
+    [
       'purchase_order.created',
       {
         orderNumber: 'PO000001',

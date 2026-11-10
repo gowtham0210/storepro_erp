@@ -163,8 +163,8 @@ recorded when written), GST input credit, and merging duplicate parties.
 
 ## 12. Supplier account as built (migration `0009`, task `M15-08`)
 
-The tables and views for the supplier account exist. So far the opening balance (`M15-09`), payments (`M15-10`) and their allocations to bills
-(`M15-11`) are written; see [`purchasing.md`](purchasing.md) §9 to §11. Credit notes come with `M15-13` and `M15-14`.
+The tables and views for the supplier account exist. So far the opening balance (`M15-09`), payments (`M15-10`), their allocations to bills (`M15-11`)
+and payment reversals (`M15-12`) are written; see [`purchasing.md`](purchasing.md) §9 to §12. Credit notes come with `M15-13` and `M15-14`.
 
 | Object                         | What it is                                                                                                      |
 | ------------------------------ | --------------------------------------------------------------------------------------------------------------- |

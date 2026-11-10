@@ -150,7 +150,8 @@ const withApproval = useManagerApproval()
 await withApproval((overrideId) => invoke('sales:void', { saleId, overrideId }))
 ```
 
-No channel is overridable yet. Point of sale (M11) is the first to use it. PINs instead of
+Point of sale (M11) was the first to use it. `suppliers:reverse-payment` (M15-12) uses it too, for
+`supplier.pay`. PINs instead of
 passwords are not supported. They would be faster at the counter, but a 4-digit PIN is easy to
 guess and would need its own throttling and storage.
 

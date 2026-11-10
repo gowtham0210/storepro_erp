@@ -9,6 +9,7 @@ import { z } from 'zod'
 import { QUANTITY_SCALE } from '../quantity'
 import { isBusinessDate } from '../storeTime'
 import { optionalEmail, optionalText, requiredText } from '../validation'
+import { overrideId } from './users'
 
 const id = z.number().int().positive()
 const MAX_QUANTITY_MILLI = 1_000_000 * QUANTITY_SCALE
@@ -37,13 +38,39 @@ const optionalPhone = z.union([
     )
 ])
 
+export const MAX_PAYMENT_TERMS_DAYS = 365
+
+/** M15-15: whole days to pay, as typed ('' = no terms) or as a number. */
+const paymentTerms = z
+  .union([z.null(), z.number(), z.string()])
+  .optional()
+  .transform((value, ctx): number | null | undefined => {
+    if (value === undefined || value === null) return value
+    const text = typeof value === 'string' ? value.trim() : String(value)
+    if (text === '') return null
+    if (!/^\d+$/.test(text)) {
+      ctx.addIssue({ code: 'custom', message: 'Enter a whole number of days' })
+      return z.NEVER
+    }
+    const days = Number(text)
+    if (days > MAX_PAYMENT_TERMS_DAYS) {
+      ctx.addIssue({
+        code: 'custom',
+        message: `Terms can be at most ${MAX_PAYMENT_TERMS_DAYS} days`
+      })
+      return z.NEVER
+    }
+    return days
+  })
+
 export const supplierInputSchema = z.object({
   name: requiredText('the supplier name', 120),
   contactPerson: optionalText('the contact person', 80),
   phone: optionalPhone,
   email: z.union([z.null(), optionalEmail()]),
   address: optionalText('the address', 300),
-  taxRegistrationNumber: optionalText('the tax number', 30)
+  taxRegistrationNumber: optionalText('the tax number', 30),
+  paymentTermsDays: paymentTerms
 })
 
 export const supplierUpdateSchema = supplierInputSchema.extend({ supplierId: id })
@@ -114,6 +141,13 @@ export const supplierPaymentAllocationSchema = z.object({
 })
 
 export const supplierPaymentIdSchema = z.object({ supplierPaymentId: id })
+
+/** M15-12. Needs `supplier.pay`, or a manager's approval for someone without it. */
+export const supplierPaymentReversalSchema = z.object({
+  supplierPaymentId: id,
+  reason: requiredText('a reason', 200),
+  overrideId
+})
 
 export const supplierBillListFilterSchema = z.object({
   supplierId: id,

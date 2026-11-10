@@ -18,6 +18,7 @@ interface SupplierRow {
   email: string | null
   address: string | null
   tax_registration_number: string | null
+  payment_terms_days: number | null
   archived_at: number | null
   document_count: number
 }
@@ -36,6 +37,7 @@ function toSupplier(row: SupplierRow): SupplierSummary {
     email: row.email,
     address: row.address,
     taxRegistrationNumber: row.tax_registration_number,
+    paymentTermsDays: row.payment_terms_days,
     active: row.archived_at === null,
     documentCount: row.document_count
   }
@@ -99,7 +101,8 @@ export class SupplierRepository extends Repository {
       phone: input.phone,
       email: input.email,
       address: input.address,
-      tax_registration_number: input.taxRegistrationNumber
+      tax_registration_number: input.taxRegistrationNumber,
+      payment_terms_days: input.paymentTermsDays ?? null
     })
   }
 
@@ -110,7 +113,10 @@ export class SupplierRepository extends Repository {
       phone: input.phone,
       email: input.email,
       address: input.address,
-      tax_registration_number: input.taxRegistrationNumber
+      tax_registration_number: input.taxRegistrationNumber,
+      ...(input.paymentTermsDays === undefined
+        ? {}
+        : { payment_terms_days: input.paymentTermsDays })
     })
   }
 

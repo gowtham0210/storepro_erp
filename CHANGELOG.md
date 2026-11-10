@@ -22,6 +22,10 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
 - Setting supplier payments against bills (`M15-11`): a payment can settle one or more bills or
   stay on account, and **Purchases → Goods received** shows each bill as unpaid, part-paid or
   paid.
+- Reversing a supplier payment (`M15-12`): undo a payment entered by mistake, with a reason. The
+  payment stays on record, marked reversed, and its bills show as unpaid again.
+- Supplier payment terms and due dates (`M15-15`): set the days a supplier gives to pay; each bill
+  received gets a due date, and **Purchases → Goods received** shows bills that are overdue.
 
 ### Changed
 

@@ -867,6 +867,11 @@ export interface SupplierInput {
   email: string | null
   address: string | null
   taxRegistrationNumber: string | null
+  /**
+   * M15-15: days the supplier gives to pay a bill (net 15 = 15); null for none.
+   * Left out on an update, the terms stay as they are.
+   */
+  paymentTermsDays?: number | null | undefined
 }
 
 export interface SupplierUpdate extends SupplierInput {
@@ -875,6 +880,7 @@ export interface SupplierUpdate extends SupplierInput {
 
 export interface SupplierSummary extends SupplierInput {
   supplierId: number
+  paymentTermsDays: number | null
   active: boolean
   /** Purchase orders and goods receipts on file for this supplier. */
   documentCount: number
@@ -963,6 +969,10 @@ export interface SupplierBill {
   supplierInvoiceNumber: string | null
   supplierInvoiceDate: string | null
   postedAt: number
+  /** M15-15: from the supplier's terms when it was received; null if there were none. */
+  dueDate: string | null
+  /** Past its due date with something still to pay. */
+  overdue: boolean
   totalMinor: number
   /** Set against it by payments that have not been reversed. */
   paidMinor: number
@@ -992,8 +1002,25 @@ export interface SupplierPaymentAllocationUpdate {
   allocations: SupplierPaymentAllocationInput[]
 }
 
+/** M15-12: how a payment was undone. The payment itself stays on record. */
+export interface SupplierPaymentReversal {
+  reversedAt: number
+  reason: string
+  reversedByName: string
+  /** The manager who approved it, when someone without `supplier.pay` asked. */
+  approvedByName: string | null
+}
+
 export interface SupplierPaymentDetail extends SupplierPayment {
   allocations: SupplierPaymentAllocation[]
+  reversal: SupplierPaymentReversal | null
+}
+
+/** M15-12: undo a payment entered by mistake. */
+export interface SupplierPaymentReversalInput {
+  supplierPaymentId: number
+  reason: string
+  overrideId?: string | undefined
 }
 
 export interface SupplierPaymentResult {
@@ -1144,6 +1171,8 @@ export interface GoodsReceiptDetail {
   createdAt: number
   postedAt: number | null
   postedByName: string | null
+  /** M15-15: set when it is posted, from the supplier's payment terms. */
+  paymentDueDate: string | null
   totalMinor: number
   lines: PurchaseLineDetail[]
 }
@@ -1170,6 +1199,8 @@ export interface GoodsReceiptListItem {
   totalMinor: number
   /** M15-11: whether payments have settled it. Null for a draft, which is not a bill yet. */
   paymentStatus: SupplierBillPaymentStatus | null
+  /** M15-15: when it is due; null for a draft or a supplier with no terms. */
+  paymentDueDate: string | null
 }
 
 export interface GoodsReceiptListPage {
@@ -1978,6 +2009,10 @@ export interface IpcContract {
     input: SupplierPaymentAllocationUpdate
     output: SupplierPaymentDetail
   }
+  'suppliers:reverse-payment': {
+    input: SupplierPaymentReversalInput
+    output: SupplierPaymentResult
+  }
   'purchases:list-orders': { input: PurchaseOrderListFilter; output: PurchaseOrderListPage }
   'purchases:get-order': { input: { purchaseOrderId: number }; output: PurchaseOrderDetail }
   'purchases:save-order': { input: PurchaseOrderInput; output: PurchaseOrderDetail }
@@ -2149,6 +2184,7 @@ const channelRegistry: Record<IpcChannel, true> = {
   'suppliers:get-payment': true,
   'suppliers:list-bills': true,
   'suppliers:set-payment-allocations': true,
+  'suppliers:reverse-payment': true,
   'purchases:list-orders': true,
   'purchases:get-order': true,
   'purchases:save-order': true,

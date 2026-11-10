@@ -472,6 +472,12 @@ export function GoodsReceiptDetailDialog({
                 </dd>
               </div>
             )}
+            {receipt.paymentDueDate !== null && (
+              <div>
+                <dt className="text-sm text-fg-muted">Payment due</dt>
+                <dd className="tabular">{receipt.paymentDueDate}</dd>
+              </div>
+            )}
           </dl>
           <DataTable
             caption={`Items on receipt ${receipt.receiptNumber}`}

@@ -121,6 +121,7 @@ export const AUDIT_CATEGORIES = [
       { code: 'supplier.opening_balance_reversed', label: 'Removed a supplier opening balance' },
       { code: 'supplier.payment_recorded', label: 'Paid a supplier' },
       { code: 'supplier.payment_allocated', label: 'Set a supplier payment against bills' },
+      { code: 'supplier.payment_reversed', label: 'Reversed a supplier payment' },
       { code: 'purchase_order.created', label: 'Started a purchase order' },
       { code: 'purchase_order.updated', label: 'Changed a draft purchase order' },
       { code: 'purchase_order.confirmed', label: 'Confirmed a purchase order' },

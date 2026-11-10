@@ -12,6 +12,7 @@ import type {
   SupplierPaymentListFilter,
   SupplierPaymentListPage,
   SupplierPaymentResult,
+  SupplierPaymentReversalInput,
   SupplierSummary
 } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
@@ -60,6 +61,12 @@ export interface SupplierAccountServiceDeps {
  * account. Allocations never change the balance; they only decide whether a
  * bill shows as unpaid, part-paid or paid. Changing them replaces the whole
  * set in one transaction.
+ *
+ * M15-12: a payment entered by mistake is **reversed**, never edited or
+ * deleted. The reversal names the payment, takes its amount back onto the
+ * balance and stops its allocations counting, so its bills show as unpaid
+ * again. The payment stays in the list and the statement, marked reversed.
+ * It needs a reason, and `supplier.pay` or a manager's approval.
  */
 const DEFAULT_PAYMENT_PAGE_SIZE = 50
 
@@ -249,10 +256,13 @@ export class SupplierAccountService {
   listBills(actor: Actor, filter: SupplierBillListFilter): SupplierBill[] {
     assertCan(actor, 'supplier.view')
     this.requireSupplier(filter.supplierId)
-    return this.deps.ledger.listBills(
-      filter.supplierId,
-      (filter.status ?? 'outstanding') === 'outstanding'
-    )
+    const today = businessDateOf(this.deps.clock.now(), this.timeZone())
+    return this.deps.ledger
+      .listBills(filter.supplierId, (filter.status ?? 'outstanding') === 'outstanding')
+      .map((bill) => ({
+        ...bill,
+        overdue: bill.dueDate !== null && bill.dueDate < today && bill.outstandingMinor > 0
+      }))
   }
 
   /** Replace the bills a payment is set against. An empty list puts it all on account. */
@@ -289,6 +299,55 @@ export class SupplierAccountService {
       })
     })
     return this.requirePaymentDetail(input.supplierPaymentId)
+  }
+
+  // ---- Reversals (M15-12) --------------------------------------------------
+
+  reversePayment(actor: Actor, input: SupplierPaymentReversalInput): SupplierPaymentResult {
+    assertCan(actor, 'supplier.pay')
+    const { db, ledger, audit } = this.deps
+    const payment = db.transaction(() => {
+      const found = ledger.findPayment(input.supplierPaymentId)
+      if (!found) throw new AppError('NOT_FOUND', 'That payment no longer exists.')
+      if (found.reversed) {
+        throw new AppError('CONFLICT', `Payment ${found.paymentNumber} has already been reversed.`)
+      }
+      const bills = ledger.listAllocations(found.supplierPaymentId)
+      ledger.insertPaymentReversal({
+        supplierId: found.supplierId,
+        supplierPaymentId: found.supplierPaymentId,
+        reason: input.reason,
+        userId: actor.userId,
+        approvedByUserId: actor.override?.approvedBy.userId ?? null
+      })
+      audit.change({
+        action: 'supplier.payment_reversed',
+        actor,
+        entity: { type: 'supplier_payment', id: found.supplierPaymentId },
+        details: {
+          paymentNumber: found.paymentNumber,
+          supplier: found.supplierName,
+          amount: this.formatAmount(found.amountMinor),
+          method: SUPPLIER_PAYMENT_METHOD_LABELS[found.method],
+          paidOn: businessDateOf(found.paidAt, this.timeZone()),
+          reason: input.reason,
+          ...(bills.length > 0
+            ? {
+                bills: bills.map((b) => ({
+                  receipt: b.receiptNumber,
+                  amount: this.formatAmount(b.amountMinor)
+                }))
+              }
+            : {}),
+          balanceAfter: this.formatAmount(ledger.balance(found.supplierId))
+        }
+      })
+      return found
+    })
+    return {
+      payment: this.requirePaymentDetail(payment.supplierPaymentId),
+      balanceMinor: ledger.balance(payment.supplierId)
+    }
   }
 
   /**
@@ -358,7 +417,8 @@ export class SupplierAccountService {
     if (!row) throw new AppError('NOT_FOUND', 'That payment no longer exists.')
     return {
       ...this.toPayment(row, this.timeZone()),
-      allocations: this.deps.ledger.listAllocations(supplierPaymentId)
+      allocations: this.deps.ledger.listAllocations(supplierPaymentId),
+      reversal: this.deps.ledger.findPaymentReversal(supplierPaymentId)
     }
   }
 

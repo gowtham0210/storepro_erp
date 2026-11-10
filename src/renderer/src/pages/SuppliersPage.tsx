@@ -40,6 +40,12 @@ import { SupplierOpeningBalanceDialog } from '../purchasing/SupplierOpeningBalan
 
 const PAGE_SIZE = 50
 
+/** M15-15: "15 days", or "On receipt" for 0. */
+function describeTerms(days: number): string {
+  if (days === 0) return 'On receipt'
+  return days === 1 ? '1 day' : `${days} days`
+}
+
 /** M15-01: the supplier list, with add, edit and archive. M15-09: opening balances. */
 export default function SuppliersPage(): React.JSX.Element {
   const can = useCan()
@@ -159,6 +165,16 @@ export default function SuppliersPage(): React.JSX.Element {
           <span className="font-mono text-sm">{s.taxRegistrationNumber}</span>
         ) : (
           <span className="text-fg-muted">–</span>
+        )
+    },
+    {
+      id: 'terms',
+      header: 'Payment terms',
+      cell: (s) =>
+        s.paymentTermsDays === null ? (
+          <span className="text-fg-muted">–</span>
+        ) : (
+          describeTerms(s.paymentTermsDays)
         )
     },
     { id: 'documents', header: 'Purchases', align: 'right', cell: (s) => s.documentCount },

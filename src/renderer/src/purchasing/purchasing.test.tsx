@@ -20,6 +20,7 @@ const SUPPLIER: SupplierSummary = {
   email: null,
   address: 'Koyambedu, Chennai',
   taxRegistrationNumber: '33AAAAA0000A1Z5',
+  paymentTermsDays: 15,
   active: true,
   documentCount: 2
 }
@@ -82,6 +83,7 @@ describe('Suppliers screen (M15-01)', () => {
       ...SUPPLIER,
       supplierId: 2,
       ...input,
+      paymentTermsDays: input.paymentTermsDays ?? null,
       documentCount: 0,
       active: true
     }))
@@ -110,11 +112,43 @@ describe('Suppliers screen (M15-01)', () => {
           phone: '044 2345 6789',
           email: null,
           address: null,
-          taxRegistrationNumber: null
+          taxRegistrationNumber: null,
+          paymentTermsDays: null
         }
       ])
     )
     expect(await screen.findByText('Balaji Traders was added.')).toBeTruthy()
+  })
+
+  it('shows payment terms and saves them with the supplier (M15-15)', async () => {
+    const user = userEvent.setup()
+    serveSuppliers()
+    fakeBackend.on('suppliers:update', (input) => ({
+      ...SUPPLIER,
+      ...input,
+      paymentTermsDays: input.paymentTermsDays ?? null
+    }))
+    renderApp('/suppliers')
+    expect(await screen.findByText('15 days')).toBeTruthy()
+
+    await user.click(screen.getByRole('button', { name: 'Edit Anand Wholesale' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Edit supplier' })
+    const terms = within(dialog).getByLabelText(/Payment terms/)
+    expect((terms as HTMLInputElement).value).toBe('15')
+
+    await user.clear(terms)
+    await user.type(terms, '2 weeks')
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }))
+    expect(await within(dialog).findAllByText('Enter a whole number of days')).not.toHaveLength(0)
+
+    await user.clear(terms)
+    await user.type(terms, '30')
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }))
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('suppliers:update')).toEqual([
+        expect.objectContaining({ supplierId: 1, paymentTermsDays: 30 })
+      ])
+    )
   })
 
   it('asks before archiving, then archives', async () => {
@@ -267,24 +301,35 @@ describe('Goods received list: payment status (M15-11)', () => {
           goodsReceiptId: 1,
           receiptNumber: 'GRN000001',
           status: 'posted',
-          paymentStatus: 'part_paid'
+          paymentStatus: 'part_paid',
+          paymentDueDate: '2099-01-15'
         },
         {
           ...receipt,
           goodsReceiptId: 2,
           receiptNumber: 'GRN000002',
           status: 'posted',
-          paymentStatus: 'paid'
+          paymentStatus: 'paid',
+          paymentDueDate: '2026-11-02'
         },
         {
           ...receipt,
           goodsReceiptId: 3,
           receiptNumber: 'GRN000003',
           status: 'draft',
-          paymentStatus: null
+          paymentStatus: null,
+          paymentDueDate: null
+        },
+        {
+          ...receipt,
+          goodsReceiptId: 4,
+          receiptNumber: 'GRN000004',
+          status: 'posted',
+          paymentStatus: 'unpaid',
+          paymentDueDate: '2020-01-31'
         }
       ],
-      total: 3
+      total: 4
     }))
     renderApp('/purchases?tab=receipts')
 
@@ -292,6 +337,12 @@ describe('Goods received list: payment status (M15-11)', () => {
     const row = (number: string) => within(table).getByText(number).closest('tr')!
     await within(table).findByText('GRN000001')
     expect(within(row('GRN000001')).getByText('Part-paid')).toBeTruthy()
+    expect(within(row('GRN000001')).getByText('Due 2099-01-15')).toBeTruthy()
+    // M15-15: past its due date with something still to pay.
+    expect(within(row('GRN000004')).getByText('Overdue')).toBeTruthy()
+    expect(within(row('GRN000004')).getByText('Due 2020-01-31')).toBeTruthy()
+    // A paid bill shows no due date.
+    expect(within(row('GRN000002')).queryByText(/^Due/)).toBeNull()
     expect(within(row('GRN000002')).getByText('Paid')).toBeTruthy()
     expect(within(row('GRN000003')).queryByText(/paid/i)).toBeNull()
   })
@@ -392,6 +443,7 @@ describe('Purchases screen (M15-02 to M15-06)', () => {
       createdAt: Date.UTC(2026, 9, 19, 5, 0),
       postedAt: Date.UTC(2026, 9, 19, 5, 0),
       postedByName: 'Ravi Kumar',
+      paymentDueDate: '2026-11-03',
       totalMinor: 44_800,
       lines: []
     }

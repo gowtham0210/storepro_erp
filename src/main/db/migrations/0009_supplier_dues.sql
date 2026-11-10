@@ -23,6 +23,21 @@
 --    purchase return task (M15-13); nothing writes such lines before then.
 --  * document_sequences is rebuilt to allow two new document types. No table
 --    refers to it, so foreign keys stay on.
+--  * M15-15: suppliers.payment_terms_days are the days a supplier gives to pay
+--    (net 15 = 15). When a receipt is posted, its bill gets a due date from
+--    the terms in force then: the supplier's bill date (or the posting day)
+--    plus the terms. It is a snapshot, so changing the terms later does not
+--    move the due dates of bills already received. No terms, no due date.
+
+-- ===========================================================================
+-- Payment terms and due dates (M15-15)
+-- ===========================================================================
+
+ALTER TABLE suppliers ADD COLUMN payment_terms_days INTEGER
+  CHECK (payment_terms_days IS NULL OR payment_terms_days BETWEEN 0 AND 365);
+
+ALTER TABLE goods_receipts ADD COLUMN payment_due_date TEXT
+  CHECK (payment_due_date IS NULL OR payment_due_date IS date(payment_due_date));
 
 -- ===========================================================================
 -- Document numbers for payment vouchers and supplier credit notes
@@ -220,6 +235,7 @@ SELECT
   t.supplier_invoice_number,
   t.supplier_invoice_date,
   t.posted_at,
+  t.payment_due_date,
   t.total_minor,
   t.allocated_minor,
   t.total_minor - t.allocated_minor AS outstanding_minor,
@@ -236,6 +252,7 @@ FROM (
     g.supplier_invoice_number,
     g.supplier_invoice_date,
     g.posted_at,
+    g.payment_due_date,
     (SELECT coalesce(sum((gi.quantity_milli * gi.unit_cost_minor + 500) / 1000), 0)
      FROM goods_receipt_items gi WHERE gi.goods_receipt_id = g.goods_receipt_id) AS total_minor,
     (SELECT coalesce(sum(a.amount_minor), 0)

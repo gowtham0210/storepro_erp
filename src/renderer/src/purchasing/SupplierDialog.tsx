@@ -37,7 +37,11 @@ export function SupplierDialog({
       phone: supplier?.phone ?? '',
       email: supplier?.email ?? '',
       address: supplier?.address ?? '',
-      taxRegistrationNumber: supplier?.taxRegistrationNumber ?? ''
+      taxRegistrationNumber: supplier?.taxRegistrationNumber ?? '',
+      paymentTermsDays:
+        supplier?.paymentTermsDays === null || supplier?.paymentTermsDays === undefined
+          ? ''
+          : String(supplier.paymentTermsDays)
     },
     onSubmit: async (values) => {
       try {
@@ -101,6 +105,13 @@ export function SupplierDialog({
         </div>
         <Field label="Address" error={errors.address}>
           <TextArea {...form.field('address')} rows={3} maxLength={300} />
+        </Field>
+        <Field
+          label="Payment terms (days)"
+          hint="Days they give you to pay a bill, such as 15 or 30. Use 0 if bills are due when the goods arrive. Leave empty if there are no terms."
+          error={errors.paymentTermsDays}
+        >
+          <TextInput {...form.field('paymentTermsDays')} inputMode="numeric" maxLength={3} />
         </Field>
         <button type="submit" hidden />
       </form>

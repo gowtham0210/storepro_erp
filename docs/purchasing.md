@@ -185,7 +185,7 @@ A payment records money paid to a supplier. It lowers what the store owes.
   future date is refused, and so is an archived supplier.
 - **Paying more than is owed is allowed.** The rest is an advance, and the balance goes below
   zero (the supplier owes the store).
-- **It can't be edited or deleted.** A mistake is reversed (`M15-12`). To set it against bills, see
+- **It can't be edited or deleted.** A mistake is reversed (§12). To set it against bills, see
   §11.
 - **A repeated save records it once.** The screen sends a `requestKey` for each payment form. A
   second save with the same key returns the payment already recorded; the same key with a
@@ -226,3 +226,43 @@ bills, or left **on account**.
 - **Audit:** `supplier.payment_allocated`, with the bills before and after and what is left on
   account. A payment recorded with bills lists them in its `supplier.payment_recorded` entry.
 - **No screen to choose bills yet.** That comes with the **Pay supplier** action (`M15-17`).
+
+## 12. Reversing a payment (M15-12)
+
+A payment entered by mistake (entered twice, wrong amount, a cheque that bounced) is **reversed**.
+It is never edited or deleted.
+
+- **What happens:** a reversal entry names the payment and takes its amount back onto what the
+  store owes. The payment's bills show as unpaid or part-paid again: its allocations stay on
+  record but no longer count. The payment stays in the list and the statement, marked reversed,
+  with the reversal beside it.
+- **Once only.** A reversed payment can't be reversed again or set against bills. To correct a
+  wrong amount, reverse it and record the right payment.
+- **A reason is required.** It is kept with the reversal and in the audit log.
+- **Who:** anyone with `supplier.pay` (administrators and managers). Someone without it, such as
+  an inventory operator, can ask a manager to approve it for that one request (the manager
+  approval flow, [`permissions.md`](permissions.md) §5); the approver is recorded on the reversal
+  and its audit entry.
+- **Audit:** `supplier.payment_reversed`, with the payment number, supplier, amount, method, date
+  paid, reason, the bills it had been set against and the balance after it. The reversal and its
+  audit entry are saved together or not at all.
+- **Channel:** `suppliers:reverse-payment`. There is no screen yet; it comes with the supplier
+  statement and **Pay supplier** screens (`M15-16`, `M15-17`).
+
+## 13. Payment terms and due dates (M15-15)
+
+- **Terms per supplier.** **Payment terms (days)** on the supplier form: how many days the supplier
+  gives to pay a bill, such as 15 or 30. `0` means bills are due the day the goods arrive. Empty
+  means no terms. The Suppliers list shows them in a **Payment terms** column. Changes are audited
+  with the other supplier details.
+- **Each bill gets a due date when it is posted:** the supplier's bill date, or the day it was
+  posted if there is none, plus the terms. It is saved on the receipt (`payment_due_date`), so
+  changing the terms later does not move the due dates of bills already received. A supplier with
+  no terms gives no due date. Drafts have none. Receipts posted before this release have none.
+- **Overdue** means the due date has passed and something is still owed. It is worked out when
+  asked, never stored. On the due date itself a bill is not yet overdue.
+- **Where it shows:** the receipt detail (**Payment due**), and the **Payment** column on
+  **Purchases → Goods received**, which shows the due date of an unpaid or part-paid bill and
+  **Overdue** once it is past. `suppliers:list-bills` returns `dueDate` and `overdue`. The overdue
+  totals on the Suppliers list come with `M15-17`.
+- **Audit:** `goods_receipt.posted` includes the due date.

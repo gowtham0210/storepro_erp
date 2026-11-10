@@ -15,11 +15,13 @@ import type {
 import { AppError } from '@shared/ipc/errors'
 import { formatMoney, multiplyByQuantity, type CurrencyFormat } from '@shared/money'
 import { formatQuantity, QUANTITY_SCALE } from '@shared/quantity'
+import { addDays, businessDateOf } from '@shared/storeTime'
 import type { AuditLog } from '../audit/auditLog'
 import { changesBetween, MAX_LISTED_LINES, summariseLines } from '../audit/auditLog'
 import { assertCan, type Actor } from '../auth/access'
 import { conflict, invalid } from '../catalog/catalogService'
 import type { Database } from '../db/database'
+import type { Clock } from '../lib/clock'
 import type { PurchaseRepository, PurchaseVariant } from './purchaseRepository'
 import type { SupplierRepository } from './supplierRepository'
 
@@ -30,6 +32,9 @@ export interface PurchaseServiceDeps {
   audit: AuditLog
   /** The store's currency, for amounts in audit entries. */
   currency: () => CurrencyFormat
+  /** The store's time zone, for the day a bill is received (M15-15). */
+  timeZone: () => string
+  clock: Clock
 }
 
 const DEFAULT_COST_HISTORY_LIMIT = 50
@@ -440,7 +445,12 @@ export class PurchaseService {
       }
     }
 
-    purchases.postReceipt(goodsReceiptId, actor.userId)
+    // M15-15: the bill is due its supplier's terms after the bill date (or today).
+    const terms = this.deps.suppliers.find(receipt.supplierId)?.paymentTermsDays ?? null
+    const billDate =
+      receipt.supplierInvoiceDate ?? businessDateOf(this.deps.clock.now(), this.deps.timeZone())
+    const paymentDueDate = terms === null ? null : addDays(billDate, terms)
+    purchases.postReceipt(goodsReceiptId, actor.userId, paymentDueDate)
 
     let orderClosed = false
     if (
@@ -472,6 +482,7 @@ export class PurchaseService {
         ...(receipt.supplierInvoiceNumber ? { supplierBill: receipt.supplierInvoiceNumber } : {}),
         ...summariseLines(this.describeLines(lines, variants)),
         total: this.money(receipt.totalMinor),
+        ...(paymentDueDate ? { dueDate: paymentDueDate } : {}),
         ...(costUpdates.length > 0
           ? {
               costPricesUpdated: costUpdates.slice(0, MAX_LISTED_LINES),

@@ -242,7 +242,9 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
       purchases: purchaseRepository,
       suppliers: supplierRepository,
       audit,
-      currency: () => stores.get()?.currency ?? DEFAULT_CURRENCY
+      currency: () => stores.get()?.currency ?? DEFAULT_CURRENCY,
+      timeZone: () => stores.get()?.timeZone ?? 'Asia/Kolkata',
+      clock
     }),
     taxClasses,
     catalog,

@@ -310,7 +310,8 @@ Migrations so far:
   `supplier_credit_notes`, `supplier_credit_note_items` and `supplier_ledger_entries`, the views
   `v_supplier_bills`, `v_supplier_ledger_entries`, `v_supplier_ledger` and `v_supplier_balances`,
   and rebuilds `document_sequences` to allow the `supplier_payment` (`PV`) and
-  `supplier_credit_note` (`SCN`) document types. See [`ledgers.md`](ledgers.md) §12.
+  `supplier_credit_note` (`SCN`) document types. It also adds `suppliers.payment_terms_days` and
+  `goods_receipts.payment_due_date` (`M15-15`). See [`ledgers.md`](ledgers.md) §12.
 
 Store setup (M03) needed no migration: `businesses` already held every field. Its single row
 existing is what "set up" means, and `region_code` holds the ISO 3166-2 subdivision code (`TN`).
