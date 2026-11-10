@@ -14,7 +14,8 @@ import type {
   PurchaseOrderListItem,
   PurchaseOrderListPage,
   PurchaseOrderReceiptRef,
-  PurchaseOrderStatus
+  PurchaseOrderStatus,
+  SupplierBillPaymentStatus
 } from '@shared/ipc/contract'
 import { multiplyByQuantity } from '@shared/money'
 import type { SQLInputValue } from 'node:sqlite'
@@ -624,6 +625,7 @@ export class PurchaseRepository extends Repository {
       occurred_at: number
       line_count: number
       total_minor: number
+      payment_status: SupplierBillPaymentStatus | null
     }>(
       `SELECT g.goods_receipt_id, g.receipt_number,
               CASE WHEN g.posted_at IS NULL THEN 'draft' ELSE 'posted' END AS status,
@@ -632,7 +634,9 @@ export class PurchaseRepository extends Repository {
               (SELECT count(*) FROM goods_receipt_items l
                WHERE l.goods_receipt_id = g.goods_receipt_id) AS line_count,
               (SELECT coalesce(sum(${LINE_TOTAL}), 0) FROM goods_receipt_items l
-               WHERE l.goods_receipt_id = g.goods_receipt_id) AS total_minor
+               WHERE l.goods_receipt_id = g.goods_receipt_id) AS total_minor,
+              (SELECT b.payment_status FROM v_supplier_bills b
+               WHERE b.goods_receipt_id = g.goods_receipt_id) AS payment_status
        ${from}
        ${whereSql}
        ORDER BY occurred_at DESC, g.goods_receipt_id DESC
@@ -651,7 +655,8 @@ export class PurchaseRepository extends Repository {
         supplierInvoiceNumber: row.supplier_invoice_number,
         occurredAt: row.occurred_at,
         lineCount: row.line_count,
-        totalMinor: row.total_minor
+        totalMinor: row.total_minor,
+        paymentStatus: row.payment_status
       }))
     }
   }

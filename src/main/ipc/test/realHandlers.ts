@@ -37,6 +37,7 @@ export function createRealIpc(bed: Testbed): IpcHarness & { handlers: HandlerMap
     printing: bed.printingService,
     suppliers: bed.supplierService,
     purchases: bed.purchaseService,
+    supplierAccounts: bed.supplierAccountService,
     expenses: bed.expenseService,
     customers: bed.customerService,
     returns: bed.returnService,

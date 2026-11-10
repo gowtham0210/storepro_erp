@@ -35,7 +35,7 @@ import { useSettled } from '../lib/useSettled'
 import { CostHistoryDialog } from '../purchasing/CostHistoryDialog'
 import { PurchaseOrderDetailDialog, PurchaseOrderDialog } from '../purchasing/OrderDialogs'
 import { GoodsReceiptDetailDialog, GoodsReceiptDialog } from '../purchasing/ReceiptDialogs'
-import { ORDER_STATUS, RECEIPT_STATUS } from '../purchasing/status'
+import { BILL_PAYMENT_STATUS, ORDER_STATUS, RECEIPT_STATUS } from '../purchasing/status'
 import { useStoreTimeZone } from '../store/storeContext'
 
 const PAGE_SIZE = 50
@@ -194,6 +194,18 @@ export default function PurchasesPage(): React.JSX.Element {
       cell: (r) => (
         <Badge tone={RECEIPT_STATUS[r.status].tone}>{RECEIPT_STATUS[r.status].label}</Badge>
       )
+    },
+    {
+      id: 'payment',
+      header: 'Payment',
+      cell: (r) =>
+        r.paymentStatus ? (
+          <Badge tone={BILL_PAYMENT_STATUS[r.paymentStatus].tone}>
+            {BILL_PAYMENT_STATUS[r.paymentStatus].label}
+          </Badge>
+        ) : (
+          <span className="text-fg-muted">–</span>
+        )
     }
   ]
 

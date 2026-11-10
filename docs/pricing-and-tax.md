@@ -93,3 +93,20 @@ The following rules are implemented as defaults for Indian grocery/retail stores
    is computed (CGST Act s. 15(3)(a): discount shown on the invoice itself).
 4. **Cess base.** Compensation cess (`CESS`) is computed on the same taxable value as CGST and SGST,
    never compounded on top of GST.
+
+## Release 1.1 decision: configurable pricing (R11-04)
+
+Decided 2026-10-22 for Release 1.1. Not built yet (tasks `M10-08` to `M10-17`).
+
+All four kinds of price rule are in scope:
+
+- **Price lists** (for example Wholesale), assigned to a customer.
+- **Quantity prices** ("10 or more at this price").
+- **Scheduled prices:** a new selling price that starts on a date.
+- **Offers** on a product or category for a period.
+
+**Order of choice** for a line: the customer's price list, then a quantity price, then a date
+window, then the catalogue price. The result is **worked out before** the bill is calculated, so
+`calculateBill`, tax, rounding and the role discount limits are unchanged. Offers do not stack
+unless the store allows it. A sale keeps the price it was made at, and reprints show it.
+Changing a price needs `price.manage`; a price below cost shows a warning.

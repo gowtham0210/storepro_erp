@@ -6,7 +6,13 @@ import type { Database } from './database'
 export type Row = Record<string, SQLInputValue>
 
 export type DocumentType =
-  'sale_invoice' | 'sale_return' | 'purchase_order' | 'goods_receipt' | 'stock_adjustment'
+  | 'sale_invoice'
+  | 'sale_return'
+  | 'purchase_order'
+  | 'goods_receipt'
+  | 'stock_adjustment'
+  | 'supplier_payment'
+  | 'supplier_credit_note'
 
 const IDENTIFIER = /^[a-z][a-z0-9_]*$/
 

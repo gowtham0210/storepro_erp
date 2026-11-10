@@ -26,6 +26,52 @@ describe('audit descriptions for purchases, expenses, customers and returns (M15
       'Anand Wholesale: phone from nothing to 044 2345 6789'
     ],
     [
+      'supplier.opening_balance_set',
+      { name: 'Anand Wholesale', amount: '₹12,500.00', owedBy: 'store', asOf: '2026-10-01' },
+      '₹12,500.00 owed to Anand Wholesale as of 2026-10-01'
+    ],
+    [
+      'supplier.opening_balance_reversed',
+      {
+        name: 'Anand Wholesale',
+        amount: '₹750.00',
+        owedBy: 'supplier',
+        asOf: '2026-10-01',
+        reason: 'Typed the wrong amount'
+      },
+      '₹750.00 Anand Wholesale owed the store as of 2026-10-01 — Typed the wrong amount'
+    ],
+    [
+      'supplier.payment_recorded',
+      {
+        paymentNumber: 'PV000001',
+        supplier: 'Anand Wholesale',
+        amount: '₹5,000.00',
+        method: 'Cheque',
+        paidOn: '2026-10-18',
+        reference: '004512',
+        balanceAfter: '₹7,500.00'
+      },
+      'PV000001 · Anand Wholesale · ₹5,000.00 by Cheque (004512) on 2026-10-18'
+    ],
+    [
+      'supplier.payment_allocated',
+      {
+        paymentNumber: 'PV000001',
+        supplier: 'Anand Wholesale',
+        bills: [
+          { receipt: 'GRN000004', amount: '₹3,000.00' },
+          { receipt: 'GRN000007', amount: '₹500.00' }
+        ]
+      },
+      'PV000001 · Anand Wholesale · against GRN000004 ₹3,000.00, GRN000007 ₹500.00'
+    ],
+    [
+      'supplier.payment_allocated',
+      { paymentNumber: 'PV000001', supplier: 'Anand Wholesale', bills: [] },
+      'PV000001 · Anand Wholesale · all on account'
+    ],
+    [
       'purchase_order.created',
       {
         orderNumber: 'PO000001',

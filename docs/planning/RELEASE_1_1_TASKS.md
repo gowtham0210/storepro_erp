@@ -6,7 +6,7 @@
 **Task ID format:** `M<module>-<nn>`, with module numbers from MODULES.md. Numbers continue after the MVP tasks, so `M15-08` is the first new Suppliers & Purchases task (the MVP ended at `M15-07`). `R11-nn` is for release-wide work that belongs to no single module.
 **Size (rough estimate for one developer):** S = up to 1 day · M = 2–3 days · L = 4–5 days. Sizes are planning placeholders and should be re-estimated by the team.
 
-**Status:** Not started. The Phase 7 (MVP release readiness) tasks that are still open (M30-05, M30-10, DOC-01, PILOT-01 and the real code-signing certificate) are **on hold**, and are not part of this file. Release 1.1 is built on top of the MVP code in `main`.
+**Status (2026-11-10):** Phase 8 is done except the release branch (`R11-07`). Phase 9 has started: `M15-08` to `M15-11` are done. Phases 10 to 12 are not started. The Phase 7 (MVP release readiness) tasks that are still open (M30-05, M30-10, DOC-01, PILOT-01 and the real code-signing certificate) are **on hold**, and are not part of this file. Release 1.1 is built on top of the MVP code in `main`.
 
 ---
 
@@ -19,7 +19,7 @@ These keep the new work consistent with the MVP's design. They are not tasks.
 - **Append-only history.** Credit, payments, repayments, credit notes and price changes are never edited or deleted. A mistake is fixed by a **reversing entry** that points at the original.
 - **One transaction per business event.** A credit sale, a repayment, a supplier payment, an exchange: each saves all its rows and its audit entry in one transaction, with an injected-failure test (as in `M15-07`, `M16-07`).
 - **Permission + audit on everything** that moves money or changes a price (`M06`, `M07`). Cashiers needing a manager's approval use the existing approval flow.
-- **Migrations are forward-only.** Release 1.1 adds migrations `0008` onwards. Each new migration gets an upgrade test from the previous version (`M30-09` pattern).
+- **Migrations are forward-only.** Release 1.1 adds migrations `0008` onwards: `0008` is the new permissions, then supplier dues (`0009`), customer credit (`0010`) and pricing (`0011`). Each new migration gets an upgrade test from the previous version (`M30-09` pattern).
 - **Credit is not cash.** A sale on credit, a repayment and a supplier payment must never be mixed into "cash received" in reports (FR-082).
 
 ---
@@ -37,10 +37,18 @@ Settle the open questions first. Everything after this phase depends on the answ
 | R11-03 | Decide the returns policy: return window (days), returns without an invoice (allowed? with what limit?), refund to store credit vs. cash, restocking fee (default: none) | — | S |
 | R11-04 | Decide the pricing scope: price lists, customer-specific prices, quantity slabs, date-limited offers, rounding of derived prices. Cut anything that is not asked for by a pilot store | — | S |
 | R11-05 | Design note `docs/ledgers.md`: the shared append-only **party ledger** pattern used by customers and suppliers (entry types, sign convention, reversal rule, derived balance view, opening balance) | R11-01, R11-02 | M |
-| R11-06 | Add new permissions to the registry (`credit.sell`, `credit.collect`, `credit.limit.override`, `supplier.pay`, `purchase.return`, `return.noinvoice`, `price.manage`, `report.profit`) and map them to roles; update `docs/permissions.md` and the access-control test that lists every channel | M06-03 | S |
-| R11-07 | Version bump to `1.1.0`, release branch, changelog file | — | S |
+| R11-06 | Add new permissions to the registry (`credit.sell`, `credit.collect`, `credit.override`, `supplier.pay`, `purchase.return`, `return.noinvoice`, `price.manage`, `report.profit`) and map them to roles; update `docs/permissions.md` and the access-control test that lists every channel | M06-03 | S |
+| R11-07 | Version bump to `1.1.0`, release branch, changelog file (`CHANGELOG.md`) | — | S |
 
 **Done when:** every decision above is written down, the ledger design is reviewed, and the new permissions exist with tests.
+
+**Status (2026-10-22):** R11-01 to R11-07 are done, except the release branch, which is left until you want one.
+
+- **Decisions (R11-01 to R11-04):** credit is per customer with a limit and a manager override and no interest; supplier payments may be cash, UPI, bank transfer or cheque, part-paid or on account, with no early-payment discount; returns have a 7-day window with manager override, no-invoice returns for managers only up to an owner-set limit (off until set), and refund to store credit; pricing covers price lists, quantity prices, scheduled prices and offers. Each is written in the module's doc (`customers.md`, `purchasing.md`, `returns.md`, `pricing-and-tax.md`).
+- **Ledger design (R11-05):** `docs/ledgers.md`. Balances are derived from entries, never stored. The ledgers read the source documents (sales, goods receipts, returns), and only the new money events get new tables. Reversal, not edit. Credit is never counted as cash collected.
+- **Permissions (R11-06):** migration `0008` adds the eight permissions; `docs/permissions.md` has the new rows. Administrators and managers hold all of them, cashiers hold `credit.sell` and `credit.collect`, inventory operators none. The role test, the catalogue test and the migration tests (`upgrade.test.ts`, `backupService.test.ts`) were updated, and all 725 tests pass.
+- **Version (R11-07):** `package.json` and the lock file are at `1.1.0`, and `CHANGELOG.md` is new.
+- **Naming changed from the plan:** the permission `credit.limit.override` became `credit.override`, because the catalogue test allows only one dot in a code.
 
 ---
 
@@ -52,7 +60,7 @@ FR-064: track recorded supplier payments and outstanding balances. Built first b
 
 | ID | Task | Depends on | Size |
 |---|---|---|---|
-| M15-08 | Migration `0008`: `supplier_payments`, `supplier_payment_allocations`, `supplier_credit_notes` (+ lines), and the view `v_supplier_ledger` / `v_supplier_balances` (posted receipts − payments − credit notes + opening balance) | R11-05, M02-09 | L |
+| M15-08 | Migration `0009`: `supplier_payments`, `supplier_payment_allocations`, `supplier_credit_notes` (+ lines), `supplier_ledger_entries` (opening, adjustment, reversal), and the views `v_supplier_ledger` / `v_supplier_balances` (posted receipts − payments − credit notes + opening balance) | R11-05, M02-09 | L |
 | M15-09 | Supplier opening balance: enter what is already owed at go-live, once per supplier, audited | M15-08 | S |
 | M15-10 | Supplier payment service: record a payment (method, reference, date, note) as one append-only entry; permission `supplier.pay`; audit | M15-08, M12-01, R11-06 | M |
 | M15-11 | Allocate a payment to one or more bills, or leave it **on account**; a bill shows paid / part-paid / unpaid (derived, never stored); over-allocation blocked | M15-10 | M |
@@ -67,6 +75,15 @@ FR-064: track recorded supplier payments and outstanding balances. Built first b
 
 **Done when:** an owner can see who they owe, how much and since when, record a payment against a bill or on account, return goods to a supplier, and print a statement, with the balance always agreeing with the entries.
 
+**Status (2026-11-10):** `M15-08` to `M15-11` are done. `M15-12` to `M15-19` are not started.
+
+- **M15-08:** migration `0009` adds the five tables, their rules and the views, described in `docs/ledgers.md` §12. Tests are in `src/main/db/supplierLedger.test.ts`, with an upgrade test from schema 8 in `upgrade.test.ts`.
+- **M15-09:** an opening balance can be entered once per supplier from **Stock → Suppliers**, and removed with a reason so a corrected one can be entered (`docs/purchasing.md` §9). It needs `supplier.pay`. Removing it does not ask for a second person's approval, because only managers and administrators hold `supplier.pay`.
+- **M15-10:** `recordPayment` and `listPayments` in `SupplierAccountService`, with the channels `suppliers:record-payment` and `suppliers:list-payments` and the audit action `supplier.payment_recorded` (`docs/purchasing.md` §10). There is no screen yet; the **Pay supplier** action is `M15-17`. A cheque needs its number. Migration `0009` gained `supplier_payments.request_key`, so a repeated save records a payment once.
+- **M15-11:** a payment can be set against bills when it is recorded or later (`suppliers:set-payment-allocations` replaces the set); `suppliers:list-bills` lists bills with what is still owed; **Purchases → Goods received** has a **Payment** column (unpaid, part-paid, paid). Over-payment of a bill and over-allocation of a payment are refused. Audit action `supplier.payment_allocated` (`docs/purchasing.md` §11). Choosing bills on screen comes with `M15-17`.
+- **Added beyond the task text:** the view `v_supplier_bills` (paid, part-paid, unpaid), and two document number sequences (`PV` for payment vouchers, `SCN` for supplier credit notes).
+- **Left for later tasks:** the stock movement for returned goods (`M15-13`), setting a credit note against a bill (`M15-14`), and due dates (`M15-15`). These may still change migration `0009`, because Release 1.1 has not been released.
+
 ---
 
 ## Phase 10 — Customer Credit
@@ -77,8 +94,8 @@ FR-082: credit transactions and repayments are recorded as such, never treated a
 
 | ID | Task | Depends on | Size |
 |---|---|---|---|
-| M17-04 | Migration `0009`: `customer_credit_entries` (sale on credit, repayment, reversal, adjustment, opening balance), `customer_credit_limit`, view `v_customer_balances`; extend `payment_methods` with a `credit` (on account) kind | R11-05, M12-01 | L |
-| M17-05 | Credit limit and "allow credit" flag per customer; store-wide default; limit cannot be set without `credit.limit.override` | M17-04, R11-06 | S |
+| M17-04 | Migration `0010`: `customer_receipts` (repayments) and `customer_receipt_allocations`, `customer_credit_entries` (opening, adjustment, reversal), credit limit and allow-credit flag on customers, views `v_customer_ledger` / `v_customer_balances`; extend `payment_methods` with a `credit` (on account) kind and `return_refunds` with the same (see `docs/ledgers.md`) | R11-05, M12-01 | L |
+| M17-05 | Credit limit and "allow credit" flag per customer; store-wide default; limit cannot be set without `credit.override` | M17-04, R11-06 | S |
 | M17-06 | Customer opening balance: enter what is already owed at go-live, once per customer, audited | M17-04 | S |
 | M17-07 | **Pay on credit** at the counter: a customer must be attached; the unpaid part of the bill goes on the customer's account; works in a split with cash/UPI; saved atomically with the sale | M17-04, M11-12, M12-02 | L |
 | M17-08 | Limit check at checkout: block, or ask a manager to approve, when the new balance would pass the limit; show balance and headroom on the bill | M17-07, M17-05 | M |
@@ -119,7 +136,7 @@ Scope depends on `R11-04`. The items below are the usual set; cut what the pilot
 
 | ID | Task | Depends on | Size |
 |---|---|---|---|
-| M10-08 | Migration `0010`: `price_lists`, `price_list_items` (variant, price, optional from/to date, optional minimum quantity), `customers.price_list_id`; default list is the catalogue selling price | R11-04, M09-02 | L |
+| M10-08 | Migration `0011`: `price_lists`, `price_list_items` (variant, price, optional from/to date, optional minimum quantity), `customers.price_list_id`; default list is the catalogue selling price | R11-04, M09-02 | L |
 | M10-09 | Price resolution as a pure function in `src/shared/pricing.ts`: customer's list → quantity slab → date window → catalogue price; the **same function** is used by billing, the screen and tests | M10-08, M10-02 | M |
 | M10-10 | Price list management screen: create/edit/archive a list, add items, bulk-set a percentage over or under the catalogue price, and import from CSV; permission `price.manage`; audit | M10-08, M22-02 | L |
 | M10-11 | Assign a price list to a customer (e.g. Wholesale); show the list name on the bill and in the invoice history | M10-09, M17-01 | S |

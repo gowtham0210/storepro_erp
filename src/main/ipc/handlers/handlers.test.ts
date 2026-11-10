@@ -13,6 +13,7 @@ import type { PaymentService } from '../../payments/paymentService'
 import type { PricingService } from '../../pricing/pricingService'
 import type { PrintingService } from '../../printing/printingService'
 import type { PurchaseService } from '../../purchasing/purchaseService'
+import type { SupplierAccountService } from '../../purchasing/supplierAccountService'
 import type { SupplierService } from '../../purchasing/supplierService'
 import type { ReportService } from '../../reports/reportService'
 import type { ReturnService } from '../../returns/returnService'
@@ -62,6 +63,7 @@ function setup() {
     printing: {} as PrintingService,
     suppliers: {} as SupplierService,
     purchases: {} as PurchaseService,
+    supplierAccounts: {} as SupplierAccountService,
     expenses: {} as ExpenseService,
     customers: {} as CustomerService,
     returns: {} as ReturnService,

@@ -6,3 +6,6 @@ docs/planning
 playwright-report
 test-results
 coverage
+launch-video/out
+launch-video/node_modules
+launch-video/assets

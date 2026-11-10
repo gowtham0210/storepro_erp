@@ -20,7 +20,8 @@ export const PERMISSION_GROUPS = [
       { code: 'discount.apply', description: 'Give discounts within the store limit' },
       { code: 'discount.override', description: 'Give discounts above the store limit' },
       { code: 'price.override', description: "Change an item's price on a bill" },
-      { code: 'return.create', description: 'Take returns and give refunds' }
+      { code: 'return.create', description: 'Take returns and give refunds' },
+      { code: 'return.noinvoice', description: 'Take returns without an invoice' }
     ]
   },
   {
@@ -28,7 +29,10 @@ export const PERMISSION_GROUPS = [
     label: 'Customers',
     permissions: [
       { code: 'customer.view', description: 'View customers' },
-      { code: 'customer.manage', description: 'Add and edit customers' }
+      { code: 'customer.manage', description: 'Add and edit customers' },
+      { code: 'credit.sell', description: 'Sell on credit to customers' },
+      { code: 'credit.collect', description: 'Record customer repayments' },
+      { code: 'credit.override', description: "Sell on credit above a customer's limit" }
     ]
   },
   {
@@ -38,7 +42,8 @@ export const PERMISSION_GROUPS = [
       { code: 'product.view', description: 'View products and prices' },
       { code: 'product.manage', description: 'Add and edit products and prices' },
       { code: 'inventory.view', description: 'View stock levels and movements' },
-      { code: 'stock.adjust', description: 'Adjust stock quantities' }
+      { code: 'stock.adjust', description: 'Adjust stock quantities' },
+      { code: 'price.manage', description: 'Manage price lists, quantity prices and offers' }
     ]
   },
   {
@@ -48,7 +53,12 @@ export const PERMISSION_GROUPS = [
       { code: 'purchase.view', description: 'View purchases' },
       { code: 'purchase.manage', description: 'Record purchases and goods received' },
       { code: 'supplier.view', description: 'View suppliers' },
-      { code: 'supplier.manage', description: 'Add and edit suppliers' }
+      { code: 'supplier.manage', description: 'Add and edit suppliers' },
+      { code: 'supplier.pay', description: 'Record payments to suppliers' },
+      {
+        code: 'purchase.return',
+        description: 'Return goods to suppliers and record credit notes'
+      }
     ]
   },
   {
@@ -57,7 +67,8 @@ export const PERMISSION_GROUPS = [
     permissions: [
       { code: 'expense.view', description: 'View expenses' },
       { code: 'expense.manage', description: 'Record expenses' },
-      { code: 'report.view', description: 'View reports and the dashboard' }
+      { code: 'report.view', description: 'View reports and the dashboard' },
+      { code: 'report.profit', description: 'View profit and margin reports' }
     ]
   },
   {

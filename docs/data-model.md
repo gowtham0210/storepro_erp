@@ -82,20 +82,21 @@ erDiagram
   product_variants ||--o{ stock_adjustment_items : ""
 ```
 
-| Area                | Tables                                                                                                                      |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Reference           | `currencies`, `business_types`, `modules`, `units`, `tax_components`, `adjustment_reasons`                                  |
-| Store configuration | `businesses` (single row), `enabled_modules`, `app_settings`, `document_sequences`                                          |
-| Access              | `roles`, `permissions`, `role_permissions`, `users`, `login_throttles`, `audit_logs`                                        |
-| Catalogue           | `categories`, `tax_classes`, `products`, `product_variants`, `barcodes`                                                     |
-| Parties             | `customers`, `suppliers`                                                                                                    |
-| Selling             | `payment_methods`, `sales`, `sale_items`, `sale_item_taxes`, `sale_payments`, `sale_voids`, `held_bills`, `held_bill_items` |
-| Returns             | `sale_returns`, `sale_return_items`, `sale_return_item_taxes`, `return_refunds`                                             |
-| Purchasing          | `purchase_orders`, `purchase_order_items`, `goods_receipts`, `goods_receipt_purchase_orders`, `goods_receipt_items`         |
-| Stock               | `stock_adjustments`, `stock_adjustment_items` (movements are the view `v_inventory_movements`)                              |
-| Expenses            | `expense_categories`, `expenses`                                                                                            |
-| Backup              | `backup_runs` (configuration in `app_settings` under `backupsettings`)                                                      |
-| Schema              | `schema_migrations` (managed by the migration runner)                                                                       |
+| Area                | Tables                                                                                                                                                                                                       |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Reference           | `currencies`, `business_types`, `modules`, `units`, `tax_components`, `adjustment_reasons`                                                                                                                   |
+| Store configuration | `businesses` (single row), `enabled_modules`, `app_settings`, `document_sequences`                                                                                                                           |
+| Access              | `roles`, `permissions`, `role_permissions`, `users`, `login_throttles`, `audit_logs`                                                                                                                         |
+| Catalogue           | `categories`, `tax_classes`, `products`, `product_variants`, `barcodes`                                                                                                                                      |
+| Parties             | `customers`, `suppliers`                                                                                                                                                                                     |
+| Selling             | `payment_methods`, `sales`, `sale_items`, `sale_item_taxes`, `sale_payments`, `sale_voids`, `held_bills`, `held_bill_items`                                                                                  |
+| Returns             | `sale_returns`, `sale_return_items`, `sale_return_item_taxes`, `return_refunds`                                                                                                                              |
+| Purchasing          | `purchase_orders`, `purchase_order_items`, `goods_receipts`, `goods_receipt_purchase_orders`, `goods_receipt_items`                                                                                          |
+| Supplier dues       | `supplier_payments`, `supplier_payment_allocations`, `supplier_credit_notes`, `supplier_credit_note_items`, `supplier_ledger_entries` (balances are the views `v_supplier_ledger` and `v_supplier_balances`) |
+| Stock               | `stock_adjustments`, `stock_adjustment_items` (movements are the view `v_inventory_movements`)                                                                                                               |
+| Expenses            | `expense_categories`, `expenses`                                                                                                                                                                             |
+| Backup              | `backup_runs` (configuration in `app_settings` under `backupsettings`)                                                                                                                                       |
+| Schema              | `schema_migrations` (managed by the migration runner)                                                                                                                                                        |
 
 ### Mapping to the PRD (§8)
 
@@ -302,6 +303,14 @@ Migrations so far:
 - 0007: backup. Adds `backup_runs` to record manual, scheduled, and pre-restore backup runs,
   their SHA-256 checksums, schema versions, and failure alerts (M20-01..M20-06). See
   [`backup-and-recovery.md`](backup-and-recovery.md).
+- 0008: Release 1.1 permissions. Adds the eight permissions for credit, supplier payments,
+  returns, pricing and profit reports, and grants them to roles (data only). See
+  [`permissions.md`](permissions.md).
+- 0009: supplier dues (M15-08). Adds `supplier_payments`, `supplier_payment_allocations`,
+  `supplier_credit_notes`, `supplier_credit_note_items` and `supplier_ledger_entries`, the views
+  `v_supplier_bills`, `v_supplier_ledger_entries`, `v_supplier_ledger` and `v_supplier_balances`,
+  and rebuilds `document_sequences` to allow the `supplier_payment` (`PV`) and
+  `supplier_credit_note` (`SCN`) document types. See [`ledgers.md`](ledgers.md) §12.
 
 Store setup (M03) needed no migration: `businesses` already held every field. Its single row
 existing is what "set up" means, and `region_code` holds the ISO 3166-2 subdivision code (`TN`).

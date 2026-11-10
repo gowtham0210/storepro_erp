@@ -892,6 +892,127 @@ export interface SupplierListPage {
   total: number
 }
 
+/** M15-09: what was already owed when the store started recording purchases here. */
+export interface SupplierOpeningBalance {
+  supplierLedgerEntryId: number
+  supplierId: number
+  /** Positive: the store owes the supplier. Negative: the supplier owes the store. */
+  amountMinor: number
+  /** The business date the amount was owed on. */
+  asOfDate: string
+  recordedAt: number
+  recordedByName: string
+}
+
+export interface SupplierOpeningBalanceInput {
+  supplierId: number
+  /** Positive: the store owes the supplier. Negative: the supplier owes the store. Never zero. */
+  amountMinor: number
+  asOfDate: string
+}
+
+export interface SupplierOpeningBalanceReversal {
+  supplierId: number
+  reason: string
+}
+
+/** How suppliers are paid (R11-02). Not the counter's payment methods. */
+export type SupplierPaymentMethod = 'cash' | 'upi' | 'bank_transfer' | 'cheque'
+
+/** M15-10: a payment to a supplier. Never edited; a mistake is reversed (M15-12). */
+export interface SupplierPaymentInput {
+  /** From the screen, once per payment form: a repeated save returns the payment already recorded. */
+  requestKey: string
+  supplierId: number
+  amountMinor: number
+  method: SupplierPaymentMethod
+  /** The business date the money was paid (a cheque: the day it was written). */
+  paidOn: string
+  /** UPI or bank reference, or cheque number. Required for a cheque. */
+  reference: string | null
+  note: string | null
+  /** M15-11: bills to set it against now. Leave out or [] to keep it on account. */
+  allocations?: SupplierPaymentAllocationInput[] | undefined
+}
+
+export interface SupplierPayment {
+  supplierPaymentId: number
+  paymentNumber: string
+  supplierId: number
+  supplierName: string
+  paidOn: string
+  paidAt: number
+  method: SupplierPaymentMethod
+  amountMinor: number
+  reference: string | null
+  note: string | null
+  recordedAt: number
+  recordedByName: string
+  /** Set against bills; the rest of the amount is on account. */
+  allocatedMinor: number
+  reversed: boolean
+}
+
+/** M15-11: how much of a bill payments have settled. Worked out, never stored. */
+export type SupplierBillPaymentStatus = 'unpaid' | 'part_paid' | 'paid'
+
+/** A posted goods receipt, seen as a bill to pay. */
+export interface SupplierBill {
+  goodsReceiptId: number
+  receiptNumber: string
+  supplierInvoiceNumber: string | null
+  supplierInvoiceDate: string | null
+  postedAt: number
+  totalMinor: number
+  /** Set against it by payments that have not been reversed. */
+  paidMinor: number
+  outstandingMinor: number
+  paymentStatus: SupplierBillPaymentStatus
+}
+
+export interface SupplierBillListFilter {
+  supplierId: number
+  /** 'outstanding' (default): only bills with something still to pay. */
+  status?: 'outstanding' | 'all' | undefined
+}
+
+export interface SupplierPaymentAllocationInput {
+  goodsReceiptId: number
+  amountMinor: number
+}
+
+export interface SupplierPaymentAllocation extends SupplierPaymentAllocationInput {
+  receiptNumber: string
+  supplierInvoiceNumber: string | null
+}
+
+/** M15-11: the bills a payment settles. Replaces what was set before; [] leaves it all on account. */
+export interface SupplierPaymentAllocationUpdate {
+  supplierPaymentId: number
+  allocations: SupplierPaymentAllocationInput[]
+}
+
+export interface SupplierPaymentDetail extends SupplierPayment {
+  allocations: SupplierPaymentAllocation[]
+}
+
+export interface SupplierPaymentResult {
+  payment: SupplierPaymentDetail
+  /** What the store owes the supplier after this payment; negative if the supplier owes the store. */
+  balanceMinor: number
+}
+
+export interface SupplierPaymentListFilter {
+  supplierId: number
+  offset?: number | undefined
+  limit?: number | undefined
+}
+
+export interface SupplierPaymentListPage {
+  items: SupplierPayment[]
+  total: number
+}
+
 export type PurchaseOrderStatus = 'draft' | 'confirmed' | 'closed' | 'cancelled'
 export type PurchaseOrderStatusFilter = 'all' | PurchaseOrderStatus
 export type GoodsReceiptStatus = 'draft' | 'posted'
@@ -1047,6 +1168,8 @@ export interface GoodsReceiptListItem {
   occurredAt: number
   lineCount: number
   totalMinor: number
+  /** M15-11: whether payments have settled it. Null for a draft, which is not a bill yet. */
+  paymentStatus: SupplierBillPaymentStatus | null
 }
 
 export interface GoodsReceiptListPage {
@@ -1838,6 +1961,23 @@ export interface IpcContract {
     input: { supplierId: number; active: boolean }
     output: SupplierSummary
   }
+  'suppliers:get-opening-balance': {
+    input: { supplierId: number }
+    output: SupplierOpeningBalance | null
+  }
+  'suppliers:set-opening-balance': {
+    input: SupplierOpeningBalanceInput
+    output: SupplierOpeningBalance
+  }
+  'suppliers:reverse-opening-balance': { input: SupplierOpeningBalanceReversal; output: void }
+  'suppliers:record-payment': { input: SupplierPaymentInput; output: SupplierPaymentResult }
+  'suppliers:list-payments': { input: SupplierPaymentListFilter; output: SupplierPaymentListPage }
+  'suppliers:get-payment': { input: { supplierPaymentId: number }; output: SupplierPaymentDetail }
+  'suppliers:list-bills': { input: SupplierBillListFilter; output: SupplierBill[] }
+  'suppliers:set-payment-allocations': {
+    input: SupplierPaymentAllocationUpdate
+    output: SupplierPaymentDetail
+  }
   'purchases:list-orders': { input: PurchaseOrderListFilter; output: PurchaseOrderListPage }
   'purchases:get-order': { input: { purchaseOrderId: number }; output: PurchaseOrderDetail }
   'purchases:save-order': { input: PurchaseOrderInput; output: PurchaseOrderDetail }
@@ -1894,12 +2034,15 @@ export interface IpcContract {
   'reports:stock-movements': { input: StockMovementsFilter; output: StockMovementsReport }
   'reports:purchases': { input: PurchasesReportFilter; output: PurchasesReport }
   'reports:expenses': { input: { from: string; to: string }; output: ExpensesReport }
-  'reports:export': { input: ReportExportRequest; output: ReportExportResult },
+  'reports:export': { input: ReportExportRequest; output: ReportExportResult }
   'backup:get-status': { input: void; output: BackupStatus }
   'backup:set-config': { input: BackupConfig; output: BackupStatus }
   'backup:pick-folder': { input: void; output: string | null }
   'backup:pick-file': { input: void; output: string | null }
-  'backup:create': { input: { destinationDir?: string | null | undefined }; output: BackupRunSummary }
+  'backup:create': {
+    input: { destinationDir?: string | null | undefined }
+    output: BackupRunSummary
+  }
   'backup:validate': { input: { filePath: string }; output: BackupValidationResult }
   'backup:restore': { input: BackupRestoreInput; output: BackupRestoreResult }
   'import:products-template': { input: void; output: ProductImportTemplate }
@@ -1998,6 +2141,14 @@ const channelRegistry: Record<IpcChannel, true> = {
   'suppliers:create': true,
   'suppliers:update': true,
   'suppliers:set-active': true,
+  'suppliers:get-opening-balance': true,
+  'suppliers:set-opening-balance': true,
+  'suppliers:reverse-opening-balance': true,
+  'suppliers:record-payment': true,
+  'suppliers:list-payments': true,
+  'suppliers:get-payment': true,
+  'suppliers:list-bills': true,
+  'suppliers:set-payment-allocations': true,
   'purchases:list-orders': true,
   'purchases:get-order': true,
   'purchases:save-order': true,

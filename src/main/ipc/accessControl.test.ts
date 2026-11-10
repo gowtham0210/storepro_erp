@@ -183,6 +183,24 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
     }
   ],
   'suppliers:set-active': [{ supplierId: 1, active: false }],
+  'suppliers:get-opening-balance': [{ supplierId: 1 }],
+  'suppliers:set-opening-balance': [{ supplierId: 1, amountMinor: 50_000, asOfDate: '2026-10-01' }],
+  'suppliers:reverse-opening-balance': [{ supplierId: 1, reason: 'Typed the wrong amount' }],
+  'suppliers:record-payment': [
+    {
+      requestKey: 'access-test-1',
+      supplierId: 1,
+      amountMinor: 50_000,
+      method: 'cash',
+      paidOn: '2026-10-01',
+      reference: null,
+      note: null
+    }
+  ],
+  'suppliers:list-payments': [{ supplierId: 1 }],
+  'suppliers:get-payment': [{ supplierPaymentId: 1 }],
+  'suppliers:list-bills': [{ supplierId: 1 }],
+  'suppliers:set-payment-allocations': [{ supplierPaymentId: 1, allocations: [] }],
   'purchases:list-orders': [{}],
   'purchases:get-order': [{ purchaseOrderId: 1 }],
   'purchases:save-order': [

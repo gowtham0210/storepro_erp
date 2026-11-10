@@ -1,0 +1,34 @@
+# Changelog
+
+## 1.1.0 (in progress)
+
+Release 1.1 adds supplier dues, customer credit, enhanced returns and configurable pricing. The
+plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
+
+### Added
+
+- Phase 8 (decisions and foundations): the credit, supplier-payment, returns and pricing policies
+  are recorded in `docs/customers.md`, `docs/purchasing.md`, `docs/returns.md` and
+  `docs/pricing-and-tax.md`; the shared ledger design is in `docs/ledgers.md`.
+- Eight new permissions (migration `0008`): `credit.sell`, `credit.collect`, `credit.override`,
+  `supplier.pay`, `purchase.return`, `return.noinvoice`, `price.manage`, `report.profit`.
+- Supplier dues, database only so far (migration `0009`, task `M15-08`): tables for supplier
+  payments, payment allocations, supplier credit notes and ledger entries, and views that work
+  out each supplier's balance and each bill's paid state. See `docs/ledgers.md` §12.
+- Supplier opening balance (`M15-09`): enter what was already owed to a supplier, once, from
+  **Stock → Suppliers**. Remove it with a reason to correct it.
+- Supplier payments (`M15-10`): record money paid to a supplier by cash, UPI, bank transfer or
+  cheque, numbered `PV000001` onwards. Service and channels only; the screen comes with `M15-17`.
+- Setting supplier payments against bills (`M15-11`): a payment can settle one or more bills or
+  stay on account, and **Purchases → Goods received** shows each bill as unpaid, part-paid or
+  paid.
+
+### Changed
+
+- The app version is 1.1.0.
+
+## 0.1.0
+
+The MVP: billing, catalogue, inventory, purchases, returns, customers, expenses, reports, CSV
+import and export, and backup and restore. Release readiness (acceptance tests, user guide, pilot,
+hardware sign-off) is still open.

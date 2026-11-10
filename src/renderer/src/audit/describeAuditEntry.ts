@@ -277,6 +277,24 @@ export function describeAuditEntry(entry: AuditLogEntry): string {
     case 'supplier.archived':
     case 'supplier.restored':
       return text(d['name'] ?? subject)
+    case 'supplier.opening_balance_set':
+    case 'supplier.opening_balance_reversed': {
+      const who =
+        d['owedBy'] === 'supplier'
+          ? `${text(d['name'])} owed the store`
+          : `owed to ${text(d['name'])}`
+      return `${text(d['amount'])} ${who} as of ${text(d['asOf'])}${d['reason'] ? ` — ${text(d['reason'])}` : ''}`
+    }
+    case 'supplier.payment_recorded':
+      return `${text(d['paymentNumber'])} · ${text(d['supplier'])} · ${text(d['amount'])} by ${text(d['method'])}${d['reference'] ? ` (${text(d['reference'])})` : ''} on ${text(d['paidOn'])}`
+    case 'supplier.payment_allocated': {
+      const bills = Array.isArray(d['bills'])
+        ? (d['bills'] as { receipt?: unknown; amount?: unknown }[])
+            .map((b) => `${text(b.receipt)} ${text(b.amount)}`)
+            .join(', ')
+        : ''
+      return `${text(d['paymentNumber'])} · ${text(d['supplier'])} · ${bills ? `against ${bills}` : 'all on account'}`
+    }
     case 'supplier.updated':
       return `${text(d['name'] ?? subject)}: ${changes(d['changes'], SUPPLIER_FIELDS)}`
     case 'purchase_order.created':
@@ -321,9 +339,10 @@ export function describeAuditEntry(entry: AuditLogEntry): string {
     case 'backup.created':
       return `${text(d['fileName'])} · schema v${text(d['schemaVersion'])}`
     case 'backup.restored': {
-      const mig = Array.isArray(d['migrationsApplied']) && d['migrationsApplied'].length > 0
-        ? ` (upgraded from v${text(d['fromSchemaVersion'])} to v${text(d['toSchemaVersion'])})`
-        : ''
+      const mig =
+        Array.isArray(d['migrationsApplied']) && d['migrationsApplied'].length > 0
+          ? ` (upgraded from v${text(d['fromSchemaVersion'])} to v${text(d['toSchemaVersion'])})`
+          : ''
       return `From ${text(d['restoredFrom'])}${mig} · safety copy saved as ${text(d['safetyCopy'])}`
     }
     case 'data.products_imported':

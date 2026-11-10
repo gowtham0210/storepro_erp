@@ -113,3 +113,19 @@ and the credit, the refund due, how it was refunded, the reason), `return.printe
 - **Returns without an invoice.**
 - **Refund to store credit** (customer credit is P1).
 - **Returns reports** (M19).
+
+## 9. Release 1.1 decision: returns policy (R11-03)
+
+Decided 2026-10-22 for Release 1.1. Not built yet (tasks `M16-08` to `M16-16`).
+
+- **Return window:** 7 days from the sale (a store setting). A later return needs a manager's
+  approval, which is recorded. Products can be marked as not returnable.
+- **Returns without an invoice:** allowed for administrators and managers only
+  (`return.noinvoice`), with a reason, and only up to a **per-return value limit** set by the
+  owner. The limit starts **unset, which means these returns stay off** until the owner sets one.
+- **Refund to store credit:** allowed for a customer with an account. It adds to their account
+  instead of paying out (see [`ledgers.md`](ledgers.md) §6).
+- **Return on a credit sale:** the refund first lowers what the customer owes.
+- **Exchanges:** a return and a new bill on one screen, with one payment or refund for the
+  difference.
+- No restocking fee.

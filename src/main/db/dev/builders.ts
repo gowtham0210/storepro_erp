@@ -375,3 +375,142 @@ export function stockOnHand(db: Database, variantId: number): number {
     )?.q ?? 0
   )
 }
+
+export function insertSupplierPayment(
+  db: Database,
+  spec: {
+    paymentNumber: string
+    supplierId: number
+    userId: number
+    amountMinor: number
+    paidAt?: number
+    method?: 'cash' | 'upi' | 'bank_transfer' | 'cheque'
+    allocations?: { goodsReceiptId: number; amountMinor: number }[]
+  }
+): number {
+  return db.transaction(() => {
+    const paidAt = spec.paidAt ?? BASE_TIME + DAY_MS
+    const paymentId = db.run(
+      `INSERT INTO supplier_payments (payment_number, request_key, supplier_id, paid_at, method,
+         amount_minor, recorded_by_user_id, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        spec.paymentNumber,
+        `pay-${spec.paymentNumber}`,
+        spec.supplierId,
+        paidAt,
+        spec.method ?? 'cash',
+        spec.amountMinor,
+        spec.userId,
+        paidAt
+      ]
+    ).lastInsertRowid
+    for (const allocation of spec.allocations ?? []) {
+      insertSupplierPaymentAllocation(db, {
+        paymentId,
+        goodsReceiptId: allocation.goodsReceiptId,
+        amountMinor: allocation.amountMinor,
+        userId: spec.userId
+      })
+    }
+    return paymentId
+  })
+}
+
+export function insertSupplierPaymentAllocation(
+  db: Database,
+  spec: { paymentId: number; goodsReceiptId: number; amountMinor: number; userId: number }
+): number {
+  return db.run(
+    `INSERT INTO supplier_payment_allocations (supplier_payment_id, goods_receipt_id, amount_minor,
+       allocated_by_user_id, allocated_at) VALUES (?, ?, ?, ?, ?)`,
+    [spec.paymentId, spec.goodsReceiptId, spec.amountMinor, spec.userId, BASE_TIME + DAY_MS]
+  ).lastInsertRowid
+}
+
+export function insertSupplierCreditNote(
+  db: Database,
+  spec: {
+    creditNoteNumber: string
+    supplierId: number
+    userId: number
+    issuedAt?: number
+    lines: (
+      | { goodsReceiptItemId: number; quantityMilli: number; creditAmountMinor: number }
+      | { description: string; creditAmountMinor: number }
+    )[]
+  }
+): number {
+  return db.transaction(() => {
+    const issuedAt = spec.issuedAt ?? BASE_TIME + DAY_MS
+    const noteId = db.run(
+      `INSERT INTO supplier_credit_notes (credit_note_number, supplier_id, issued_at,
+         recorded_by_user_id, recorded_at) VALUES (?, ?, ?, ?, ?)`,
+      [spec.creditNoteNumber, spec.supplierId, issuedAt, spec.userId, issuedAt]
+    ).lastInsertRowid
+    spec.lines.forEach((line, index) => {
+      db.run(
+        `INSERT INTO supplier_credit_note_items (supplier_credit_note_id, line_number,
+           goods_receipt_item_id, quantity_milli, description, credit_amount_minor)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        'goodsReceiptItemId' in line
+          ? [
+              noteId,
+              index + 1,
+              line.goodsReceiptItemId,
+              line.quantityMilli,
+              null,
+              line.creditAmountMinor
+            ]
+          : [noteId, index + 1, null, null, line.description, line.creditAmountMinor]
+      )
+    })
+    return noteId
+  })
+}
+
+/** An opening balance or adjustment (`amountMinor`), or the reversal of one thing. */
+export function insertSupplierLedgerEntry(
+  db: Database,
+  spec: {
+    supplierId: number
+    userId: number
+    occurredAt?: number
+  } & (
+    | { kind: 'opening' | 'adjustment'; amountMinor: number }
+    | {
+        kind: 'reversal'
+        reverses: { paymentId: number } | { creditNoteId: number } | { entryId: number }
+      }
+  )
+): number {
+  const occurredAt = spec.occurredAt ?? BASE_TIME + 2 * DAY_MS
+  const reverses: { paymentId?: number; creditNoteId?: number; entryId?: number } =
+    spec.kind === 'reversal' ? spec.reverses : {}
+  return db.run(
+    `INSERT INTO supplier_ledger_entries (supplier_id, kind, occurred_at, amount_minor, reason,
+       reverses_supplier_payment_id, reverses_supplier_credit_note_id,
+       reverses_supplier_ledger_entry_id, recorded_by_user_id, recorded_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      spec.supplierId,
+      spec.kind,
+      occurredAt,
+      spec.kind === 'reversal' ? null : spec.amountMinor,
+      spec.kind === 'opening' ? null : 'Entered by mistake',
+      reverses.paymentId ?? null,
+      reverses.creditNoteId ?? null,
+      reverses.entryId ?? null,
+      spec.userId,
+      occurredAt
+    ]
+  ).lastInsertRowid
+}
+
+export function supplierBalance(db: Database, supplierId: number): number {
+  return (
+    db.get<{ b: number }>(
+      'SELECT balance_minor AS b FROM v_supplier_balances WHERE supplier_id = ?',
+      [supplierId]
+    )?.b ?? 0
+  )
+}

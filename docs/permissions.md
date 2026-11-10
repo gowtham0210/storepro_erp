@@ -63,23 +63,31 @@ always deliberate. Administrators can see this table in the app: **Users → Wha
 | Give discounts above the store limit              | `discount.override` |       ✓       |    ✓    |         |                    |
 | Change an item's price on a bill                  | `price.override`    |       ✓       |    ✓    |         |                    |
 | Take returns and give refunds                     | `return.create`     |       ✓       |    ✓    |         |                    |
+| Take returns without an invoice                   | `return.noinvoice`  |       ✓       |    ✓    |         |                    |
 | **Customers**                                     |                     |               |         |         |                    |
 | View customers                                    | `customer.view`     |       ✓       |    ✓    |    ✓    |                    |
 | Add and edit customers                            | `customer.manage`   |       ✓       |    ✓    |    ✓    |                    |
+| Sell on credit to customers                       | `credit.sell`       |       ✓       |    ✓    |    ✓    |                    |
+| Record customer repayments                        | `credit.collect`    |       ✓       |    ✓    |    ✓    |                    |
+| Sell on credit above a customer's limit           | `credit.override`   |       ✓       |    ✓    |         |                    |
 | **Products and stock**                            |                     |               |         |         |                    |
 | View products and prices                          | `product.view`      |       ✓       |    ✓    |    ✓    |         ✓          |
 | Add and edit products and prices                  | `product.manage`    |       ✓       |    ✓    |         |         ✓          |
 | View stock levels and movements                   | `inventory.view`    |       ✓       |    ✓    |    ✓    |         ✓          |
 | Adjust stock quantities                           | `stock.adjust`      |       ✓       |    ✓    |         |         ✓          |
+| Manage price lists, quantity prices and offers    | `price.manage`      |       ✓       |    ✓    |         |                    |
 | **Purchasing**                                    |                     |               |         |         |                    |
 | View purchases                                    | `purchase.view`     |       ✓       |    ✓    |         |         ✓          |
 | Record purchases and goods received               | `purchase.manage`   |       ✓       |    ✓    |         |         ✓          |
 | View suppliers                                    | `supplier.view`     |       ✓       |    ✓    |         |         ✓          |
 | Add and edit suppliers                            | `supplier.manage`   |       ✓       |    ✓    |         |         ✓          |
+| Record payments to suppliers                      | `supplier.pay`      |       ✓       |    ✓    |         |                    |
+| Return goods to suppliers and record credit notes | `purchase.return`   |       ✓       |    ✓    |         |                    |
 | **Expenses and reports**                          |                     |               |         |         |                    |
 | View expenses                                     | `expense.view`      |       ✓       |    ✓    |         |                    |
 | Record expenses                                   | `expense.manage`    |       ✓       |    ✓    |         |                    |
 | View reports and the dashboard                    | `report.view`       |       ✓       |    ✓    |         |                    |
+| View profit and margin reports                    | `report.profit`     |       ✓       |    ✓    |         |                    |
 | **Administration**                                |                     |               |         |         |                    |
 | Add users, change their roles and reset passwords | `user.manage`       |       ✓       |    ✓    |         |                    |
 | View store settings                               | `settings.view`     |       ✓       |    ✓    |         |                    |
@@ -89,6 +97,14 @@ always deliberate. Administrators can see this table in the app: **Users → Wha
 | Restore store data from a backup                  | `backup.restore`    |       ✓       |         |         |                    |
 | Export data to files                              | `data.export`       |       ✓       |    ✓    |         |                    |
 | Import data from files                            | `data.import`       |       ✓       |         |         |                    |
+
+**Release 1.1 permissions** (migration
+[`0008`](../src/main/db/migrations/0008_release_1_1_permissions.sql)) move money or change prices,
+so only administrators and managers hold them, with two exceptions: cashiers may **sell on credit**
+and **record repayments** at the counter. A credit sale above the customer's limit needs
+`credit.override`, which a manager approves for one request (section 5), as with discounts above the
+limit. Inventory operators receive none of them: paying a supplier, returning goods to a supplier
+and changing price lists stay with managers.
 
 Permissions for screens that don't exist yet (voids, stock adjustments, backups and so on) are
 in the catalogue now, so later modules only declare them on their handlers.

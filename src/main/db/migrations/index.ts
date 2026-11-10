@@ -6,6 +6,8 @@ import auditLog from './0004_audit_log.sql?raw'
 import catalogue from './0005_catalogue.sql?raw'
 import pricing from './0006_pricing.sql?raw'
 import backup from './0007_backup.sql?raw'
+import release11Permissions from './0008_release_1_1_permissions.sql?raw'
+import supplierDues from './0009_supplier_dues.sql?raw'
 
 /**
  * Every schema change, in order. Rules:
@@ -22,5 +24,7 @@ export const migrations: readonly Migration[] = [
   { version: 4, name: 'audit_log', sql: auditLog },
   { version: 5, name: 'catalogue', sql: catalogue },
   { version: 6, name: 'pricing', sql: pricing },
-  { version: 7, name: 'backup', sql: backup }
+  { version: 7, name: 'backup', sql: backup },
+  { version: 8, name: 'release_1_1_permissions', sql: release11Permissions },
+  { version: 9, name: 'supplier_dues', sql: supplierDues }
 ]

@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Pencil,
+  Wallet,
   Plus,
   Truck
 } from 'lucide-react'
@@ -35,12 +36,15 @@ import { invoke } from '../ipc/client'
 import { describeError } from '../lib/describeError'
 import { useSettled } from '../lib/useSettled'
 import { refreshSuppliers, SupplierDialog } from '../purchasing/SupplierDialog'
+import { SupplierOpeningBalanceDialog } from '../purchasing/SupplierOpeningBalanceDialog'
 
 const PAGE_SIZE = 50
 
-/** M15-01: the supplier list, with add, edit and archive. */
+/** M15-01: the supplier list, with add, edit and archive. M15-09: opening balances. */
 export default function SuppliersPage(): React.JSX.Element {
-  const canManage = useCan()('supplier.manage')
+  const can = useCan()
+  const canManage = can('supplier.manage')
+  const canPay = can('supplier.pay')
   const queryClient = useQueryClient()
   const toast = useToast()
   const confirm = useConfirm()
@@ -48,6 +52,7 @@ export default function SuppliersPage(): React.JSX.Element {
   const [search, setSearch] = useState(params.get('q') ?? '')
   const settledSearch = useSettled(search.trim())
   const [dialog, setDialog] = useState<{ supplier?: SupplierSummary } | null>(null)
+  const [openingFor, setOpeningFor] = useState<SupplierSummary | null>(null)
 
   const statusParam = params.get('status')
   const status: SupplierStatusFilter = SUPPLIER_STATUS_FILTERS.includes(
@@ -157,7 +162,7 @@ export default function SuppliersPage(): React.JSX.Element {
         )
     },
     { id: 'documents', header: 'Purchases', align: 'right', cell: (s) => s.documentCount },
-    ...(canManage
+    ...(canManage || canPay
       ? [
           {
             id: 'actions',
@@ -165,24 +170,39 @@ export default function SuppliersPage(): React.JSX.Element {
             align: 'right' as const,
             cell: (s: SupplierSummary) => (
               <span className="inline-flex gap-1" onClick={(event) => event.stopPropagation()}>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  icon={<Pencil />}
-                  aria-label={`Edit ${s.name}`}
-                  onClick={() => setDialog({ supplier: s })}
-                >
-                  Edit
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  icon={s.active ? <Archive /> : <ArchiveRestore />}
-                  aria-label={`${s.active ? 'Archive' : 'Restore'} ${s.name}`}
-                  onClick={() => void toggleActive(s)}
-                >
-                  {s.active ? 'Archive' : 'Restore'}
-                </Button>
+                {canPay && s.active && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon={<Wallet />}
+                    aria-label={`Opening balance for ${s.name}`}
+                    onClick={() => setOpeningFor(s)}
+                  >
+                    Opening balance
+                  </Button>
+                )}
+                {canManage && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon={<Pencil />}
+                    aria-label={`Edit ${s.name}`}
+                    onClick={() => setDialog({ supplier: s })}
+                  >
+                    Edit
+                  </Button>
+                )}
+                {canManage && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon={s.active ? <Archive /> : <ArchiveRestore />}
+                    aria-label={`${s.active ? 'Archive' : 'Restore'} ${s.name}`}
+                    onClick={() => void toggleActive(s)}
+                  >
+                    {s.active ? 'Archive' : 'Restore'}
+                  </Button>
+                )}
               </span>
             )
           }
@@ -285,6 +305,9 @@ export default function SuppliersPage(): React.JSX.Element {
       )}
 
       {dialog && <SupplierDialog supplier={dialog.supplier} onClose={() => setDialog(null)} />}
+      {openingFor && (
+        <SupplierOpeningBalanceDialog supplier={openingFor} onClose={() => setOpeningFor(null)} />
+      )}
     </>
   )
 }

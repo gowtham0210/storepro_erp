@@ -6,6 +6,16 @@ import { recordStartupEvents } from '../audit/startupEvents'
 import { createTestbed, OWNER } from '../auth/test/testbed'
 import { createTestLogger, useTempDir } from '../test/helpers'
 import { Database, STOREPRO_APPLICATION_ID } from './database'
+import {
+  insertBusiness,
+  insertGoodsReceipt,
+  insertProduct,
+  insertSupplier,
+  insertTaxClass,
+  insertUser,
+  stockOnHand,
+  supplierBalance
+} from './dev/builders'
 import { openStoreDatabase } from './index'
 import { checkIntegrity } from './integrity'
 import { migrate } from './migrator'
@@ -153,7 +163,7 @@ describe('Clean install, version upgrade, and Windows packaging (M30-09, M01-09)
     try {
       expect(migration.fromVersion).toBe(6)
       expect(migration.toVersion).toBe(migrations.at(-1)!.version)
-      expect(migration.applied).toEqual([7])
+      expect(migration.applied).toEqual(migrations.slice(6).map((m) => m.version))
       expect(migration.backupPath).toBeTruthy()
       expect(existsSync(migration.backupPath!)).toBe(true)
 
@@ -186,12 +196,91 @@ describe('Clean install, version upgrade, and Windows packaging (M30-09, M01-09)
       // Verify new v7 features work on the upgraded database
       const backupRun = v7Bed.backupService.createBackup(v7Actor, { destinationDir: backupDir })
       expect(backupRun.status).toBe('succeeded')
-      expect(backupRun.schemaVersion).toBe(7)
+      expect(backupRun.schemaVersion).toBe(migrations.at(-1)!.version)
 
       const fullCheck = checkIntegrity(upgradedDb, 'full')
       expect(fullCheck.ok).toBe(true)
     } finally {
       upgradedDb.close()
+    }
+  })
+
+  it('M15-08 (upgrade v8 -> v9): adds supplier dues without changing purchases or document numbers', () => {
+    const userData = getTempDir()
+    const dbPath = join(userData, 'data', 'storepro.db')
+    const backupDir = join(userData, 'backups')
+    mkdirSync(dirname(dbPath), { recursive: true })
+
+    // 1. A store on schema v8 that has already bought from a supplier
+    const v8Db = Database.open(dbPath)
+    migrate(v8Db, migrations.slice(0, 8), {
+      appVersion: '1.0.0',
+      backupDir,
+      clock: fixedClock,
+      logger: createTestLogger()
+    })
+    insertBusiness(v8Db)
+    const user = insertUser(v8Db, 'owner1', 'administrator')
+    const supplierId = insertSupplier(v8Db, 'Sri Balaji Traders')
+    const quietSupplierId = insertSupplier(v8Db, 'Kaveri Agencies')
+    const variantId = insertProduct(v8Db, {
+      name: 'Neem Soap',
+      taxClassId: insertTaxClass(v8Db, 'GST 5%', 500),
+      variants: [{ sku: 'SOAP-100', priceMinor: 4500 }]
+    }).variantIds[0]!
+    const lines = [{ variantId, quantityMilli: 12_000, unitCostMinor: 3_050 }]
+    insertGoodsReceipt(v8Db, { receiptNumber: 'GRN000001', supplierId, userId: user, lines })
+    insertGoodsReceipt(v8Db, {
+      receiptNumber: 'GRN000002',
+      supplierId,
+      userId: user,
+      post: false,
+      lines
+    })
+    v8Db.run(
+      "UPDATE document_sequences SET next_number = 3, prefix = 'GR' WHERE document_type = 'goods_receipt'"
+    )
+    const sequencesBefore = v8Db.all('SELECT * FROM document_sequences ORDER BY document_type')
+    const stockBefore = stockOnHand(v8Db, variantId)
+    v8Db.close()
+
+    // 2. Open it with the new release
+    const { db, migration } = openStoreDatabase({
+      path: dbPath,
+      backupDir,
+      appVersion: '1.1.0',
+      verifyIntegrity: true,
+      clock: fixedClock,
+      logger: createTestLogger()
+    })
+
+    try {
+      expect(migration.fromVersion).toBe(8)
+      expect(migration.applied).toEqual(migrations.slice(8).map((m) => m.version))
+      expect(existsSync(migration.backupPath!)).toBe(true)
+
+      // The old counters and prefixes are kept, and the two new ones start at 1
+      const sequencesAfter = db.all<{ document_type: string }>(
+        'SELECT * FROM document_sequences ORDER BY document_type'
+      )
+      expect(sequencesAfter.filter((row) => !row.document_type.startsWith('supplier_'))).toEqual(
+        sequencesBefore
+      )
+      expect(sequencesAfter.filter((row) => row.document_type.startsWith('supplier_'))).toEqual([
+        { document_type: 'supplier_credit_note', prefix: 'SCN', next_number: 1, min_digits: 6 },
+        { document_type: 'supplier_payment', prefix: 'PV', next_number: 1, min_digits: 6 }
+      ])
+
+      // What was already bought is now what is owed: the posted bill, not the draft
+      expect(supplierBalance(db, supplierId)).toBe(12 * 3_050)
+      expect(supplierBalance(db, quietSupplierId)).toBe(0)
+      expect(stockOnHand(db, variantId)).toBe(stockBefore)
+      expect(db.get('SELECT count(*) AS n FROM supplier_payments')).toEqual({ n: 0 })
+
+      expect(checkIntegrity(db, 'full').ok).toBe(true)
+      expect(db.all('PRAGMA foreign_key_check')).toEqual([])
+    } finally {
+      db.close()
     }
   })
 

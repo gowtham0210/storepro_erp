@@ -7,6 +7,7 @@
  */
 import { z } from 'zod'
 import { QUANTITY_SCALE } from '../quantity'
+import { isBusinessDate } from '../storeTime'
 import { optionalEmail, optionalText, requiredText } from '../validation'
 
 const id = z.number().int().positive()
@@ -48,6 +49,119 @@ export const supplierInputSchema = z.object({
 export const supplierUpdateSchema = supplierInputSchema.extend({ supplierId: id })
 
 export const supplierActiveSchema = z.object({ supplierId: id, active: z.boolean() })
+
+export const supplierIdSchema = z.object({ supplierId: id })
+
+const MAX_BALANCE_MINOR = 1_000_000_000_000
+
+/** M15-09. Positive: the store owes the supplier. Negative: the supplier owes the store. */
+export const supplierOpeningBalanceSchema = z.object({
+  supplierId: id,
+  amountMinor: z
+    .number()
+    .int('Amount must be in whole minor units')
+    .min(-MAX_BALANCE_MINOR, 'Amount is too large')
+    .max(MAX_BALANCE_MINOR, 'Amount is too large')
+    .refine((value) => value !== 0, 'Enter an amount above zero'),
+  asOfDate: z
+    .string()
+    .trim()
+    .refine((value) => isBusinessDate(value), 'Enter a real date')
+})
+
+export const supplierOpeningBalanceReversalSchema = z.object({
+  supplierId: id,
+  reason: requiredText('a reason', 200)
+})
+
+/** R11-02: how suppliers are paid, with the names the screens show. */
+export const SUPPLIER_PAYMENT_METHODS = ['cash', 'upi', 'bank_transfer', 'cheque'] as const
+export const SUPPLIER_PAYMENT_METHOD_LABELS: Record<
+  (typeof SUPPLIER_PAYMENT_METHODS)[number],
+  string
+> = { cash: 'Cash', upi: 'UPI', bank_transfer: 'Bank transfer', cheque: 'Cheque' }
+
+const allocationList = z
+  .array(
+    z.object({
+      goodsReceiptId: id,
+      amountMinor: z
+        .number()
+        .int('Amount must be in whole minor units')
+        .min(1, 'Enter an amount above zero')
+        .max(MAX_BALANCE_MINOR, 'Amount is too large')
+    })
+  )
+  .max(300, 'At most 300 bills can be paid at once')
+  .superRefine((allocations, ctx) => {
+    const seen = new Set<number>()
+    allocations.forEach((allocation, index) => {
+      if (seen.has(allocation.goodsReceiptId)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [index, 'goodsReceiptId'],
+          message: 'This bill is listed twice'
+        })
+      }
+      seen.add(allocation.goodsReceiptId)
+    })
+  })
+
+/** M15-11: replaces the bills a payment is set against; [] leaves it on account. */
+export const supplierPaymentAllocationSchema = z.object({
+  supplierPaymentId: id,
+  allocations: allocationList
+})
+
+export const supplierPaymentIdSchema = z.object({ supplierPaymentId: id })
+
+export const supplierBillListFilterSchema = z.object({
+  supplierId: id,
+  status: z.enum(['outstanding', 'all']).optional()
+})
+
+/** M15-10. Paying more than is owed is allowed: the rest is an advance. */
+export const supplierPaymentSchema = z
+  .object({
+    requestKey: z
+      .string()
+      .trim()
+      .min(1, 'A request key is required')
+      .max(120, 'Request key is too long'),
+    supplierId: id,
+    amountMinor: z
+      .number()
+      .int('Amount must be in whole minor units')
+      .min(1, 'Enter an amount above zero')
+      .max(MAX_BALANCE_MINOR, 'Amount is too large'),
+    method: z.enum(SUPPLIER_PAYMENT_METHODS, 'Choose how it was paid'),
+    paidOn: z
+      .string()
+      .trim()
+      .refine((value) => isBusinessDate(value), 'Enter a real date'),
+    reference: optionalText('the reference', 60),
+    note: optionalText('a note', 200),
+    allocations: z.lazy(() => allocationList).optional()
+  })
+  .superRefine((payment, ctx) => {
+    if (payment.method === 'cheque' && payment.reference === null) {
+      ctx.addIssue({ code: 'custom', path: ['reference'], message: 'Enter the cheque number' })
+    }
+    const allocated = (payment.allocations ?? []).reduce((sum, a) => sum + a.amountMinor, 0)
+    if (allocated > payment.amountMinor) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['allocations'],
+        message: 'The bills add up to more than the payment'
+      })
+    }
+  })
+
+export const supplierPaymentListFilterSchema = z.object({
+  supplierId: id,
+  offset: z.number().int().min(0).optional(),
+  limit: z.number().int().min(1).max(200).optional()
+})
 
 export const supplierListFilterSchema = z.object({
   search: z.string().max(200).optional(),

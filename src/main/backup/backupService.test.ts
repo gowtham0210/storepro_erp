@@ -359,7 +359,7 @@ describe('BackupService (M20-01 .. M20-07)', () => {
     }
   })
 
-  it('M20-05: validates and restores an older-schema backup (v3 -> v7) by running pending migrations', async () => {
+  it('M20-05: validates and restores an older-schema backup (v3 -> latest) by running pending migrations', async () => {
     const dir = getTempDir()
     // Build an older schema (v3) database file
     const oldBackupPath = join(dir, 'legacy-v3-backup.db')
@@ -398,9 +398,11 @@ describe('BackupService (M20-01 .. M20-07)', () => {
       })
       expect(restoreResult.fromSchemaVersion).toBe(3)
       expect(restoreResult.toSchemaVersion).toBe(migrations.at(-1)!.version)
-      expect(restoreResult.migrationsApplied).toEqual([4, 5, 6, 7])
+      expect(restoreResult.migrationsApplied).toEqual(
+        migrations.slice(3).map((migration) => migration.version)
+      )
 
-      // Restored database is now at v7 and has the legacy store profile
+      // Restored database is now at the latest schema and has the legacy store profile
       expect(env.bed.stores.get()?.name).toBe('Legacy Kirana v3')
       expect(env.bed.backupRepository.currentSchemaVersion()).toBe(migrations.at(-1)!.version)
     } finally {

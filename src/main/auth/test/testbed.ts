@@ -24,6 +24,8 @@ import { PrintingService } from '../../printing/printingService'
 import { PurchaseRepository } from '../../purchasing/purchaseRepository'
 import { PurchaseService } from '../../purchasing/purchaseService'
 import { SupplierRepository } from '../../purchasing/supplierRepository'
+import { SupplierAccountService } from '../../purchasing/supplierAccountService'
+import { SupplierLedgerRepository } from '../../purchasing/supplierLedgerRepository'
 import { SupplierService } from '../../purchasing/supplierService'
 import { ReportRepository } from '../../reports/reportRepository'
 import { ReportService } from '../../reports/reportService'
@@ -84,6 +86,7 @@ export interface Testbed {
   printingService: PrintingService
   supplierRepository: SupplierRepository
   supplierService: SupplierService
+  supplierAccountService: SupplierAccountService
   purchaseRepository: PurchaseRepository
   purchaseService: PurchaseService
   expenseRepository: ExpenseRepository
@@ -225,6 +228,14 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
     }),
     supplierRepository,
     supplierService: new SupplierService({ db, suppliers: supplierRepository, audit }),
+    supplierAccountService: new SupplierAccountService({
+      db,
+      suppliers: supplierRepository,
+      ledger: new SupplierLedgerRepository(db, clock),
+      store: stores,
+      audit,
+      clock
+    }),
     purchaseRepository,
     purchaseService: new PurchaseService({
       db,

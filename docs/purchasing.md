@@ -132,3 +132,97 @@ receipt of about 80 lines could not be posted at all.
 - **Purchase reports** by supplier and date (M19-07).
 - **Date filters** on the purchase lists. They search by number, supplier and bill.
 - **Batches and expiry** (pharmacy, M27).
+
+## 8. Release 1.1 decision: supplier payments (R11-02)
+
+Decided 2026-10-22 for Release 1.1. Not built yet (tasks `M15-08` to `M15-19`). The design is in
+[`ledgers.md`](ledgers.md).
+
+- **Methods:** cash, UPI, bank transfer and cheque. A cheque is recorded on the day it is written;
+  clearing is not tracked.
+- **Part-payment:** a payment can be set against one or more bills, or left **on account**. A bill
+  shows paid, part-paid or unpaid, worked out from its payments.
+- **No early-payment discount** in this release.
+- **Due dates:** each supplier can have payment terms in days; a bill's due date comes from them.
+- **Mistakes** are reversed with a new entry, with a reason and a manager's approval, never edited.
+- **Purchase returns** send goods back to a supplier and create a **credit note** that lowers what
+  you owe.
+- **Who:** administrators and managers (`supplier.pay`, `purchase.return`). Inventory operators
+  can still receive goods but not pay.
+
+## 9. Supplier opening balance (M15-09)
+
+What was already owed to a supplier on the day the store started recording purchases in StorePro.
+**Stock → Suppliers → Opening balance** on a supplier's row.
+
+- **Entered once per supplier.** Choose who owes money (the store owes the supplier, or the
+  supplier owes the store, such as an advance already paid), the amount, and the date it was owed
+  on. The date can't be in the future.
+- **Leave out bills already entered as goods received.** Those count on their own, so including
+  them would count them twice.
+- **It can't be edited.** To correct it, choose **Remove…** and give a reason, then enter the
+  right amount. The first entry stays in the supplier's account with its reversal beside it.
+- **Who:** `supplier.pay` (administrators and managers) enters and removes it. Anyone with
+  `supplier.view` can read it through the API; the screen shows the action only to those who can
+  pay. An archived supplier must be restored first.
+- **Audit:** `supplier.opening_balance_set` and `supplier.opening_balance_reversed`, with the
+  supplier, the amount, who owed whom, the date and (for a removal) the reason. The entry and its
+  audit record are saved together or not at all.
+- **Code:** `SupplierAccountService` and `SupplierLedgerRepository` in `src/main/purchasing`, the
+  channels `suppliers:get-opening-balance`, `suppliers:set-opening-balance` and
+  `suppliers:reverse-opening-balance`, and `SupplierOpeningBalanceDialog` in the renderer.
+
+## 10. Supplier payments (M15-10)
+
+A payment records money paid to a supplier. It lowers what the store owes.
+
+- **What is recorded:** the supplier, the amount, how it was paid (cash, UPI, bank transfer or
+  cheque), the date it was paid, a reference and a note. A **cheque needs its cheque number**; the
+  reference is optional for the other methods. Each payment gets a number from its own sequence
+  (`PV000001`).
+- **Dates:** a payment dated today is recorded at the current time. An earlier date is recorded
+  at the end of that day, so in the statement it comes after the goods received that day. A
+  future date is refused, and so is an archived supplier.
+- **Paying more than is owed is allowed.** The rest is an advance, and the balance goes below
+  zero (the supplier owes the store).
+- **It can't be edited or deleted.** A mistake is reversed (`M15-12`). To set it against bills, see
+  §11.
+- **A repeated save records it once.** The screen sends a `requestKey` for each payment form. A
+  second save with the same key returns the payment already recorded; the same key with a
+  different supplier or amount is refused.
+- **Who:** `supplier.pay` (administrators and managers) records payments; `supplier.view` lists
+  them. Inventory operators can see them but not pay.
+- **Audit:** `supplier.payment_recorded`, with the payment number, supplier, amount, method, date,
+  reference and the balance after it. The payment and its audit entry are saved together or not
+  at all.
+- **No screen yet.** The channels are `suppliers:record-payment` and `suppliers:list-payments`.
+  The **Pay supplier** action on the Suppliers list is task `M15-17`.
+- **A payment never changes stock** and never appears in sales or in cash collected from
+  customers.
+
+## 11. Setting payments against bills (M15-11)
+
+A **bill** is a posted goods receipt. A payment can be set against one or more of the supplier's
+bills, or left **on account**.
+
+- **When:** while recording the payment (`allocations` on `suppliers:record-payment`), or later
+  with `suppliers:set-payment-allocations`, which **replaces** the payment's whole set. An empty
+  list puts all of it back on account. Saving the same set again changes nothing and writes no
+  audit entry.
+- **Rules:** only posted bills of the payment's own supplier; each bill once per payment; each
+  amount above zero; no more than the bill still owes; all of them together no more than the
+  payment. A reversed payment can't be set against bills. A refused change keeps the allocations
+  the payment had.
+- **Paid status is worked out, never stored:** unpaid, part-paid or paid, from the payments set
+  against the bill (`v_supplier_bills`). Payments that were reversed don't count. **Purchases →
+  Goods received** shows it in a **Payment** column; a draft shows nothing, because it is not a
+  bill yet.
+- **The balance does not change.** What the store owes depends only on bills, payments and credit
+  notes. Allocations only decide which bills show as paid.
+- **Bills to pay:** `suppliers:list-bills` lists a supplier's posted bills, oldest first, with the
+  amount paid and still owed. By default only those with something left to pay.
+- **Who:** `supplier.pay` sets allocations; `supplier.view` sees bills and payments
+  (`suppliers:get-payment` returns a payment with its bills).
+- **Audit:** `supplier.payment_allocated`, with the bills before and after and what is left on
+  account. A payment recorded with bills lists them in its `supplier.payment_recorded` entry.
+- **No screen to choose bills yet.** That comes with the **Pay supplier** action (`M15-17`).

@@ -64,3 +64,18 @@ button isn't shown.
 - **Importing customers** from a file (M22).
 - **Merging duplicate customers.**
 - A keyboard shortcut for choosing the customer at the counter.
+
+## 6. Release 1.1 decision: customer credit (R11-01)
+
+Decided 2026-10-22 for Release 1.1. Not built yet (tasks `M17-04` to `M17-18`). The design is in
+[`ledgers.md`](ledgers.md).
+
+- **Who:** only customers marked **Allow credit**. Walk-in sales stay cash, UPI or card.
+- **Limit:** each such customer has a **credit limit**. A sale that would take their balance above
+  it is stopped unless a manager approves it (`credit.override`). The approver is recorded.
+- **Who may sell on credit:** cashiers, managers and administrators (`credit.sell`). Who may take a
+  repayment: the same (`credit.collect`).
+- **No interest and no late fee.** "Overdue" is only a label for money older than the store's
+  overdue-days setting (default 30), used for lists, ageing and reminders.
+- **Credit is not cash.** Repayments are recorded as repayments and never counted as sales.
+- Reminders are a list you can export; StorePro does not send messages in this release.

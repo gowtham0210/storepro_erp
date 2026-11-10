@@ -6,6 +6,7 @@ import type {
   GoodsReceiptDetail,
   ItemLookup,
   PurchaseOrderDetail,
+  SupplierOpeningBalance,
   SupplierSummary
 } from '@shared/ipc/contract'
 import { fakeBackend, userWithRole } from '../test/fakeBackend'
@@ -150,6 +151,149 @@ describe('Suppliers screen (M15-01)', () => {
     await screen.findByText('Anand Wholesale')
     expect(screen.queryByRole('button', { name: 'Add supplier' })).toBeNull()
     expect(screen.queryByRole('button', { name: /Edit Anand/ })).toBeNull()
+  })
+})
+
+describe('Supplier opening balance (M15-09)', () => {
+  const OPENING: SupplierOpeningBalance = {
+    supplierLedgerEntryId: 7,
+    supplierId: 1,
+    amountMinor: 12_500_00,
+    asOfDate: '2026-10-01',
+    recordedAt: Date.UTC(2026, 9, 18, 5, 0),
+    recordedByName: 'Ravi Kumar'
+  }
+
+  it('enters what is owed, or an advance as a negative amount', async () => {
+    const user = userEvent.setup()
+    serveSuppliers()
+    fakeBackend.on('suppliers:get-opening-balance', () => null)
+    fakeBackend.on('suppliers:set-opening-balance', (input) => ({ ...OPENING, ...input }))
+    renderApp('/suppliers')
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Opening balance for Anand Wholesale' })
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Opening balance for Anand Wholesale'
+    })
+    await within(dialog).findByLabelText(/Amount/)
+
+    // The amount is required.
+    await user.click(within(dialog).getByRole('button', { name: 'Save opening balance' }))
+    expect(await within(dialog).findAllByText('Enter an amount above zero')).not.toHaveLength(0)
+    expect(fakeBackend.callsTo('suppliers:set-opening-balance')).toHaveLength(0)
+
+    await user.type(within(dialog).getByLabelText(/Amount/), '750')
+    await user.click(within(dialog).getByRole('radio', { name: /Anand Wholesale owes us/ }))
+    const date = within(dialog).getByLabelText(/Owed as of/)
+    await user.clear(date)
+    await user.type(date, '2026-10-01')
+    await user.click(within(dialog).getByRole('button', { name: 'Save opening balance' }))
+
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('suppliers:set-opening-balance')).toEqual([
+        { supplierId: 1, amountMinor: -750_00, asOfDate: '2026-10-01' }
+      ])
+    )
+    expect(
+      await screen.findByText('The opening balance for Anand Wholesale was saved.')
+    ).toBeTruthy()
+  })
+
+  it('shows the one already entered, and removes it only with a reason', async () => {
+    const user = userEvent.setup()
+    serveSuppliers()
+    let current: SupplierOpeningBalance | null = OPENING
+    fakeBackend.on('suppliers:get-opening-balance', () => current)
+    fakeBackend.on('suppliers:reverse-opening-balance', () => {
+      current = null
+    })
+    renderApp('/suppliers')
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Opening balance for Anand Wholesale' })
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Opening balance for Anand Wholesale'
+    })
+    expect(await within(dialog).findByText(/We owed Anand Wholesale/)).toBeTruthy()
+    expect(within(dialog).getByText('₹12,500.00')).toBeTruthy()
+    expect(within(dialog).getByText('Entered by Ravi Kumar.')).toBeTruthy()
+    expect((await axe.run(dialog)).violations).toEqual([])
+
+    await user.click(within(dialog).getByRole('button', { name: 'Remove…' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Remove opening balance' }))
+    expect(await within(dialog).findAllByText('Enter a reason')).not.toHaveLength(0)
+    expect(fakeBackend.callsTo('suppliers:reverse-opening-balance')).toHaveLength(0)
+
+    await user.type(within(dialog).getByLabelText(/Reason/), 'Typed the wrong amount')
+    await user.click(within(dialog).getByRole('button', { name: 'Remove opening balance' }))
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('suppliers:reverse-opening-balance')).toEqual([
+        { supplierId: 1, reason: 'Typed the wrong amount' }
+      ])
+    )
+    // With it removed, the right amount can be entered straight away.
+    expect(await screen.findByRole('button', { name: 'Save opening balance' })).toBeTruthy()
+  })
+
+  it('is not offered to someone who cannot pay suppliers', async () => {
+    serveSuppliers()
+    fakeBackend.authState = { status: 'signed-in', user: userWithRole('inventory_operator') }
+    renderApp('/suppliers')
+    await screen.findByRole('button', { name: 'Edit Anand Wholesale' })
+    expect(screen.queryByRole('button', { name: /Opening balance/ })).toBeNull()
+  })
+})
+
+describe('Goods received list: payment status (M15-11)', () => {
+  it('shows whether each posted receipt is paid, and nothing for a draft', async () => {
+    serveSuppliers()
+    fakeBackend.on('purchases:list-orders', () => ({ items: [], total: 0 }))
+    const receipt = {
+      supplierId: 1,
+      supplierName: 'Anand Wholesale',
+      orderNumber: null,
+      supplierInvoiceNumber: null,
+      occurredAt: Date.UTC(2026, 9, 18, 5, 0),
+      lineCount: 1,
+      totalMinor: 30_000
+    }
+    fakeBackend.on('purchases:list-receipts', () => ({
+      items: [
+        {
+          ...receipt,
+          goodsReceiptId: 1,
+          receiptNumber: 'GRN000001',
+          status: 'posted',
+          paymentStatus: 'part_paid'
+        },
+        {
+          ...receipt,
+          goodsReceiptId: 2,
+          receiptNumber: 'GRN000002',
+          status: 'posted',
+          paymentStatus: 'paid'
+        },
+        {
+          ...receipt,
+          goodsReceiptId: 3,
+          receiptNumber: 'GRN000003',
+          status: 'draft',
+          paymentStatus: null
+        }
+      ],
+      total: 3
+    }))
+    renderApp('/purchases?tab=receipts')
+
+    const table = await screen.findByRole('table')
+    const row = (number: string) => within(table).getByText(number).closest('tr')!
+    await within(table).findByText('GRN000001')
+    expect(within(row('GRN000001')).getByText('Part-paid')).toBeTruthy()
+    expect(within(row('GRN000002')).getByText('Paid')).toBeTruthy()
+    expect(within(row('GRN000003')).queryByText(/paid/i)).toBeNull()
   })
 })
 

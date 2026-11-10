@@ -9,11 +9,20 @@ import {
   purchaseOrderInputSchema,
   purchaseOrderListFilterSchema,
   supplierActiveSchema,
+  supplierIdSchema,
   supplierInputSchema,
   supplierListFilterSchema,
+  supplierOpeningBalanceReversalSchema,
+  supplierOpeningBalanceSchema,
+  supplierBillListFilterSchema,
+  supplierPaymentAllocationSchema,
+  supplierPaymentIdSchema,
+  supplierPaymentListFilterSchema,
+  supplierPaymentSchema,
   supplierUpdateSchema
 } from '@shared/schemas/purchasing'
 import type { PurchaseService } from '../../purchasing/purchaseService'
+import type { SupplierAccountService } from '../../purchasing/supplierAccountService'
 import type { SupplierService } from '../../purchasing/supplierService'
 import type { HandlerDefinition } from '../serviceHost'
 
@@ -22,6 +31,14 @@ type Channel =
   | 'suppliers:create'
   | 'suppliers:update'
   | 'suppliers:set-active'
+  | 'suppliers:get-opening-balance'
+  | 'suppliers:set-opening-balance'
+  | 'suppliers:reverse-opening-balance'
+  | 'suppliers:record-payment'
+  | 'suppliers:list-payments'
+  | 'suppliers:get-payment'
+  | 'suppliers:list-bills'
+  | 'suppliers:set-payment-allocations'
   | 'purchases:list-orders'
   | 'purchases:get-order'
   | 'purchases:save-order'
@@ -38,7 +55,8 @@ type Channel =
 
 export function createPurchasingHandlers(
   suppliers: SupplierService,
-  purchases: PurchaseService
+  purchases: PurchaseService,
+  supplierAccounts: SupplierAccountService
 ): { [C in Channel]: HandlerDefinition<C> } {
   return {
     'suppliers:list': {
@@ -60,6 +78,46 @@ export function createPurchasingHandlers(
       access: 'supplier.manage',
       input: supplierActiveSchema,
       handle: (input, { actor }) => suppliers.setActive(actor, input)
+    },
+    'suppliers:get-opening-balance': {
+      access: 'supplier.view',
+      input: supplierIdSchema,
+      handle: (input, { actor }) => supplierAccounts.getOpeningBalance(actor, input)
+    },
+    'suppliers:set-opening-balance': {
+      access: 'supplier.pay',
+      input: supplierOpeningBalanceSchema,
+      handle: (input, { actor }) => supplierAccounts.setOpeningBalance(actor, input)
+    },
+    'suppliers:reverse-opening-balance': {
+      access: 'supplier.pay',
+      input: supplierOpeningBalanceReversalSchema,
+      handle: (input, { actor }) => supplierAccounts.reverseOpeningBalance(actor, input)
+    },
+    'suppliers:record-payment': {
+      access: 'supplier.pay',
+      input: supplierPaymentSchema,
+      handle: (input, { actor }) => supplierAccounts.recordPayment(actor, input)
+    },
+    'suppliers:list-payments': {
+      access: 'supplier.view',
+      input: supplierPaymentListFilterSchema,
+      handle: (input, { actor }) => supplierAccounts.listPayments(actor, input)
+    },
+    'suppliers:get-payment': {
+      access: 'supplier.view',
+      input: supplierPaymentIdSchema,
+      handle: (input, { actor }) => supplierAccounts.getPayment(actor, input)
+    },
+    'suppliers:list-bills': {
+      access: 'supplier.view',
+      input: supplierBillListFilterSchema,
+      handle: (input, { actor }) => supplierAccounts.listBills(actor, input)
+    },
+    'suppliers:set-payment-allocations': {
+      access: 'supplier.pay',
+      input: supplierPaymentAllocationSchema,
+      handle: (input, { actor }) => supplierAccounts.setPaymentAllocations(actor, input)
     },
     'purchases:list-orders': {
       access: 'purchase.view',
