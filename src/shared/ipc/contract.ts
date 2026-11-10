@@ -1040,6 +1040,64 @@ export interface SupplierPaymentListPage {
   total: number
 }
 
+/** M15-16: what a line on the supplier statement is. */
+export type SupplierStatementEntryKind =
+  'opening' | 'adjustment' | 'bill' | 'payment' | 'credit_note' | 'reversal'
+
+/** One line of the supplier statement, with the balance after it. */
+export interface SupplierStatementEntry {
+  /** Unique within the statement. */
+  key: string
+  kind: SupplierStatementEntryKind
+  /** What a reversal takes back; for any other line, the same as `kind`. */
+  of: Exclude<SupplierStatementEntryKind, 'reversal'>
+  occurredAt: number
+  /** The business date at the store. */
+  date: string
+  /** GRN, PV or SCN number; null for an opening balance or adjustment. */
+  documentNumber: string | null
+  /** The goods receipt behind a bill line. */
+  goodsReceiptId: number | null
+  /** The payment behind a payment line, or behind the reversal of one. */
+  supplierPaymentId: number | null
+  /** How a payment was made. */
+  method: SupplierPaymentMethod | null
+  /** The supplier's bill or credit note number, or the payment's reference. */
+  reference: string | null
+  /** The reason for a reversal, adjustment or credit note, or a payment's note. */
+  note: string | null
+  /** True when a later line takes this one back. */
+  reversed: boolean
+  /** Positive: the store owes more. Negative: the store owes less. */
+  amountMinor: number
+  balanceMinor: number
+}
+
+export interface SupplierStatementInput {
+  supplierId: number
+  /** First business date shown; leave out to start from the first entry. */
+  from?: string | undefined
+  /** Last business date shown; leave out for today. */
+  to?: string | undefined
+}
+
+export interface SupplierStatement {
+  supplierId: number
+  supplierName: string
+  from: string | null
+  to: string
+  /** The balance at the start of `from` (0 when the statement starts from the first entry). */
+  broughtForwardMinor: number
+  /** Oldest first, in statement order. */
+  entries: SupplierStatementEntry[]
+  /**
+   * The period's movement, each net of its reversals:
+   * closing = broughtForward + billed − paid − credited + other.
+   */
+  totals: { billedMinor: number; paidMinor: number; creditedMinor: number; otherMinor: number }
+  closingBalanceMinor: number
+}
+
 export type PurchaseOrderStatus = 'draft' | 'confirmed' | 'closed' | 'cancelled'
 export type PurchaseOrderStatusFilter = 'all' | PurchaseOrderStatus
 export type GoodsReceiptStatus = 'draft' | 'posted'
@@ -2013,6 +2071,7 @@ export interface IpcContract {
     input: SupplierPaymentReversalInput
     output: SupplierPaymentResult
   }
+  'suppliers:get-statement': { input: SupplierStatementInput; output: SupplierStatement }
   'purchases:list-orders': { input: PurchaseOrderListFilter; output: PurchaseOrderListPage }
   'purchases:get-order': { input: { purchaseOrderId: number }; output: PurchaseOrderDetail }
   'purchases:save-order': { input: PurchaseOrderInput; output: PurchaseOrderDetail }
@@ -2185,6 +2244,7 @@ const channelRegistry: Record<IpcChannel, true> = {
   'suppliers:list-bills': true,
   'suppliers:set-payment-allocations': true,
   'suppliers:reverse-payment': true,
+  'suppliers:get-statement': true,
   'purchases:list-orders': true,
   'purchases:get-order': true,
   'purchases:save-order': true,

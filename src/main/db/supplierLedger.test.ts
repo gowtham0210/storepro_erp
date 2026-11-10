@@ -211,7 +211,7 @@ describe('supplier dues schema (M15-08)', () => {
       expect(
         db.all(
           `SELECT entry_type, document_number, amount_minor, balance_minor FROM v_supplier_ledger
-           WHERE supplier_id = ? ORDER BY occurred_at, source_table, source_id`,
+           WHERE supplier_id = ? ORDER BY occurred_at, entry_type = 'reversal', source_table, source_id`,
           [supplier]
         )
       ).toEqual([

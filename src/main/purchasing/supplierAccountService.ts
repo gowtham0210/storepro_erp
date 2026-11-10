@@ -13,6 +13,8 @@ import type {
   SupplierPaymentListPage,
   SupplierPaymentResult,
   SupplierPaymentReversalInput,
+  SupplierStatement,
+  SupplierStatementInput,
   SupplierSummary
 } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
@@ -67,6 +69,9 @@ export interface SupplierAccountServiceDeps {
  * balance and stops its allocations counting, so its bills show as unpaid
  * again. The payment stays in the list and the statement, marked reversed.
  * It needs a reason, and `supplier.pay` or a manager's approval.
+ *
+ * M15-16: the **statement** lists the account's entries for a date range with
+ * the running balance, the balance brought forward and the closing balance.
  */
 const DEFAULT_PAYMENT_PAGE_SIZE = 50
 
@@ -347,6 +352,51 @@ export class SupplierAccountService {
     return {
       payment: this.requirePaymentDetail(payment.supplierPaymentId),
       balanceMinor: ledger.balance(payment.supplierId)
+    }
+  }
+
+  // ---- Statement (M15-16) --------------------------------------------------
+
+  /**
+   * Every entry on the supplier's account between two business dates, both
+   * included, with the balance after each line. The balance brought forward
+   * is everything before `from`, so the closing balance always agrees with
+   * the account, whatever range is chosen.
+   */
+  getStatement(actor: Actor, input: SupplierStatementInput): SupplierStatement {
+    assertCan(actor, 'supplier.view')
+    const supplier = this.requireSupplier(input.supplierId)
+    const timeZone = this.timeZone()
+    const to = input.to ?? businessDateOf(this.deps.clock.now(), timeZone)
+    const from = input.from ?? null
+    if (from !== null && from > to) throw invalid('to', 'The end date is before the start date')
+
+    // Both reads run back to back on the one connection, so they see the same data.
+    const { ledger } = this.deps
+    const start = from === null ? null : startOfBusinessDay(from, timeZone)
+    const broughtForwardMinor =
+      start === null ? 0 : ledger.balanceBefore(supplier.supplierId, start)
+    const until = startOfBusinessDay(addDays(to, 1), timeZone)
+    const entries = ledger
+      .statementEntries(supplier.supplierId, start, until)
+      .map((row) => ({ ...row, date: businessDateOf(row.occurredAt, timeZone) }))
+
+    const totals = { billedMinor: 0, paidMinor: 0, creditedMinor: 0, otherMinor: 0 }
+    for (const entry of entries) {
+      if (entry.of === 'bill') totals.billedMinor += entry.amountMinor
+      else if (entry.of === 'payment') totals.paidMinor -= entry.amountMinor
+      else if (entry.of === 'credit_note') totals.creditedMinor -= entry.amountMinor
+      else totals.otherMinor += entry.amountMinor
+    }
+    return {
+      supplierId: supplier.supplierId,
+      supplierName: supplier.name,
+      from,
+      to,
+      broughtForwardMinor,
+      entries,
+      totals,
+      closingBalanceMinor: entries.at(-1)?.balanceMinor ?? broughtForwardMinor
     }
   }
 

@@ -6,7 +6,7 @@
 **Task ID format:** `M<module>-<nn>`, with module numbers from MODULES.md. Numbers continue after the MVP tasks, so `M15-08` is the first new Suppliers & Purchases task (the MVP ended at `M15-07`). `R11-nn` is for release-wide work that belongs to no single module.
 **Size (rough estimate for one developer):** S = up to 1 day · M = 2–3 days · L = 4–5 days. Sizes are planning placeholders and should be re-estimated by the team.
 
-**Status (2026-11-10):** Phase 8 is done except the release branch (`R11-07`). Phase 9 has started: `M15-08` to `M15-12` and `M15-15` are done; `M15-13` and `M15-14` wait for the GST answer. Phases 10 to 12 are not started. The Phase 7 (MVP release readiness) tasks that are still open (M30-05, M30-10, DOC-01, PILOT-01 and the real code-signing certificate) are **on hold**, and are not part of this file. Release 1.1 is built on top of the MVP code in `main`.
+**Status (2026-11-10):** Phase 8 is done except the release branch (`R11-07`). Phase 9 has started: `M15-08` to `M15-12`, `M15-15` and `M15-16` are done; `M15-13` and `M15-14` wait for the GST answer. Phases 10 to 12 are not started. The Phase 7 (MVP release readiness) tasks that are still open (M30-05, M30-10, DOC-01, PILOT-01 and the real code-signing certificate) are **on hold**, and are not part of this file. Release 1.1 is built on top of the MVP code in `main`.
 
 ---
 
@@ -75,7 +75,7 @@ FR-064: track recorded supplier payments and outstanding balances. Built first b
 
 **Done when:** an owner can see who they owe, how much and since when, record a payment against a bill or on account, return goods to a supplier, and print a statement, with the balance always agreeing with the entries.
 
-**Status (2026-11-10):** `M15-08` to `M15-12` and `M15-15` are done. `M15-13` and `M15-14` (purchase returns and credit notes) are paused until the GST question on purchase returns is answered (see Open Decisions). `M15-16` to `M15-19` are not started.
+**Status (2026-11-10):** `M15-08` to `M15-12`, `M15-15` and `M15-16` are done. `M15-13` and `M15-14` (purchase returns and credit notes) are paused until the GST question on purchase returns is answered (see Open Decisions). `M15-17` to `M15-19` are not started.
 
 - **M15-08:** migration `0009` adds the five tables, their rules and the views, described in `docs/ledgers.md` §12. Tests are in `src/main/db/supplierLedger.test.ts`, with an upgrade test from schema 8 in `upgrade.test.ts`.
 - **M15-09:** an opening balance can be entered once per supplier from **Stock → Suppliers**, and removed with a reason so a corrected one can be entered (`docs/purchasing.md` §9). It needs `supplier.pay`. Removing it does not ask for a second person's approval, because only managers and administrators hold `supplier.pay`.
@@ -83,8 +83,9 @@ FR-064: track recorded supplier payments and outstanding balances. Built first b
 - **M15-11:** a payment can be set against bills when it is recorded or later (`suppliers:set-payment-allocations` replaces the set); `suppliers:list-bills` lists bills with what is still owed; **Purchases → Goods received** has a **Payment** column (unpaid, part-paid, paid). Over-payment of a bill and over-allocation of a payment are refused. Audit action `supplier.payment_allocated` (`docs/purchasing.md` §11). Choosing bills on screen comes with `M15-17`.
 - **M15-12:** `suppliers:reverse-payment` reverses a payment with a reason; the balance is restored, its bills show as unpaid again and the payment stays on record, marked reversed (`docs/purchasing.md` §12). "Manager approval" uses the existing approval flow: managers and administrators hold `supplier.pay` and reverse directly; anyone else needs a manager to approve the one request, and the approver is recorded. Audit action `supplier.payment_reversed`. No screen yet.
 - **M15-15:** payment terms (days) per supplier, on the supplier form and list. Each bill's due date is saved when it is posted, from the bill date (or posting day) plus the terms in force then, so later changes to the terms don't move it (`docs/purchasing.md` §13). Overdue is worked out when asked. Migration `0009` gained `suppliers.payment_terms_days` and `goods_receipts.payment_due_date`. Bills posted before the upgrade have no due date.
+- **M15-16:** **Statement** on each supplier row opens the supplier statement for a range of dates: opening balance, bills, payments, credit notes and reversals, with the running balance, the balance brought forward and the closing balance (`docs/purchasing.md` §14). Channel `suppliers:get-statement`. Built before `M15-14`: credit notes will appear in it once they can be recorded. The ledger view now puts a reversal after what it reverses when both have the same time.
 - **Added beyond the task text:** the view `v_supplier_bills` (paid, part-paid, unpaid), and two document number sequences (`PV` for payment vouchers, `SCN` for supplier credit notes).
-- **Left for later tasks:** the stock movement for returned goods (`M15-13`), setting a credit note against a bill (`M15-14`), and due dates (`M15-15`). These may still change migration `0009`, because Release 1.1 has not been released.
+- **Left for later tasks:** the stock movement for returned goods (`M15-13`) and setting a credit note against a bill (`M15-14`). These may still change migration `0009`, because Release 1.1 has not been released.
 
 ---
 

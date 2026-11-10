@@ -187,7 +187,8 @@ Points that differ from, or add detail to, the sections above:
   They are separate from `payment_methods`, which are the ways customers pay at the counter.
 - **A reversed payment keeps its allocations**, but they stop counting, so the bill shows as unpaid
   again. A reversed payment cannot be allocated.
-- **Statement order** is `occurred_at`, then `source_table`, then `source_id`.
+- **Statement order** is `occurred_at`, then reversals after other entries of the same moment (a
+  reversal never comes before what it reverses), then `source_table`, then `source_id`.
 - **Still to come:** the stock movement for goods on a credit note (`M15-13`), setting a credit
   note against a bill (`M15-14`), and due dates (`M15-15`). Until `M15-14`, only payments change a bill's
   `payment_status`.

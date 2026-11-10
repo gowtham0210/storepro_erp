@@ -197,6 +197,24 @@ export const supplierPaymentListFilterSchema = z.object({
   limit: z.number().int().min(1).max(200).optional()
 })
 
+const statementDate = z
+  .string()
+  .trim()
+  .refine((value) => isBusinessDate(value), 'Enter a real date')
+
+/** M15-16: a supplier statement for a range of business dates, both ends included. */
+export const supplierStatementSchema = z
+  .object({ supplierId: id, from: statementDate.optional(), to: statementDate.optional() })
+  .superRefine((range, ctx) => {
+    if (range.from !== undefined && range.to !== undefined && range.from > range.to) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['to'],
+        message: 'The end date is before the start date'
+      })
+    }
+  })
+
 export const supplierListFilterSchema = z.object({
   search: z.string().max(200).optional(),
   status: z.enum(SUPPLIER_STATUS_FILTERS).optional(),

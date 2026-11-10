@@ -20,6 +20,7 @@ import {
   supplierPaymentListFilterSchema,
   supplierPaymentReversalSchema,
   supplierPaymentSchema,
+  supplierStatementSchema,
   supplierUpdateSchema
 } from '@shared/schemas/purchasing'
 import type { PurchaseService } from '../../purchasing/purchaseService'
@@ -41,6 +42,7 @@ type Channel =
   | 'suppliers:list-bills'
   | 'suppliers:set-payment-allocations'
   | 'suppliers:reverse-payment'
+  | 'suppliers:get-statement'
   | 'purchases:list-orders'
   | 'purchases:get-order'
   | 'purchases:save-order'
@@ -126,6 +128,11 @@ export function createPurchasingHandlers(
       overridable: true,
       input: supplierPaymentReversalSchema,
       handle: (input, { actor }) => supplierAccounts.reversePayment(actor, input)
+    },
+    'suppliers:get-statement': {
+      access: 'supplier.view',
+      input: supplierStatementSchema,
+      handle: (input, { actor }) => supplierAccounts.getStatement(actor, input)
     },
     'purchases:list-orders': {
       access: 'purchase.view',

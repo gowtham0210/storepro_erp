@@ -4,6 +4,7 @@ import {
   ArchiveRestore,
   ChevronLeft,
   ChevronRight,
+  FileText,
   Pencil,
   Wallet,
   Plus,
@@ -37,6 +38,7 @@ import { describeError } from '../lib/describeError'
 import { useSettled } from '../lib/useSettled'
 import { refreshSuppliers, SupplierDialog } from '../purchasing/SupplierDialog'
 import { SupplierOpeningBalanceDialog } from '../purchasing/SupplierOpeningBalanceDialog'
+import { SupplierStatementDialog } from '../purchasing/SupplierStatementDialog'
 
 const PAGE_SIZE = 50
 
@@ -46,7 +48,10 @@ function describeTerms(days: number): string {
   return days === 1 ? '1 day' : `${days} days`
 }
 
-/** M15-01: the supplier list, with add, edit and archive. M15-09: opening balances. */
+/**
+ * M15-01: the supplier list, with add, edit and archive. M15-09: opening
+ * balances. M15-16: each supplier's statement.
+ */
 export default function SuppliersPage(): React.JSX.Element {
   const can = useCan()
   const canManage = can('supplier.manage')
@@ -59,6 +64,7 @@ export default function SuppliersPage(): React.JSX.Element {
   const settledSearch = useSettled(search.trim())
   const [dialog, setDialog] = useState<{ supplier?: SupplierSummary } | null>(null)
   const [openingFor, setOpeningFor] = useState<SupplierSummary | null>(null)
+  const [statementFor, setStatementFor] = useState<SupplierSummary | null>(null)
 
   const statusParam = params.get('status')
   const status: SupplierStatusFilter = SUPPLIER_STATUS_FILTERS.includes(
@@ -178,52 +184,57 @@ export default function SuppliersPage(): React.JSX.Element {
         )
     },
     { id: 'documents', header: 'Purchases', align: 'right', cell: (s) => s.documentCount },
-    ...(canManage || canPay
-      ? [
-          {
-            id: 'actions',
-            header: 'Actions',
-            align: 'right' as const,
-            cell: (s: SupplierSummary) => (
-              <span className="inline-flex gap-1" onClick={(event) => event.stopPropagation()}>
-                {canPay && s.active && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    icon={<Wallet />}
-                    aria-label={`Opening balance for ${s.name}`}
-                    onClick={() => setOpeningFor(s)}
-                  >
-                    Opening balance
-                  </Button>
-                )}
-                {canManage && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    icon={<Pencil />}
-                    aria-label={`Edit ${s.name}`}
-                    onClick={() => setDialog({ supplier: s })}
-                  >
-                    Edit
-                  </Button>
-                )}
-                {canManage && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    icon={s.active ? <Archive /> : <ArchiveRestore />}
-                    aria-label={`${s.active ? 'Archive' : 'Restore'} ${s.name}`}
-                    onClick={() => void toggleActive(s)}
-                  >
-                    {s.active ? 'Archive' : 'Restore'}
-                  </Button>
-                )}
-              </span>
-            )
-          }
-        ]
-      : [])
+    {
+      id: 'actions',
+      header: 'Actions',
+      align: 'right',
+      cell: (s) => (
+        <span className="inline-flex gap-1" onClick={(event) => event.stopPropagation()}>
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<FileText />}
+            aria-label={`Statement for ${s.name}`}
+            onClick={() => setStatementFor(s)}
+          >
+            Statement
+          </Button>
+          {canPay && s.active && (
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<Wallet />}
+              aria-label={`Opening balance for ${s.name}`}
+              onClick={() => setOpeningFor(s)}
+            >
+              Opening balance
+            </Button>
+          )}
+          {canManage && (
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<Pencil />}
+              aria-label={`Edit ${s.name}`}
+              onClick={() => setDialog({ supplier: s })}
+            >
+              Edit
+            </Button>
+          )}
+          {canManage && (
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={s.active ? <Archive /> : <ArchiveRestore />}
+              aria-label={`${s.active ? 'Archive' : 'Restore'} ${s.name}`}
+              onClick={() => void toggleActive(s)}
+            >
+              {s.active ? 'Archive' : 'Restore'}
+            </Button>
+          )}
+        </span>
+      )
+    }
   ]
 
   return (
@@ -321,6 +332,9 @@ export default function SuppliersPage(): React.JSX.Element {
       )}
 
       {dialog && <SupplierDialog supplier={dialog.supplier} onClose={() => setDialog(null)} />}
+      {statementFor && (
+        <SupplierStatementDialog supplier={statementFor} onClose={() => setStatementFor(null)} />
+      )}
       {openingFor && (
         <SupplierOpeningBalanceDialog supplier={openingFor} onClose={() => setOpeningFor(null)} />
       )}

@@ -3,7 +3,8 @@ import type {
   SupplierBillPaymentStatus,
   SupplierPaymentAllocation,
   SupplierPaymentMethod,
-  SupplierPaymentReversal
+  SupplierPaymentReversal,
+  SupplierStatementEntryKind
 } from '@shared/ipc/contract'
 import { Repository } from '../db/repository'
 
@@ -296,4 +297,75 @@ export class SupplierLedgerRepository extends Repository {
       recorded_at: now
     })
   }
+
+  // ---- Statement (M15-16) --------------------------------------------------
+
+  /** What the store owed the supplier just before `before` (epoch ms). */
+  balanceBefore(supplierId: number, before: number): number {
+    return (
+      this.db.get<{ balance: number }>(
+        `SELECT coalesce(sum(amount_minor), 0) AS balance FROM v_supplier_ledger_entries
+         WHERE supplier_id = ? AND occurred_at < ?`,
+        [supplierId, before]
+      )?.balance ?? 0
+    )
+  }
+
+  /**
+   * The statement lines from `from` (inclusive, or the first entry when null)
+   * up to `until` (exclusive), in statement order. The running balance comes
+   * from v_supplier_ledger over all of the supplier's entries; the date
+   * condition does not reach inside its window, so it is never restarted.
+   */
+  statementEntries(supplierId: number, from: number | null, until: number): StatementRow[] {
+    const rows = this.db.all<Omit<StatementRow, 'reversed'> & { reversed: number }>(
+      `SELECT l.source_table || ':' || l.source_id AS key,
+              l.entry_type AS kind, l.component AS "of", l.occurred_at AS occurredAt,
+              l.document_number AS documentNumber,
+              CASE WHEN l.source_table = 'goods_receipts' THEN l.source_id END AS goodsReceiptId,
+              coalesce(p.supplier_payment_id, e.reverses_supplier_payment_id) AS supplierPaymentId,
+              p.method,
+              coalesce(g.supplier_invoice_number, p.reference, n.supplier_reference) AS reference,
+              coalesce(e.reason, n.reason, p.note) AS note,
+              EXISTS (
+                SELECT 1 FROM supplier_ledger_entries r
+                WHERE (l.source_table = 'supplier_payments'
+                       AND r.reverses_supplier_payment_id = l.source_id)
+                   OR (l.source_table = 'supplier_credit_notes'
+                       AND r.reverses_supplier_credit_note_id = l.source_id)
+                   OR (l.source_table = 'supplier_ledger_entries'
+                       AND r.reverses_supplier_ledger_entry_id = l.source_id)
+              ) AS reversed,
+              l.amount_minor AS amountMinor, l.balance_minor AS balanceMinor
+       FROM v_supplier_ledger l
+       LEFT JOIN goods_receipts g
+         ON l.source_table = 'goods_receipts' AND g.goods_receipt_id = l.source_id
+       LEFT JOIN supplier_payments p
+         ON l.source_table = 'supplier_payments' AND p.supplier_payment_id = l.source_id
+       LEFT JOIN supplier_credit_notes n
+         ON l.source_table = 'supplier_credit_notes' AND n.supplier_credit_note_id = l.source_id
+       LEFT JOIN supplier_ledger_entries e
+         ON l.source_table = 'supplier_ledger_entries' AND e.supplier_ledger_entry_id = l.source_id
+       WHERE l.supplier_id = ? AND l.occurred_at >= ? AND l.occurred_at < ?
+       ORDER BY l.occurred_at, l.entry_type = 'reversal', l.source_table, l.source_id`,
+      [supplierId, from ?? Number.MIN_SAFE_INTEGER, until]
+    )
+    return rows.map((row) => ({ ...row, reversed: row.reversed === 1 }))
+  }
+}
+
+export interface StatementRow {
+  key: string
+  kind: SupplierStatementEntryKind
+  of: Exclude<SupplierStatementEntryKind, 'reversal'>
+  occurredAt: number
+  documentNumber: string | null
+  goodsReceiptId: number | null
+  supplierPaymentId: number | null
+  method: SupplierPaymentMethod | null
+  reference: string | null
+  note: string | null
+  reversed: boolean
+  amountMinor: number
+  balanceMinor: number
 }

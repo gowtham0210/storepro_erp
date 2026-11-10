@@ -266,3 +266,23 @@ It is never edited or deleted.
   **Overdue** once it is past. `suppliers:list-bills` returns `dueDate` and `overdue`. The overdue
   totals on the Suppliers list come with `M15-17`.
 - **Audit:** `goods_receipt.posted` includes the due date.
+
+## 14. Supplier statement (M15-16)
+
+- **Where:** **Statement** on each row of **Stock → Suppliers**. Anyone with `supplier.view` can
+  open it, including an inventory operator.
+- **What it shows:** every entry on the account between two dates, both included: the opening
+  balance, bills (posted goods receipts), payments, credit notes, adjustments and reversals. Each
+  line shows its date, what it is (with the supplier's bill number, or the payment method and
+  reference), how much it adds to or takes off what is owed, and the balance after it. A line that
+  was later reversed is marked **Reversed**, and its reversal follows it with the reason.
+- **Dates:** **To** starts at today. **From** starts empty, which means from the first entry. With a
+  start date, the balance before it is brought forward, so the closing balance always agrees with
+  the account.
+- **Summary:** the balance at the start, the period's bills, payments, credit notes and other
+  entries (each net of its reversals), and the balance at the end. A negative balance is shown as
+  an **advance**.
+- **Channel:** `suppliers:get-statement` (`supplierId`, optional `from` and `to`). It reads
+  `v_supplier_ledger`; nothing is stored.
+- **Not yet:** printing the statement (`M15-18`), and reversing a payment from the screen
+  (`M15-17`).

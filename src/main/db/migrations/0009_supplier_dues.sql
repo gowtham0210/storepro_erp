@@ -319,7 +319,9 @@ FROM supplier_ledger_entries e
 WHERE e.kind = 'reversal';
 
 -- The statement: every entry with the balance after it. Entries are ordered
--- by occurred_at, then source_table, then source_id; read them in that order.
+-- by occurred_at, then reversals after other entries of the same moment (so a
+-- reversal never comes before what it reverses), then source_table, then
+-- source_id; read them in that order.
 CREATE VIEW v_supplier_ledger AS
 SELECT
   l.supplier_id,
@@ -332,7 +334,7 @@ SELECT
   l.document_number,
   sum(l.amount_minor) OVER (
     PARTITION BY l.supplier_id
-    ORDER BY l.occurred_at, l.source_table, l.source_id
+    ORDER BY l.occurred_at, l.entry_type = 'reversal', l.source_table, l.source_id
     ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
   ) AS balance_minor
 FROM v_supplier_ledger_entries l;

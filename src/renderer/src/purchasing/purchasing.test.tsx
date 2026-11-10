@@ -7,6 +7,8 @@ import type {
   ItemLookup,
   PurchaseOrderDetail,
   SupplierOpeningBalance,
+  SupplierStatement,
+  SupplierStatementEntry,
   SupplierSummary
 } from '@shared/ipc/contract'
 import { fakeBackend, userWithRole } from '../test/fakeBackend'
@@ -278,6 +280,146 @@ describe('Supplier opening balance (M15-09)', () => {
     renderApp('/suppliers')
     await screen.findByRole('button', { name: 'Edit Anand Wholesale' })
     expect(screen.queryByRole('button', { name: /Opening balance/ })).toBeNull()
+  })
+})
+
+describe('Supplier statement (M15-16)', () => {
+  const entry = (
+    overrides: Partial<SupplierStatementEntry> & Pick<SupplierStatementEntry, 'key' | 'kind'>
+  ): SupplierStatementEntry => ({
+    of:
+      overrides.kind === 'reversal' ? 'payment' : (overrides.kind as SupplierStatementEntry['of']),
+    occurredAt: Date.UTC(2026, 9, 10, 6, 30),
+    date: '2026-10-10',
+    documentNumber: null,
+    goodsReceiptId: null,
+    supplierPaymentId: null,
+    method: null,
+    reference: null,
+    note: null,
+    reversed: false,
+    amountMinor: 0,
+    balanceMinor: 0,
+    ...overrides
+  })
+
+  const STATEMENT: SupplierStatement = {
+    supplierId: 1,
+    supplierName: 'Anand Wholesale',
+    from: '2026-10-05',
+    to: '2026-10-19',
+    broughtForwardMinor: 1_000_00,
+    entries: [
+      entry({
+        key: 'goods_receipts:1',
+        kind: 'bill',
+        date: '2026-10-05',
+        documentNumber: 'GRN000001',
+        goodsReceiptId: 1,
+        reference: 'AW/2291',
+        amountMinor: 5_000_00,
+        balanceMinor: 6_000_00
+      }),
+      entry({
+        key: 'supplier_payments:1',
+        kind: 'payment',
+        documentNumber: 'PV000001',
+        supplierPaymentId: 1,
+        method: 'cheque',
+        reference: '004512',
+        reversed: true,
+        amountMinor: -7_000_00,
+        balanceMinor: -1_000_00
+      }),
+      entry({
+        key: 'supplier_ledger_entries:4',
+        kind: 'reversal',
+        documentNumber: 'PV000001',
+        supplierPaymentId: 1,
+        note: 'Cheque bounced',
+        amountMinor: 7_000_00,
+        balanceMinor: 6_000_00
+      })
+    ],
+    totals: { billedMinor: 5_000_00, paidMinor: 0, creditedMinor: 0, otherMinor: 0 },
+    closingBalanceMinor: 6_000_00
+  }
+
+  it('shows the entries with the balance after each, for the chosen dates', async () => {
+    const user = userEvent.setup()
+    serveSuppliers()
+    fakeBackend.on('suppliers:get-statement', () => STATEMENT)
+    fakeBackend.authState = { status: 'signed-in', user: userWithRole('inventory_operator') }
+    renderApp('/suppliers')
+
+    await user.click(await screen.findByRole('button', { name: 'Statement for Anand Wholesale' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Statement for Anand Wholesale' })
+    const table = await within(dialog).findByRole('table', {
+      name: 'Statement for Anand Wholesale'
+    })
+    const rows = within(table).getAllByRole('row').slice(1)
+    expect(rows.map((row) => row.textContent)).toEqual([
+      '5 Oct 2026Bill GRN000001 Supplier bill AW/2291₹5,000.00₹6,000.00',
+      '10 Oct 2026Payment PV000001 ReversedCheque 004512₹7,000.00₹1,000.00 advance',
+      '10 Oct 2026Payment PV000001 reversed Cheque bounced₹7,000.00₹6,000.00'
+    ])
+    const summary = within(dialog).getByRole('region', { name: 'Statement summary' })
+    expect(within(summary).getByText('Balance on 5 Oct 2026').nextSibling?.textContent).toBe(
+      '₹1,000.00'
+    )
+    expect(within(summary).getByText('Balance on 19 Oct 2026').nextSibling?.textContent).toBe(
+      '₹6,000.00'
+    )
+    expect((await axe.run(dialog)).violations).toEqual([])
+
+    // The first call is up to today, from the first entry.
+    expect(fakeBackend.callsTo('suppliers:get-statement')[0]).toEqual({
+      supplierId: 1,
+      to: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/)
+    })
+    const from = within(dialog).getByLabelText(/From/)
+    await user.type(from, '2026-10-05')
+    const to = within(dialog).getByLabelText(/^To/)
+    await user.clear(to)
+    await user.type(to, '2026-10-19')
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('suppliers:get-statement').at(-1)).toEqual({
+        supplierId: 1,
+        from: '2026-10-05',
+        to: '2026-10-19'
+      })
+    )
+  })
+
+  it('does not ask for an end date before the start date', async () => {
+    const user = userEvent.setup()
+    serveSuppliers()
+    fakeBackend.on('suppliers:get-statement', () => ({
+      ...STATEMENT,
+      from: null,
+      entries: [],
+      broughtForwardMinor: 0,
+      closingBalanceMinor: 0,
+      totals: { billedMinor: 0, paidMinor: 0, creditedMinor: 0, otherMinor: 0 }
+    }))
+    renderApp('/suppliers')
+
+    await user.click(await screen.findByRole('button', { name: 'Statement for Anand Wholesale' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Statement for Anand Wholesale' })
+    expect(await within(dialog).findByText('Nothing in these dates')).toBeTruthy()
+    const calls = fakeBackend.callsTo('suppliers:get-statement').length
+
+    const to = within(dialog).getByLabelText(/^To/)
+    await user.clear(to)
+    await user.type(to, '2026-10-01')
+    await user.type(within(dialog).getByLabelText(/From/), '2026-10-10')
+    expect(await within(dialog).findByText('The end date is before the start date')).toBeTruthy()
+    expect(
+      fakeBackend
+        .callsTo('suppliers:get-statement')
+        .slice(calls)
+        .some((input) => (input as { from?: string }).from === '2026-10-10')
+    ).toBe(false)
   })
 })
 

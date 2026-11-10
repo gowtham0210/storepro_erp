@@ -26,6 +26,9 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
   payment stays on record, marked reversed, and its bills show as unpaid again.
 - Supplier payment terms and due dates (`M15-15`): set the days a supplier gives to pay; each bill
   received gets a due date, and **Purchases → Goods received** shows bills that are overdue.
+- Supplier statement (`M15-16`): **Statement** on each row of **Stock → Suppliers** lists the
+  opening balance, bills, payments, credit notes and reversals for a range of dates, with the
+  balance after each line, the balance brought forward and the closing balance.
 
 ### Changed
 
