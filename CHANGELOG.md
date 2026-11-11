@@ -18,7 +18,7 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
 - Supplier opening balance (`M15-09`): enter what was already owed to a supplier, once, from
   **Stock → Suppliers**. Remove it with a reason to correct it.
 - Supplier payments (`M15-10`): record money paid to a supplier by cash, UPI, bank transfer or
-  cheque, numbered `PV000001` onwards. Service and channels only; the screen comes with `M15-17`.
+  cheque, numbered `PV000001` onwards.
 - Setting supplier payments against bills (`M15-11`): a payment can settle one or more bills or
   stay on account, and **Purchases → Goods received** shows each bill as unpaid, part-paid or
   paid.
@@ -29,6 +29,10 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
 - Supplier statement (`M15-16`): **Statement** on each row of **Stock → Suppliers** lists the
   opening balance, bills, payments, credit notes and reversals for a range of dates, with the
   balance after each line, the balance brought forward and the closing balance.
+- Supplier dues on screen (`M15-17`): **Stock → Suppliers** shows what is owed to each supplier
+  and how much is overdue, with a filter for both. **Pay** records a payment and sets it against
+  the bills you tick, oldest first. **Reverse** on a payment line of the statement undoes it, with
+  a manager's approval when needed.
 
 ### Changed
 

@@ -359,7 +359,13 @@ function createServices(
     adapter: createElectronPrinterAdapter()
   })
   const supplierRepository = new SupplierRepository(db, clock)
-  const suppliers = new SupplierService({ db, suppliers: supplierRepository, audit })
+  const suppliers = new SupplierService({
+    db,
+    suppliers: supplierRepository,
+    audit,
+    timeZone: () => storeRepository.get()?.timeZone ?? 'Asia/Kolkata',
+    clock
+  })
   const purchases = new PurchaseService({
     db,
     purchases: new PurchaseRepository(db, clock),

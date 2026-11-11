@@ -268,6 +268,8 @@ export interface GoodsReceiptSpec {
   supplierInvoiceNumber?: string
   post?: boolean
   postedAt?: number
+  /** M15-15: the bill's due date (YYYY-MM-DD), saved when it is posted. */
+  paymentDueDate?: string
   lines: { variantId: number; quantityMilli: number; unitCostMinor: number }[]
 }
 
@@ -299,9 +301,17 @@ export function insertGoodsReceipt(db: Database, spec: GoodsReceiptSpec): number
       )
     })
     if (spec.post !== false) {
+      // The due date only when asked: databases before migration 0009 have no such column.
+      const dueDate = spec.paymentDueDate === undefined ? '' : ', payment_due_date = ?'
       db.run(
-        'UPDATE goods_receipts SET posted_at = ?, posted_by_user_id = ? WHERE goods_receipt_id = ?',
-        [spec.postedAt ?? BASE_TIME, spec.userId, receiptId]
+        `UPDATE goods_receipts SET posted_at = ?, posted_by_user_id = ?${dueDate}
+         WHERE goods_receipt_id = ?`,
+        [
+          spec.postedAt ?? BASE_TIME,
+          spec.userId,
+          ...(spec.paymentDueDate === undefined ? [] : [spec.paymentDueDate]),
+          receiptId
+        ]
       )
     }
     return receiptId

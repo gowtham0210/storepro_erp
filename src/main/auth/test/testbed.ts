@@ -227,7 +227,13 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
       currency: () => stores.get()?.currency ?? DEFAULT_CURRENCY
     }),
     supplierRepository,
-    supplierService: new SupplierService({ db, suppliers: supplierRepository, audit }),
+    supplierService: new SupplierService({
+      db,
+      suppliers: supplierRepository,
+      audit,
+      timeZone: () => stores.get()?.timeZone ?? 'Asia/Kolkata',
+      clock
+    }),
     supplierAccountService: new SupplierAccountService({
       db,
       suppliers: supplierRepository,

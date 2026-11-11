@@ -19,3 +19,20 @@ export async function refreshPurchases(
     ].map((key) => queryClient.invalidateQueries({ queryKey: [key] }))
   )
 }
+
+/** M15-17: everything a supplier payment or its reversal can change. */
+export async function refreshSupplierDues(
+  queryClient: ReturnType<typeof useQueryClient>
+): Promise<void> {
+  await Promise.all(
+    [
+      'suppliers:list',
+      'suppliers:list-bills',
+      'suppliers:list-payments',
+      'suppliers:get-payment',
+      'suppliers:get-statement',
+      'purchases:list-receipts',
+      'purchases:get-receipt'
+    ].map((key) => queryClient.invalidateQueries({ queryKey: [key] }))
+  )
+}

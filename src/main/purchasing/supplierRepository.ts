@@ -1,6 +1,7 @@
 import type {
   SupplierInput,
   SupplierListFilter,
+  SupplierListItem,
   SupplierListPage,
   SupplierSummary
 } from '@shared/ipc/contract'
@@ -43,9 +44,21 @@ function toSupplier(row: SupplierRow): SupplierSummary {
   }
 }
 
+/**
+ * What the store owes each supplier (M15-17), read from the ledger views.
+ * `?` is today's business date: bills due before it are overdue.
+ */
+const DUES = `
+  coalesce((SELECT b.balance_minor FROM v_supplier_balances b
+            WHERE b.supplier_id = s.supplier_id), 0) AS balance_minor,
+  (SELECT coalesce(sum(v.outstanding_minor), 0) FROM v_supplier_bills v
+   WHERE v.supplier_id = s.supplier_id AND v.payment_due_date < ?
+     AND v.outstanding_minor > 0) AS overdue_minor`
+
 /** Suppliers (M15-01). Archived, never deleted, so past purchases keep their supplier. */
 export class SupplierRepository extends Repository {
-  list(filter: SupplierListFilter = {}): SupplierListPage {
+  /** `today` is the store's business date, for working out what is overdue. */
+  list(filter: SupplierListFilter, today: string): SupplierListPage {
     const where: string[] = []
     const params: SQLInputValue[] = []
     const status = filter.status ?? 'active'
@@ -62,19 +75,39 @@ export class SupplierRepository extends Repository {
       params.push(pattern, pattern, pattern, pattern)
     }
     const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : ''
+    const duesSql =
+      filter.dues === 'owed'
+        ? 'WHERE balance_minor > 0'
+        : filter.dues === 'overdue'
+          ? 'WHERE overdue_minor > 0'
+          : ''
+    const listed = `
+      WITH listed AS (
+        SELECT s.*, ${DOCUMENT_COUNT} AS document_count, ${DUES}
+        FROM suppliers s
+        ${whereSql}
+      )`
 
     const total =
-      this.db.get<{ n: number }>(`SELECT count(*) AS n FROM suppliers s ${whereSql}`, params)?.n ??
-      0
-    const rows = this.db.all<SupplierRow>(
-      `SELECT s.*, ${DOCUMENT_COUNT} AS document_count
-       FROM suppliers s
-       ${whereSql}
-       ORDER BY s.name COLLATE NOCASE, s.supplier_id
+      this.db.get<{ n: number }>(`${listed} SELECT count(*) AS n FROM listed ${duesSql}`, [
+        today,
+        ...params
+      ])?.n ?? 0
+    const rows = this.db.all<SupplierRow & { balance_minor: number; overdue_minor: number }>(
+      `${listed}
+       SELECT * FROM listed ${duesSql}
+       ORDER BY name COLLATE NOCASE, supplier_id
        LIMIT ? OFFSET ?`,
-      [...params, filter.limit ?? DEFAULT_SUPPLIER_PAGE_SIZE, filter.offset ?? 0]
+      [today, ...params, filter.limit ?? DEFAULT_SUPPLIER_PAGE_SIZE, filter.offset ?? 0]
     )
-    return { total, items: rows.map(toSupplier) }
+    return {
+      total,
+      items: rows.map((row): SupplierListItem => ({
+        ...toSupplier(row),
+        balanceMinor: row.balance_minor,
+        overdueMinor: row.overdue_minor
+      }))
+    }
   }
 
   find(supplierId: number): SupplierSummary | null {

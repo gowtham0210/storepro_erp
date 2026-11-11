@@ -195,8 +195,8 @@ A payment records money paid to a supplier. It lowers what the store owes.
 - **Audit:** `supplier.payment_recorded`, with the payment number, supplier, amount, method, date,
   reference and the balance after it. The payment and its audit entry are saved together or not
   at all.
-- **No screen yet.** The channels are `suppliers:record-payment` and `suppliers:list-payments`.
-  The **Pay supplier** action on the Suppliers list is task `M15-17`.
+- **Screen:** **Pay** on the Suppliers list (§15). The channels are `suppliers:record-payment` and
+  `suppliers:list-payments`.
 - **A payment never changes stock** and never appears in sales or in cash collected from
   customers.
 
@@ -225,7 +225,8 @@ bills, or left **on account**.
   (`suppliers:get-payment` returns a payment with its bills).
 - **Audit:** `supplier.payment_allocated`, with the bills before and after and what is left on
   account. A payment recorded with bills lists them in its `supplier.payment_recorded` entry.
-- **No screen to choose bills yet.** That comes with the **Pay supplier** action (`M15-17`).
+- **On screen,** bills are chosen when the payment is recorded (§15). Changing them later has a
+  channel but no screen yet.
 
 ## 12. Reversing a payment (M15-12)
 
@@ -246,8 +247,8 @@ It is never edited or deleted.
 - **Audit:** `supplier.payment_reversed`, with the payment number, supplier, amount, method, date
   paid, reason, the bills it had been set against and the balance after it. The reversal and its
   audit entry are saved together or not at all.
-- **Channel:** `suppliers:reverse-payment`. There is no screen yet; it comes with the supplier
-  statement and **Pay supplier** screens (`M15-16`, `M15-17`).
+- **Channel:** `suppliers:reverse-payment`. On screen: **Reverse** on a payment line of the
+  supplier statement (§15).
 
 ## 13. Payment terms and due dates (M15-15)
 
@@ -263,8 +264,8 @@ It is never edited or deleted.
   asked, never stored. On the due date itself a bill is not yet overdue.
 - **Where it shows:** the receipt detail (**Payment due**), and the **Payment** column on
   **Purchases → Goods received**, which shows the due date of an unpaid or part-paid bill and
-  **Overdue** once it is past. `suppliers:list-bills` returns `dueDate` and `overdue`. The overdue
-  totals on the Suppliers list come with `M15-17`.
+  **Overdue** once it is past. `suppliers:list-bills` returns `dueDate` and `overdue`. The Suppliers
+  list shows each supplier's overdue total (§15).
 - **Audit:** `goods_receipt.posted` includes the due date.
 
 ## 14. Supplier statement (M15-16)
@@ -284,5 +285,22 @@ It is never edited or deleted.
   an **advance**.
 - **Channel:** `suppliers:get-statement` (`supplierId`, optional `from` and `to`). It reads
   `v_supplier_ledger`; nothing is stored.
-- **Not yet:** printing the statement (`M15-18`), and reversing a payment from the screen
-  (`M15-17`).
+- **Not yet:** printing the statement (`M15-18`).
+
+## 15. Supplier dues on screen and Pay supplier (M15-17)
+
+- **Suppliers list:** two new columns. **We owe** is the balance (an advance is shown as
+  "advance"). **Overdue** is what is still owed on bills past their due date. A filter, **Dues**,
+  shows only suppliers **we owe money** to (balance above zero) or those that **have overdue
+  bills**. `suppliers:list` takes `dues: 'owed' | 'overdue'` and returns `balanceMinor` and
+  `overdueMinor` with each supplier. A bill is overdue from the day after its due date.
+- **Pay:** on each active supplier, for `supplier.pay` holders (administrators and managers). The
+  dialog lists the supplier's unpaid bills, oldest first, with their due dates and an **Overdue**
+  badge. Ticking bills fills in the amount with what they still owe. A smaller amount pays the
+  oldest ticked bills first, so the last one may be part-paid. Anything beyond the ticked bills,
+  or a payment with no bills ticked, stays on account. The dialog says how the amount is shared
+  before it is saved. A cheque needs its number. Each dialog has its own request key, so a double
+  click records the payment once.
+- **Reverse:** on each payment line of the statement (§14) that is not reversed. It needs a
+  reason. Managers and administrators reverse directly; an inventory operator is asked for a
+  manager's approval (§12).

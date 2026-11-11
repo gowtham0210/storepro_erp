@@ -886,15 +886,27 @@ export interface SupplierSummary extends SupplierInput {
   documentCount: number
 }
 
+/** M15-17: only suppliers the store owes money to, or those with overdue bills. */
+export type SupplierDuesFilter = 'owed' | 'overdue'
+
 export interface SupplierListFilter {
   search?: string | undefined
   status?: SupplierStatusFilter | undefined
+  dues?: SupplierDuesFilter | undefined
   offset?: number | undefined
   limit?: number | undefined
 }
 
+/** A supplier on the list, with what the store owes them (M15-17). */
+export interface SupplierListItem extends SupplierSummary {
+  /** What the store owes now; negative when the supplier holds an advance. */
+  balanceMinor: number
+  /** What is still owed on bills whose due date has passed. */
+  overdueMinor: number
+}
+
 export interface SupplierListPage {
-  items: SupplierSummary[]
+  items: SupplierListItem[]
   total: number
 }
 

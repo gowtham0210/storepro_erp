@@ -9,13 +9,18 @@ import { AppError } from '@shared/ipc/errors'
 import { changesBetween, type AuditLog } from '../audit/auditLog'
 import { assertCan, type Actor } from '../auth/access'
 import { conflict } from '../catalog/catalogService'
+import { businessDateOf } from '@shared/storeTime'
 import type { Database } from '../db/database'
+import type { Clock } from '../lib/clock'
 import type { SupplierRepository } from './supplierRepository'
 
 export interface SupplierServiceDeps {
   db: Database
   suppliers: SupplierRepository
   audit: AuditLog
+  /** M15-17: the store's time zone and clock, for working out which bills are overdue. */
+  timeZone: () => string
+  clock: Clock
 }
 
 function readable(input: SupplierInput): Record<string, unknown> {
@@ -36,7 +41,8 @@ export class SupplierService {
 
   list(actor: Actor, filter: SupplierListFilter = {}): SupplierListPage {
     assertCan(actor, 'supplier.view')
-    return this.deps.suppliers.list(filter)
+    const today = businessDateOf(this.deps.clock.now(), this.deps.timeZone())
+    return this.deps.suppliers.list(filter, today)
   }
 
   create(actor: Actor, input: SupplierInput): SupplierSummary {

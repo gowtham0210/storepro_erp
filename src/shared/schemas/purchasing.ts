@@ -16,6 +16,7 @@ const MAX_QUANTITY_MILLI = 1_000_000 * QUANTITY_SCALE
 const MAX_UNIT_COST_MINOR = 1_000_000_000
 
 export const SUPPLIER_STATUS_FILTERS = ['active', 'archived', 'all'] as const
+export const SUPPLIER_DUES_FILTERS = ['owed', 'overdue'] as const
 export const PURCHASE_ORDER_STATUSES = ['draft', 'confirmed', 'closed', 'cancelled'] as const
 export const PURCHASE_ORDER_STATUS_FILTERS = ['all', ...PURCHASE_ORDER_STATUSES] as const
 export const GOODS_RECEIPT_STATUS_FILTERS = ['all', 'draft', 'posted'] as const
@@ -218,6 +219,7 @@ export const supplierStatementSchema = z
 export const supplierListFilterSchema = z.object({
   search: z.string().max(200).optional(),
   status: z.enum(SUPPLIER_STATUS_FILTERS).optional(),
+  dues: z.enum(SUPPLIER_DUES_FILTERS).optional(),
   offset: z.number().int().min(0).optional(),
   limit: z.number().int().min(1).max(200).optional()
 })

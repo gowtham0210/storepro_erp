@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import {
   Archive,
   ArchiveRestore,
+  Banknote,
   ChevronLeft,
   ChevronRight,
   FileText,
@@ -13,11 +14,13 @@ import {
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import type {
+  SupplierDuesFilter,
   SupplierListFilter,
+  SupplierListItem,
   SupplierStatusFilter,
   SupplierSummary
 } from '@shared/ipc/contract'
-import { SUPPLIER_STATUS_FILTERS } from '@shared/schemas/purchasing'
+import { SUPPLIER_DUES_FILTERS, SUPPLIER_STATUS_FILTERS } from '@shared/schemas/purchasing'
 import { useCan } from '../auth/permissions'
 import {
   Alert,
@@ -26,6 +29,7 @@ import {
   DataTable,
   EmptyState,
   Field,
+  Money,
   PageHeader,
   Select,
   TextInput,
@@ -38,6 +42,7 @@ import { describeError } from '../lib/describeError'
 import { useSettled } from '../lib/useSettled'
 import { refreshSuppliers, SupplierDialog } from '../purchasing/SupplierDialog'
 import { SupplierOpeningBalanceDialog } from '../purchasing/SupplierOpeningBalanceDialog'
+import { SupplierPaymentDialog } from '../purchasing/SupplierPaymentDialog'
 import { SupplierStatementDialog } from '../purchasing/SupplierStatementDialog'
 
 const PAGE_SIZE = 50
@@ -50,7 +55,8 @@ function describeTerms(days: number): string {
 
 /**
  * M15-01: the supplier list, with add, edit and archive. M15-09: opening
- * balances. M15-16: each supplier's statement.
+ * balances. M15-16: each supplier's statement. M15-17: what is owed and
+ * overdue, the filters for them, and Pay supplier.
  */
 export default function SuppliersPage(): React.JSX.Element {
   const can = useCan()
@@ -65,6 +71,7 @@ export default function SuppliersPage(): React.JSX.Element {
   const [dialog, setDialog] = useState<{ supplier?: SupplierSummary } | null>(null)
   const [openingFor, setOpeningFor] = useState<SupplierSummary | null>(null)
   const [statementFor, setStatementFor] = useState<SupplierSummary | null>(null)
+  const [payFor, setPayFor] = useState<SupplierSummary | null>(null)
 
   const statusParam = params.get('status')
   const status: SupplierStatusFilter = SUPPLIER_STATUS_FILTERS.includes(
@@ -72,6 +79,12 @@ export default function SuppliersPage(): React.JSX.Element {
   )
     ? (statusParam as SupplierStatusFilter)
     : 'active'
+  const duesParam = params.get('dues')
+  const dues: SupplierDuesFilter | null = SUPPLIER_DUES_FILTERS.includes(
+    duesParam as SupplierDuesFilter
+  )
+    ? (duesParam as SupplierDuesFilter)
+    : null
   const page = Math.max(0, Number(params.get('page')) || 0)
 
   const setParam = (name: string, value: string): void => {
@@ -96,10 +109,11 @@ export default function SuppliersPage(): React.JSX.Element {
     () => ({
       ...(params.get('q') ? { search: params.get('q') ?? '' } : {}),
       status,
+      ...(dues ? { dues } : {}),
       offset: page * PAGE_SIZE,
       limit: PAGE_SIZE
     }),
-    [params, status, page]
+    [params, status, dues, page]
   )
 
   const list = useQuery({
@@ -111,7 +125,7 @@ export default function SuppliersPage(): React.JSX.Element {
   const total = list.data?.total ?? 0
   const first = total === 0 ? 0 : page * PAGE_SIZE + 1
   const last = Math.min(total, (page + 1) * PAGE_SIZE)
-  const filtered = Boolean(params.get('q') || status !== 'active')
+  const filtered = Boolean(params.get('q') || status !== 'active' || dues)
 
   const toggleActive = async (supplier: SupplierSummary): Promise<void> => {
     if (
@@ -137,7 +151,7 @@ export default function SuppliersPage(): React.JSX.Element {
     }
   }
 
-  const columns: Column<SupplierSummary>[] = [
+  const columns: Column<SupplierListItem>[] = [
     {
       id: 'name',
       header: 'Supplier',
@@ -183,6 +197,32 @@ export default function SuppliersPage(): React.JSX.Element {
           describeTerms(s.paymentTermsDays)
         )
     },
+    {
+      id: 'balance',
+      header: 'We owe',
+      align: 'right',
+      cell: (s) =>
+        s.balanceMinor === 0 ? (
+          <span className="text-fg-muted">–</span>
+        ) : s.balanceMinor > 0 ? (
+          <Money minor={s.balanceMinor} />
+        ) : (
+          <span className="whitespace-nowrap">
+            <Money minor={-s.balanceMinor} /> <span className="text-sm text-fg-muted">advance</span>
+          </span>
+        )
+    },
+    {
+      id: 'overdue',
+      header: 'Overdue',
+      align: 'right',
+      cell: (s) =>
+        s.overdueMinor > 0 ? (
+          <Money minor={s.overdueMinor} className="font-medium text-danger" />
+        ) : (
+          <span className="text-fg-muted">–</span>
+        )
+    },
     { id: 'documents', header: 'Purchases', align: 'right', cell: (s) => s.documentCount },
     {
       id: 'actions',
@@ -190,6 +230,17 @@ export default function SuppliersPage(): React.JSX.Element {
       align: 'right',
       cell: (s) => (
         <span className="inline-flex gap-1" onClick={(event) => event.stopPropagation()}>
+          {canPay && s.active && (
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<Banknote />}
+              aria-label={`Pay ${s.name}`}
+              onClick={() => setPayFor(s)}
+            >
+              Pay
+            </Button>
+          )}
           <Button
             size="sm"
             variant="ghost"
@@ -255,7 +306,7 @@ export default function SuppliersPage(): React.JSX.Element {
         role="search"
         aria-label="Find suppliers"
         onSubmit={(event) => event.preventDefault()}
-        className="mb-4 grid grid-cols-1 items-end gap-3 sm:grid-cols-[2fr_1fr]"
+        className="mb-4 grid grid-cols-1 items-end gap-3 sm:grid-cols-[2fr_1fr_1fr]"
       >
         <Field label="Search" hint="Name, contact, phone or tax number">
           <TextInput
@@ -274,6 +325,17 @@ export default function SuppliersPage(): React.JSX.Element {
               { value: 'active', label: 'Active suppliers' },
               { value: 'archived', label: 'Archived suppliers' },
               { value: 'all', label: 'All suppliers' }
+            ]}
+          />
+        </Field>
+        <Field label="Dues">
+          <Select
+            value={dues ?? ''}
+            onChange={(event) => setParam('dues', event.target.value)}
+            options={[
+              { value: '', label: 'Any balance' },
+              { value: 'owed', label: 'We owe money' },
+              { value: 'overdue', label: 'Has overdue bills' }
             ]}
           />
         </Field>
@@ -332,6 +394,7 @@ export default function SuppliersPage(): React.JSX.Element {
       )}
 
       {dialog && <SupplierDialog supplier={dialog.supplier} onClose={() => setDialog(null)} />}
+      {payFor && <SupplierPaymentDialog supplier={payFor} onClose={() => setPayFor(null)} />}
       {statementFor && (
         <SupplierStatementDialog supplier={statementFor} onClose={() => setStatementFor(null)} />
       )}

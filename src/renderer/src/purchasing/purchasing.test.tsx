@@ -2,19 +2,22 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import { describe, expect, it } from 'vitest'
+import { AppError } from '@shared/ipc/errors'
 import type {
   GoodsReceiptDetail,
   ItemLookup,
   PurchaseOrderDetail,
+  SupplierBill,
   SupplierOpeningBalance,
+  SupplierPaymentDetail,
   SupplierStatement,
   SupplierStatementEntry,
-  SupplierSummary
+  SupplierListItem
 } from '@shared/ipc/contract'
 import { fakeBackend, userWithRole } from '../test/fakeBackend'
 import { renderApp } from '../test/renderApp'
 
-const SUPPLIER: SupplierSummary = {
+const SUPPLIER: SupplierListItem = {
   supplierId: 1,
   name: 'Anand Wholesale',
   contactPerson: 'Anand',
@@ -24,7 +27,9 @@ const SUPPLIER: SupplierSummary = {
   taxRegistrationNumber: '33AAAAA0000A1Z5',
   paymentTermsDays: 15,
   active: true,
-  documentCount: 2
+  documentCount: 2,
+  balanceMinor: 18_500_00,
+  overdueMinor: 5_000_00
 }
 
 const SOAP: ItemLookup = {
@@ -391,6 +396,59 @@ describe('Supplier statement (M15-16)', () => {
     )
   })
 
+  it('reverses a payment from the statement, with a manager’s approval when needed', async () => {
+    const user = userEvent.setup()
+    serveSuppliers()
+    const unreversed = {
+      ...STATEMENT,
+      entries: STATEMENT.entries.slice(0, 2).map((e) => ({ ...e, reversed: false }))
+    }
+    fakeBackend.on('suppliers:get-statement', () => unreversed)
+    fakeBackend.on('suppliers:reverse-payment', (input) => {
+      if (!input.overrideId) {
+        throw new AppError('FORBIDDEN', 'Manager approval required', {
+          permission: 'supplier.pay',
+          overridable: true
+        })
+      }
+      return { payment: {} as SupplierPaymentDetail, balanceMinor: 6_000_00 }
+    })
+    fakeBackend.on('auth:approve-override', () => ({
+      overrideId: 'ovr-pay-1',
+      approvedBy: 'Ravi Kumar',
+      expiresAt: Date.UTC(2026, 9, 20, 12, 15)
+    }))
+    fakeBackend.authState = { status: 'signed-in', user: userWithRole('inventory_operator') }
+    renderApp('/suppliers')
+
+    await user.click(await screen.findByRole('button', { name: 'Statement for Anand Wholesale' }))
+    const statement = await screen.findByRole('dialog', { name: 'Statement for Anand Wholesale' })
+    await user.click(
+      await within(statement).findByRole('button', { name: 'Reverse payment PV000001' })
+    )
+    const confirm = await screen.findByRole('dialog', { name: 'Reverse payment PV000001?' })
+    await user.click(within(confirm).getByRole('button', { name: 'Reverse payment' }))
+    expect(await within(confirm).findAllByText('Enter a reason')).not.toHaveLength(0)
+
+    await user.type(within(confirm).getByLabelText(/Reason/), 'Cheque bounced')
+    await user.click(within(confirm).getByRole('button', { name: 'Reverse payment' }))
+    const approval = await screen.findByRole('dialog', { name: 'Manager approval needed' })
+    await user.type(within(approval).getByLabelText("Approver's username"), 'owner')
+    await user.type(within(approval).getByLabelText("Approver's password"), 'counter-top-42')
+    await user.click(within(approval).getByRole('button', { name: 'Approve' }))
+
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('suppliers:reverse-payment').at(-1)).toEqual({
+        supplierPaymentId: 1,
+        reason: 'Cheque bounced',
+        overrideId: 'ovr-pay-1'
+      })
+    )
+    expect(await screen.findByText('Payment PV000001 was reversed.')).toBeTruthy()
+    // Bills have no reverse action.
+    expect(within(statement).getAllByRole('button', { name: /Reverse payment/ })).toHaveLength(1)
+  })
+
   it('does not ask for an end date before the start date', async () => {
     const user = userEvent.setup()
     serveSuppliers()
@@ -420,6 +478,149 @@ describe('Supplier statement (M15-16)', () => {
         .slice(calls)
         .some((input) => (input as { from?: string }).from === '2026-10-10')
     ).toBe(false)
+  })
+})
+
+describe('Supplier dues and Pay supplier (M15-17)', () => {
+  const bill = (overrides: Partial<SupplierBill> & Pick<SupplierBill, 'goodsReceiptId'>) => ({
+    receiptNumber: `GRN00000${overrides.goodsReceiptId}`,
+    supplierInvoiceNumber: null,
+    supplierInvoiceDate: null,
+    postedAt: Date.UTC(2026, 9, 1, 6, 30),
+    dueDate: null,
+    overdue: false,
+    totalMinor: 0,
+    paidMinor: 0,
+    outstandingMinor: 0,
+    paymentStatus: 'unpaid' as const,
+    ...overrides
+  })
+  const BILLS: SupplierBill[] = [
+    bill({
+      goodsReceiptId: 1,
+      supplierInvoiceNumber: 'AW/2201',
+      dueDate: '2026-10-16',
+      overdue: true,
+      totalMinor: 5_000_00,
+      outstandingMinor: 5_000_00
+    }),
+    bill({
+      goodsReceiptId: 2,
+      postedAt: Date.UTC(2026, 9, 12, 6, 30),
+      dueDate: '2099-01-15',
+      totalMinor: 13_500_00,
+      outstandingMinor: 13_500_00
+    })
+  ]
+
+  it('shows what is owed and overdue, and filters by it', async () => {
+    const user = userEvent.setup()
+    serveSuppliers()
+    renderApp('/suppliers')
+
+    const row = (await screen.findByText('Anand Wholesale')).closest('tr')
+    expect(row?.textContent).toContain('₹18,500.00')
+    expect(row?.textContent).toContain('₹5,000.00')
+
+    await user.selectOptions(screen.getByLabelText('Dues'), 'Has overdue bills')
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('suppliers:list').at(-1)).toMatchObject({ dues: 'overdue' })
+    )
+  })
+
+  it('records a payment against the ticked bills, oldest first', async () => {
+    const user = userEvent.setup()
+    serveSuppliers()
+    fakeBackend.on('suppliers:list-bills', () => BILLS)
+    fakeBackend.on('suppliers:record-payment', (input) => ({
+      payment: {
+        supplierPaymentId: 3,
+        paymentNumber: 'PV000003',
+        supplierId: 1,
+        supplierName: 'Anand Wholesale',
+        paidAt: Date.UTC(2026, 9, 19, 6, 30),
+        paidOn: input.paidOn,
+        method: input.method,
+        amountMinor: input.amountMinor,
+        reference: input.reference,
+        note: input.note,
+        recordedAt: Date.UTC(2026, 9, 19, 6, 30),
+        recordedByName: 'Ravi Kumar',
+        allocatedMinor: 0,
+        reversed: false,
+        allocations: [],
+        reversal: null
+      },
+      balanceMinor: 0
+    }))
+    renderApp('/suppliers')
+
+    await user.click(await screen.findByRole('button', { name: 'Pay Anand Wholesale' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Pay Anand Wholesale' })
+    const first = await within(dialog).findByLabelText(/GRN000001/)
+    expect(within(dialog).getByText('Overdue')).toBeTruthy()
+
+    // Ticking bills fills in the amount.
+    await user.click(first)
+    await user.click(within(dialog).getByLabelText(/GRN000002/))
+    expect((within(dialog).getByLabelText(/Amount paid/) as HTMLInputElement).value).toBe(
+      '18500.00'
+    )
+
+    // A smaller amount pays the oldest bill in full and part of the next.
+    const amount = within(dialog).getByLabelText(/Amount paid/)
+    await user.clear(amount)
+    await user.type(amount, '7000')
+    expect(within(dialog).getByRole('status').textContent).toBe('Pays ₹7,000.00 of bills.')
+    expect(within(dialog).getByText('part')).toBeTruthy()
+
+    // A cheque needs its number.
+    await user.selectOptions(within(dialog).getByLabelText(/Paid by/), 'Cheque')
+    await user.click(within(dialog).getByRole('button', { name: 'Record payment' }))
+    expect(await within(dialog).findByText('Enter the cheque number')).toBeTruthy()
+    expect(fakeBackend.callsTo('suppliers:record-payment')).toHaveLength(0)
+
+    await user.type(within(dialog).getByLabelText(/Cheque number/), '004512')
+    expect((await axe.run(dialog)).violations).toEqual([])
+    await user.click(within(dialog).getByRole('button', { name: 'Record payment' }))
+    await waitFor(() => expect(fakeBackend.callsTo('suppliers:record-payment')).toHaveLength(1))
+    expect(fakeBackend.callsTo('suppliers:record-payment')[0]).toEqual({
+      requestKey: expect.any(String),
+      supplierId: 1,
+      amountMinor: 7_000_00,
+      method: 'cheque',
+      paidOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      reference: '004512',
+      note: null,
+      allocations: [
+        { goodsReceiptId: 1, amountMinor: 5_000_00 },
+        { goodsReceiptId: 2, amountMinor: 2_000_00 }
+      ]
+    })
+    expect(
+      await screen.findByText('Payment PV000003 of ₹7,000.00 to Anand Wholesale was recorded.')
+    ).toBeTruthy()
+  })
+
+  it('keeps a payment with no bills ticked on account', async () => {
+    const user = userEvent.setup()
+    serveSuppliers()
+    fakeBackend.on('suppliers:list-bills', () => [])
+    renderApp('/suppliers')
+
+    await user.click(await screen.findByRole('button', { name: 'Pay Anand Wholesale' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Pay Anand Wholesale' })
+    expect(await within(dialog).findByText(/No unpaid bills/)).toBeTruthy()
+    await user.type(within(dialog).getByLabelText(/Amount paid/), '500')
+    expect(within(dialog).getByRole('status').textContent).toBe('All ₹500.00 stays on account.')
+  })
+
+  it('is not offered to someone who cannot pay suppliers', async () => {
+    serveSuppliers()
+    fakeBackend.authState = { status: 'signed-in', user: userWithRole('inventory_operator') }
+    renderApp('/suppliers')
+    await screen.findByRole('button', { name: 'Statement for Anand Wholesale' })
+    expect(screen.queryByRole('button', { name: 'Pay Anand Wholesale' })).toBeNull()
   })
 })
 
