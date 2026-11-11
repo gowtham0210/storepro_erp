@@ -67,8 +67,8 @@ button isn't shown.
 
 ## 6. Release 1.1 decision: customer credit (R11-01)
 
-Decided 2026-10-22 for Release 1.1. Not built yet (tasks `M17-04` to `M17-18`). The design is in
-[`ledgers.md`](ledgers.md).
+Decided 2026-10-22 for Release 1.1. Being built (tasks `M17-04` to `M17-18`): so far only the
+database (`M17-04`, [`ledgers.md`](ledgers.md) §13). The design is in [`ledgers.md`](ledgers.md).
 
 - **Who:** only customers marked **Allow credit**. Walk-in sales stay cash, UPI or card.
 - **Limit:** each such customer has a **credit limit**. A sale that would take their balance above

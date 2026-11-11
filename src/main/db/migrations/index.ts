@@ -8,6 +8,7 @@ import pricing from './0006_pricing.sql?raw'
 import backup from './0007_backup.sql?raw'
 import release11Permissions from './0008_release_1_1_permissions.sql?raw'
 import supplierDues from './0009_supplier_dues.sql?raw'
+import customerCredit from './0010_customer_credit.sql?raw'
 
 /**
  * Every schema change, in order. Rules:
@@ -26,5 +27,7 @@ export const migrations: readonly Migration[] = [
   { version: 6, name: 'pricing', sql: pricing },
   { version: 7, name: 'backup', sql: backup },
   { version: 8, name: 'release_1_1_permissions', sql: release11Permissions },
-  { version: 9, name: 'supplier_dues', sql: supplierDues }
+  { version: 9, name: 'supplier_dues', sql: supplierDues },
+  // Rebuilds payment_methods, which sales, returns and expenses refer to.
+  { version: 10, name: 'customer_credit', sql: customerCredit, foreignKeysOff: true }
 ]

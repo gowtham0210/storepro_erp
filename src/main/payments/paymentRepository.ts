@@ -96,14 +96,22 @@ function toReturnRefund(row: ReturnRefundRow): ReturnRefundDetail {
 
 /**
  * Payment methods, sale payment records and linked return refund records (M12).
+ *
+ * M17-04: migration 0010 adds the store's one "on account" method, of kind
+ * 'credit'. Until pay on credit is built (M17-07) the counter, the payment
+ * settings and expenses never see it: `listMethods` and `findMethod` leave it
+ * out. The name and code lookups still find it, so no other method can take
+ * its name or code.
  */
+const NOT_CREDIT = "pm.kind <> 'credit'"
+
 export class PaymentRepository extends Repository {
   listMethods(options: { activeOnly?: boolean } = {}): PaymentMethodInfo[] {
     return this.db
       .all<MethodRow>(
         `SELECT pm.*, ${IN_USE} AS in_use
          FROM payment_methods pm
-         ${options.activeOnly ? 'WHERE pm.archived_at IS NULL' : ''}
+         WHERE ${NOT_CREDIT} ${options.activeOnly ? 'AND pm.archived_at IS NULL' : ''}
          ORDER BY pm.archived_at IS NOT NULL, pm.sort_order, pm.name COLLATE NOCASE`
       )
       .map(toMethod)
@@ -111,7 +119,8 @@ export class PaymentRepository extends Repository {
 
   findMethod(paymentMethodId: number): PaymentMethodInfo | null {
     const row = this.db.get<MethodRow>(
-      `SELECT pm.*, ${IN_USE} AS in_use FROM payment_methods pm WHERE pm.payment_method_id = ?`,
+      `SELECT pm.*, ${IN_USE} AS in_use FROM payment_methods pm
+       WHERE pm.payment_method_id = ? AND ${NOT_CREDIT}`,
       [paymentMethodId]
     )
     return row ? toMethod(row) : null
@@ -136,9 +145,10 @@ export class PaymentRepository extends Repository {
   createMethod(input: PaymentMethodCreateInput): number {
     const nextSort =
       input.sortOrder ??
-      (this.db.get<{ max_sort: number }>(
+      this.db.get<{ max_sort: number }>(
         'SELECT coalesce(max(sort_order), 0) + 1 AS max_sort FROM payment_methods'
-      )?.max_sort ?? 1)
+      )?.max_sort ??
+      1
     return this.insert('payment_methods', {
       method_code: input.methodCode,
       name: input.name,

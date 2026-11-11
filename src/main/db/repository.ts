@@ -13,6 +13,7 @@ export type DocumentType =
   | 'stock_adjustment'
   | 'supplier_payment'
   | 'supplier_credit_note'
+  | 'customer_receipt'
 
 const IDENTIFIER = /^[a-z][a-z0-9_]*$/
 

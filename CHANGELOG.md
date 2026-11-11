@@ -36,6 +36,11 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
 - Printing for supplier dues (`M15-18`): a payment voucher for the supplier to sign (from the
   **Pay** dialog or the statement), and the supplier statement, on the receipt printer's 58 mm or
   80 mm roll. Each voucher print is audited.
+- Customer credit, database only so far (migration `0010`, task `M17-04`): an **On account**
+  payment method, credit settings on customers, tables for repayments, their allocation to
+  invoices and credit entries, and views that work out each customer's balance and each credit
+  invoice's paid state. The new method stays hidden until pay on credit is built. See
+  `docs/ledgers.md` §13.
 
 ### Changed
 

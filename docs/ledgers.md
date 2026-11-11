@@ -192,3 +192,43 @@ Points that differ from, or add detail to, the sections above:
 - **Still to come:** the stock movement for goods on a credit note (`M15-13`), setting a credit
   note against a bill (`M15-14`), and due dates (`M15-15`). Until `M15-14`, only payments change a bill's
   `payment_status`.
+
+## 13. Customer account as built (migration `0010`, task `M17-04`)
+
+The tables and views for the customer account exist. Nothing writes to them yet: credit limits
+(`M17-05`), opening balances (`M17-06`), pay on credit (`M17-07`) and repayments (`M17-09` to
+`M17-11`) come next.
+
+| Object                          | What it is                                                                                                            |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `payment_methods` kind `credit` | The store's one **On account** method. Paying with it puts the amount on the customer's account; no money is received |
+| `customers.allow_credit`        | Whether the customer may buy on credit (default no)                                                                   |
+| `customers.credit_limit_minor`  | Their limit; null means the store-wide default (`M17-05`)                                                             |
+| `customer_receipts`             | One row per repayment: number (`RCP000001`), repeat-save key, customer, when received, method, amount, reference      |
+| `customer_receipt_allocations`  | Which credit invoices a repayment settles. Can be added or removed, never edited                                      |
+| `customer_credit_entries`       | Opening balances, adjustments and reversals                                                                           |
+| `v_customer_invoices`           | Each credit invoice not voided: charged on account, refunded to the account, settled, outstanding, `payment_status`   |
+| `v_customer_ledger_entries`     | Every entry, signed. The single definition the other views read                                                       |
+| `v_customer_ledger`             | The account statement: every entry with the balance after it                                                          |
+| `v_customer_balances`           | One row per customer: opening, adjustments, sold on credit, refunded, repaid and balance                              |
+
+Points that differ from, or add detail to, the sections above:
+
+- **The credit method is one row in `payment_methods`**, of kind `credit`, added by the migration
+  as **On account** (or **On account (credit)** when the store already used that name). There can
+  be only one; it can be renamed but not archived, deleted or turned into another kind. Until pay
+  on credit is built (`M17-07`) the app leaves it off the counter, the payment settings and
+  expenses.
+- **The database checks who may use it:** a sale on credit needs a customer marked **Allow
+  credit**; a refund to the account needs the sale to have a customer; expenses and repayments
+  must be real money. The **limit** is checked by the checkout service (`M17-08`), not by the
+  database, because a manager may approve a sale over it.
+- **A void is its own reversal.** Voiding a credit sale adds a `void` entry for the opposite of
+  what it put on the account, under the `sale` total, and drops the invoice from
+  `v_customer_invoices`. A repayment can't be set against a voided invoice.
+- **A refund to the account reduces the invoice it came from first**, up to what that invoice put
+  on the account. Anything more is credit on the account (a negative balance), not on the invoice.
+- **A reversal stores no amount.** It names the repayment or entry it reverses, and the view works
+  out the opposite amount. A reversed repayment keeps its allocations, but they stop counting.
+- **Statement order** is the same as the supplier account: `occurred_at`, then reversals after
+  other entries of the same moment, then `source_table`, then `source_id`.

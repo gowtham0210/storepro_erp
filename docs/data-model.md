@@ -93,6 +93,7 @@ erDiagram
 | Returns             | `sale_returns`, `sale_return_items`, `sale_return_item_taxes`, `return_refunds`                                                                                                                              |
 | Purchasing          | `purchase_orders`, `purchase_order_items`, `goods_receipts`, `goods_receipt_purchase_orders`, `goods_receipt_items`                                                                                          |
 | Supplier dues       | `supplier_payments`, `supplier_payment_allocations`, `supplier_credit_notes`, `supplier_credit_note_items`, `supplier_ledger_entries` (balances are the views `v_supplier_ledger` and `v_supplier_balances`) |
+| Customer credit     | `customer_receipts`, `customer_receipt_allocations`, `customer_credit_entries` (balances are the views `v_customer_ledger` and `v_customer_balances`)                                                        |
 | Stock               | `stock_adjustments`, `stock_adjustment_items` (movements are the view `v_inventory_movements`)                                                                                                               |
 | Expenses            | `expense_categories`, `expenses`                                                                                                                                                                             |
 | Backup              | `backup_runs` (configuration in `app_settings` under `backupsettings`)                                                                                                                                       |
@@ -312,6 +313,13 @@ Migrations so far:
   and rebuilds `document_sequences` to allow the `supplier_payment` (`PV`) and
   `supplier_credit_note` (`SCN`) document types. It also adds `suppliers.payment_terms_days` and
   `goods_receipts.payment_due_date` (`M15-15`). See [`ledgers.md`](ledgers.md) §12.
+- 0010: customer credit (M17-04). Adds `customer_receipts`, `customer_receipt_allocations` and
+  `customer_credit_entries`, the views `v_customer_invoices`, `v_customer_ledger_entries`,
+  `v_customer_ledger` and `v_customer_balances`, and `customers.allow_credit` and
+  `customers.credit_limit_minor`. It rebuilds `payment_methods` to allow the kind `credit` and
+  adds the one "On account" method, so it runs with foreign keys off (they are re-checked before
+  commit). It rebuilds `document_sequences` for `customer_receipt` (`RCP`). See
+  [`ledgers.md`](ledgers.md) §13.
 
 Store setup (M03) needed no migration: `businesses` already held every field. Its single row
 existing is what "set up" means, and `region_code` holds the ISO 3166-2 subdivision code (`TN`).

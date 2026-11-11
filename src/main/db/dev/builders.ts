@@ -524,3 +524,122 @@ export function supplierBalance(db: Database, supplierId: number): number {
     )?.b ?? 0
   )
 }
+
+// ---- Customer credit (M17-04) ---------------------------------------------
+
+/** The code of the store's one "on account" payment method (migration 0010). */
+export const ON_ACCOUNT = 'on_account'
+
+export function insertCustomer(
+  db: Database,
+  name: string,
+  options: { allowCredit?: boolean; creditLimitMinor?: number | null; phone?: string } = {}
+): number {
+  return db.run(
+    `INSERT INTO customers (name, phone, allow_credit, credit_limit_minor, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    [
+      name,
+      options.phone ?? null,
+      options.allowCredit === false ? 0 : 1,
+      options.creditLimitMinor ?? null,
+      BASE_TIME,
+      BASE_TIME
+    ]
+  ).lastInsertRowid
+}
+
+export function insertCustomerReceipt(
+  db: Database,
+  spec: {
+    receiptNumber: string
+    customerId: number
+    userId: number
+    amountMinor: number
+    receivedAt?: number
+    methodCode?: string
+    allocations?: { saleId: number; amountMinor: number }[]
+  }
+): number {
+  return db.transaction(() => {
+    const receivedAt = spec.receivedAt ?? BASE_TIME + DAY_MS
+    const receiptId = db.run(
+      `INSERT INTO customer_receipts (receipt_number, request_key, customer_id, received_at,
+         payment_method_id, amount_minor, recorded_by_user_id, recorded_at)
+       SELECT ?, ?, ?, ?, payment_method_id, ?, ?, ? FROM payment_methods WHERE method_code = ?`,
+      [
+        spec.receiptNumber,
+        `rcp-${spec.receiptNumber}`,
+        spec.customerId,
+        receivedAt,
+        spec.amountMinor,
+        spec.userId,
+        receivedAt,
+        spec.methodCode ?? 'cash'
+      ]
+    ).lastInsertRowid
+    for (const allocation of spec.allocations ?? []) {
+      insertCustomerReceiptAllocation(db, {
+        receiptId,
+        saleId: allocation.saleId,
+        amountMinor: allocation.amountMinor,
+        userId: spec.userId
+      })
+    }
+    return receiptId
+  })
+}
+
+export function insertCustomerReceiptAllocation(
+  db: Database,
+  spec: { receiptId: number; saleId: number; amountMinor: number; userId: number }
+): number {
+  return db.run(
+    `INSERT INTO customer_receipt_allocations (customer_receipt_id, sale_id, amount_minor,
+       allocated_by_user_id, allocated_at) VALUES (?, ?, ?, ?, ?)`,
+    [spec.receiptId, spec.saleId, spec.amountMinor, spec.userId, BASE_TIME + DAY_MS]
+  ).lastInsertRowid
+}
+
+/** An opening balance or adjustment (`amountMinor`), or the reversal of one thing. */
+export function insertCustomerCreditEntry(
+  db: Database,
+  spec: {
+    customerId: number
+    userId: number
+    occurredAt?: number
+  } & (
+    | { kind: 'opening' | 'adjustment'; amountMinor: number }
+    | { kind: 'reversal'; reverses: { receiptId: number } | { entryId: number } }
+  )
+): number {
+  const occurredAt = spec.occurredAt ?? BASE_TIME + 2 * DAY_MS
+  const reverses: { receiptId?: number; entryId?: number } =
+    spec.kind === 'reversal' ? spec.reverses : {}
+  return db.run(
+    `INSERT INTO customer_credit_entries (customer_id, kind, occurred_at, amount_minor, reason,
+       reverses_customer_receipt_id, reverses_customer_credit_entry_id,
+       recorded_by_user_id, recorded_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      spec.customerId,
+      spec.kind,
+      occurredAt,
+      spec.kind === 'reversal' ? null : spec.amountMinor,
+      spec.kind === 'opening' ? null : 'Entered by mistake',
+      reverses.receiptId ?? null,
+      reverses.entryId ?? null,
+      spec.userId,
+      occurredAt
+    ]
+  ).lastInsertRowid
+}
+
+export function customerBalance(db: Database, customerId: number): number {
+  return (
+    db.get<{ b: number }>(
+      'SELECT balance_minor AS b FROM v_customer_balances WHERE customer_id = ?',
+      [customerId]
+    )?.b ?? 0
+  )
+}
