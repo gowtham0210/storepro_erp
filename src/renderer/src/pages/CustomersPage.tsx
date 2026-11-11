@@ -5,6 +5,7 @@ import {
   BookOpen,
   ChevronLeft,
   ChevronRight,
+  HandCoins,
   History,
   Landmark,
   Pencil,
@@ -15,11 +16,13 @@ import {
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import type {
+  CustomerDuesFilter,
   CustomerListFilter,
+  CustomerListItem,
   CustomerStatusFilter,
   CustomerSummary
 } from '@shared/ipc/contract'
-import { CUSTOMER_STATUS_FILTERS } from '@shared/schemas/customers'
+import { CUSTOMER_DUES_FILTERS, CUSTOMER_STATUS_FILTERS } from '@shared/schemas/customers'
 import { formatStoreTime } from '@shared/storeTime'
 import { useCan } from '../auth/permissions'
 import {
@@ -37,6 +40,7 @@ import {
   useToast,
   type Column
 } from '../components/ui'
+import { CollectPaymentDialog } from '../credit/CollectPaymentDialog'
 import { CustomerAccountDialog } from '../credit/CustomerAccountDialog'
 import { CustomerCreditDialog } from '../credit/CustomerCreditDialog'
 import { CustomerOpeningBalanceDialog } from '../credit/CustomerOpeningBalanceDialog'
@@ -56,17 +60,20 @@ type DialogState =
   | { kind: 'credit'; customer: CustomerSummary }
   | { kind: 'opening'; customer: CustomerSummary }
   | { kind: 'account'; customer: CustomerSummary }
+  | { kind: 'collect'; customer: CustomerSummary }
   | null
 
 /**
  * M17-01, M17-03: customers, their details and what they have bought. M17-05:
- * their credit. M17-13: their account.
+ * their credit. M17-13: their account. M17-14: what each owes and has overdue,
+ * and Collect payment.
  */
 export default function CustomersPage(): React.JSX.Element {
   const can = useCan()
   const canManage = can('customer.manage')
   const canSeeSales = can('sale.view')
   const canOverrideCredit = can('credit.override')
+  const canCollect = can('credit.collect')
   const creditSettings = useIpcQuery('credit:get-settings')
   const defaultLimit = creditSettings.data?.defaultLimitMinor ?? null
   const timeZone = useStoreTimeZone()
@@ -84,6 +91,12 @@ export default function CustomersPage(): React.JSX.Element {
   )
     ? (statusParam as CustomerStatusFilter)
     : 'active'
+  const duesParam = params.get('dues')
+  const dues: CustomerDuesFilter | null = CUSTOMER_DUES_FILTERS.includes(
+    duesParam as CustomerDuesFilter
+  )
+    ? (duesParam as CustomerDuesFilter)
+    : null
   const page = Math.max(0, Number(params.get('page')) || 0)
 
   const setParam = (name: string, value: string): void => {
@@ -108,10 +121,11 @@ export default function CustomersPage(): React.JSX.Element {
     () => ({
       ...(params.get('q') ? { search: params.get('q') ?? '' } : {}),
       status,
+      ...(dues ? { dues } : {}),
       offset: page * PAGE_SIZE,
       limit: PAGE_SIZE
     }),
-    [params, status, page]
+    [params, status, dues, page]
   )
   const list = useQuery({
     queryKey: ['customers:list', filter],
@@ -122,7 +136,7 @@ export default function CustomersPage(): React.JSX.Element {
   const total = list.data?.total ?? 0
   const first = total === 0 ? 0 : page * PAGE_SIZE + 1
   const last = Math.min(total, (page + 1) * PAGE_SIZE)
-  const filtered = Boolean(params.get('q') || status !== 'active')
+  const filtered = Boolean(params.get('q') || status !== 'active' || dues)
 
   const toggleActive = async (customer: CustomerSummary): Promise<void> => {
     if (
@@ -148,7 +162,7 @@ export default function CustomersPage(): React.JSX.Element {
     }
   }
 
-  const columns: Column<CustomerSummary>[] = [
+  const columns: Column<CustomerListItem>[] = [
     {
       id: 'name',
       header: 'Customer',
@@ -199,6 +213,32 @@ export default function CustomersPage(): React.JSX.Element {
           <span className="text-fg-muted">–</span>
         )
     },
+    {
+      id: 'owes',
+      header: 'Owes',
+      align: 'right',
+      cell: (c) =>
+        c.balanceMinor === 0 ? (
+          <span className="text-fg-muted">–</span>
+        ) : c.balanceMinor > 0 ? (
+          <Money minor={c.balanceMinor} />
+        ) : (
+          <span className="whitespace-nowrap">
+            <Money minor={-c.balanceMinor} /> <span className="text-sm text-fg-muted">credit</span>
+          </span>
+        )
+    },
+    {
+      id: 'overdue',
+      header: 'Overdue',
+      align: 'right',
+      cell: (c) =>
+        c.overdueMinor > 0 ? (
+          <Money minor={c.overdueMinor} className="font-medium text-danger" />
+        ) : (
+          <span className="text-fg-muted">–</span>
+        )
+    },
     { id: 'sales', header: 'Purchases', align: 'right', cell: (c) => c.saleCount },
     {
       id: 'last',
@@ -227,6 +267,17 @@ export default function CustomersPage(): React.JSX.Element {
               onClick={() => setDialog({ kind: 'history', customerId: c.customerId })}
             >
               Purchases
+            </Button>
+          )}
+          {canCollect && c.active && (
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<HandCoins />}
+              aria-label={`Collect payment from ${c.name}`}
+              onClick={() => setDialog({ kind: 'collect', customer: c })}
+            >
+              Collect payment
             </Button>
           )}
           <Button
@@ -305,7 +356,7 @@ export default function CustomersPage(): React.JSX.Element {
         role="search"
         aria-label="Find customers"
         onSubmit={(event) => event.preventDefault()}
-        className="mb-4 grid grid-cols-1 items-end gap-3 sm:grid-cols-[2fr_1fr]"
+        className="mb-4 grid grid-cols-1 items-end gap-3 sm:grid-cols-[2fr_1fr_1fr]"
       >
         <Field label="Search" hint="Name, phone, email or tax number">
           <TextInput
@@ -324,6 +375,17 @@ export default function CustomersPage(): React.JSX.Element {
               { value: 'active', label: 'Active customers' },
               { value: 'archived', label: 'Archived customers' },
               { value: 'all', label: 'All customers' }
+            ]}
+          />
+        </Field>
+        <Field label="Dues">
+          <Select
+            value={dues ?? ''}
+            onChange={(event) => setParam('dues', event.target.value)}
+            options={[
+              { value: '', label: 'Any balance' },
+              { value: 'owes', label: 'Owes money' },
+              { value: 'overdue', label: 'Has overdue invoices' }
             ]}
           />
         </Field>
@@ -381,6 +443,9 @@ export default function CustomersPage(): React.JSX.Element {
 
       {dialog?.kind === 'edit' && (
         <CustomerDialog customer={dialog.customer} onClose={() => setDialog(null)} />
+      )}
+      {dialog?.kind === 'collect' && (
+        <CollectPaymentDialog customer={dialog.customer} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === 'account' && (
         <CustomerAccountDialog customer={dialog.customer} onClose={() => setDialog(null)} />

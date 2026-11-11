@@ -8,6 +8,7 @@ import { optionalEmail, optionalText, requiredText } from '../validation'
 const id = z.number().int().positive()
 
 export const CUSTOMER_STATUS_FILTERS = ['active', 'archived', 'all'] as const
+export const CUSTOMER_DUES_FILTERS = ['owes', 'overdue'] as const
 
 /**
  * A phone number as stored: digits with an optional leading +, no spaces,
@@ -47,6 +48,7 @@ export const customerActiveSchema = z.object({ customerId: id, active: z.boolean
 export const customerListFilterSchema = z.object({
   search: z.string().max(200).optional(),
   status: z.enum(CUSTOMER_STATUS_FILTERS).optional(),
+  dues: z.enum(CUSTOMER_DUES_FILTERS).optional(),
   offset: z.number().int().min(0).optional(),
   limit: z.number().int().min(1).max(200).optional()
 })

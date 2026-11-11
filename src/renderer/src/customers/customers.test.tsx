@@ -2,12 +2,12 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import { describe, expect, it } from 'vitest'
-import type { CustomerPurchasePage, CustomerSummary, ItemLookup } from '@shared/ipc/contract'
+import type { CustomerListItem, CustomerPurchasePage, ItemLookup } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
 import { fakeBackend, userWithRole } from '../test/fakeBackend'
 import { renderApp } from '../test/renderApp'
 
-const MEENA: CustomerSummary = {
+const MEENA: CustomerListItem = {
   customerId: 1,
   name: 'Meena Sundar',
   phone: '+919840012345',
@@ -18,10 +18,12 @@ const MEENA: CustomerSummary = {
   allowCredit: false,
   creditLimitMinor: null,
   saleCount: 2,
-  lastPurchaseAt: Date.UTC(2026, 9, 12, 5, 0)
+  lastPurchaseAt: Date.UTC(2026, 9, 12, 5, 0),
+  balanceMinor: 0,
+  overdueMinor: 0
 }
 
-const ARJUN: CustomerSummary = {
+const ARJUN: CustomerListItem = {
   customerId: 2,
   name: 'Arjun Rao',
   phone: null,
@@ -32,10 +34,12 @@ const ARJUN: CustomerSummary = {
   allowCredit: false,
   creditLimitMinor: null,
   saleCount: 0,
-  lastPurchaseAt: null
+  lastPurchaseAt: null,
+  balanceMinor: 0,
+  overdueMinor: 0
 }
 
-function serveCustomers(items: CustomerSummary[] = [MEENA, ARJUN]): void {
+function serveCustomers(items: CustomerListItem[] = [MEENA, ARJUN]): void {
   fakeBackend.on('customers:list', (filter) => {
     const search = filter.search?.toLowerCase()
     const shown = items.filter((c) => !search || c.name.toLowerCase().includes(search))

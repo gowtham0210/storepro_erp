@@ -230,7 +230,14 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
       clock
     }),
     customerRepository,
-    customerService: new CustomerService({ db, customers: customerRepository, audit }),
+    customerService: new CustomerService({
+      db,
+      customers: customerRepository,
+      audit,
+      creditSettings: creditSettingsRepository,
+      clock,
+      timeZone: () => stores.get()?.timeZone ?? 'Asia/Kolkata'
+    }),
     creditService: new CreditService({
       db,
       customers: customerRepository,

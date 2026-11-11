@@ -71,7 +71,8 @@ Decided 2026-10-22 for Release 1.1. Being built (tasks `M17-04` to `M17-18`): so
 (`M17-04`, [`ledgers.md`](ledgers.md) §13) credit limits (`M17-05`, §7 below), opening balances (`M17-06`, §8), pay on credit at the counter
 (`M17-07`, §9), the credit limit at checkout (`M17-08`, §10), repayments (`M17-09`, §11), setting them
 against invoices (`M17-10`, §12), reversing them (`M17-11`, §13), voids and returns on credit
-sales (`M17-12`, §14) and the account screen (`M17-13`, §15). The design is in [`ledgers.md`](ledgers.md).
+sales (`M17-12`, §14) the account screen (`M17-13`, §15) and dues on the list, Collect
+payment and the picker (`M17-14`, §16). The design is in [`ledgers.md`](ledgers.md).
 
 - **Who:** only customers marked **Allow credit**. Walk-in sales stay cash, UPI or card.
 - **Limit:** each such customer has a **credit limit**. A sale that would take their balance above
@@ -178,8 +179,8 @@ sales (`M17-12`, §14) and the account screen (`M17-13`, §15). The design is in
   restored first.
 - **Audit:** `credit.repayment_recorded` with the number, customer, amount, method, date,
   reference and the balance after. Saved with the repayment or not at all.
-- **Channels:** `customers:record-repayment`, `customers:list-repayments`. The **Collect payment**
-  screen comes with `M17-14`; setting a repayment against invoices is §12.
+- **Channels:** `customers:record-repayment`, `customers:list-repayments`. On screen: **Collect payment**
+  (§16); setting a repayment against invoices is §12.
 
 ## 12. Setting repayments against invoices (M17-10)
 
@@ -252,3 +253,19 @@ sales (`M17-12`, §14) and the account screen (`M17-13`, §15). The design is in
   it undoes.
 - **Channel:** `customers:get-statement` (`customerId`, optional `from` and `to`). Printing the
   statement is `M17-15`.
+
+## 16. Dues on the Customers list, Collect payment and the counter (M17-14)
+
+- **Customers list:** two new columns. **Owes** is what the customer owes now (credit held for
+  them shows as "credit"). **Overdue** is what is still owed on invoices older than the store's
+  overdue days. A **Dues** filter shows only customers who **owe money** or **have overdue
+  invoices**. `customers:list` takes `dues: 'owes' | 'overdue'` and returns `balanceMinor` and
+  `overdueMinor` with each customer.
+- **Collect payment** on each active customer, for anyone with `credit.collect` (cashiers,
+  managers, administrators). It lists the customer's unpaid invoices oldest first, with an
+  **Overdue** badge. Ticking invoices fills in the amount; a smaller amount pays the oldest ticked
+  invoices first, and anything beyond them, or a repayment with none ticked, stays on account. The
+  dialog says how the amount is shared before it is saved. **Paid by** lists the counter's real
+  payment methods only, never **On account**. Each dialog has its own request key, so a double
+  click records it once.
+- **At the counter:** the customer picker shows what each customer owes beside their name.

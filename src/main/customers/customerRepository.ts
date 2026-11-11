@@ -1,6 +1,7 @@
 import type {
   CustomerInput,
   CustomerListFilter,
+  CustomerListItem,
   CustomerListPage,
   CustomerPurchase,
   CustomerPurchasePage,
@@ -52,7 +53,8 @@ function toCustomer(row: CustomerRow): CustomerSummary {
 
 /** Customers (M17-01). Archived, never deleted, so past sales keep their customer. */
 export class CustomerRepository extends Repository {
-  list(filter: CustomerListFilter = {}): CustomerListPage {
+  /** `overdueBefore`: invoices completed before this instant are overdue (M17-14). */
+  list(filter: CustomerListFilter, overdueBefore: number): CustomerListPage {
     const where: string[] = []
     const params: SQLInputValue[] = []
     const status = filter.status ?? 'active'
@@ -77,17 +79,46 @@ export class CustomerRepository extends Repository {
     }
     const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : ''
 
+    // M17-14: what each owes, and how much of it is on overdue invoices.
+    const duesSql =
+      filter.dues === 'owes'
+        ? 'WHERE balance_minor > 0'
+        : filter.dues === 'overdue'
+          ? 'WHERE overdue_minor > 0'
+          : ''
+    const listed = `
+      WITH listed AS (
+        ${CUSTOMER_SELECT.replace(
+          'FROM customers c',
+          `, coalesce((SELECT b.balance_minor FROM v_customer_balances b
+                       WHERE b.customer_id = c.customer_id), 0) AS balance_minor,
+             (SELECT coalesce(sum(i.outstanding_minor), 0) FROM v_customer_invoices i
+              WHERE i.customer_id = c.customer_id AND i.completed_at < ?
+                AND i.outstanding_minor > 0) AS overdue_minor
+           FROM customers c`
+        )}
+        ${whereSql}
+      )`
     const total =
-      this.db.get<{ n: number }>(`SELECT count(*) AS n FROM customers c ${whereSql}`, params)?.n ??
-      0
-    const rows = this.db.all<CustomerRow>(
-      `${CUSTOMER_SELECT}
-       ${whereSql}
-       ORDER BY c.name COLLATE NOCASE, c.customer_id
+      this.db.get<{ n: number }>(`${listed} SELECT count(*) AS n FROM listed ${duesSql}`, [
+        overdueBefore,
+        ...params
+      ])?.n ?? 0
+    const rows = this.db.all<CustomerRow & { balance_minor: number; overdue_minor: number }>(
+      `${listed}
+       SELECT * FROM listed ${duesSql}
+       ORDER BY name COLLATE NOCASE, customer_id
        LIMIT ? OFFSET ?`,
-      [...params, filter.limit ?? DEFAULT_CUSTOMER_PAGE_SIZE, filter.offset ?? 0]
+      [overdueBefore, ...params, filter.limit ?? DEFAULT_CUSTOMER_PAGE_SIZE, filter.offset ?? 0]
     )
-    return { total, items: rows.map(toCustomer) }
+    return {
+      total,
+      items: rows.map((row): CustomerListItem => ({
+        ...toCustomer(row),
+        balanceMinor: row.balance_minor,
+        overdueMinor: row.overdue_minor
+      }))
+    }
   }
 
   find(customerId: number): CustomerSummary | null {

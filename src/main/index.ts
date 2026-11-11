@@ -405,7 +405,14 @@ function createServices(
     audit,
     currency: () => storeRepository.get()?.currency ?? DEFAULT_CURRENCY
   })
-  const customers = new CustomerService({ db, customers: customerRepository, audit })
+  const customers = new CustomerService({
+    db,
+    customers: customerRepository,
+    audit,
+    creditSettings: creditSettingsRepository,
+    clock,
+    timeZone: () => storeRepository.get()?.timeZone ?? 'Asia/Kolkata'
+  })
   const credit = new CreditService({
     db,
     customers: customerRepository,

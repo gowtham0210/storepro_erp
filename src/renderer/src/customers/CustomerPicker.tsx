@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { UserPlus, UserRound, X } from 'lucide-react'
 import { useState } from 'react'
-import type { CustomerSummary } from '@shared/ipc/contract'
+import type { CustomerListItem } from '@shared/ipc/contract'
 import { Alert, Button, Dialog, Field, Money, TextInput } from '../components/ui'
 import { invoke } from '../ipc/client'
 import { describeError } from '../lib/describeError'
@@ -107,7 +107,7 @@ export function CustomerPickerDialog({
     queryKey: ['customers:list', 'picker', query],
     queryFn: () => invoke('customers:list', { search: query, status: 'active', limit: 20 })
   })
-  const items: CustomerSummary[] = results.data?.items ?? []
+  const items: CustomerListItem[] = results.data?.items ?? []
 
   return (
     <>
@@ -178,7 +178,15 @@ export function CustomerPickerDialog({
                       }
                     >
                       <span className="font-medium">{c.name}</span>
-                      <span className="text-sm text-fg-muted">{c.phone ?? c.email ?? ''}</span>
+                      <span className="text-sm text-fg-muted">
+                        {c.phone ?? c.email ?? ''}
+                        {/* M17-14: what they owe, so the cashier sees it before choosing. */}
+                        {c.balanceMinor > 0 && (
+                          <>
+                            {c.phone || c.email ? ' · ' : ''}owes <Money minor={c.balanceMinor} />
+                          </>
+                        )}
+                      </span>
                     </button>
                   </li>
                 ))

@@ -65,6 +65,9 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
 - Customer account screen (`M17-13`): **Account** on each customer shows what they owe against
   their limit, unpaid invoices with their age, repayments (with **Reverse**), and the account
   statement for a range of dates.
+- Customer dues on screen (`M17-14`): the Customers list shows what each customer owes and has
+  overdue, with a filter for both; **Collect payment** records a repayment and sets it against the
+  invoices you tick, oldest first; the picker at the counter shows what a customer owes.
 - Customer opening balance (`M17-06`): enter what a customer already owed at go-live, once, from
   **Customers**. Remove it with a reason to correct it.
 

@@ -1607,12 +1607,24 @@ export interface CustomerCreditInput {
 export interface CustomerListFilter {
   search?: string | undefined
   status?: CustomerStatusFilter | undefined
+  dues?: CustomerDuesFilter | undefined
   offset?: number | undefined
   limit?: number | undefined
 }
 
+/** M17-14: a customer on the list, with what they owe. */
+export interface CustomerListItem extends CustomerSummary {
+  /** What they owe now; negative when the store holds credit for them. */
+  balanceMinor: number
+  /** Still owed on invoices older than the store's overdue days. */
+  overdueMinor: number
+}
+
+/** M17-14: only customers who owe money, or those with overdue invoices. */
+export type CustomerDuesFilter = 'owes' | 'overdue'
+
 export interface CustomerListPage {
-  items: CustomerSummary[]
+  items: CustomerListItem[]
   total: number
 }
 

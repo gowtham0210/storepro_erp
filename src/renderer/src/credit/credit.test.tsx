@@ -2,12 +2,12 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import { describe, expect, it } from 'vitest'
-import type { CreditSettings, CustomerSummary } from '@shared/ipc/contract'
+import type { CreditSettings, CustomerListItem } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
 import { fakeBackend, userWithRole } from '../test/fakeBackend'
 import { renderApp } from '../test/renderApp'
 
-const customer = (overrides: Partial<CustomerSummary>): CustomerSummary => ({
+const customer = (overrides: Partial<CustomerListItem>): CustomerListItem => ({
   customerId: 1,
   name: 'Meena Stores',
   phone: null,
@@ -19,6 +19,8 @@ const customer = (overrides: Partial<CustomerSummary>): CustomerSummary => ({
   creditLimitMinor: null,
   saleCount: 0,
   lastPurchaseAt: null,
+  balanceMinor: 0,
+  overdueMinor: 0,
   ...overrides
 })
 
@@ -513,5 +515,157 @@ describe('Customer account screen (M17-13)', () => {
       within(repayments).getByRole('button', { name: 'Reverse repayment RCP000004' })
     )
     expect(await screen.findByRole('dialog', { name: 'Reverse repayment RCP000004?' })).toBeTruthy()
+  })
+})
+
+describe('Customer dues and Collect payment (M17-14)', () => {
+  const OWING = customer({
+    customerId: 2,
+    name: 'Ravi Kumar',
+    allowCredit: true,
+    creditLimitMinor: 5_000_00,
+    balanceMinor: 1_150_00,
+    overdueMinor: 650_00
+  })
+  const INVOICES = [
+    {
+      saleId: 11,
+      invoiceNumber: 'INV000011',
+      completedAt: Date.UTC(2026, 8, 1, 6, 30),
+      chargedMinor: 1_000_00,
+      returnedMinor: 0,
+      paidMinor: 350_00,
+      outstandingMinor: 650_00,
+      paymentStatus: 'part_paid' as const,
+      overdue: true
+    },
+    {
+      saleId: 12,
+      invoiceNumber: 'INV000012',
+      completedAt: Date.UTC(2026, 9, 15, 6, 30),
+      chargedMinor: 500_00,
+      returnedMinor: 0,
+      paidMinor: 0,
+      outstandingMinor: 500_00,
+      paymentStatus: 'unpaid' as const,
+      overdue: false
+    }
+  ]
+
+  it('shows what each customer owes and has overdue, and filters by it', async () => {
+    const user = userEvent.setup()
+    fakeBackend.on('customers:list', () => ({ items: [MEENA, OWING], total: 2 }))
+    fakeBackend.on('credit:get-settings', () => ({ defaultLimitMinor: null, overdueDays: 30 }))
+    renderApp('/customers')
+    const table = await screen.findByRole('table', { name: 'Customers' })
+    const row = (await within(table).findByText('Ravi Kumar')).closest('tr')!
+    expect(row.textContent).toContain('₹1,150.00')
+    expect(row.textContent).toContain('₹650.00')
+    await user.selectOptions(screen.getByLabelText('Dues'), 'Has overdue invoices')
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('customers:list').at(-1)).toMatchObject({ dues: 'overdue' })
+    )
+  })
+
+  it('collects a repayment against the ticked invoices, oldest first', async () => {
+    const user = userEvent.setup()
+    fakeBackend.on('customers:list', () => ({ items: [OWING], total: 1 }))
+    fakeBackend.on('credit:get-settings', () => ({ defaultLimitMinor: null, overdueDays: 30 }))
+    fakeBackend.on('customers:list-invoices', () => INVOICES)
+    fakeBackend.on('customers:record-repayment', (input) => ({
+      receipt: {
+        customerReceiptId: 5,
+        receiptNumber: 'RCP000005',
+        customerId: 2,
+        customerName: 'Ravi Kumar',
+        receivedAt: 0,
+        receivedOn: input.receivedOn,
+        paymentMethodId: input.paymentMethodId,
+        methodName: 'UPI',
+        methodKind: 'upi',
+        amountMinor: input.amountMinor,
+        reference: input.reference,
+        note: input.note,
+        recordedAt: 0,
+        recordedByName: 'Ravi Kumar',
+        allocatedMinor: 0,
+        reversed: false,
+        allocations: [],
+        reversal: null
+      },
+      balanceMinor: 0
+    }))
+    fakeBackend.authState = { status: 'signed-in', user: userWithRole('cashier') }
+    renderApp('/customers')
+
+    await user.click(await screen.findByRole('button', { name: 'Collect payment from Ravi Kumar' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Collect payment from Ravi Kumar' })
+    await user.click(await within(dialog).findByLabelText(/INV000011/))
+    await user.click(within(dialog).getByLabelText(/INV000012/))
+    expect((within(dialog).getByLabelText(/Amount received/) as HTMLInputElement).value).toBe(
+      '1150.00'
+    )
+    // "On account" is never offered: a repayment is real money.
+    expect(
+      within(within(dialog).getByLabelText(/Paid by/))
+        .getAllByRole('option')
+        .map((o) => o.textContent)
+    ).toEqual(['Cash', 'UPI', 'Card'])
+
+    const amount = within(dialog).getByLabelText(/Amount received/)
+    await user.clear(amount)
+    await user.type(amount, '800')
+    expect(within(dialog).getByRole('status').textContent).toBe('Pays ₹800.00 of invoices.')
+    await user.selectOptions(within(dialog).getByLabelText(/Paid by/), 'UPI')
+    await user.type(within(dialog).getByLabelText(/Reference/), 'UPI-91')
+    expect((await axe.run(dialog)).violations).toEqual([])
+    await user.click(within(dialog).getByRole('button', { name: 'Record repayment' }))
+
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('customers:record-repayment')).toEqual([
+        {
+          requestKey: expect.any(String),
+          customerId: 2,
+          amountMinor: 800_00,
+          paymentMethodId: 2,
+          receivedOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+          reference: 'UPI-91',
+          note: null,
+          allocations: [
+            { saleId: 11, amountMinor: 650_00 },
+            { saleId: 12, amountMinor: 150_00 }
+          ]
+        }
+      ])
+    )
+    expect(
+      await screen.findByText('Repayment RCP000005 of ₹800.00 from Ravi Kumar was recorded.')
+    ).toBeTruthy()
+  })
+
+  it('is not offered without credit.collect', async () => {
+    const cashier = userWithRole('cashier')
+    fakeBackend.on('customers:list', () => ({ items: [OWING], total: 1 }))
+    fakeBackend.authState = {
+      status: 'signed-in',
+      user: { ...cashier, permissions: cashier.permissions.filter((p) => p !== 'credit.collect') }
+    }
+    renderApp('/customers')
+    await screen.findByRole('button', { name: 'Account for Ravi Kumar' })
+    expect(screen.queryByRole('button', { name: /Collect payment/ })).toBeNull()
+  })
+
+  it('shows what a customer owes in the picker at the counter', async () => {
+    const user = userEvent.setup()
+    fakeBackend.on('customers:list', () => ({ items: [MEENA, OWING], total: 2 }))
+    renderApp('/billing')
+    await user.click(await screen.findByRole('button', { name: 'Add customer' }))
+    const picker = await screen.findByRole('dialog', { name: 'Choose a customer' })
+    expect(
+      (await within(picker).findByRole('button', { name: /Ravi Kumar/ })).textContent
+    ).toContain('owes ₹1,150.00')
+    expect(within(picker).getByRole('button', { name: /Meena Stores/ }).textContent).not.toContain(
+      'owes'
+    )
   })
 })

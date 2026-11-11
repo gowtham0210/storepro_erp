@@ -10,13 +10,20 @@ import { AppError } from '@shared/ipc/errors'
 import { changesBetween, type AuditLog } from '../audit/auditLog'
 import { assertCan, type Actor } from '../auth/access'
 import { conflict } from '../catalog/catalogService'
+import { addDays, businessDateOf, startOfBusinessDay } from '@shared/storeTime'
+import type { CreditSettingsRepository } from '../credit/creditSettingsRepository'
 import type { Database } from '../db/database'
+import type { Clock } from '../lib/clock'
 import type { CustomerRepository } from './customerRepository'
 
 export interface CustomerServiceDeps {
   db: Database
   customers: CustomerRepository
   audit: AuditLog
+  /** M17-14: the overdue days, today's date and the time zone, for overdue amounts. */
+  creditSettings: CreditSettingsRepository
+  clock: Clock
+  timeZone: () => string
 }
 
 function readable(input: CustomerInput): Record<string, unknown> {
@@ -40,7 +47,10 @@ export class CustomerService {
 
   list(actor: Actor, filter: CustomerListFilter = {}): CustomerListPage {
     assertCan(actor, 'customer.view')
-    return this.deps.customers.list(filter)
+    const timeZone = this.deps.timeZone()
+    const today = businessDateOf(this.deps.clock.now(), timeZone)
+    const cutoff = addDays(today, -this.deps.creditSettings.get().overdueDays)
+    return this.deps.customers.list(filter, startOfBusinessDay(cutoff, timeZone))
   }
 
   create(actor: Actor, input: CustomerInput): CustomerSummary {
