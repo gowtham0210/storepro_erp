@@ -420,6 +420,7 @@ function createServices(
     ledger: customerLedgerRepository,
     limits: creditLimits,
     payments: paymentsRepository,
+    printing,
     store: storeRepository,
     audit,
     clock

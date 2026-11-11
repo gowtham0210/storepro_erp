@@ -2387,6 +2387,11 @@ export interface IpcContract {
     output: CustomerReceiptResult
   }
   'customers:get-statement': { input: CustomerStatementInput; output: CustomerStatement }
+  'customers:print-statement': { input: CustomerStatementInput; output: PrintJobResult }
+  'customers:print-repayment-receipt': {
+    input: { customerReceiptId: number }
+    output: PrintJobResult
+  }
   'customers:get-credit-status': {
     input: { customerId: number }
     output: CustomerCreditStatus
@@ -2575,6 +2580,8 @@ const channelRegistry: Record<IpcChannel, true> = {
   'customers:reverse-repayment': true,
   'customers:get-credit-status': true,
   'customers:get-statement': true,
+  'customers:print-statement': true,
+  'customers:print-repayment-receipt': true,
   'customers:get-opening-balance': true,
   'customers:set-opening-balance': true,
   'customers:reverse-opening-balance': true,

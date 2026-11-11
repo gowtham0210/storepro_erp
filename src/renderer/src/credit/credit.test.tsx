@@ -641,6 +641,12 @@ describe('Customer dues and Collect payment (M17-14)', () => {
     expect(
       await screen.findByText('Repayment RCP000005 of ₹800.00 from Ravi Kumar was recorded.')
     ).toBeTruthy()
+    // M17-15: the receipt prints straight after.
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('customers:print-repayment-receipt')).toEqual([
+        { customerReceiptId: 5 }
+      ])
+    )
   })
 
   it('is not offered without credit.collect', async () => {

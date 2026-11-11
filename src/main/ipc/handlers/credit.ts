@@ -20,6 +20,8 @@ type Channel =
   | 'customers:set-credit'
   | 'customers:get-credit-status'
   | 'customers:get-statement'
+  | 'customers:print-statement'
+  | 'customers:print-repayment-receipt'
   | 'customers:record-repayment'
   | 'customers:list-repayments'
   | 'customers:get-repayment'
@@ -53,6 +55,16 @@ export function createCreditHandlers(credit: CreditService): {
       access: 'customer.view',
       input: customerStatementSchema,
       handle: (input, { actor }) => credit.getStatement(actor, input)
+    },
+    'customers:print-statement': {
+      access: 'customer.view',
+      input: customerStatementSchema,
+      handle: (input, { actor }) => credit.printStatement(actor, input)
+    },
+    'customers:print-repayment-receipt': {
+      access: 'customer.view',
+      input: customerReceiptIdSchema,
+      handle: (input, { actor }) => credit.printRepaymentReceipt(actor, input)
     },
     'customers:record-repayment': {
       access: 'credit.collect',

@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { FileText, Undo2 } from 'lucide-react'
+import { FileText, Printer, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import type {
   CustomerInvoice,
@@ -9,6 +9,7 @@ import type {
   CustomerSummary
 } from '@shared/ipc/contract'
 import { businessDateOf, isBusinessDate } from '@shared/storeTime'
+import { describeAccountEntry } from '@shared/customerDocuments'
 import { formatBusinessDate } from '@shared/supplierDocuments'
 import { useCan } from '../auth/permissions'
 import {
@@ -22,6 +23,7 @@ import {
   Money,
   Spinner,
   TextInput,
+  useToast,
   type Column
 } from '../components/ui'
 import { invoke } from '../ipc/client'
@@ -37,39 +39,26 @@ function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS)
 }
 
-const KIND_LABELS: Record<CustomerStatementEntry['of'], string> = {
-  opening: 'Opening balance',
-  adjustment: 'Adjustment',
-  sale: 'Sale',
-  refund: 'Return',
-  repayment: 'Repayment'
-}
-
-/** How an account line reads: "Sale INV000012 on account", "Repayment RCP000003". */
-export function describeAccountEntry(entry: CustomerStatementEntry): {
-  title: string
-  detail: string | null
+/** M17-15: print, and say how it went; printing never changes the account. */
+function usePrint(): {
+  printing: string | null
+  print: (job: string, run: () => Promise<unknown>, done: string) => Promise<void>
 } {
-  const number = entry.documentNumber ? ` ${entry.documentNumber}` : ''
-  switch (entry.kind) {
-    case 'sale':
-      return { title: `Sale${number} on account`, detail: null }
-    case 'void':
-      return { title: `Sale${number} voided`, detail: null }
-    case 'refund':
-      return { title: `Return${number} credited to account`, detail: null }
-    case 'repayment':
-      return {
-        title: `Repayment${number}`,
-        detail:
-          [[entry.methodName, entry.reference].filter(Boolean).join(' '), entry.note]
-            .filter(Boolean)
-            .join(' · ') || null
+  const toast = useToast()
+  const [printing, setPrinting] = useState<string | null>(null)
+  return {
+    printing,
+    print: async (job, run, done) => {
+      setPrinting(job)
+      try {
+        await run()
+        toast.success(done)
+      } catch (failure) {
+        toast.error(`Could not print: ${describeError(failure).message}`)
+      } finally {
+        setPrinting(null)
       }
-    case 'reversal':
-      return { title: `${KIND_LABELS[entry.of]}${number} reversed`, detail: entry.note }
-    default:
-      return { title: KIND_LABELS[entry.of], detail: entry.note }
+    }
   }
 }
 
@@ -243,6 +232,7 @@ function Repayments({
   // credit.override reverses directly; someone with credit.collect asks a manager (M17-11).
   const canReverse = can('credit.override') || can('credit.collect')
   const [reversing, setReversing] = useState<CustomerReceipt | null>(null)
+  const { printing, print } = usePrint()
   const repayments = useQuery({
     queryKey: ['customers:list-repayments', { customerId }],
     queryFn: () => invoke('customers:list-repayments', { customerId, limit: 200 })
@@ -279,27 +269,45 @@ function Repayments({
           <Money minor={r.amountMinor - r.allocatedMinor} />
         )
     },
-    ...(canReverse
-      ? [
-          {
-            id: 'actions',
-            header: 'Actions',
-            align: 'right' as const,
-            cell: (r: CustomerReceipt) =>
-              r.reversed ? null : (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  icon={<Undo2 />}
-                  aria-label={`Reverse repayment ${r.receiptNumber}`}
-                  onClick={() => setReversing(r)}
-                >
-                  Reverse
-                </Button>
+    {
+      id: 'actions',
+      header: 'Actions',
+      align: 'right',
+      cell: (r) => (
+        <span className="inline-flex gap-1">
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<Printer />}
+            aria-label={`Print receipt ${r.receiptNumber}`}
+            loading={printing === `receipt-${r.customerReceiptId}`}
+            onClick={() =>
+              void print(
+                `receipt-${r.customerReceiptId}`,
+                () =>
+                  invoke('customers:print-repayment-receipt', {
+                    customerReceiptId: r.customerReceiptId
+                  }),
+                `Receipt ${r.receiptNumber} sent to the printer.`
               )
-          }
-        ]
-      : [])
+            }
+          >
+            Receipt
+          </Button>
+          {canReverse && !r.reversed && (
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<Undo2 />}
+              aria-label={`Reverse repayment ${r.receiptNumber}`}
+              onClick={() => setReversing(r)}
+            >
+              Reverse
+            </Button>
+          )}
+        </span>
+      )
+    }
   ]
   return (
     <section aria-labelledby="repayments">
@@ -361,6 +369,7 @@ function Statement({
     placeholderData: keepPreviousData
   })
   const data = statement.data
+  const { printing, print } = usePrint()
 
   const columns: Column<CustomerStatementEntry>[] = [
     {
@@ -403,9 +412,26 @@ function Statement({
 
   return (
     <section aria-labelledby="account-statement">
-      <h3 id="account-statement" className="mb-2 font-medium">
-        Account statement
-      </h3>
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <h3 id="account-statement" className="font-medium">
+          Account statement
+        </h3>
+        <Button
+          size="sm"
+          icon={<Printer />}
+          disabled={!ready || !data}
+          loading={printing === 'statement'}
+          onClick={() =>
+            void print(
+              'statement',
+              () => invoke('customers:print-statement', input),
+              'Statement sent to the printer.'
+            )
+          }
+        >
+          Print statement
+        </Button>
+      </div>
       <form
         aria-label="Statement dates"
         onSubmit={(event) => event.preventDefault()}

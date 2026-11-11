@@ -1,4 +1,5 @@
 import type {
+  PrintJobResult,
   CreditSettings,
   CustomerCreditInput,
   CustomerCreditStatus,
@@ -32,6 +33,12 @@ import type { Database } from '../db/database'
 import type { Clock } from '../lib/clock'
 import type { StoreRepository } from '../store/storeRepository'
 import type { PaymentRepository } from '../payments/paymentRepository'
+import type { PrintingService } from '../printing/printingService'
+import {
+  buildCustomerStatementDocument,
+  buildRepaymentReceiptDocument,
+  type CustomerDocumentOptions
+} from '@shared/customerDocuments'
 import type { CreditLimits } from './creditLimits'
 import type { CreditSettingsRepository } from './creditSettingsRepository'
 import type {
@@ -48,6 +55,8 @@ export interface CreditServiceDeps {
   limits: CreditLimits
   /** M17-09: the counter's payment methods, for how a repayment was made. */
   payments: PaymentRepository
+  /** M17-15: prints the repayment receipt and the statement on the receipt printer. */
+  printing: PrintingService
   store: StoreRepository
   audit: AuditLog
   clock: Clock
@@ -90,6 +99,10 @@ export interface CreditServiceDeps {
  * allocations counting, so its invoices show as unpaid again; the repayment
  * stays in the account, marked reversed. It needs a reason and
  * `credit.override`: a cashier asks a manager to approve the one reversal.
+ *
+ * M17-15: the **repayment receipt** ("Payment received", not a tax invoice)
+ * and the **statement** print on the receipt printer. Printing never changes
+ * the account; a failed print loses nothing.
  */
 const DEFAULT_RECEIPT_PAGE_SIZE = 50
 export class CreditService {
@@ -312,6 +325,61 @@ export class CreditService {
       totals,
       closingBalanceMinor: entries.at(-1)?.balanceMinor ?? broughtForwardMinor
     }
+  }
+
+  // ---- Printing (M17-15) ---------------------------------------------------
+
+  /** Print a repayment's receipt for the customer. Each print is audited. */
+  async printRepaymentReceipt(
+    actor: Actor,
+    { customerReceiptId }: { customerReceiptId: number }
+  ): Promise<PrintJobResult> {
+    assertCan(actor, 'customer.view')
+    const receipt = this.requireReceipt(customerReceiptId)
+    const doc = buildRepaymentReceiptDocument(
+      this.requireStore(),
+      receipt,
+      this.deps.ledger.balance(receipt.customerId),
+      this.printOptions(actor)
+    )
+    const result = await this.deps.printing.printDocument(doc)
+    this.deps.audit.event({
+      action: 'credit.repayment_receipt_printed',
+      actor,
+      entity: { type: 'customer_receipt', id: receipt.customerReceiptId },
+      details: {
+        receiptNumber: receipt.receiptNumber,
+        customer: receipt.customerName,
+        amount: this.money(receipt.amountMinor),
+        ...(receipt.reversed ? { reversed: true } : {})
+      }
+    })
+    return result
+  }
+
+  /** Print the account statement for the same dates as on screen. */
+  async printStatement(actor: Actor, input: CustomerStatementInput): Promise<PrintJobResult> {
+    const statement = this.getStatement(actor, input)
+    const doc = buildCustomerStatementDocument(
+      this.requireStore(),
+      statement,
+      this.printOptions(actor)
+    )
+    return this.deps.printing.printDocument(doc)
+  }
+
+  private printOptions(actor: Actor): CustomerDocumentOptions {
+    return {
+      paperWidthMm: this.deps.printing.getPrinterConfig(actor).paperWidthMm,
+      printedAt: this.deps.clock.now(),
+      printedByName: actor.displayName
+    }
+  }
+
+  private requireStore() {
+    const store = this.deps.store.get()
+    if (!store) throw new AppError('SETUP_REQUIRED', 'Set up the store before printing')
+    return store
   }
 
   // ---- Invoices and allocations (M17-10) -----------------------------------

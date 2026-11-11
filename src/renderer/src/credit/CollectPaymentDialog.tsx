@@ -91,6 +91,7 @@ export function CollectPaymentDialog({
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [printReceipt, setPrintReceipt] = useState(true)
 
   // Real money only: never "On account".
   const methods = useQuery({
@@ -164,6 +165,18 @@ export function CollectPaymentDialog({
       )
       await refreshCustomerCredit(queryClient)
       onClose()
+      // M17-15: the repayment is saved whatever the printer does.
+      if (printReceipt) {
+        try {
+          await invoke('customers:print-repayment-receipt', {
+            customerReceiptId: result.receipt.customerReceiptId
+          })
+        } catch (failure) {
+          toast.error(
+            `The repayment is saved, but its receipt did not print: ${describeError(failure).message} Print it again from the customer's account.`
+          )
+        }
+      }
     } catch (failure) {
       const fields = fieldErrorsFrom(failure)
       const simple = Object.fromEntries(
@@ -315,6 +328,15 @@ export function CollectPaymentDialog({
             onChange={(event) => setNote(event.target.value)}
           />
         </Field>
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            className="size-4"
+            checked={printReceipt}
+            onChange={(event) => setPrintReceipt(event.target.checked)}
+          />
+          Print a receipt for the customer
+        </label>
 
         {amountMinor > 0 && (
           <p role="status" className="text-fg-muted">

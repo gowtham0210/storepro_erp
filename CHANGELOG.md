@@ -68,6 +68,9 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
 - Customer dues on screen (`M17-14`): the Customers list shows what each customer owes and has
   overdue, with a filter for both; **Collect payment** records a repayment and sets it against the
   invoices you tick, oldest first; the picker at the counter shows what a customer owes.
+- Printing for customer credit (`M17-15`): a repayment receipt headed "Payment received" (not a tax
+  invoice), from **Collect payment** or the account screen, and the customer's account statement,
+  on the receipt printer. Each receipt print is audited.
 - Customer opening balance (`M17-06`): enter what a customer already owed at go-live, once, from
   **Customers**. Remove it with a reason to correct it.
 

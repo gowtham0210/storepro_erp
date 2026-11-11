@@ -71,8 +71,8 @@ Decided 2026-10-22 for Release 1.1. Being built (tasks `M17-04` to `M17-18`): so
 (`M17-04`, [`ledgers.md`](ledgers.md) §13) credit limits (`M17-05`, §7 below), opening balances (`M17-06`, §8), pay on credit at the counter
 (`M17-07`, §9), the credit limit at checkout (`M17-08`, §10), repayments (`M17-09`, §11), setting them
 against invoices (`M17-10`, §12), reversing them (`M17-11`, §13), voids and returns on credit
-sales (`M17-12`, §14) the account screen (`M17-13`, §15) and dues on the list, Collect
-payment and the picker (`M17-14`, §16). The design is in [`ledgers.md`](ledgers.md).
+sales (`M17-12`, §14) the account screen (`M17-13`, §15) dues on the list, Collect
+payment and the picker (`M17-14`, §16), and printing (`M17-15`, §17). The design is in [`ledgers.md`](ledgers.md).
 
 - **Who:** only customers marked **Allow credit**. Walk-in sales stay cash, UPI or card.
 - **Limit:** each such customer has a **credit limit**. A sale that would take their balance above
@@ -251,8 +251,7 @@ payment and the picker (`M17-14`, §16). The design is in [`ledgers.md`](ledgers
   the account, repayments and reversals. The balance before the first date is brought forward, so
   the closing balance always agrees with the account. A void or reversal never shows before what
   it undoes.
-- **Channel:** `customers:get-statement` (`customerId`, optional `from` and `to`). Printing the
-  statement is `M17-15`.
+- **Channel:** `customers:get-statement` (`customerId`, optional `from` and `to`). Printing it is §17.
 
 ## 16. Dues on the Customers list, Collect payment and the counter (M17-14)
 
@@ -269,3 +268,26 @@ payment and the picker (`M17-14`, §16). The design is in [`ledgers.md`](ledgers
   payment methods only, never **On account**. Each dialog has its own request key, so a double
   click records it once.
 - **At the counter:** the customer picker shows what each customer owes beside their name.
+
+## 17. Printing the repayment receipt and the statement (M17-15)
+
+- **Repayment receipt:** **Receipt** on a repayment in the account screen, or **Print a receipt for
+  the customer** in **Collect payment** (ticked by default; it prints right after the repayment is
+  saved). It is headed **PAYMENT RECEIVED** and says **Not a tax invoice**: it records money
+  received against what the customer owes, never a sale. It shows the receipt number and date,
+  who paid and how, the amount, the invoices it settles and what stays on account, and what the
+  customer owes when it is printed. A reversed repayment's receipt says **REVERSED - NOT
+  RECEIVED** with the reason.
+- **Statement:** **Print statement** in the account screen prints the dates on screen: the balance
+  brought forward, every entry with the balance after it, the totals and what the customer owes
+  (**YOU OWE**, or **CREDIT HELD FOR YOU**).
+- **Paper:** the receipt printer's 58 mm or 80 mm roll, by driver or ESC/POS. The store's receipt
+  footer is printed at the bottom, as on sale receipts.
+- **Who:** anyone who can see customers. Printing never changes the account; a failed print says
+  so and can be repeated. Each repayment receipt print is audited
+  (`credit.repayment_receipt_printed`).
+- **Wording still to confirm:** "Payment received" and "Not a tax invoice" are working wording
+  until the open decision on credit-sale and repayment wording is made (Release 1.1 task plan,
+  Open Decisions). Credit-sale invoices are unchanged: their **On account** payment line shows
+  what went on the account.
+- **Channels:** `customers:print-repayment-receipt`, `customers:print-statement`.
