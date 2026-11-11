@@ -28,6 +28,10 @@ is made against one invoice and never changes it.
 5. **Record return and refund.** The return, its lines, the tax credited and the refunds are saved
    in one transaction, with the audit entry. If any part fails, none is kept.
 
+**On a credit sale** (`M17-12`), the refund goes back on the customer's account first, up to what
+the invoice still owes on account; only the rest is paid in money, and the receipt says "Credited
+to account" for that part. See [`customers.md`](customers.md) §14.
+
 Returns are numbered `CN000001`, `CN000002`, … (`document_sequences`).
 
 ## 2. What a return is worth

@@ -131,9 +131,22 @@ export class ReturnService {
         throw error
       }
 
+      // M17-12: on a credit sale, the refund goes back on the customer's account
+      // first, up to what is still owed on this invoice; only the rest is money.
+      const toAccountMinor = Math.min(quote.refundDueMinor, sale.onAccountOwedMinor)
+      const money = (minor: number): string => formatMoney(minor, this.currency())
       const refunds = input.refunds.map((refund, index) => {
-        const method = payments.findMethod(refund.paymentMethodId)
-        if (!method) {
+        const method = payments.findMethod(refund.paymentMethodId, { includeCredit: true })
+        if (method?.kind === 'credit') {
+          if (refund.amountMinor !== toAccountMinor) {
+            throw invalid(
+              `refunds.${index}.amountMinor`,
+              toAccountMinor === 0
+                ? 'Nothing is owed on account for this invoice, so the refund is paid in money.'
+                : `Exactly ${money(toAccountMinor)} goes back on ${sale.customerName ?? 'the customer'}’s account.`
+            )
+          }
+        } else if (!method) {
           throw invalid(`refunds.${index}.paymentMethodId`, 'That payment method does not exist')
         }
         if (!method.active) {
@@ -146,12 +159,18 @@ export class ReturnService {
           paymentMethodId: refund.paymentMethodId,
           amountMinor: refund.amountMinor,
           reference: refund.reference ?? null,
-          methodName: method.name
+          methodName: method.name,
+          kind: method.kind
         }
       })
+      if (toAccountMinor > 0 && !refunds.some((refund) => refund.kind === 'credit')) {
+        throw invalid(
+          'refunds',
+          `${money(toAccountMinor)} of this refund must first go back on ${sale.customerName ?? 'the customer'}’s account, which still owes it on this invoice.`
+        )
+      }
       const refundedMinor = refunds.reduce((sum, refund) => sum + refund.amountMinor, 0)
       if (refundedMinor !== quote.refundDueMinor) {
-        const money = (minor: number): string => formatMoney(minor, this.currency())
         throw invalid(
           'refunds',
           quote.refundDueMinor === 0
@@ -168,7 +187,6 @@ export class ReturnService {
         refunds
       })
       const saved = this.require(created)
-      const money = (minor: number): string => formatMoney(minor, this.currency())
       audit.change({
         action: 'return.created',
         actor,

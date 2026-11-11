@@ -117,9 +117,12 @@ export function buildReturnReceiptDocument(
 
   for (const refund of ret.refunds) {
     const reference = refund.reference ? ` (${refund.reference})` : ''
-    lines.push(
-      ...leftRight(`Refunded: ${refund.methodName}${reference}`, money(refund.amountMinor), columns)
-    )
+    // M17-12: no money changes hands for the part credited to the account.
+    const label =
+      refund.kind === 'credit'
+        ? 'Credited to account'
+        : `Refunded: ${refund.methodName}${reference}`
+    lines.push(...leftRight(label, money(refund.amountMinor), columns))
     if (refund.kind === 'upi') lines.push(...wrapText(`  * ${UPI_RECORDED_NOTICE}`, columns))
   }
   if (ret.reason) {

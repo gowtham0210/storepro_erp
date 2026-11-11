@@ -697,4 +697,21 @@ export class SalesRepository extends Repository {
   deleteHeldBill(heldBillId: number): boolean {
     return this.db.run('DELETE FROM held_bills WHERE held_bill_id = ?', [heldBillId]).changes > 0
   }
+
+  /**
+   * M17-12: repayments set against a voided credit invoice go back on account.
+   * Returns the repayment numbers that were freed.
+   */
+  freeRepaymentsOf(saleId: number): string[] {
+    const freed = this.db
+      .all<{ receipt_number: string }>(
+        `SELECT DISTINCT r.receipt_number FROM customer_receipt_allocations a
+         JOIN customer_receipts r ON r.customer_receipt_id = a.customer_receipt_id
+         WHERE a.sale_id = ? ORDER BY r.receipt_number`,
+        [saleId]
+      )
+      .map((row) => row.receipt_number)
+    this.db.run('DELETE FROM customer_receipt_allocations WHERE sale_id = ?', [saleId])
+    return freed
+  }
 }

@@ -20,6 +20,7 @@ const INVOICE: ReturnableSale = {
   customerName: 'Meena Sundar',
   pricesIncludeTax: true,
   isVoided: false,
+  onAccountOwedMinor: 0,
   lines: [
     {
       saleItemId: 1,
@@ -185,6 +186,35 @@ describe('Returns (M16)', () => {
     )
     const done = await screen.findByRole('dialog', { name: 'Return CN000001' })
     expect(within(done).getByText('Return recorded')).toBeTruthy()
+  })
+
+  it('on a credit sale, puts the refund back on the account first (M17-12)', async () => {
+    const user = userEvent.setup()
+    // ₹200.00 of this invoice is still owed on the customer's account.
+    serveInvoice({ ...INVOICE, onAccountOwedMinor: 20_000 })
+    fakeBackend.on('returns:create', (input) => detailOf(input))
+    renderApp('/sales')
+    const dialog = await openNewReturn(user)
+    await findInvoice(user, dialog)
+    await within(dialog).findByText('Ponni Rice 5 kg')
+
+    await user.type(within(dialog).getByLabelText('Quantity of Ponni Rice 5 kg to return'), '1')
+    expect(await within(dialog).findByRole('note')).toHaveProperty(
+      'textContent',
+      '₹200.00 goes back on Meena Sundar’s account, which still owes it on this invoice. The rest is paid back below.'
+    )
+    expect(within(dialog).getByLabelText('Refund amount 1')).toHaveProperty('value', '120.00')
+    await user.click(within(dialog).getByRole('button', { name: 'Record return and refund' }))
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('returns:create')).toEqual([
+        expect.objectContaining({
+          refunds: [
+            { paymentMethodId: 9, amountMinor: 20_000 },
+            { paymentMethodId: 1, amountMinor: 12_000, reference: null }
+          ]
+        })
+      ])
+    )
   })
 
   it('splits a line so some goods go back on the shelf and some are written off', async () => {

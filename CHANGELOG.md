@@ -58,6 +58,10 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
   after the store's overdue days.
 - Reversing a customer repayment (`M17-11`): undo a repayment recorded by mistake, with a reason
   and a manager's approval; it stays on record, marked reversed.
+- Voids and returns on credit sales (`M17-12`): a void takes the sale off the customer's account
+  and puts its repayments back on account; a return goes back on the account first, up to what the
+  invoice still owes, and only the rest is paid in money. The return receipt says "Credited to
+  account".
 - Customer opening balance (`M17-06`): enter what a customer already owed at go-live, once, from
   **Customers**. Remove it with a reason to correct it.
 

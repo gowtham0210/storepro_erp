@@ -160,6 +160,11 @@ export class ReturnRepository extends Repository {
       pricesIncludeTax: sale.prices_include_tax === 1,
       isVoided: sale.is_voided === 1,
       lines: this.loadFacts(saleId).map((facts) => facts.line),
+      onAccountOwedMinor:
+        this.db.get<{ owed: number }>(
+          'SELECT outstanding_minor AS owed FROM v_customer_invoices WHERE sale_id = ?',
+          [saleId]
+        )?.owed ?? 0,
       payments,
       returns: this.returnsForSale(saleId)
     }

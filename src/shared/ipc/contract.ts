@@ -1630,6 +1630,11 @@ export interface ReturnableSale {
   /** A voided invoice can't be returned. */
   isVoided: boolean
   lines: ReturnableLine[]
+  /**
+   * M17-12: what is still owed on this invoice's account part. A return
+   * refunds to the account first, up to this, before any money is paid back.
+   */
+  onAccountOwedMinor: number
   /** How the customer paid, to suggest how to refund. */
   payments: {
     paymentMethodId: number

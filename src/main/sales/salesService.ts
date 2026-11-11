@@ -292,6 +292,12 @@ export class SalesService {
         approvedByUserId: actor.override?.approvedBy.userId ?? null,
         reason: input.reason
       })
+      // M17-12: the void takes the sale off the customer's account (the ledger
+      // view reads sale_voids); repayments set against it go back on account.
+      const freed = sales.freeRepaymentsOf(input.saleId)
+      const onAccountMinor = before.payments
+        .filter((p) => p.kind === 'credit')
+        .reduce((sum, p) => sum + p.amountMinor, 0)
 
       const currency = store.get()?.currency ?? DEFAULT_CURRENCY
       audit.change({
@@ -301,7 +307,11 @@ export class SalesService {
         details: {
           invoiceNumber: before.invoiceNumber,
           total: formatMoney(before.grandTotalMinor, currency),
-          reason: input.reason
+          reason: input.reason,
+          ...(onAccountMinor > 0
+            ? { offAccount: formatMoney(onAccountMinor, currency), customer: before.customerName }
+            : {}),
+          ...(freed.length > 0 ? { repaymentsBackOnAccount: freed } : {})
         }
       })
     })

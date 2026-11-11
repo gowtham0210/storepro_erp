@@ -18,6 +18,17 @@ describe('audit descriptions for purchases, expenses, customers and returns (M15
   const cases: [string, Record<string, unknown>, string][] = [
     ['supplier.created', { name: 'Anand Wholesale' }, 'Anand Wholesale'],
     [
+      'sale.voided',
+      {
+        invoiceNumber: 'INV000004',
+        total: '₹1,000.00',
+        reason: 'Wrong customer',
+        offAccount: '₹1,000.00',
+        customer: 'Meena Stores'
+      },
+      'INV000004 (₹1,000.00) — Wrong customer · ₹1,000.00 off Meena Stores’s account'
+    ],
+    [
       'credit.repayment_reversed',
       {
         receiptNumber: 'RCP000001',

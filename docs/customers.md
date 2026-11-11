@@ -70,7 +70,8 @@ button isn't shown.
 Decided 2026-10-22 for Release 1.1. Being built (tasks `M17-04` to `M17-18`): so far the database
 (`M17-04`, [`ledgers.md`](ledgers.md) §13) credit limits (`M17-05`, §7 below), opening balances (`M17-06`, §8), pay on credit at the counter
 (`M17-07`, §9), the credit limit at checkout (`M17-08`, §10), repayments (`M17-09`, §11), setting them
-against invoices (`M17-10`, §12) and reversing them (`M17-11`, §13). The design is in [`ledgers.md`](ledgers.md).
+against invoices (`M17-10`, §12), reversing them (`M17-11`, §13) and voids and returns on credit
+sales (`M17-12`, §14). The design is in [`ledgers.md`](ledgers.md).
 
 - **Who:** only customers marked **Allow credit**. Walk-in sales stay cash, UPI or card.
 - **Limit:** each such customer has a **credit limit**. A sale that would take their balance above
@@ -141,8 +142,6 @@ against invoices (`M17-10`, §12) and reversing them (`M17-11`, §13). The desig
 - **It is not money received.** Reports count it as **Sold on credit**, never as collected, and it
   never opens the cash drawer. The receipt shows it as an **On account** payment line.
 - **Audit:** the `sale.created` entry names the amount put on account and the customer.
-- **Not yet:** a return on a credit sale reducing the balance (`M17-12`; until then its refund
-  is paid in money).
 
 ## 10. The credit limit at checkout (M17-08)
 
@@ -218,3 +217,20 @@ against invoices (`M17-10`, §12) and reversing them (`M17-11`, §13). The desig
 - **Other entries:** an opening balance is corrected by removing it (§8). The app does not create
   adjustments yet, so there are no other credit entries to reverse.
 - **Channel:** `customers:reverse-repayment`. The screen comes with the account screen (`M17-13`).
+
+## 14. Voids and returns on credit sales (M17-12)
+
+- **Voiding** a sale that put something on account takes that amount off the customer's account
+  (the void is its own reversal) and drops the invoice from their unpaid invoices. Repayments that
+  were set against it go back **on account**, so the money they paid is not lost: it is credit for
+  their next invoices. The `sale.voided` audit entry names the amount taken off the account and
+  the repayments freed.
+- **A return** on such a sale goes back on the account **first**, up to what is still owed on that
+  invoice (what it put on account, less earlier returns to the account and repayments set against
+  it). Only the rest is paid out in money. For example, ₹400 on account, ₹600 cash, ₹500 returned:
+  ₹400 goes back on the account and ₹100 is paid in cash.
+- The return dialog shows the account part and asks only for the rest; the server refuses a return
+  that pays money while the invoice still owes, or that puts more or less than the right amount on
+  the account. On a cash sale nothing goes to the account (store credit is `M16-10`).
+- The return receipt says **Credited to account** for that part. It is not money paid back: the
+  sales report counts it in refunds but not in **Paid back**.

@@ -185,7 +185,11 @@ export function NewReturnDialog({
   }, [rows, sale])
 
   const dueMinor = analysis.quote?.refundDueMinor ?? 0
-  // Refunds pay out real money; refunding to the account comes with M17-12 and M16-10.
+  // M17-12: on a credit sale the refund goes back on the account first, up to
+  // what is still owed on the invoice; only the rest is paid out in money.
+  const creditMethod = (methods.data ?? []).find((m) => m.kind === 'credit')
+  const toAccountMinor = Math.min(dueMinor, sale?.onAccountOwedMinor ?? 0)
+  const moneyDueMinor = dueMinor - toAccountMinor
   const activeMethods = (methods.data ?? []).filter((m) => m.active && m.kind !== 'credit')
   const defaultMethodId = useMemo(() => {
     const paidBy = sale?.payments.find((p) =>
@@ -199,12 +203,12 @@ export function NewReturnDialog({
 
   const refundRows: RefundRow[] =
     refunds ??
-    (dueMinor > 0
+    (moneyDueMinor > 0
       ? [
           {
             key: 0,
             methodId: defaultMethodId,
-            amountText: toDecimalString(dueMinor, minorUnits),
+            amountText: toDecimalString(moneyDueMinor, minorUnits),
             reference: ''
           }
         ]
@@ -220,7 +224,7 @@ export function NewReturnDialog({
       return { row, amountMinor: 0, invalid: true }
     }
   })
-  const { remainingMinor } = checkRefunds(dueMinor, parsedRefunds)
+  const { remainingMinor } = checkRefunds(moneyDueMinor, parsedRefunds)
 
   const updateRow = (key: number, patch: Partial<ReturnRow>): void => {
     setFieldErrors({})
@@ -262,11 +266,16 @@ export function NewReturnDialog({
           saleId: sale.saleId,
           reason: reason.trim() === '' ? null : reason.trim(),
           lines: analysis.requests,
-          refunds: parsedRefunds.map(({ row, amountMinor }) => ({
-            paymentMethodId: Number(row.methodId),
-            amountMinor,
-            reference: row.reference.trim() === '' ? null : row.reference.trim()
-          })),
+          refunds: [
+            ...(toAccountMinor > 0 && creditMethod
+              ? [{ paymentMethodId: creditMethod.paymentMethodId, amountMinor: toAccountMinor }]
+              : []),
+            ...parsedRefunds.map(({ row, amountMinor }) => ({
+              paymentMethodId: Number(row.methodId),
+              amountMinor,
+              reference: row.reference.trim() === '' ? null : row.reference.trim()
+            }))
+          ],
           ...(overrideId === undefined ? {} : { overrideId })
         })
       )
@@ -491,6 +500,15 @@ export function NewReturnDialog({
                     </p>
                   ) : (
                     <>
+                      {toAccountMinor > 0 && (
+                        <p role="note">
+                          <Money minor={toAccountMinor} className="font-semibold" /> goes back on{' '}
+                          {sale.customerName}’s account, which still owes it on this invoice.
+                          {moneyDueMinor > 0
+                            ? ' The rest is paid back below.'
+                            : ' No money is paid back.'}
+                        </p>
+                      )}
                       {refundRows.map((row, index) => {
                         const kind = activeMethods.find(
                           (m) => String(m.paymentMethodId) === row.methodId

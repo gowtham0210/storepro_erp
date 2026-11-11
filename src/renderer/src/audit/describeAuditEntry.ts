@@ -219,7 +219,11 @@ export function describeAuditEntry(entry: AuditLogEntry): string {
     }
     case 'sale.voided': {
       const total = d['total'] ? ` (${text(d['total'])})` : ''
-      return `${text(d['invoiceNumber'] ?? subject)}${total} — ${text(d['reason'])}`
+      // M17-12: a credit sale's void takes it off the customer's account.
+      const offAccount = d['offAccount']
+        ? ` · ${text(d['offAccount'])} off ${text(d['customer'])}’s account`
+        : ''
+      return `${text(d['invoiceNumber'] ?? subject)}${total} — ${text(d['reason'])}${offAccount}`
     }
     case 'sale.reprinted':
       return text(d['invoiceNumber'] ?? subject)
