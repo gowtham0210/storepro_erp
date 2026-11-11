@@ -54,6 +54,7 @@ export const AUDIT_CATEGORIES = [
       { code: 'printer.updated', label: 'Changed printer settings' },
       { code: 'weigh_barcode.updated', label: 'Changed scale barcode settings' },
       { code: 'backup.settings_updated', label: 'Changed backup settings' },
+      { code: 'credit.settings_updated', label: 'Changed credit settings' },
       { code: 'backup.created', label: 'Backed up store data' },
       { code: 'backup.restored', label: 'Restored store data from a backup' },
       { code: 'data.products_imported', label: 'Imported products from CSV' }
@@ -106,7 +107,8 @@ export const AUDIT_CATEGORIES = [
       { code: 'customer.created', label: 'Added a customer' },
       { code: 'customer.updated', label: 'Changed a customer' },
       { code: 'customer.archived', label: 'Archived a customer' },
-      { code: 'customer.restored', label: 'Restored a customer' }
+      { code: 'customer.restored', label: 'Restored a customer' },
+      { code: 'customer.credit_limit_changed', label: 'Changed a customer’s credit' }
     ]
   },
   {

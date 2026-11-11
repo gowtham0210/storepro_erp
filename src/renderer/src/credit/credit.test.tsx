@@ -1,0 +1,188 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import axe from 'axe-core'
+import { describe, expect, it } from 'vitest'
+import type { CreditSettings, CustomerSummary } from '@shared/ipc/contract'
+import { AppError } from '@shared/ipc/errors'
+import { fakeBackend, userWithRole } from '../test/fakeBackend'
+import { renderApp } from '../test/renderApp'
+
+const customer = (overrides: Partial<CustomerSummary>): CustomerSummary => ({
+  customerId: 1,
+  name: 'Meena Stores',
+  phone: null,
+  email: null,
+  address: null,
+  taxRegistrationNumber: null,
+  active: true,
+  allowCredit: false,
+  creditLimitMinor: null,
+  saleCount: 0,
+  lastPurchaseAt: null,
+  ...overrides
+})
+
+const MEENA = customer({})
+const RAVI = customer({
+  customerId: 2,
+  name: 'Ravi Kumar',
+  allowCredit: true,
+  creditLimitMinor: 5_000_00
+})
+const ANAND = customer({ customerId: 3, name: 'Anand Traders', allowCredit: true })
+
+function serve(settings: CreditSettings = { defaultLimitMinor: 2_000_00, overdueDays: 30 }): void {
+  fakeBackend.on('customers:list', () => ({ items: [MEENA, RAVI, ANAND], total: 3 }))
+  fakeBackend.on('credit:get-settings', () => settings)
+}
+
+describe('Customer credit (M17-05)', () => {
+  it('shows each customer’s credit limit, their own or the store default', async () => {
+    serve()
+    renderApp('/customers')
+    const table = await screen.findByRole('table', { name: 'Customers' })
+    const row = async (name: string) => (await within(table).findByText(name)).closest('tr')!
+    expect(within(await row('Meena Stores')).getByText('No credit')).toBeTruthy()
+    expect((await row('Ravi Kumar')).textContent).toContain('₹5,000.00')
+    await waitFor(async () =>
+      expect((await row('Anand Traders')).textContent).toContain('₹2,000.00 default')
+    )
+  })
+
+  it('allows a customer credit with a limit of their own, or the store default', async () => {
+    const user = userEvent.setup()
+    serve()
+    fakeBackend.on('customers:set-credit', (input) => ({ ...MEENA, ...input }))
+    renderApp('/customers')
+
+    await user.click(await screen.findByRole('button', { name: 'Credit for Meena Stores' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Credit for Meena Stores' })
+    await user.click(await within(dialog).findByLabelText(/Allow Meena Stores to buy on credit/))
+    await user.click(within(dialog).getByRole('radio', { name: /A limit of their own/ }))
+
+    // A limit is needed.
+    await user.click(within(dialog).getByRole('button', { name: 'Save credit' }))
+    expect(await within(dialog).findAllByText('Enter a limit above zero')).not.toHaveLength(0)
+    expect(fakeBackend.callsTo('customers:set-credit')).toHaveLength(0)
+
+    await user.type(within(dialog).getByLabelText(/^Credit limit/), '7500')
+    expect((await axe.run(dialog)).violations).toEqual([])
+    await user.click(within(dialog).getByRole('button', { name: 'Save credit' }))
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('customers:set-credit')).toEqual([
+        { customerId: 1, allowCredit: true, creditLimitMinor: 7_500_00 }
+      ])
+    )
+    expect(await screen.findByText('Meena Stores can now buy on credit.')).toBeTruthy()
+
+    // With the store default chosen, no limit of their own is sent.
+    await user.click(await screen.findByRole('button', { name: 'Credit for Meena Stores' }))
+    const again = await screen.findByRole('dialog', { name: 'Credit for Meena Stores' })
+    await user.click(await within(again).findByLabelText(/Allow Meena Stores to buy on credit/))
+    await user.click(within(again).getByRole('radio', { name: /The store default: ₹2,000.00/ }))
+    expect(within(again).queryByLabelText(/^Credit limit/)).toBeNull()
+    await user.click(within(again).getByRole('button', { name: 'Save credit' }))
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('customers:set-credit').at(-1)).toEqual({
+        customerId: 1,
+        allowCredit: true,
+        creditLimitMinor: null
+      })
+    )
+  })
+
+  it('asks for a limit of their own when the store has no default', async () => {
+    const user = userEvent.setup()
+    serve({ defaultLimitMinor: null, overdueDays: 30 })
+    renderApp('/customers')
+    await user.click(await screen.findByRole('button', { name: 'Credit for Meena Stores' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Credit for Meena Stores' })
+    await user.click(await within(dialog).findByLabelText(/Allow Meena Stores to buy on credit/))
+    expect(within(dialog).queryByRole('radio')).toBeNull()
+    expect(within(dialog).getByLabelText(/^Credit limit/)).toBeTruthy()
+  })
+
+  it('stops credit, keeping the limit for next time', async () => {
+    const user = userEvent.setup()
+    serve()
+    fakeBackend.on('customers:set-credit', (input) => ({ ...RAVI, ...input }))
+    renderApp('/customers')
+    await user.click(await screen.findByRole('button', { name: 'Credit for Ravi Kumar' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Credit for Ravi Kumar' })
+    await user.click(await within(dialog).findByLabelText(/Allow Ravi Kumar to buy on credit/))
+    await user.click(within(dialog).getByRole('button', { name: 'Save credit' }))
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('customers:set-credit')).toEqual([
+        { customerId: 2, allowCredit: false, creditLimitMinor: 5_000_00 }
+      ])
+    )
+    expect(await screen.findByText('Ravi Kumar can no longer buy on credit.')).toBeTruthy()
+  })
+
+  it('asks a manager to approve when a cashier changes it', async () => {
+    const user = userEvent.setup()
+    serve()
+    fakeBackend.authState = { status: 'signed-in', user: userWithRole('cashier') }
+    fakeBackend.on('customers:set-credit', (input) => {
+      if (!input.overrideId) {
+        throw new AppError('FORBIDDEN', 'Manager approval required', {
+          permission: 'credit.override',
+          overridable: true
+        })
+      }
+      return { ...MEENA, ...input }
+    })
+    fakeBackend.on('auth:approve-override', () => ({
+      overrideId: 'ovr-credit-1',
+      approvedBy: 'Ravi Kumar',
+      expiresAt: Date.UTC(2026, 9, 20, 12, 15)
+    }))
+    renderApp('/customers')
+
+    await user.click(await screen.findByRole('button', { name: 'Credit for Meena Stores' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Credit for Meena Stores' })
+    expect(
+      await within(dialog).findByText('A manager will be asked to approve this change.')
+    ).toBeTruthy()
+    await user.click(within(dialog).getByLabelText(/Allow Meena Stores to buy on credit/))
+    await user.click(within(dialog).getByRole('button', { name: 'Save credit' }))
+
+    const approval = await screen.findByRole('dialog', { name: 'Manager approval needed' })
+    await user.type(within(approval).getByLabelText("Approver's username"), 'owner')
+    await user.type(within(approval).getByLabelText("Approver's password"), 'counter-top-42')
+    await user.click(within(approval).getByRole('button', { name: 'Approve' }))
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('customers:set-credit').at(-1)).toEqual({
+        customerId: 1,
+        allowCredit: true,
+        creditLimitMinor: null,
+        overrideId: 'ovr-credit-1'
+      })
+    )
+  })
+
+  it('saves the store-wide credit settings', async () => {
+    const user = userEvent.setup()
+    fakeBackend.on('credit:get-settings', () => ({ defaultLimitMinor: null, overdueDays: 30 }))
+    fakeBackend.on('credit:set-settings', (input) => input)
+    renderApp('/settings')
+
+    const limit = await screen.findByLabelText(/Default credit limit/)
+    await user.type(limit, '5000')
+    const days = screen.getByLabelText(/Overdue after/)
+    await user.clear(days)
+    await user.type(days, '400')
+    await user.click(screen.getByRole('button', { name: 'Save credit settings' }))
+    expect(await screen.findByText('Enter a whole number of days from 1 to 365')).toBeTruthy()
+
+    await user.clear(days)
+    await user.type(days, '45')
+    await user.click(screen.getByRole('button', { name: 'Save credit settings' }))
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('credit:set-settings')).toEqual([
+        { defaultLimitMinor: 5_000_00, overdueDays: 45 }
+      ])
+    )
+    expect(await screen.findByText('Credit settings saved.')).toBeTruthy()
+  })
+})

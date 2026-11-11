@@ -36,6 +36,21 @@ function changes(value: unknown, names: Record<string, string> = USER_FIELDS): s
     .join('; ')
 }
 
+const CREDIT_SETTINGS_FIELDS: Record<string, string> = {
+  defaultLimit: 'default limit',
+  overdueDays: 'overdue after'
+}
+
+/** M17-05: "credit up to ₹5,000.00", "credit up to the store default", "no credit". */
+function describeCredit(value: unknown): string {
+  if (typeof value !== 'object' || value === null) return 'unknown'
+  const credit = value as { allowCredit?: boolean; limit?: string }
+  if (!credit.allowCredit) return 'no credit'
+  return credit.limit === 'store default'
+    ? 'credit up to the store default'
+    : `credit up to ${text(credit.limit)}`
+}
+
 /** "3 items": the recorded count (entries list only the first lines of a big document), else the lines listed. */
 function itemCount(details: Record<string, unknown>): string {
   const count =
@@ -261,6 +276,10 @@ export function describeAuditEntry(entry: AuditLogEntry): string {
       return text(d['name'] ?? subject)
     case 'customer.updated':
       return `${text(d['name'] ?? subject)}: ${changes(d['changes'], CUSTOMER_FIELDS)}`
+    case 'customer.credit_limit_changed':
+      return `${text(d['name'] ?? subject)}: ${describeCredit(d['before'])} → ${describeCredit(d['after'])}`
+    case 'credit.settings_updated':
+      return changes(d['changes'], CREDIT_SETTINGS_FIELDS)
     case 'return.created': {
       const refunds = Array.isArray(d['refunds'])
         ? (d['refunds'] as { method?: unknown; amount?: unknown }[])

@@ -6,6 +6,7 @@ import type { BackupService } from '../../backup/backupService'
 import type { CatalogService } from '../../catalog/catalogService'
 import type { ProductImportService } from '../../catalog/productImportService'
 import type { ProductService } from '../../catalog/productService'
+import type { CreditService } from '../../credit/creditService'
 import type { CustomerService } from '../../customers/customerService'
 import type { ExpenseService } from '../../expenses/expenseService'
 import type { InventoryService } from '../../inventory/inventoryService'
@@ -64,6 +65,7 @@ function setup() {
     suppliers: {} as SupplierService,
     purchases: {} as PurchaseService,
     supplierAccounts: {} as SupplierAccountService,
+    credit: {} as CreditService,
     expenses: {} as ExpenseService,
     customers: {} as CustomerService,
     returns: {} as ReturnService,

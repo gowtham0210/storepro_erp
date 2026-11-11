@@ -40,6 +40,7 @@ export function createRealIpc(bed: Testbed): IpcHarness & { handlers: HandlerMap
     supplierAccounts: bed.supplierAccountService,
     expenses: bed.expenseService,
     customers: bed.customerService,
+    credit: bed.creditService,
     returns: bed.returnService,
     reports: bed.reportService,
     connectivity: new ConnectivityMonitor({

@@ -11,6 +11,8 @@ import { ProductService } from '../../catalog/productService'
 import { TaxClassRepository } from '../../catalog/taxClassRepository'
 import type { Database } from '../../db/database'
 import { CustomerRepository } from '../../customers/customerRepository'
+import { CreditService } from '../../credit/creditService'
+import { CreditSettingsRepository } from '../../credit/creditSettingsRepository'
 import { CustomerService } from '../../customers/customerService'
 import { ExpenseRepository } from '../../expenses/expenseRepository'
 import { ExpenseService } from '../../expenses/expenseService'
@@ -93,6 +95,7 @@ export interface Testbed {
   expenseService: ExpenseService
   customerRepository: CustomerRepository
   customerService: CustomerService
+  creditService: CreditService
   returnRepository: ReturnRepository
   returnService: ReturnService
   reportService: ReportService
@@ -218,6 +221,13 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
     }),
     customerRepository,
     customerService: new CustomerService({ db, customers: customerRepository, audit }),
+    creditService: new CreditService({
+      db,
+      customers: customerRepository,
+      settings: new CreditSettingsRepository(db, clock),
+      store: stores,
+      audit
+    }),
     expenseRepository,
     expenseService: new ExpenseService({
       db,

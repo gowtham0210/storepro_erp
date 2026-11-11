@@ -1378,9 +1378,30 @@ export interface CustomerUpdate extends CustomerInput {
 export interface CustomerSummary extends CustomerInput {
   customerId: number
   active: boolean
+  /** M17-05: may buy on credit. */
+  allowCredit: boolean
+  /** M17-05: the customer's own limit; null means the store-wide default. */
+  creditLimitMinor: number | null
   /** Completed sales that were not voided. */
   saleCount: number
   lastPurchaseAt: number | null
+}
+
+/** M17-05: the store-wide credit settings. */
+export interface CreditSettings {
+  /** The limit for customers who have none of their own; null for no default. */
+  defaultLimitMinor: number | null
+  /** Money older than this many days counts as overdue. */
+  overdueDays: number
+}
+
+/** M17-05: whether a customer may buy on credit, and their own limit. */
+export interface CustomerCreditInput {
+  customerId: number
+  allowCredit: boolean
+  /** Null: the store-wide default applies. */
+  creditLimitMinor: number | null
+  overrideId?: string | undefined
 }
 
 export interface CustomerListFilter {
@@ -2126,6 +2147,9 @@ export interface IpcContract {
     input: { customerId: number; active: boolean }
     output: CustomerSummary
   }
+  'customers:set-credit': { input: CustomerCreditInput; output: CustomerSummary }
+  'credit:get-settings': { input: void; output: CreditSettings }
+  'credit:set-settings': { input: CreditSettings; output: CreditSettings }
   'customers:purchases': {
     input: { customerId: number; offset?: number | undefined; limit?: number | undefined }
     output: CustomerPurchasePage
@@ -2290,6 +2314,9 @@ const channelRegistry: Record<IpcChannel, true> = {
   'customers:update': true,
   'customers:set-active': true,
   'customers:purchases': true,
+  'customers:set-credit': true,
+  'credit:get-settings': true,
+  'credit:set-settings': true,
   'returns:find-sale': true,
   'returns:create': true,
   'returns:list': true,

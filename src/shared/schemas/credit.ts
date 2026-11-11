@@ -1,0 +1,38 @@
+/**
+ * Validation for customer credit (M17, Release 1.1), shared by the screens
+ * and the main-process handlers. The policy is in docs/customers.md §6.
+ */
+import { z } from 'zod'
+import { overrideId } from './users'
+
+const id = z.number().int().positive()
+
+export const MAX_CREDIT_LIMIT_MINOR = 1_000_000_000_000
+export const DEFAULT_OVERDUE_DAYS = 30
+export const MAX_OVERDUE_DAYS = 365
+
+const creditLimit = z
+  .number()
+  .int('Enter the limit in whole minor units')
+  .min(1, 'Enter a limit above zero')
+  .max(MAX_CREDIT_LIMIT_MINOR, 'The limit is too large')
+
+/** M17-05: the store-wide credit settings. */
+export const creditSettingsSchema = z.object({
+  /** The limit for customers who have none of their own; null for no default. */
+  defaultLimitMinor: creditLimit.nullable(),
+  /** Money older than this many days counts as overdue (lists, ageing, reminders). */
+  overdueDays: z
+    .number()
+    .int('Enter a whole number of days')
+    .min(1, 'Enter at least 1 day')
+    .max(MAX_OVERDUE_DAYS, `Enter at most ${MAX_OVERDUE_DAYS} days`)
+})
+
+/** M17-05: whether a customer may buy on credit, and their own limit (null: the store default). */
+export const customerCreditSchema = z.object({
+  customerId: id,
+  allowCredit: z.boolean(),
+  creditLimitMinor: creditLimit.nullable(),
+  overrideId
+})

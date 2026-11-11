@@ -41,6 +41,10 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
   invoices and credit entries, and views that work out each customer's balance and each credit
   invoice's paid state. The new method stays hidden until pay on credit is built. See
   `docs/ledgers.md` §13.
+- Customer credit limits (`M17-05`): **Credit** on each customer allows them to buy on credit up
+  to a limit of their own or the store default. A cashier needs a manager's approval to change it.
+  **Settings → Customer credit** holds the default limit and the days after which money owed
+  counts as overdue.
 
 ### Changed
 

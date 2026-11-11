@@ -39,6 +39,7 @@ import {
 import { PricingPolicySection, TaxRatesSection } from '../pricing/PricingSettings'
 import { ReceiptPrinterSection, WeighBarcodeSection } from '../printing/PrintingSettings'
 import { BackupSection } from '../backup/BackupSettings'
+import { CreditSettingsSection } from '../credit/CreditSettings'
 import { useStore } from '../store/storeContext'
 
 /**
@@ -120,6 +121,7 @@ export default function SettingsPage(): React.JSX.Element {
           {(form) => <StockFields form={form} />}
         </Section>
         <ModulesSection canEdit={canEdit} />
+        <CreditSettingsSection canEdit={canEdit} />
         <BackupSection canEdit={canEdit} />
       </div>
     </>

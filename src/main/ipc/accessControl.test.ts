@@ -274,6 +274,9 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
   ],
   'customers:set-active': [{ customerId: 1, active: false }],
   'customers:purchases': [{ customerId: 1 }],
+  'customers:set-credit': [{ customerId: 1, allowCredit: true, creditLimitMinor: 500000 }],
+  'credit:get-settings': [],
+  'credit:set-settings': [{ defaultLimitMinor: 500000, overdueDays: 30 }],
   'returns:find-sale': [{ invoiceNumber: 'INV000001' }],
   'returns:create': [
     {

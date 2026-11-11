@@ -20,6 +20,8 @@ interface CustomerRow {
   address: string | null
   tax_registration_number: string | null
   archived_at: number | null
+  allow_credit: number
+  credit_limit_minor: number | null
   sale_count: number
   last_purchase_at: number | null
 }
@@ -41,6 +43,8 @@ function toCustomer(row: CustomerRow): CustomerSummary {
     address: row.address,
     taxRegistrationNumber: row.tax_registration_number,
     active: row.archived_at === null,
+    allowCredit: row.allow_credit === 1,
+    creditLimitMinor: row.credit_limit_minor,
     saleCount: row.sale_count,
     lastPurchaseAt: row.last_purchase_at
   }
@@ -165,5 +169,26 @@ export class CustomerRepository extends Repository {
         isVoided: row.is_voided === 1
       }))
     }
+  }
+
+  /** M17-05: whether the customer may buy on credit, and their own limit (null: the default). */
+  setCredit(
+    customerId: number,
+    credit: { allowCredit: boolean; creditLimitMinor: number | null }
+  ): void {
+    this.update('customers', 'customer_id', customerId, {
+      allow_credit: credit.allowCredit ? 1 : 0,
+      credit_limit_minor: credit.creditLimitMinor
+    })
+  }
+
+  /** M17-05: customers allowed credit who rely on the store-wide default limit. */
+  countOnDefaultLimit(): number {
+    return (
+      this.db.get<{ n: number }>(
+        `SELECT count(*) AS n FROM customers
+         WHERE allow_credit = 1 AND credit_limit_minor IS NULL AND archived_at IS NULL`
+      )?.n ?? 0
+    )
   }
 }

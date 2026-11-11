@@ -195,9 +195,9 @@ Points that differ from, or add detail to, the sections above:
 
 ## 13. Customer account as built (migration `0010`, task `M17-04`)
 
-The tables and views for the customer account exist. Nothing writes to them yet: credit limits
-(`M17-05`), opening balances (`M17-06`), pay on credit (`M17-07`) and repayments (`M17-09` to
-`M17-11`) come next.
+The tables and views for the customer account exist. Credit limits are set (`M17-05`,
+[`customers.md`](customers.md) §7). Nothing writes entries yet: opening balances (`M17-06`), pay
+on credit (`M17-07`) and repayments (`M17-09` to `M17-11`) come next.
 
 | Object                          | What it is                                                                                                            |
 | ------------------------------- | --------------------------------------------------------------------------------------------------------------------- |

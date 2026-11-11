@@ -67,8 +67,8 @@ button isn't shown.
 
 ## 6. Release 1.1 decision: customer credit (R11-01)
 
-Decided 2026-10-22 for Release 1.1. Being built (tasks `M17-04` to `M17-18`): so far only the
-database (`M17-04`, [`ledgers.md`](ledgers.md) §13). The design is in [`ledgers.md`](ledgers.md).
+Decided 2026-10-22 for Release 1.1. Being built (tasks `M17-04` to `M17-18`): so far the database
+(`M17-04`, [`ledgers.md`](ledgers.md) §13) and credit limits (`M17-05`, §7 below). The design is in [`ledgers.md`](ledgers.md).
 
 - **Who:** only customers marked **Allow credit**. Walk-in sales stay cash, UPI or card.
 - **Limit:** each such customer has a **credit limit**. A sale that would take their balance above
@@ -79,3 +79,26 @@ database (`M17-04`, [`ledgers.md`](ledgers.md) §13). The design is in [`ledgers
   overdue-days setting (default 30), used for lists, ageing and reminders.
 - **Credit is not cash.** Repayments are recorded as repayments and never counted as sales.
 - Reminders are a list you can export; StorePro does not send messages in this release.
+
+## 7. Credit limits (M17-05)
+
+- **Allow credit, one customer at a time.** **Credit** on a customer's row in **Customers** opens
+  **Credit for …**: tick **Allow … to buy on credit**, then choose their limit. The list shows a
+  **Credit limit** column: **No credit**, their own limit, or the store default marked "default".
+- **The limit** is the most the customer may owe. It is either the customer's own, or the
+  store-wide **default credit limit** when they have none. A customer can't be allowed credit with
+  neither. A sale above the limit will need a manager's approval (`M17-08`).
+- **Stopping credit** keeps the limit that was set, ready for next time. What the customer already
+  owes is unchanged.
+- **Who:** changing a customer's credit needs `credit.override` (managers and administrators). A
+  cashier can make the change with a manager's approval for that one change; the approver is
+  recorded. An archived customer can't be allowed credit.
+- **Store-wide settings** are under **Manage → Settings → Customer credit** (administrators):
+  - **Default credit limit:** for customers allowed credit without a limit of their own. Empty
+    means none. It can't be cleared while a customer relies on it.
+  - **Overdue after:** money owed for longer than this many days (default 30) shows as overdue in
+    lists, ageing and reminders. No interest or fee is ever added.
+- **Audit:** `customer.credit_limit_changed` (before and after) and `credit.settings_updated`
+  (what changed). Each is saved with its change or not at all.
+- **Channels:** `customers:set-credit`, `credit:get-settings`, `credit:set-settings`. The settings
+  are kept in `app_settings` under `creditsettings`.

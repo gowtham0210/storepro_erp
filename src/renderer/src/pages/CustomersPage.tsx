@@ -7,7 +7,8 @@ import {
   History,
   Pencil,
   Plus,
-  Users
+  Users,
+  Wallet
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
@@ -26,6 +27,7 @@ import {
   DataTable,
   EmptyState,
   Field,
+  Money,
   PageHeader,
   Select,
   TextInput,
@@ -33,9 +35,11 @@ import {
   useToast,
   type Column
 } from '../components/ui'
+import { CustomerCreditDialog } from '../credit/CustomerCreditDialog'
 import { CustomerDialog, refreshCustomers } from '../customers/CustomerDialog'
 import { CustomerHistoryDialog } from '../customers/CustomerHistoryDialog'
 import { invoke } from '../ipc/client'
+import { useIpcQuery } from '../ipc/hooks'
 import { describeError } from '../lib/describeError'
 import { useSettled } from '../lib/useSettled'
 import { useStoreTimeZone } from '../store/storeContext'
@@ -45,13 +49,16 @@ const PAGE_SIZE = 50
 type DialogState =
   | { kind: 'edit'; customer?: CustomerSummary | undefined }
   | { kind: 'history'; customerId: number }
+  | { kind: 'credit'; customer: CustomerSummary }
   | null
 
-/** M17-01, M17-03: customers, their details and what they have bought. */
+/** M17-01, M17-03: customers, their details and what they have bought. M17-05: their credit. */
 export default function CustomersPage(): React.JSX.Element {
   const can = useCan()
   const canManage = can('customer.manage')
   const canSeeSales = can('sale.view')
+  const creditSettings = useIpcQuery('credit:get-settings')
+  const defaultLimit = creditSettings.data?.defaultLimitMinor ?? null
   const timeZone = useStoreTimeZone()
   const queryClient = useQueryClient()
   const toast = useToast()
@@ -165,6 +172,23 @@ export default function CustomersPage(): React.JSX.Element {
           <span className="text-fg-muted">–</span>
         )
     },
+    {
+      id: 'credit',
+      header: 'Credit limit',
+      align: 'right',
+      cell: (c) =>
+        !c.allowCredit ? (
+          <span className="text-fg-muted">No credit</span>
+        ) : c.creditLimitMinor !== null ? (
+          <Money minor={c.creditLimitMinor} />
+        ) : defaultLimit !== null ? (
+          <span>
+            <Money minor={defaultLimit} /> <span className="text-sm text-fg-muted">default</span>
+          </span>
+        ) : (
+          <span className="text-fg-muted">–</span>
+        )
+    },
     { id: 'sales', header: 'Purchases', align: 'right', cell: (c) => c.saleCount },
     {
       id: 'last',
@@ -197,6 +221,17 @@ export default function CustomersPage(): React.JSX.Element {
           )}
           {canManage && (
             <>
+              {c.active && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon={<Wallet />}
+                  aria-label={`Credit for ${c.name}`}
+                  onClick={() => setDialog({ kind: 'credit', customer: c })}
+                >
+                  Credit
+                </Button>
+              )}
               <Button
                 size="sm"
                 variant="ghost"
@@ -316,6 +351,9 @@ export default function CustomersPage(): React.JSX.Element {
 
       {dialog?.kind === 'edit' && (
         <CustomerDialog customer={dialog.customer} onClose={() => setDialog(null)} />
+      )}
+      {dialog?.kind === 'credit' && (
+        <CustomerCreditDialog customer={dialog.customer} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === 'history' && (
         <CustomerHistoryDialog customerId={dialog.customerId} onClose={() => setDialog(null)} />

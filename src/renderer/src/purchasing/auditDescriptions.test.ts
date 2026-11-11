@@ -18,6 +18,29 @@ describe('audit descriptions for purchases, expenses, customers and returns (M15
   const cases: [string, Record<string, unknown>, string][] = [
     ['supplier.created', { name: 'Anand Wholesale' }, 'Anand Wholesale'],
     [
+      'customer.credit_limit_changed',
+      {
+        name: 'Meena Stores',
+        before: { allowCredit: false },
+        after: { allowCredit: true, limit: '₹5,000.00' }
+      },
+      'Meena Stores: no credit → credit up to ₹5,000.00'
+    ],
+    [
+      'customer.credit_limit_changed',
+      {
+        name: 'Meena Stores',
+        before: { allowCredit: true, limit: 'store default' },
+        after: { allowCredit: false }
+      },
+      'Meena Stores: credit up to the store default → no credit'
+    ],
+    [
+      'credit.settings_updated',
+      { changes: { defaultLimit: { from: 'none', to: '₹5,000.00' } } },
+      'default limit from none to ₹5,000.00'
+    ],
+    [
       'supplier.updated',
       {
         name: 'Anand Wholesale',

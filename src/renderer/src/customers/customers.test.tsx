@@ -15,6 +15,8 @@ const MEENA: CustomerSummary = {
   address: 'Adyar, Chennai',
   taxRegistrationNumber: null,
   active: true,
+  allowCredit: false,
+  creditLimitMinor: null,
   saleCount: 2,
   lastPurchaseAt: Date.UTC(2026, 9, 12, 5, 0)
 }
@@ -27,6 +29,8 @@ const ARJUN: CustomerSummary = {
   address: null,
   taxRegistrationNumber: '33AAAAA0000A1Z5',
   active: true,
+  allowCredit: false,
+  creditLimitMinor: null,
   saleCount: 0,
   lastPurchaseAt: null
 }
