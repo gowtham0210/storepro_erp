@@ -1395,6 +1395,30 @@ export interface CreditSettings {
   overdueDays: number
 }
 
+/** M17-06: what a customer already owed when the store started recording credit here. */
+export interface CustomerOpeningBalance {
+  customerCreditEntryId: number
+  customerId: number
+  /** Positive: the customer owes the store. Negative: the store holds credit for them. */
+  amountMinor: number
+  /** The business date the amount was owed on. */
+  asOfDate: string
+  recordedAt: number
+  recordedByName: string
+}
+
+export interface CustomerOpeningBalanceInput {
+  customerId: number
+  /** Positive: the customer owes the store. Negative: the store holds credit for them. Never zero. */
+  amountMinor: number
+  asOfDate: string
+}
+
+export interface CustomerOpeningBalanceReversal {
+  customerId: number
+  reason: string
+}
+
 /** M17-05: whether a customer may buy on credit, and their own limit. */
 export interface CustomerCreditInput {
   customerId: number
@@ -2148,6 +2172,15 @@ export interface IpcContract {
     output: CustomerSummary
   }
   'customers:set-credit': { input: CustomerCreditInput; output: CustomerSummary }
+  'customers:get-opening-balance': {
+    input: { customerId: number }
+    output: CustomerOpeningBalance | null
+  }
+  'customers:set-opening-balance': {
+    input: CustomerOpeningBalanceInput
+    output: CustomerOpeningBalance
+  }
+  'customers:reverse-opening-balance': { input: CustomerOpeningBalanceReversal; output: void }
   'credit:get-settings': { input: void; output: CreditSettings }
   'credit:set-settings': { input: CreditSettings; output: CreditSettings }
   'customers:purchases': {
@@ -2315,6 +2348,9 @@ const channelRegistry: Record<IpcChannel, true> = {
   'customers:set-active': true,
   'customers:purchases': true,
   'customers:set-credit': true,
+  'customers:get-opening-balance': true,
+  'customers:set-opening-balance': true,
+  'customers:reverse-opening-balance': true,
   'credit:get-settings': true,
   'credit:set-settings': true,
   'returns:find-sale': true,

@@ -186,3 +186,83 @@ describe('Customer credit (M17-05)', () => {
     expect(await screen.findByText('Credit settings saved.')).toBeTruthy()
   })
 })
+
+describe('Customer opening balance (M17-06)', () => {
+  const OPENING = {
+    customerCreditEntryId: 7,
+    customerId: 1,
+    amountMinor: 1_250_00,
+    asOfDate: '2026-10-01',
+    recordedAt: Date.UTC(2026, 9, 18, 5, 0),
+    recordedByName: 'Ravi Kumar'
+  }
+
+  it('enters what a customer owes, or credit held for them as a negative amount', async () => {
+    const user = userEvent.setup()
+    serve()
+    fakeBackend.on('customers:get-opening-balance', () => null)
+    fakeBackend.on('customers:set-opening-balance', (input) => ({ ...OPENING, ...input }))
+    renderApp('/customers')
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Opening balance for Meena Stores' })
+    )
+    const dialog = await screen.findByRole('dialog', { name: 'Opening balance for Meena Stores' })
+    await within(dialog).findByLabelText(/Amount/)
+    await user.click(within(dialog).getByRole('button', { name: 'Save opening balance' }))
+    expect(await within(dialog).findAllByText('Enter an amount above zero')).not.toHaveLength(0)
+    expect(fakeBackend.callsTo('customers:set-opening-balance')).toHaveLength(0)
+
+    await user.type(within(dialog).getByLabelText(/Amount/), '300')
+    await user.click(within(dialog).getByRole('radio', { name: /We hold credit for Meena Stores/ }))
+    const date = within(dialog).getByLabelText(/Owed as of/)
+    await user.clear(date)
+    await user.type(date, '2026-10-01')
+    expect((await axe.run(dialog)).violations).toEqual([])
+    await user.click(within(dialog).getByRole('button', { name: 'Save opening balance' }))
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('customers:set-opening-balance')).toEqual([
+        { customerId: 1, amountMinor: -300_00, asOfDate: '2026-10-01' }
+      ])
+    )
+    expect(await screen.findByText('The opening balance for Meena Stores was saved.')).toBeTruthy()
+  })
+
+  it('shows the one already entered, and removes it only with a reason', async () => {
+    const user = userEvent.setup()
+    serve()
+    let current: typeof OPENING | null = OPENING
+    fakeBackend.on('customers:get-opening-balance', () => current)
+    fakeBackend.on('customers:reverse-opening-balance', () => {
+      current = null
+    })
+    renderApp('/customers')
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Opening balance for Meena Stores' })
+    )
+    const dialog = await screen.findByRole('dialog', { name: 'Opening balance for Meena Stores' })
+    expect(await within(dialog).findByText(/Meena Stores owed us/)).toBeTruthy()
+    expect(within(dialog).getByText('₹1,250.00')).toBeTruthy()
+
+    await user.click(within(dialog).getByRole('button', { name: 'Remove…' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Remove opening balance' }))
+    expect(await within(dialog).findAllByText('Enter a reason')).not.toHaveLength(0)
+    await user.type(within(dialog).getByLabelText(/Reason/), 'Typed the wrong amount')
+    await user.click(within(dialog).getByRole('button', { name: 'Remove opening balance' }))
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('customers:reverse-opening-balance')).toEqual([
+        { customerId: 1, reason: 'Typed the wrong amount' }
+      ])
+    )
+    expect(await screen.findByRole('button', { name: 'Save opening balance' })).toBeTruthy()
+  })
+
+  it('is not offered to a cashier', async () => {
+    serve()
+    fakeBackend.authState = { status: 'signed-in', user: userWithRole('cashier') }
+    renderApp('/customers')
+    await screen.findByRole('button', { name: 'Credit for Meena Stores' })
+    expect(screen.queryByRole('button', { name: /Opening balance/ })).toBeNull()
+  })
+})

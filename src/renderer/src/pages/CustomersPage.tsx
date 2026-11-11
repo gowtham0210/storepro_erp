@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import {
   Archive,
   ArchiveRestore,
+  BookOpen,
   ChevronLeft,
   ChevronRight,
   History,
@@ -36,6 +37,7 @@ import {
   type Column
 } from '../components/ui'
 import { CustomerCreditDialog } from '../credit/CustomerCreditDialog'
+import { CustomerOpeningBalanceDialog } from '../credit/CustomerOpeningBalanceDialog'
 import { CustomerDialog, refreshCustomers } from '../customers/CustomerDialog'
 import { CustomerHistoryDialog } from '../customers/CustomerHistoryDialog'
 import { invoke } from '../ipc/client'
@@ -50,6 +52,7 @@ type DialogState =
   | { kind: 'edit'; customer?: CustomerSummary | undefined }
   | { kind: 'history'; customerId: number }
   | { kind: 'credit'; customer: CustomerSummary }
+  | { kind: 'opening'; customer: CustomerSummary }
   | null
 
 /** M17-01, M17-03: customers, their details and what they have bought. M17-05: their credit. */
@@ -57,6 +60,7 @@ export default function CustomersPage(): React.JSX.Element {
   const can = useCan()
   const canManage = can('customer.manage')
   const canSeeSales = can('sale.view')
+  const canOverrideCredit = can('credit.override')
   const creditSettings = useIpcQuery('credit:get-settings')
   const defaultLimit = creditSettings.data?.defaultLimitMinor ?? null
   const timeZone = useStoreTimeZone()
@@ -219,6 +223,17 @@ export default function CustomersPage(): React.JSX.Element {
               Purchases
             </Button>
           )}
+          {canOverrideCredit && c.active && (
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<BookOpen />}
+              aria-label={`Opening balance for ${c.name}`}
+              onClick={() => setDialog({ kind: 'opening', customer: c })}
+            >
+              Opening balance
+            </Button>
+          )}
           {canManage && (
             <>
               {c.active && (
@@ -351,6 +366,9 @@ export default function CustomersPage(): React.JSX.Element {
 
       {dialog?.kind === 'edit' && (
         <CustomerDialog customer={dialog.customer} onClose={() => setDialog(null)} />
+      )}
+      {dialog?.kind === 'opening' && (
+        <CustomerOpeningBalanceDialog customer={dialog.customer} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === 'credit' && (
         <CustomerCreditDialog customer={dialog.customer} onClose={() => setDialog(null)} />

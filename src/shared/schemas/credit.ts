@@ -3,6 +3,8 @@
  * and the main-process handlers. The policy is in docs/customers.md §6.
  */
 import { z } from 'zod'
+import { isBusinessDate } from '../storeTime'
+import { requiredText } from '../validation'
 import { overrideId } from './users'
 
 const id = z.number().int().positive()
@@ -35,4 +37,28 @@ export const customerCreditSchema = z.object({
   allowCredit: z.boolean(),
   creditLimitMinor: creditLimit.nullable(),
   overrideId
+})
+
+export const customerIdSchema = z.object({ customerId: id })
+
+const MAX_BALANCE_MINOR = 1_000_000_000_000
+
+/** M17-06. Positive: the customer owes the store. Negative: the store holds credit for them. */
+export const customerOpeningBalanceSchema = z.object({
+  customerId: id,
+  amountMinor: z
+    .number()
+    .int('Amount must be in whole minor units')
+    .min(-MAX_BALANCE_MINOR, 'Amount is too large')
+    .max(MAX_BALANCE_MINOR, 'Amount is too large')
+    .refine((value) => value !== 0, 'Enter an amount above zero'),
+  asOfDate: z
+    .string()
+    .trim()
+    .refine((value) => isBusinessDate(value), 'Enter a real date')
+})
+
+export const customerOpeningBalanceReversalSchema = z.object({
+  customerId: id,
+  reason: requiredText('a reason', 200)
 })

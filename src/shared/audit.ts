@@ -108,7 +108,9 @@ export const AUDIT_CATEGORIES = [
       { code: 'customer.updated', label: 'Changed a customer' },
       { code: 'customer.archived', label: 'Archived a customer' },
       { code: 'customer.restored', label: 'Restored a customer' },
-      { code: 'customer.credit_limit_changed', label: 'Changed a customer’s credit' }
+      { code: 'customer.credit_limit_changed', label: 'Changed a customer’s credit' },
+      { code: 'customer.opening_balance_set', label: 'Entered a customer opening balance' },
+      { code: 'customer.opening_balance_reversed', label: 'Removed a customer opening balance' }
     ]
   },
   {

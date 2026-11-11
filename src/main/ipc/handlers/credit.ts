@@ -1,9 +1,21 @@
 import { z } from 'zod'
-import { creditSettingsSchema, customerCreditSchema } from '@shared/schemas/credit'
+import {
+  creditSettingsSchema,
+  customerCreditSchema,
+  customerIdSchema,
+  customerOpeningBalanceReversalSchema,
+  customerOpeningBalanceSchema
+} from '@shared/schemas/credit'
 import type { CreditService } from '../../credit/creditService'
 import type { HandlerDefinition } from '../serviceHost'
 
-type Channel = 'customers:set-credit' | 'credit:get-settings' | 'credit:set-settings'
+type Channel =
+  | 'customers:set-credit'
+  | 'customers:get-opening-balance'
+  | 'customers:set-opening-balance'
+  | 'customers:reverse-opening-balance'
+  | 'credit:get-settings'
+  | 'credit:set-settings'
 
 /** Customer credit (M17, Release 1.1). */
 export function createCreditHandlers(credit: CreditService): {
@@ -16,6 +28,22 @@ export function createCreditHandlers(credit: CreditService): {
       overridable: true,
       input: customerCreditSchema,
       handle: (input, { actor }) => credit.setCustomerCredit(actor, input)
+    },
+    // M17-06: go-live data, entered by a manager or administrator.
+    'customers:get-opening-balance': {
+      access: 'customer.view',
+      input: customerIdSchema,
+      handle: (input, { actor }) => credit.getOpeningBalance(actor, input)
+    },
+    'customers:set-opening-balance': {
+      access: 'credit.override',
+      input: customerOpeningBalanceSchema,
+      handle: (input, { actor }) => credit.setOpeningBalance(actor, input)
+    },
+    'customers:reverse-opening-balance': {
+      access: 'credit.override',
+      input: customerOpeningBalanceReversalSchema,
+      handle: (input, { actor }) => credit.reverseOpeningBalance(actor, input)
     },
     'credit:get-settings': {
       access: 'customer.view',

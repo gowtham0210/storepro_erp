@@ -45,6 +45,8 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
   to a limit of their own or the store default. A cashier needs a manager's approval to change it.
   **Settings → Customer credit** holds the default limit and the days after which money owed
   counts as overdue.
+- Customer opening balance (`M17-06`): enter what a customer already owed at go-live, once, from
+  **Customers**. Remove it with a reason to correct it.
 
 ### Changed
 

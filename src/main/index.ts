@@ -32,6 +32,7 @@ import { TaxClassRepository } from './catalog/taxClassRepository'
 import { CustomerRepository } from './customers/customerRepository'
 import { CreditService } from './credit/creditService'
 import { CreditSettingsRepository } from './credit/creditSettingsRepository'
+import { CustomerLedgerRepository } from './credit/customerLedgerRepository'
 import { CustomerService } from './customers/customerService'
 import { ExpenseRepository } from './expenses/expenseRepository'
 import { ExpenseService } from './expenses/expenseService'
@@ -400,8 +401,10 @@ function createServices(
     db,
     customers: customerRepository,
     settings: new CreditSettingsRepository(db, clock),
+    ledger: new CustomerLedgerRepository(db, clock),
     store: storeRepository,
-    audit
+    audit,
+    clock
   })
   const returns = new ReturnService({
     db,

@@ -68,7 +68,7 @@ button isn't shown.
 ## 6. Release 1.1 decision: customer credit (R11-01)
 
 Decided 2026-10-22 for Release 1.1. Being built (tasks `M17-04` to `M17-18`): so far the database
-(`M17-04`, [`ledgers.md`](ledgers.md) §13) and credit limits (`M17-05`, §7 below). The design is in [`ledgers.md`](ledgers.md).
+(`M17-04`, [`ledgers.md`](ledgers.md) §13) credit limits (`M17-05`, §7 below) and opening balances (`M17-06`, §8). The design is in [`ledgers.md`](ledgers.md).
 
 - **Who:** only customers marked **Allow credit**. Walk-in sales stay cash, UPI or card.
 - **Limit:** each such customer has a **credit limit**. A sale that would take their balance above
@@ -102,3 +102,25 @@ Decided 2026-10-22 for Release 1.1. Being built (tasks `M17-04` to `M17-18`): so
   (what changed). Each is saved with its change or not at all.
 - **Channels:** `customers:set-credit`, `credit:get-settings`, `credit:set-settings`. The settings
   are kept in `app_settings` under `creditsettings`.
+
+## 8. Opening balance (M17-06)
+
+- **What it is:** what a customer already owed on the day the store started recording credit in
+  StorePro, for example from a paper notebook. Leave out sales billed here on credit: they are on
+  the account already.
+- **Where:** **Opening balance** on a customer's row in **Customers**. Choose **… owes us**, or
+  **We hold credit for …** (an advance they already paid), the amount and the date it was owed on.
+  The date can't be in the future; the entry is dated at the start of that day.
+- **Once per customer.** It can't be edited. To correct it, **Remove…** it with a reason (a
+  reversal: the original stays in the customer's account) and enter the right amount.
+- **The customer doesn't need to be allowed credit** for this: it records a debt that already
+  exists. Selling more on credit still needs **Allow credit** (§7). An archived customer can't get
+  an opening balance.
+- **Who:** managers and administrators (`credit.override`). It is go-live data, not a counter
+  task, so a cashier can see it but is not offered a manager's approval to enter it.
+- **Audit:** `customer.opening_balance_set` and `customer.opening_balance_reversed`, with the
+  amount, who owes whom, the date, the reason for a removal and the balance after. Each is saved
+  with its entry or not at all.
+- **Channels:** `customers:get-opening-balance`, `customers:set-opening-balance`,
+  `customers:reverse-opening-balance`. The CSV import of customers with opening balances is
+  `M17-17`.

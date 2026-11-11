@@ -36,6 +36,22 @@ describe('audit descriptions for purchases, expenses, customers and returns (M15
       'Meena Stores: credit up to the store default → no credit'
     ],
     [
+      'customer.opening_balance_set',
+      { name: 'Meena Stores', amount: '₹1,250.00', owedBy: 'customer', asOf: '2026-10-01' },
+      '₹1,250.00 owed by Meena Stores as of 2026-10-01'
+    ],
+    [
+      'customer.opening_balance_reversed',
+      {
+        name: 'Meena Stores',
+        amount: '₹300.00',
+        owedBy: 'store',
+        asOf: '2026-10-01',
+        reason: 'Wrong amount'
+      },
+      '₹300.00 credit held for Meena Stores as of 2026-10-01 — Wrong amount'
+    ],
+    [
       'credit.settings_updated',
       { changes: { defaultLimit: { from: 'none', to: '₹5,000.00' } } },
       'default limit from none to ₹5,000.00'

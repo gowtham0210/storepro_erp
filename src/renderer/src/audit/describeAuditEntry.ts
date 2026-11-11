@@ -305,6 +305,14 @@ export function describeAuditEntry(entry: AuditLogEntry): string {
           : `owed to ${text(d['name'])}`
       return `${text(d['amount'])} ${who} as of ${text(d['asOf'])}${d['reason'] ? ` — ${text(d['reason'])}` : ''}`
     }
+    case 'customer.opening_balance_set':
+    case 'customer.opening_balance_reversed': {
+      const who =
+        d['owedBy'] === 'store'
+          ? `credit held for ${text(d['name'])}`
+          : `owed by ${text(d['name'])}`
+      return `${text(d['amount'])} ${who} as of ${text(d['asOf'])}${d['reason'] ? ` — ${text(d['reason'])}` : ''}`
+    }
     case 'supplier.payment_recorded':
       return `${text(d['paymentNumber'])} · ${text(d['supplier'])} · ${text(d['amount'])} by ${text(d['method'])}${d['reference'] ? ` (${text(d['reference'])})` : ''} on ${text(d['paidOn'])}`
     case 'supplier.payment_allocated': {

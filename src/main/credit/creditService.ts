@@ -1,4 +1,12 @@
-import type { CreditSettings, CustomerCreditInput, CustomerSummary } from '@shared/ipc/contract'
+import type {
+  CreditSettings,
+  CustomerCreditInput,
+  CustomerOpeningBalance,
+  CustomerOpeningBalanceInput,
+  CustomerOpeningBalanceReversal,
+  CustomerSummary
+} from '@shared/ipc/contract'
+import { businessDateOf, startOfBusinessDay } from '@shared/storeTime'
 import { AppError } from '@shared/ipc/errors'
 import { formatMoney } from '@shared/money'
 import type { AuditLog } from '../audit/auditLog'
@@ -7,15 +15,22 @@ import { assertCan, type Actor } from '../auth/access'
 import { conflict } from '../catalog/catalogService'
 import type { CustomerRepository } from '../customers/customerRepository'
 import type { Database } from '../db/database'
+import type { Clock } from '../lib/clock'
 import type { StoreRepository } from '../store/storeRepository'
 import type { CreditSettingsRepository } from './creditSettingsRepository'
+import type {
+  CustomerLedgerRepository,
+  CustomerOpeningBalanceRow
+} from './customerLedgerRepository'
 
 export interface CreditServiceDeps {
   db: Database
   customers: CustomerRepository
   settings: CreditSettingsRepository
+  ledger: CustomerLedgerRepository
   store: StoreRepository
   audit: AuditLog
+  clock: Clock
 }
 
 /**
@@ -27,6 +42,14 @@ export interface CreditServiceDeps {
  * because a limit is what keeps credit in check. Changing either needs
  * `credit.override` (a cashier asks a manager to approve the one change),
  * and every change is audited with what it was before.
+ *
+ * M17-06: the **opening balance** is what a customer already owed on the day
+ * the store started recording credit here. It is entered once per customer,
+ * by a manager or administrator (`credit.override`). It can't be edited: to
+ * correct it, remove it (a reversal that keeps the original in the account)
+ * and enter it again. A negative amount is credit the store holds for them.
+ * It doesn't need the customer to be allowed credit: it records a debt that
+ * already exists.
  */
 export class CreditService {
   constructor(private readonly deps: CreditServiceDeps) {}
@@ -107,6 +130,125 @@ export class CreditService {
     const saved = customers.find(input.customerId)
     if (!saved) throw new AppError('NOT_FOUND', 'That customer no longer exists.')
     return saved
+  }
+
+  // ---- Opening balance (M17-06) -------------------------------------------
+
+  getOpeningBalance(
+    actor: Actor,
+    { customerId }: { customerId: number }
+  ): CustomerOpeningBalance | null {
+    assertCan(actor, 'customer.view')
+    this.requireCustomer(customerId)
+    const row = this.deps.ledger.findOpeningBalance(customerId)
+    return row ? this.toOpeningBalance(row) : null
+  }
+
+  setOpeningBalance(actor: Actor, input: CustomerOpeningBalanceInput): CustomerOpeningBalance {
+    assertCan(actor, 'credit.override')
+    const { db, ledger, audit, clock } = this.deps
+    return db.transaction(() => {
+      const customer = this.requireCustomer(input.customerId)
+      if (!customer.active) {
+        throw new AppError(
+          'CONFLICT',
+          `${customer.name} is archived. Restore them before entering an opening balance.`
+        )
+      }
+      if (ledger.findOpeningBalance(input.customerId)) {
+        throw new AppError(
+          'CONFLICT',
+          `${customer.name} already has an opening balance. Remove it first, then enter the right amount.`
+        )
+      }
+      const occurredAt = startOfBusinessDay(input.asOfDate, this.timeZone())
+      if (occurredAt > clock.now()) {
+        throw conflict('asOfDate', "The date can't be in the future")
+      }
+      ledger.insertOpeningBalance({
+        customerId: input.customerId,
+        amountMinor: input.amountMinor,
+        occurredAt,
+        userId: actor.userId
+      })
+      audit.change({
+        action: 'customer.opening_balance_set',
+        actor,
+        entity: { type: 'customer', id: input.customerId },
+        details: {
+          name: customer.name,
+          ...this.readableBalance(input.amountMinor),
+          asOf: input.asOfDate,
+          balanceAfter: this.money(ledger.balance(input.customerId))
+        }
+      })
+      const saved = ledger.findOpeningBalance(input.customerId)
+      if (!saved) throw new Error('The opening balance was not saved')
+      return this.toOpeningBalance(saved)
+    })
+  }
+
+  /** Take the opening balance off the account, so that a corrected one can be entered. */
+  reverseOpeningBalance(actor: Actor, input: CustomerOpeningBalanceReversal): void {
+    assertCan(actor, 'credit.override')
+    const { db, ledger, audit } = this.deps
+    db.transaction(() => {
+      const customer = this.requireCustomer(input.customerId)
+      const opening = ledger.findOpeningBalance(input.customerId)
+      if (!opening) {
+        throw new AppError('CONFLICT', `${customer.name} has no opening balance to remove.`)
+      }
+      ledger.insertEntryReversal({
+        customerId: input.customerId,
+        customerCreditEntryId: opening.customerCreditEntryId,
+        reason: input.reason,
+        userId: actor.userId,
+        approvedByUserId: actor.override?.approvedBy.userId ?? null
+      })
+      audit.change({
+        action: 'customer.opening_balance_reversed',
+        actor,
+        entity: { type: 'customer', id: input.customerId },
+        details: {
+          name: customer.name,
+          ...this.readableBalance(opening.amountMinor),
+          asOf: businessDateOf(opening.occurredAt, this.timeZone()),
+          reason: input.reason,
+          balanceAfter: this.money(ledger.balance(input.customerId))
+        }
+      })
+    })
+  }
+
+  private toOpeningBalance(row: CustomerOpeningBalanceRow): CustomerOpeningBalance {
+    return {
+      customerCreditEntryId: row.customerCreditEntryId,
+      customerId: row.customerId,
+      amountMinor: row.amountMinor,
+      asOfDate: businessDateOf(row.occurredAt, this.timeZone()),
+      recordedAt: row.recordedAt,
+      recordedByName: row.recordedByName
+    }
+  }
+
+  /** The amount as people read it: never negative, with who owes whom beside it. */
+  private readableBalance(amountMinor: number): { amount: string; owedBy: 'customer' | 'store' } {
+    return {
+      amount: this.money(Math.abs(amountMinor)),
+      owedBy: amountMinor > 0 ? 'customer' : 'store'
+    }
+  }
+
+  private requireCustomer(customerId: number): CustomerSummary {
+    const found = this.deps.customers.find(customerId)
+    if (!found) throw new AppError('NOT_FOUND', 'That customer no longer exists.')
+    return found
+  }
+
+  private timeZone(): string {
+    const store = this.deps.store.get()
+    if (!store) throw new AppError('SETUP_REQUIRED', 'Set up the store first')
+    return store.timeZone
   }
 
   private readableCredit(credit: { allowCredit: boolean; creditLimitMinor: number | null }): {

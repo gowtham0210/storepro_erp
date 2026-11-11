@@ -13,6 +13,7 @@ import type { Database } from '../../db/database'
 import { CustomerRepository } from '../../customers/customerRepository'
 import { CreditService } from '../../credit/creditService'
 import { CreditSettingsRepository } from '../../credit/creditSettingsRepository'
+import { CustomerLedgerRepository } from '../../credit/customerLedgerRepository'
 import { CustomerService } from '../../customers/customerService'
 import { ExpenseRepository } from '../../expenses/expenseRepository'
 import { ExpenseService } from '../../expenses/expenseService'
@@ -225,8 +226,10 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
       db,
       customers: customerRepository,
       settings: new CreditSettingsRepository(db, clock),
+      ledger: new CustomerLedgerRepository(db, clock),
       store: stores,
-      audit
+      audit,
+      clock
     }),
     expenseRepository,
     expenseService: new ExpenseService({
