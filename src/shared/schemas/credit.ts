@@ -141,3 +141,10 @@ export const customerInvoiceListFilterSchema = z.object({
   customerId: id,
   status: z.enum(['outstanding', 'all']).optional()
 })
+
+/** M17-11. Needs `credit.override`, or a manager's approval for someone without it. */
+export const customerReceiptReversalSchema = z.object({
+  customerReceiptId: id,
+  reason: requiredText('a reason', 200),
+  overrideId
+})

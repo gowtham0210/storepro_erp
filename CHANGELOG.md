@@ -56,6 +56,8 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
 - Setting repayments against invoices (`M17-10`): a repayment can settle one or more credit
   invoices or stay on account; each invoice shows as unpaid, part-paid or paid, and as overdue
   after the store's overdue days.
+- Reversing a customer repayment (`M17-11`): undo a repayment recorded by mistake, with a reason
+  and a manager's approval; it stays on record, marked reversed.
 - Customer opening balance (`M17-06`): enter what a customer already owed at go-live, once, from
   **Customers**. Remove it with a reason to correct it.
 

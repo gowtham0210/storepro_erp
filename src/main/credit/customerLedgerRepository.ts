@@ -1,7 +1,8 @@
 import type {
   CustomerInvoice,
   CustomerInvoicePaymentStatus,
-  CustomerReceiptAllocation
+  CustomerReceiptAllocation,
+  CustomerReceiptReversal
 } from '@shared/ipc/contract'
 import type { PaymentKind } from '@shared/payments'
 import { Repository } from '../db/repository'
@@ -256,6 +257,43 @@ export class CustomerLedgerRepository extends Repository {
       amount_minor: allocation.amountMinor,
       allocated_by_user_id: allocation.userId,
       allocated_at: this.now()
+    })
+  }
+
+  // ---- Reversals (M17-11) --------------------------------------------------
+
+  findReceiptReversal(customerReceiptId: number): CustomerReceiptReversal | null {
+    return (
+      this.db.get<CustomerReceiptReversal>(
+        `SELECT r.occurred_at AS reversedAt, r.reason, u.display_name AS reversedByName,
+                a.display_name AS approvedByName
+         FROM customer_credit_entries r
+         JOIN users u ON u.user_id = r.recorded_by_user_id
+         LEFT JOIN users a ON a.user_id = r.approved_by_user_id
+         WHERE r.reverses_customer_receipt_id = ?`,
+        [customerReceiptId]
+      ) ?? null
+    )
+  }
+
+  /** The reversal's amount is the repayment's, worked out by the ledger view. */
+  insertReceiptReversal(reversal: {
+    customerId: number
+    customerReceiptId: number
+    reason: string
+    userId: number
+    approvedByUserId: number | null
+  }): number {
+    const now = this.now()
+    return this.insert('customer_credit_entries', {
+      customer_id: reversal.customerId,
+      kind: 'reversal',
+      occurred_at: now,
+      reason: reversal.reason,
+      reverses_customer_receipt_id: reversal.customerReceiptId,
+      recorded_by_user_id: reversal.userId,
+      approved_by_user_id: reversal.approvedByUserId,
+      recorded_at: now
     })
   }
 }

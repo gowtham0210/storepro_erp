@@ -291,6 +291,7 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
   'customers:list-repayments': [{ customerId: 1 }],
   'customers:get-repayment': [{ customerReceiptId: 1 }],
   'customers:list-invoices': [{ customerId: 1 }],
+  'customers:reverse-repayment': [{ customerReceiptId: 1, reason: 'Entered twice' }],
   'customers:set-repayment-allocations': [
     { customerReceiptId: 1, allocations: [{ saleId: 1, amountMinor: 100 }] }
   ],

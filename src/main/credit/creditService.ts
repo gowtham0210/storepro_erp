@@ -15,6 +15,7 @@ import type {
   CustomerReceiptListFilter,
   CustomerReceiptListPage,
   CustomerReceiptResult,
+  CustomerReceiptReversalInput,
   CustomerSummary
 } from '@shared/ipc/contract'
 import { addDays, businessDateOf, startOfBusinessDay } from '@shared/storeTime'
@@ -81,6 +82,12 @@ export interface CreditServiceDeps {
  * an invoice shows as unpaid, part-paid or paid. Changing them replaces the
  * whole set in one transaction. An invoice is **overdue** once it is older
  * than the store's overdue days with something still owed.
+ *
+ * M17-11: a repayment recorded by mistake is **reversed**, never edited or
+ * deleted. The reversal takes its amount back onto the balance and stops its
+ * allocations counting, so its invoices show as unpaid again; the repayment
+ * stays in the account, marked reversed. It needs a reason and
+ * `credit.override`: a cashier asks a manager to approve the one reversal.
  */
 const DEFAULT_RECEIPT_PAGE_SIZE = 50
 export class CreditService {
@@ -389,7 +396,60 @@ export class CreditService {
     if (!row) throw new AppError('NOT_FOUND', 'That repayment no longer exists.')
     return {
       ...this.toReceipt(row, this.timeZone()),
-      allocations: this.deps.ledger.listAllocations(customerReceiptId)
+      allocations: this.deps.ledger.listAllocations(customerReceiptId),
+      reversal: this.deps.ledger.findReceiptReversal(customerReceiptId)
+    }
+  }
+
+  // ---- Reversals (M17-11) --------------------------------------------------
+
+  reverseRepayment(actor: Actor, input: CustomerReceiptReversalInput): CustomerReceiptResult {
+    assertCan(actor, 'credit.override')
+    const { db, ledger, audit } = this.deps
+    const receipt = db.transaction(() => {
+      const found = ledger.findReceipt(input.customerReceiptId)
+      if (!found) throw new AppError('NOT_FOUND', 'That repayment no longer exists.')
+      if (found.reversed) {
+        throw new AppError(
+          'CONFLICT',
+          `Repayment ${found.receiptNumber} has already been reversed.`
+        )
+      }
+      const invoices = ledger.listAllocations(found.customerReceiptId)
+      ledger.insertReceiptReversal({
+        customerId: found.customerId,
+        customerReceiptId: found.customerReceiptId,
+        reason: input.reason,
+        userId: actor.userId,
+        approvedByUserId: actor.override?.approvedBy.userId ?? null
+      })
+      audit.change({
+        action: 'credit.repayment_reversed',
+        actor,
+        entity: { type: 'customer_receipt', id: found.customerReceiptId },
+        details: {
+          receiptNumber: found.receiptNumber,
+          customer: found.customerName,
+          amount: this.money(found.amountMinor),
+          method: found.methodName,
+          receivedOn: businessDateOf(found.receivedAt, this.timeZone()),
+          reason: input.reason,
+          ...(invoices.length > 0
+            ? {
+                invoices: invoices.map((a) => ({
+                  invoice: a.invoiceNumber,
+                  amount: this.money(a.amountMinor)
+                }))
+              }
+            : {}),
+          balanceAfter: this.money(ledger.balance(found.customerId))
+        }
+      })
+      return found
+    })
+    return {
+      receipt: this.requireReceipt(receipt.customerReceiptId),
+      balanceMinor: ledger.balance(receipt.customerId)
     }
   }
 

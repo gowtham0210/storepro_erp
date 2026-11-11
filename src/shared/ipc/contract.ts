@@ -1479,9 +1479,24 @@ export interface CustomerInvoiceListFilter {
   status?: 'outstanding' | 'all' | undefined
 }
 
-/** M17-10: a repayment with the invoices it settles. */
+/** M17-11: how and why a repayment was reversed. */
+export interface CustomerReceiptReversal {
+  reversedAt: number
+  reason: string
+  reversedByName: string
+  approvedByName: string | null
+}
+
+export interface CustomerReceiptReversalInput {
+  customerReceiptId: number
+  reason: string
+  overrideId?: string | undefined
+}
+
+/** M17-10: a repayment with the invoices it settles. M17-11: and its reversal, if any. */
 export interface CustomerReceiptDetail extends CustomerReceipt {
   allocations: CustomerReceiptAllocation[]
+  reversal: CustomerReceiptReversal | null
 }
 
 export interface CustomerReceipt {
@@ -2304,6 +2319,10 @@ export interface IpcContract {
     input: CustomerReceiptAllocationUpdate
     output: CustomerReceiptDetail
   }
+  'customers:reverse-repayment': {
+    input: CustomerReceiptReversalInput
+    output: CustomerReceiptResult
+  }
   'customers:get-credit-status': {
     input: { customerId: number }
     output: CustomerCreditStatus
@@ -2489,6 +2508,7 @@ const channelRegistry: Record<IpcChannel, true> = {
   'customers:get-repayment': true,
   'customers:list-invoices': true,
   'customers:set-repayment-allocations': true,
+  'customers:reverse-repayment': true,
   'customers:get-credit-status': true,
   'customers:get-opening-balance': true,
   'customers:set-opening-balance': true,

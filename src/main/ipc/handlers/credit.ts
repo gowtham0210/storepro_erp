@@ -9,6 +9,7 @@ import {
   customerReceiptAllocationSchema,
   customerReceiptIdSchema,
   customerReceiptListFilterSchema,
+  customerReceiptReversalSchema,
   customerReceiptSchema
 } from '@shared/schemas/credit'
 import type { CreditService } from '../../credit/creditService'
@@ -22,6 +23,7 @@ type Channel =
   | 'customers:get-repayment'
   | 'customers:list-invoices'
   | 'customers:set-repayment-allocations'
+  | 'customers:reverse-repayment'
   | 'customers:get-opening-balance'
   | 'customers:set-opening-balance'
   | 'customers:reverse-opening-balance'
@@ -69,6 +71,13 @@ export function createCreditHandlers(credit: CreditService): {
       access: 'credit.collect',
       input: customerReceiptAllocationSchema,
       handle: (input, { actor }) => credit.setRepaymentAllocations(actor, input)
+    },
+    // M17-11: a cashier asks a manager to approve reversing a repayment.
+    'customers:reverse-repayment': {
+      access: 'credit.override',
+      overridable: true,
+      input: customerReceiptReversalSchema,
+      handle: (input, { actor }) => credit.reverseRepayment(actor, input)
     },
     // M17-06: go-live data, entered by a manager or administrator.
     'customers:get-opening-balance': {

@@ -69,8 +69,8 @@ button isn't shown.
 
 Decided 2026-10-22 for Release 1.1. Being built (tasks `M17-04` to `M17-18`): so far the database
 (`M17-04`, [`ledgers.md`](ledgers.md) §13) credit limits (`M17-05`, §7 below), opening balances (`M17-06`, §8), pay on credit at the counter
-(`M17-07`, §9), the credit limit at checkout (`M17-08`, §10), repayments (`M17-09`, §11) and setting them
-against invoices (`M17-10`, §12). The design is in [`ledgers.md`](ledgers.md).
+(`M17-07`, §9), the credit limit at checkout (`M17-08`, §10), repayments (`M17-09`, §11), setting them
+against invoices (`M17-10`, §12) and reversing them (`M17-11`, §13). The design is in [`ledgers.md`](ledgers.md).
 
 - **Who:** only customers marked **Allow credit**. Walk-in sales stay cash, UPI or card.
 - **Limit:** each such customer has a **credit limit**. A sale that would take their balance above
@@ -201,3 +201,20 @@ against invoices (`M17-10`, §12). The design is in [`ledgers.md`](ledgers.md).
   account; nothing is recorded when the set is unchanged.
 - **Channels:** `customers:list-invoices`, `customers:get-repayment`,
   `customers:set-repayment-allocations`; `customers:record-repayment` takes `allocations` too.
+
+## 13. Reversing a repayment (M17-11)
+
+- **When:** a repayment recorded by mistake (wrong customer, wrong amount, typed twice). Reverse
+  it, then record the right one. It is never edited or deleted.
+- **What happens:** a reversal entry names the repayment and puts its amount back on what the
+  customer owes. Its invoices show as unpaid or part-paid again: its allocations stay on record but
+  stop counting, and can't be changed. The repayment stays in the account, marked reversed, with
+  the reversal beside it. It can be reversed once.
+- **Who:** `credit.override` (managers and administrators). A cashier can ask a manager to approve
+  that one reversal; the approver is recorded on the reversal and its audit entry. A reason is
+  required.
+- **Audit:** `credit.repayment_reversed` with the number, customer, amount, method, date, reason,
+  the invoices it had settled and the balance after.
+- **Other entries:** an opening balance is corrected by removing it (§8). The app does not create
+  adjustments yet, so there are no other credit entries to reverse.
+- **Channel:** `customers:reverse-repayment`. The screen comes with the account screen (`M17-13`).
