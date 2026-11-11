@@ -111,7 +111,8 @@ export const AUDIT_CATEGORIES = [
       { code: 'customer.credit_limit_changed', label: 'Changed a customer’s credit' },
       { code: 'customer.opening_balance_set', label: 'Entered a customer opening balance' },
       { code: 'customer.opening_balance_reversed', label: 'Removed a customer opening balance' },
-      { code: 'credit.repayment_recorded', label: 'Took a repayment from a customer' }
+      { code: 'credit.repayment_recorded', label: 'Took a repayment from a customer' },
+      { code: 'credit.repayment_allocated', label: 'Set a customer repayment against invoices' }
     ]
   },
   {

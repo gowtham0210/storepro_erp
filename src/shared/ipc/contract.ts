@@ -1434,6 +1434,54 @@ export interface CustomerReceiptInput {
   /** UPI reference and the like. Recorded, not verified. */
   reference: string | null
   note: string | null
+  /** M17-10: invoices to set it against now. Leave out or [] to keep it on account. */
+  allocations?: CustomerReceiptAllocationInput[] | undefined
+}
+
+/** M17-10: part of a repayment set against one credit invoice. */
+export interface CustomerReceiptAllocationInput {
+  saleId: number
+  amountMinor: number
+}
+
+export interface CustomerReceiptAllocation extends CustomerReceiptAllocationInput {
+  invoiceNumber: string
+}
+
+/** M17-10: replaces the invoices a repayment is set against; [] leaves it all on account. */
+export interface CustomerReceiptAllocationUpdate {
+  customerReceiptId: number
+  allocations: CustomerReceiptAllocationInput[]
+}
+
+export type CustomerInvoicePaymentStatus = 'unpaid' | 'part_paid' | 'paid'
+
+/** M17-10: a sale (partly) on credit, and what is still owed on it. */
+export interface CustomerInvoice {
+  saleId: number
+  invoiceNumber: string
+  completedAt: number
+  /** What the sale put on the account. */
+  chargedMinor: number
+  /** Taken off it by returns refunded to the account. */
+  returnedMinor: number
+  /** Set against it by repayments that were not reversed. */
+  paidMinor: number
+  outstandingMinor: number
+  paymentStatus: CustomerInvoicePaymentStatus
+  /** Older than the store's overdue days with something still owed. */
+  overdue: boolean
+}
+
+export interface CustomerInvoiceListFilter {
+  customerId: number
+  /** 'outstanding' (default): only invoices with something still owed. */
+  status?: 'outstanding' | 'all' | undefined
+}
+
+/** M17-10: a repayment with the invoices it settles. */
+export interface CustomerReceiptDetail extends CustomerReceipt {
+  allocations: CustomerReceiptAllocation[]
 }
 
 export interface CustomerReceipt {
@@ -1457,7 +1505,7 @@ export interface CustomerReceipt {
 }
 
 export interface CustomerReceiptResult {
-  receipt: CustomerReceipt
+  receipt: CustomerReceiptDetail
   /** What the customer owes after it. */
   balanceMinor: number
 }
@@ -2247,6 +2295,15 @@ export interface IpcContract {
     input: CustomerReceiptListFilter
     output: CustomerReceiptListPage
   }
+  'customers:get-repayment': {
+    input: { customerReceiptId: number }
+    output: CustomerReceiptDetail
+  }
+  'customers:list-invoices': { input: CustomerInvoiceListFilter; output: CustomerInvoice[] }
+  'customers:set-repayment-allocations': {
+    input: CustomerReceiptAllocationUpdate
+    output: CustomerReceiptDetail
+  }
   'customers:get-credit-status': {
     input: { customerId: number }
     output: CustomerCreditStatus
@@ -2429,6 +2486,9 @@ const channelRegistry: Record<IpcChannel, true> = {
   'customers:set-credit': true,
   'customers:record-repayment': true,
   'customers:list-repayments': true,
+  'customers:get-repayment': true,
+  'customers:list-invoices': true,
+  'customers:set-repayment-allocations': true,
   'customers:get-credit-status': true,
   'customers:get-opening-balance': true,
   'customers:set-opening-balance': true,

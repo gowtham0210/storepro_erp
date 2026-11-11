@@ -53,6 +53,9 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
 - Customer repayments (`M17-09`): record money a customer pays back, numbered `RCP000001` onwards.
   It lowers what they owe and is never counted as a sale. Service and channels; the screen comes
   with `M17-14`.
+- Setting repayments against invoices (`M17-10`): a repayment can settle one or more credit
+  invoices or stay on account; each invoice shows as unpaid, part-paid or paid, and as overdue
+  after the store's overdue days.
 - Customer opening balance (`M17-06`): enter what a customer already owed at go-live, once, from
   **Customers**. Remove it with a reason to correct it.
 

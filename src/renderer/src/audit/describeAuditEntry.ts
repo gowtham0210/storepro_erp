@@ -319,6 +319,14 @@ export function describeAuditEntry(entry: AuditLogEntry): string {
     }
     case 'credit.repayment_recorded':
       return `${text(d['receiptNumber'])} · ${text(d['customer'])} · ${text(d['amount'])} by ${text(d['method'])} on ${text(d['receivedOn'])}`
+    case 'credit.repayment_allocated': {
+      const invoices = Array.isArray(d['invoices'])
+        ? (d['invoices'] as { invoice?: unknown; amount?: unknown }[])
+            .map((i) => `${text(i.invoice)} ${text(i.amount)}`)
+            .join(', ')
+        : ''
+      return `${text(d['receiptNumber'])} · ${text(d['customer'])}: ${invoices || 'all on account'}${d['onAccount'] ? ` · ${text(d['onAccount'])} on account` : ''}`
+    }
     case 'supplier.payment_recorded':
       return `${text(d['paymentNumber'])} · ${text(d['supplier'])} · ${text(d['amount'])} by ${text(d['method'])}${d['reference'] ? ` (${text(d['reference'])})` : ''} on ${text(d['paidOn'])}`
     case 'supplier.payment_allocated': {

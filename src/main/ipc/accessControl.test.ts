@@ -289,6 +289,11 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
     }
   ],
   'customers:list-repayments': [{ customerId: 1 }],
+  'customers:get-repayment': [{ customerReceiptId: 1 }],
+  'customers:list-invoices': [{ customerId: 1 }],
+  'customers:set-repayment-allocations': [
+    { customerReceiptId: 1, allocations: [{ saleId: 1, amountMinor: 100 }] }
+  ],
   'customers:set-opening-balance': [{ customerId: 1, amountMinor: 50000, asOfDate: '2026-10-01' }],
   'customers:reverse-opening-balance': [{ customerId: 1, reason: 'Wrong amount' }],
   'credit:get-settings': [],

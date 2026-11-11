@@ -69,7 +69,8 @@ button isn't shown.
 
 Decided 2026-10-22 for Release 1.1. Being built (tasks `M17-04` to `M17-18`): so far the database
 (`M17-04`, [`ledgers.md`](ledgers.md) §13) credit limits (`M17-05`, §7 below), opening balances (`M17-06`, §8), pay on credit at the counter
-(`M17-07`, §9), the credit limit at checkout (`M17-08`, §10) and repayments (`M17-09`, §11). The design is in [`ledgers.md`](ledgers.md).
+(`M17-07`, §9), the credit limit at checkout (`M17-08`, §10), repayments (`M17-09`, §11) and setting them
+against invoices (`M17-10`, §12). The design is in [`ledgers.md`](ledgers.md).
 
 - **Who:** only customers marked **Allow credit**. Walk-in sales stay cash, UPI or card.
 - **Limit:** each such customer has a **credit limit**. A sale that would take their balance above
@@ -179,4 +180,24 @@ Decided 2026-10-22 for Release 1.1. Being built (tasks `M17-04` to `M17-18`): so
 - **Audit:** `credit.repayment_recorded` with the number, customer, amount, method, date,
   reference and the balance after. Saved with the repayment or not at all.
 - **Channels:** `customers:record-repayment`, `customers:list-repayments`. The **Collect payment**
-  screen comes with `M17-14`; setting a repayment against invoices with `M17-10`.
+  screen comes with `M17-14`; setting a repayment against invoices is §12.
+
+## 12. Setting repayments against invoices (M17-10)
+
+- **Credit invoices** are sales that put something on the customer's account and were not voided.
+  Each shows what it charged to the account, what returns refunded to the account, what
+  repayments have settled, and what is still owed: **unpaid**, **part-paid** or **paid**. This is
+  worked out, never stored.
+- A repayment can be **set against invoices** when it is recorded or later; whatever is left
+  stays **on account**. Changing it replaces the whole set in one save. Allocations never change
+  what the customer owes, only which invoices show as paid.
+- **Refused:** more than an invoice still needs, more than the repayment, the same invoice twice,
+  an invoice of another customer, a cash-only or voided sale, and any change to a reversed
+  repayment (its invoices stay on record but stop counting).
+- **Overdue:** an invoice older than the store's **Overdue after** days (§7) with something still
+  owed. Worked out when asked.
+- **Who:** `credit.collect` to set them, `customer.view` to see them.
+- **Audit:** `credit.repayment_allocated` with the invoices before and after and what stays on
+  account; nothing is recorded when the set is unchanged.
+- **Channels:** `customers:list-invoices`, `customers:get-repayment`,
+  `customers:set-repayment-allocations`; `customers:record-repayment` takes `allocations` too.

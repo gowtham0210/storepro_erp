@@ -64,29 +64,80 @@ export const customerOpeningBalanceReversalSchema = z.object({
 })
 
 /** M17-09: money received from a customer. */
-export const customerReceiptSchema = z.object({
-  requestKey: z
-    .string()
-    .trim()
-    .min(1, 'A request key is required')
-    .max(120, 'Request key is too long'),
-  customerId: id,
-  amountMinor: z
-    .number()
-    .int('Amount must be in whole minor units')
-    .min(1, 'Enter an amount above zero')
-    .max(MAX_BALANCE_MINOR, 'Amount is too large'),
-  paymentMethodId: z.number().int().positive('Choose how it was paid'),
-  receivedOn: z
-    .string()
-    .trim()
-    .refine((value) => isBusinessDate(value), 'Enter a real date'),
-  reference: optionalText('the reference', 100),
-  note: optionalText('a note', 200)
-})
+export const customerReceiptSchema = z
+  .object({
+    requestKey: z
+      .string()
+      .trim()
+      .min(1, 'A request key is required')
+      .max(120, 'Request key is too long'),
+    customerId: id,
+    amountMinor: z
+      .number()
+      .int('Amount must be in whole minor units')
+      .min(1, 'Enter an amount above zero')
+      .max(MAX_BALANCE_MINOR, 'Amount is too large'),
+    paymentMethodId: z.number().int().positive('Choose how it was paid'),
+    receivedOn: z
+      .string()
+      .trim()
+      .refine((value) => isBusinessDate(value), 'Enter a real date'),
+    reference: optionalText('the reference', 100),
+    note: optionalText('a note', 200),
+    allocations: z.lazy(() => allocationList).optional()
+  })
+  .superRefine((receipt, ctx) => {
+    const allocated = (receipt.allocations ?? []).reduce((sum, a) => sum + a.amountMinor, 0)
+    if (allocated > receipt.amountMinor) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['allocations'],
+        message: 'The invoices add up to more than the repayment'
+      })
+    }
+  })
 
 export const customerReceiptListFilterSchema = z.object({
   customerId: id,
   offset: z.number().int().min(0).optional(),
   limit: z.number().int().min(1).max(200).optional()
+})
+
+/** M17-10: invoices a repayment settles; each invoice once. */
+const allocationList = z
+  .array(
+    z.object({
+      saleId: id,
+      amountMinor: z
+        .number()
+        .int('Amount must be in whole minor units')
+        .min(1, 'Enter an amount above zero')
+        .max(MAX_BALANCE_MINOR, 'Amount is too large')
+    })
+  )
+  .max(300, 'At most 300 invoices can be paid at once')
+  .superRefine((allocations, ctx) => {
+    const seen = new Set<number>()
+    allocations.forEach((allocation, index) => {
+      if (seen.has(allocation.saleId)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [index, 'saleId'],
+          message: 'This invoice is listed twice'
+        })
+      }
+      seen.add(allocation.saleId)
+    })
+  })
+
+export const customerReceiptIdSchema = z.object({ customerReceiptId: id })
+
+export const customerReceiptAllocationSchema = z.object({
+  customerReceiptId: id,
+  allocations: allocationList
+})
+
+export const customerInvoiceListFilterSchema = z.object({
+  customerId: id,
+  status: z.enum(['outstanding', 'all']).optional()
 })

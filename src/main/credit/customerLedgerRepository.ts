@@ -1,3 +1,8 @@
+import type {
+  CustomerInvoice,
+  CustomerInvoicePaymentStatus,
+  CustomerReceiptAllocation
+} from '@shared/ipc/contract'
 import type { PaymentKind } from '@shared/payments'
 import { Repository } from '../db/repository'
 
@@ -184,6 +189,73 @@ export class CustomerLedgerRepository extends Repository {
       note: receipt.note,
       recorded_by_user_id: receipt.userId,
       recorded_at: this.now()
+    })
+  }
+
+  // ---- Invoices and allocations (M17-10) -----------------------------------
+
+  /** A customer's credit invoices, oldest first: what is still owed on each. */
+  listInvoices(customerId: number, outstandingOnly: boolean): Omit<CustomerInvoice, 'overdue'>[] {
+    return this.db.all<
+      Omit<CustomerInvoice, 'overdue' | 'paymentStatus'> & {
+        paymentStatus: CustomerInvoicePaymentStatus
+      }
+    >(
+      `SELECT sale_id AS saleId, invoice_number AS invoiceNumber, completed_at AS completedAt,
+              charged_minor AS chargedMinor, returned_minor AS returnedMinor,
+              allocated_minor AS paidMinor, outstanding_minor AS outstandingMinor,
+              payment_status AS paymentStatus
+       FROM v_customer_invoices
+       WHERE customer_id = ? ${outstandingOnly ? 'AND outstanding_minor > 0' : ''}
+       ORDER BY completed_at, sale_id`,
+      [customerId]
+    )
+  }
+
+  findInvoice(saleId: number): (Omit<CustomerInvoice, 'overdue'> & { customerId: number }) | null {
+    return (
+      this.db.get<Omit<CustomerInvoice, 'overdue'> & { customerId: number }>(
+        `SELECT sale_id AS saleId, invoice_number AS invoiceNumber, customer_id AS customerId,
+                completed_at AS completedAt, charged_minor AS chargedMinor,
+                returned_minor AS returnedMinor, allocated_minor AS paidMinor,
+                outstanding_minor AS outstandingMinor, payment_status AS paymentStatus
+         FROM v_customer_invoices WHERE sale_id = ?`,
+        [saleId]
+      ) ?? null
+    )
+  }
+
+  /** The invoices a repayment is set against, in the order they were set. */
+  listAllocations(customerReceiptId: number): CustomerReceiptAllocation[] {
+    return this.db.all<CustomerReceiptAllocation>(
+      `SELECT a.sale_id AS saleId, s.invoice_number AS invoiceNumber, a.amount_minor AS amountMinor
+       FROM customer_receipt_allocations a
+       JOIN sales s ON s.sale_id = a.sale_id
+       WHERE a.customer_receipt_id = ?
+       ORDER BY a.customer_receipt_allocation_id`,
+      [customerReceiptId]
+    )
+  }
+
+  /** Allocations can be removed and added, never edited (migration 0010). */
+  deleteAllocations(customerReceiptId: number): void {
+    this.db.run('DELETE FROM customer_receipt_allocations WHERE customer_receipt_id = ?', [
+      customerReceiptId
+    ])
+  }
+
+  insertAllocation(allocation: {
+    customerReceiptId: number
+    saleId: number
+    amountMinor: number
+    userId: number
+  }): number {
+    return this.insert('customer_receipt_allocations', {
+      customer_receipt_id: allocation.customerReceiptId,
+      sale_id: allocation.saleId,
+      amount_minor: allocation.amountMinor,
+      allocated_by_user_id: allocation.userId,
+      allocated_at: this.now()
     })
   }
 }

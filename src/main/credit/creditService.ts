@@ -5,7 +5,12 @@ import type {
   CustomerOpeningBalance,
   CustomerOpeningBalanceInput,
   CustomerOpeningBalanceReversal,
+  CustomerInvoice,
+  CustomerInvoiceListFilter,
   CustomerReceipt,
+  CustomerReceiptAllocationInput,
+  CustomerReceiptAllocationUpdate,
+  CustomerReceiptDetail,
   CustomerReceiptInput,
   CustomerReceiptListFilter,
   CustomerReceiptListPage,
@@ -18,7 +23,7 @@ import { formatMoney } from '@shared/money'
 import type { AuditLog } from '../audit/auditLog'
 import { changesBetween } from '../audit/auditLog'
 import { assertCan, type Actor } from '../auth/access'
-import { conflict } from '../catalog/catalogService'
+import { conflict, invalid } from '../catalog/catalogService'
 import type { CustomerRepository } from '../customers/customerRepository'
 import type { Database } from '../db/database'
 import type { Clock } from '../lib/clock'
@@ -69,6 +74,13 @@ export interface CreditServiceDeps {
  * It needs `credit.collect`. Repeating the same request key returns the
  * repayment already recorded. A mistake is reversed (M17-11), never edited.
  * Paying more than is owed leaves credit in the customer's favour.
+ *
+ * M17-10: a repayment can be **set against invoices** (sales of the same
+ * customer that put something on account), when it is recorded or later; the
+ * rest stays on account. Allocations never change the balance, only whether
+ * an invoice shows as unpaid, part-paid or paid. Changing them replaces the
+ * whole set in one transaction. An invoice is **overdue** once it is older
+ * than the store's overdue days with something still owed.
  */
 const DEFAULT_RECEIPT_PAGE_SIZE = 50
 export class CreditService {
@@ -229,6 +241,7 @@ export class CreditService {
       })
       const saved = ledger.findReceipt(id)
       if (!saved) throw new Error('The repayment was not saved')
+      const invoices = this.applyAllocations(saved, input.allocations ?? [], actor)
       audit.change({
         action: 'credit.repayment_recorded',
         actor,
@@ -240,6 +253,7 @@ export class CreditService {
           method: method.name,
           receivedOn: input.receivedOn,
           ...(input.reference ? { reference: input.reference } : {}),
+          ...(invoices.length > 0 ? { invoices } : {}),
           balanceAfter: this.money(ledger.balance(input.customerId))
         }
       })
@@ -250,10 +264,133 @@ export class CreditService {
     return { receipt, balanceMinor: this.deps.ledger.balance(receipt.customerId) }
   }
 
-  private requireReceipt(customerReceiptId: number): CustomerReceipt {
+  // ---- Invoices and allocations (M17-10) -----------------------------------
+
+  getRepayment(
+    actor: Actor,
+    { customerReceiptId }: { customerReceiptId: number }
+  ): CustomerReceiptDetail {
+    assertCan(actor, 'customer.view')
+    return this.requireReceipt(customerReceiptId)
+  }
+
+  /** A customer's credit invoices, oldest first: by default only those with something owed. */
+  listInvoices(actor: Actor, filter: CustomerInvoiceListFilter): CustomerInvoice[] {
+    assertCan(actor, 'customer.view')
+    this.requireCustomer(filter.customerId)
+    const timeZone = this.timeZone()
+    const today = businessDateOf(this.deps.clock.now(), timeZone)
+    const overdueBefore = addDays(today, -this.deps.settings.get().overdueDays)
+    return this.deps.ledger
+      .listInvoices(filter.customerId, (filter.status ?? 'outstanding') === 'outstanding')
+      .map((invoice) => ({
+        ...invoice,
+        overdue:
+          invoice.outstandingMinor > 0 &&
+          businessDateOf(invoice.completedAt, timeZone) < overdueBefore
+      }))
+  }
+
+  /** Replace the invoices a repayment is set against. An empty list puts it all on account. */
+  setRepaymentAllocations(
+    actor: Actor,
+    input: CustomerReceiptAllocationUpdate
+  ): CustomerReceiptDetail {
+    assertCan(actor, 'credit.collect')
+    const { db, ledger, audit } = this.deps
+    db.transaction(() => {
+      const receipt = ledger.findReceipt(input.customerReceiptId)
+      if (!receipt) throw new AppError('NOT_FOUND', 'That repayment no longer exists.')
+      // A reversed repayment keeps the invoices it had, as a record.
+      if (receipt.reversed) {
+        throw new AppError(
+          'CONFLICT',
+          `Repayment ${receipt.receiptNumber} has been reversed and can't be set against invoices.`
+        )
+      }
+      const before = ledger.listAllocations(receipt.customerReceiptId)
+      ledger.deleteAllocations(receipt.customerReceiptId)
+      const invoices = this.applyAllocations(receipt, input.allocations, actor)
+      const describe = (list: { invoiceNumber: string; amountMinor: number }[]) =>
+        list.map((a) => ({ invoice: a.invoiceNumber, amount: this.money(a.amountMinor) }))
+      if (JSON.stringify(describe(before)) === JSON.stringify(invoices)) return
+      audit.change({
+        action: 'credit.repayment_allocated',
+        actor,
+        entity: { type: 'customer_receipt', id: receipt.customerReceiptId },
+        details: {
+          receiptNumber: receipt.receiptNumber,
+          customer: receipt.customerName,
+          amount: this.money(receipt.amountMinor),
+          before: describe(before),
+          invoices,
+          onAccount: this.money(
+            receipt.amountMinor - input.allocations.reduce((sum, a) => sum + a.amountMinor, 0)
+          )
+        }
+      })
+    })
+    return this.requireReceipt(input.customerReceiptId)
+  }
+
+  /**
+   * Set a repayment against invoices, inside the caller's transaction, after
+   * any earlier allocations were removed. Returns them as the audit log shows them.
+   */
+  private applyAllocations(
+    receipt: CustomerReceiptRow,
+    allocations: readonly CustomerReceiptAllocationInput[],
+    actor: Actor
+  ): { invoice: string; amount: string }[] {
+    const { ledger } = this.deps
+    let total = 0
+    const seen = new Set<number>()
+    const described: { invoice: string; amount: string }[] = []
+    allocations.forEach((allocation, index) => {
+      const path = `allocations.${index}`
+      if (seen.has(allocation.saleId))
+        throw invalid(`${path}.saleId`, 'This invoice is listed twice')
+      seen.add(allocation.saleId)
+      const invoice = ledger.findInvoice(allocation.saleId)
+      if (!invoice || invoice.customerId !== receipt.customerId) {
+        throw invalid(
+          `${path}.saleId`,
+          `Choose an invoice of ${receipt.customerName} sold on credit`
+        )
+      }
+      if (allocation.amountMinor > invoice.outstandingMinor) {
+        throw invalid(
+          `${path}.amountMinor`,
+          invoice.outstandingMinor === 0
+            ? `${invoice.invoiceNumber} is already paid`
+            : `Only ${this.money(invoice.outstandingMinor)} is still owed on ${invoice.invoiceNumber}`
+        )
+      }
+      total += allocation.amountMinor
+      if (total > receipt.amountMinor) {
+        throw invalid(
+          `${path}.amountMinor`,
+          `The invoices add up to more than the repayment of ${this.money(receipt.amountMinor)}`
+        )
+      }
+      ledger.insertAllocation({
+        customerReceiptId: receipt.customerReceiptId,
+        saleId: allocation.saleId,
+        amountMinor: allocation.amountMinor,
+        userId: actor.userId
+      })
+      described.push({ invoice: invoice.invoiceNumber, amount: this.money(allocation.amountMinor) })
+    })
+    return described
+  }
+
+  private requireReceipt(customerReceiptId: number): CustomerReceiptDetail {
     const row = this.deps.ledger.findReceipt(customerReceiptId)
     if (!row) throw new AppError('NOT_FOUND', 'That repayment no longer exists.')
-    return this.toReceipt(row, this.timeZone())
+    return {
+      ...this.toReceipt(row, this.timeZone()),
+      allocations: this.deps.ledger.listAllocations(customerReceiptId)
+    }
   }
 
   private toReceipt(row: CustomerReceiptRow, timeZone: string): CustomerReceipt {

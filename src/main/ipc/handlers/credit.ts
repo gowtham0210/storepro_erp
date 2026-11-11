@@ -5,6 +5,9 @@ import {
   customerIdSchema,
   customerOpeningBalanceReversalSchema,
   customerOpeningBalanceSchema,
+  customerInvoiceListFilterSchema,
+  customerReceiptAllocationSchema,
+  customerReceiptIdSchema,
   customerReceiptListFilterSchema,
   customerReceiptSchema
 } from '@shared/schemas/credit'
@@ -16,6 +19,9 @@ type Channel =
   | 'customers:get-credit-status'
   | 'customers:record-repayment'
   | 'customers:list-repayments'
+  | 'customers:get-repayment'
+  | 'customers:list-invoices'
+  | 'customers:set-repayment-allocations'
   | 'customers:get-opening-balance'
   | 'customers:set-opening-balance'
   | 'customers:reverse-opening-balance'
@@ -48,6 +54,21 @@ export function createCreditHandlers(credit: CreditService): {
       access: 'customer.view',
       input: customerReceiptListFilterSchema,
       handle: (input, { actor }) => credit.listRepayments(actor, input)
+    },
+    'customers:get-repayment': {
+      access: 'customer.view',
+      input: customerReceiptIdSchema,
+      handle: (input, { actor }) => credit.getRepayment(actor, input)
+    },
+    'customers:list-invoices': {
+      access: 'customer.view',
+      input: customerInvoiceListFilterSchema,
+      handle: (input, { actor }) => credit.listInvoices(actor, input)
+    },
+    'customers:set-repayment-allocations': {
+      access: 'credit.collect',
+      input: customerReceiptAllocationSchema,
+      handle: (input, { actor }) => credit.setRepaymentAllocations(actor, input)
     },
     // M17-06: go-live data, entered by a manager or administrator.
     'customers:get-opening-balance': {
