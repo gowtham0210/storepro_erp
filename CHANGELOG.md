@@ -73,6 +73,8 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
   on the receipt printer. Each receipt print is audited.
 - Credit reminders (`M17-16`): **Reports → Credit reminders** lists customers who have owed money
   for longer than a chosen number of days, with phone numbers, and saves it as CSV. Nothing is sent.
+- Import customers from CSV (`M17-17`): **Customers → Import CSV** adds customers with their
+  opening balances and credit settings, checking every row first and saving all or nothing.
 - Customer opening balance (`M17-06`): enter what a customer already owed at go-live, once, from
   **Customers**. Remove it with a reason to correct it.
 

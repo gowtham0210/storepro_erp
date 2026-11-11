@@ -34,6 +34,7 @@ import { CreditLimits } from './credit/creditLimits'
 import { CreditService } from './credit/creditService'
 import { CreditSettingsRepository } from './credit/creditSettingsRepository'
 import { CustomerLedgerRepository } from './credit/customerLedgerRepository'
+import { CustomerImportService } from './customers/customerImportService'
 import { CustomerService } from './customers/customerService'
 import { ExpenseRepository } from './expenses/expenseRepository'
 import { ExpenseService } from './expenses/expenseService'
@@ -262,6 +263,7 @@ function createServices(
   catalog: CatalogService
   products: ProductService
   imports: ProductImportService
+  customerImports: CustomerImportService
   backups: BackupService
   pricing: PricingService
   inventory: InventoryService
@@ -425,6 +427,16 @@ function createServices(
     audit,
     clock
   })
+  const customerImports = new CustomerImportService({
+    db,
+    customers: customerRepository,
+    ledger: customerLedgerRepository,
+    creditSettings: creditSettingsRepository,
+    audit,
+    clock,
+    currency: () => storeRepository.get()?.currency ?? DEFAULT_CURRENCY,
+    timeZone: () => storeRepository.get()?.timeZone ?? 'Asia/Kolkata'
+  })
   const returns = new ReturnService({
     db,
     returns: new ReturnRepository(db, clock, paymentsRepository),
@@ -451,6 +463,7 @@ function createServices(
     catalog,
     products,
     imports,
+    customerImports,
     backups,
     pricing,
     inventory,

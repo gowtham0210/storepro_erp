@@ -725,3 +725,79 @@ describe('Credit reminders report (M17-16)', () => {
     )
   })
 })
+
+describe('Import customers from CSV (M17-17)', () => {
+  const row = (overrides: object) => ({
+    rowNumber: 2,
+    valid: true,
+    name: 'Meena Stores',
+    phone: '9840012345',
+    email: null,
+    allowCredit: true,
+    creditLimitMinor: 5_000_00,
+    openingBalanceMinor: 1_250_00,
+    openingBalanceDate: '2026-10-01',
+    issues: [],
+    ...overrides
+  })
+
+  it('checks the file first, and imports only when every row is ready', async () => {
+    const user = userEvent.setup()
+    serve()
+    let ready = false
+    fakeBackend.on('import:customers-preview', () => ({
+      totalRows: 2,
+      validRowCount: ready ? 2 : 1,
+      errorRowCount: ready ? 0 : 1,
+      openingBalanceTotalMinor: 1_250_00,
+      rows: [
+        row({}),
+        row({
+          rowNumber: 3,
+          name: 'Ravi',
+          phone: null,
+          allowCredit: false,
+          creditLimitMinor: null,
+          openingBalanceMinor: null,
+          openingBalanceDate: null,
+          valid: ready,
+          issues: ready
+            ? []
+            : [{ field: 'phone', message: 'Enter a phone number with 7 to 15 digits' }]
+        })
+      ]
+    }))
+    fakeBackend.on('import:customers-commit', () => ({
+      importedCount: 2,
+      withOpeningBalance: 1,
+      allowedCredit: 1
+    }))
+    renderApp('/customers')
+
+    await user.click(await screen.findByRole('button', { name: 'Import CSV' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Import customers' })
+    await user.type(within(dialog).getByLabelText('Or paste the CSV'), 'name,phone')
+    await user.click(within(dialog).getByRole('button', { name: 'Check the file' }))
+    expect(await within(dialog).findByText(/1 of 2 rows need fixing/)).toBeTruthy()
+    expect(within(dialog).getByText('Enter a phone number with 7 to 15 digits')).toBeTruthy()
+    expect(within(dialog).getByRole('button', { name: 'Import customers' })).toHaveProperty(
+      'disabled',
+      true
+    )
+
+    ready = true
+    await user.click(within(dialog).getByRole('button', { name: 'Check the file' }))
+    expect(await within(dialog).findByText(/All 2 rows are ready/)).toBeTruthy()
+    await user.click(within(dialog).getByRole('button', { name: 'Import customers' }))
+    expect(await screen.findByText('2 customers were imported.')).toBeTruthy()
+    expect(fakeBackend.callsTo('import:customers-commit')).toEqual([{ csvText: 'name,phone' }])
+  })
+
+  it('is offered only to someone who may import data and set credit', async () => {
+    serve()
+    fakeBackend.authState = { status: 'signed-in', user: userWithRole('manager') }
+    renderApp('/customers')
+    await screen.findByRole('button', { name: 'Add customer' })
+    expect(screen.queryByRole('button', { name: 'Import CSV' })).toBeNull()
+  })
+})

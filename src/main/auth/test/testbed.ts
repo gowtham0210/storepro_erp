@@ -15,6 +15,7 @@ import { CreditLimits } from '../../credit/creditLimits'
 import { CreditService } from '../../credit/creditService'
 import { CreditSettingsRepository } from '../../credit/creditSettingsRepository'
 import { CustomerLedgerRepository } from '../../credit/customerLedgerRepository'
+import { CustomerImportService } from '../../customers/customerImportService'
 import { CustomerService } from '../../customers/customerService'
 import { ExpenseRepository } from '../../expenses/expenseRepository'
 import { ExpenseService } from '../../expenses/expenseService'
@@ -77,6 +78,7 @@ export interface Testbed {
   catalogService: CatalogService
   productService: ProductService
   productImportService: ProductImportService
+  customerImportService: CustomerImportService
   backupRepository: BackupRepository
   backupService: BackupService
   pricingService: PricingService
@@ -236,6 +238,16 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
       audit,
       creditSettings: creditSettingsRepository,
       clock,
+      timeZone: () => stores.get()?.timeZone ?? 'Asia/Kolkata'
+    }),
+    customerImportService: new CustomerImportService({
+      db,
+      customers: customerRepository,
+      ledger: customerLedgerRepository,
+      creditSettings: creditSettingsRepository,
+      audit,
+      clock,
+      currency: () => stores.get()?.currency ?? DEFAULT_CURRENCY,
       timeZone: () => stores.get()?.timeZone ?? 'Asia/Kolkata'
     }),
     creditService: new CreditService({

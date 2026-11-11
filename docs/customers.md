@@ -72,8 +72,9 @@ Decided 2026-10-22 for Release 1.1. Being built (tasks `M17-04` to `M17-18`): so
 (`M17-07`, §9), the credit limit at checkout (`M17-08`, §10), repayments (`M17-09`, §11), setting them
 against invoices (`M17-10`, §12), reversing them (`M17-11`, §13), voids and returns on credit
 sales (`M17-12`, §14) the account screen (`M17-13`, §15) dues on the list, Collect
-payment and the picker (`M17-14`, §16), printing (`M17-15`, §17) and
-the reminder list (`M17-16`, §18). The design is in [`ledgers.md`](ledgers.md).
+payment and the picker (`M17-14`, §16), printing (`M17-15`, §17), the
+reminder list (`M17-16`, §18) and importing customers from CSV (`M17-17`,
+[`data-import.md`](data-import.md)). The design is in [`ledgers.md`](ledgers.md).
 
 - **Who:** only customers marked **Allow credit**. Walk-in sales stay cash, UPI or card.
 - **Limit:** each such customer has a **credit limit**. A sale that would take their balance above
@@ -127,8 +128,8 @@ the reminder list (`M17-16`, §18). The design is in [`ledgers.md`](ledgers.md).
   amount, who owes whom, the date, the reason for a removal and the balance after. Each is saved
   with its entry or not at all.
 - **Channels:** `customers:get-opening-balance`, `customers:set-opening-balance`,
-  `customers:reverse-opening-balance`. The CSV import of customers with opening balances is
-  `M17-17`.
+  `customers:reverse-opening-balance`. Many customers at once: **Import CSV** (`M17-17`,
+  [`data-import.md`](data-import.md)).
 
 ## 9. Pay on credit at the counter (M17-07)
 

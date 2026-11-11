@@ -50,6 +50,7 @@ column header and re-run validation immediately.
 ## 4. Validation rules (`M22-02`)
 
 `ProductImportService` checks every row for:
+
 1. Required fields (`product_name`, `unit_code`, `selling_price`) and field length/character rules.
 2. Price rules: valid currency decimal places, non-negative bounds, and `selling_price <= mrp`.
 3. Unit rules: unit exists in `units`, and `reorder_level` obeys `unit.allowsFraction`.
@@ -61,3 +62,28 @@ column header and re-run validation immediately.
 7. Multi-variant consistency: when multiple rows share the same `product_name`, they must have
    distinct `variant_name` values and agree on product-level fields (`category`, `tax_class`,
    `hsn_code`).
+
+## Customers with opening balances (M17-17)
+
+**Customers → Import CSV** imports customers with their credit settings and what they already owe,
+on the same principles as the product import: every row is checked and shown first, a file with
+any bad row can't be imported (no row is dropped silently), and a good file is saved in one
+transaction with one `data.customers_imported` audit entry.
+
+| Header                 | Required | Rules                                                                                     |
+| ---------------------- | -------- | ----------------------------------------------------------------------------------------- |
+| `name`                 | Yes      | The customer's name                                                                       |
+| `phone`                | No       | 7 to 15 digits, stored without spaces. Must not belong to another customer or another row |
+| `email`                | No       | Email address                                                                             |
+| `address`              | No       | Address                                                                                   |
+| `gstin`                | No       | GSTIN or tax number                                                                       |
+| `opening_balance`      | No       | What they already owe; a minus sign is credit held for them. Empty for none, never zero   |
+| `opening_balance_date` | No       | `YYYY-MM-DD`, not in the future; empty means today. Only with an opening balance          |
+| `allow_credit`         | No       | `yes` or `no` (default `no`)                                                              |
+| `credit_limit`         | No       | Their own limit, above zero. With `allow_credit` and no limit, the store default is used  |
+
+Common other headings are recognised (`mobile`, `customer`, `balance`, `limit`, …), ignoring case
+and spaces. Only new customers are created: a phone that already belongs to a customer is an error,
+never an update. It needs `data.import` and `credit.override` (administrators). **Download CSV
+template** gives a file with these columns and sample rows. See
+[`customers.md`](customers.md) §8 for opening balances.

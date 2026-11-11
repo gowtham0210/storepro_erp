@@ -32,6 +32,7 @@ import { createCustomerHandlers } from './customers'
 import type { CreditService } from '../../credit/creditService'
 import { createExpenseHandlers } from './expenses'
 import { createImportHandlers } from './import'
+import type { CustomerImportService } from '../../customers/customerImportService'
 import { createInventoryHandlers } from './inventory'
 import { createLogHandlers } from './log'
 import { createModuleHandlers } from './modules'
@@ -56,6 +57,7 @@ export interface HandlerDeps extends AppHandlerDeps {
   catalog: CatalogService
   products: ProductService
   imports: ProductImportService
+  customerImports: CustomerImportService
   backups: BackupService
   pricing: PricingService
   inventory: InventoryService
@@ -83,7 +85,7 @@ export function createHandlers(deps: HandlerDeps): HandlerMap {
     ...createModuleHandlers(deps.modules),
     ...createConnectivityHandlers(deps.connectivity),
     ...createCatalogHandlers(deps.catalog, deps.products),
-    ...createImportHandlers(deps.imports),
+    ...createImportHandlers(deps.imports, deps.customerImports),
     ...createBackupHandlers(deps.backups),
     ...createPricingHandlers(deps.pricing),
     ...createInventoryHandlers(deps.inventory),

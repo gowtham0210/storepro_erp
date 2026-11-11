@@ -7,6 +7,7 @@ import type { CatalogService } from '../../catalog/catalogService'
 import type { ProductImportService } from '../../catalog/productImportService'
 import type { ProductService } from '../../catalog/productService'
 import type { CreditService } from '../../credit/creditService'
+import type { CustomerImportService } from '../../customers/customerImportService'
 import type { CustomerService } from '../../customers/customerService'
 import type { ExpenseService } from '../../expenses/expenseService'
 import type { InventoryService } from '../../inventory/inventoryService'
@@ -56,6 +57,7 @@ function setup() {
     catalog: {} as CatalogService,
     products: {} as ProductService,
     imports: {} as ProductImportService,
+    customerImports: {} as CustomerImportService,
     backups: {} as BackupService,
     pricing: {} as PricingService,
     inventory: {} as InventoryService,

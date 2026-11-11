@@ -401,6 +401,8 @@ export function describeAuditEntry(entry: AuditLogEntry): string {
     }
     case 'data.products_imported':
       return `${text(d['productsCreated'])} products (${text(d['variantsCreated'])} pack sizes)${Number(d['categoriesCreated'] ?? 0) > 0 ? `, ${text(d['categoriesCreated'])} new categories` : ''}`
+    case 'data.customers_imported':
+      return `${text(d['customers'])} customers, ${text(d['withOpeningBalance'])} with an opening balance (${text(d['openingBalanceTotal'])}), ${text(d['allowedCredit'])} allowed credit`
     case 'system.database_upgraded':
       return `From version ${text(d['fromVersion'])} to ${text(d['toVersion'])}${d['backupFile'] ? `. A backup was saved first (${text(d['backupFile'])})` : ''}`
     case 'system.unclean_shutdown': {

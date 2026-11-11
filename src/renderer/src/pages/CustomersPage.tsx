@@ -10,6 +10,7 @@ import {
   Landmark,
   Pencil,
   Plus,
+  Upload,
   Users,
   Wallet
 } from 'lucide-react'
@@ -46,6 +47,7 @@ import { CustomerCreditDialog } from '../credit/CustomerCreditDialog'
 import { CustomerOpeningBalanceDialog } from '../credit/CustomerOpeningBalanceDialog'
 import { CustomerDialog, refreshCustomers } from '../customers/CustomerDialog'
 import { CustomerHistoryDialog } from '../customers/CustomerHistoryDialog'
+import { CustomerImportDialog } from '../customers/CustomerImportDialog'
 import { invoke } from '../ipc/client'
 import { useIpcQuery } from '../ipc/hooks'
 import { describeError } from '../lib/describeError'
@@ -61,6 +63,7 @@ type DialogState =
   | { kind: 'opening'; customer: CustomerSummary }
   | { kind: 'account'; customer: CustomerSummary }
   | { kind: 'collect'; customer: CustomerSummary }
+  | { kind: 'import' }
   | null
 
 /**
@@ -74,6 +77,7 @@ export default function CustomersPage(): React.JSX.Element {
   const canSeeSales = can('sale.view')
   const canOverrideCredit = can('credit.override')
   const canCollect = can('credit.collect')
+  const canImport = can('data.import') && can('credit.override')
   const creditSettings = useIpcQuery('credit:get-settings')
   const defaultLimit = creditSettings.data?.defaultLimitMinor ?? null
   const timeZone = useStoreTimeZone()
@@ -344,11 +348,19 @@ export default function CustomersPage(): React.JSX.Element {
         title="Customers"
         description="Who you sell to, and what they have bought."
         actions={
-          canManage && (
-            <Button variant="primary" icon={<Plus />} onClick={() => setDialog({ kind: 'edit' })}>
-              Add customer
-            </Button>
-          )
+          <span className="inline-flex gap-2">
+            {/* M17-17: customers with their credit and opening balances. */}
+            {canImport && (
+              <Button icon={<Upload />} onClick={() => setDialog({ kind: 'import' })}>
+                Import CSV
+              </Button>
+            )}
+            {canManage && (
+              <Button variant="primary" icon={<Plus />} onClick={() => setDialog({ kind: 'edit' })}>
+                Add customer
+              </Button>
+            )}
+          </span>
         }
       />
 
@@ -444,6 +456,7 @@ export default function CustomersPage(): React.JSX.Element {
       {dialog?.kind === 'edit' && (
         <CustomerDialog customer={dialog.customer} onClose={() => setDialog(null)} />
       )}
+      {dialog?.kind === 'import' && <CustomerImportDialog onClose={() => setDialog(null)} />}
       {dialog?.kind === 'collect' && (
         <CollectPaymentDialog customer={dialog.customer} onClose={() => setDialog(null)} />
       )}

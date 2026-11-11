@@ -57,7 +57,8 @@ export const AUDIT_CATEGORIES = [
       { code: 'credit.settings_updated', label: 'Changed credit settings' },
       { code: 'backup.created', label: 'Backed up store data' },
       { code: 'backup.restored', label: 'Restored store data from a backup' },
-      { code: 'data.products_imported', label: 'Imported products from CSV' }
+      { code: 'data.products_imported', label: 'Imported products from CSV' },
+      { code: 'data.customers_imported', label: 'Imported customers from CSV' }
     ]
   },
   {

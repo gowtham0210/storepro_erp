@@ -2214,6 +2214,42 @@ export interface ProductImportCommitResult {
   createdCategoryCount: number
 }
 
+/** M17-17: a CSV of customers, with their credit and opening balances. */
+export interface CustomerImportInput {
+  csvText: string
+}
+
+export interface CustomerImportRowPreview {
+  /** CSV line number (line 1 is the header). */
+  rowNumber: number
+  valid: boolean
+  name: string
+  phone: string | null
+  email: string | null
+  allowCredit: boolean
+  /** Their own limit; null for the store default (or no credit). */
+  creditLimitMinor: number | null
+  /** Positive: the customer owes the store. Negative: credit held for them. */
+  openingBalanceMinor: number | null
+  openingBalanceDate: string | null
+  issues: ProductImportRowIssue[]
+}
+
+export interface CustomerImportPreview {
+  totalRows: number
+  validRowCount: number
+  errorRowCount: number
+  /** Sum of the opening balances on valid rows. */
+  openingBalanceTotalMinor: number
+  rows: CustomerImportRowPreview[]
+}
+
+export interface CustomerImportCommitResult {
+  importedCount: number
+  withOpeningBalance: number
+  allowedCredit: number
+}
+
 export interface ProductImportTemplate {
   filename: string
   csvText: string
@@ -2468,6 +2504,9 @@ export interface IpcContract {
   'import:products-template': { input: void; output: ProductImportTemplate }
   'import:products-preview': { input: ProductImportInput; output: ProductImportPreview }
   'import:products-commit': { input: ProductImportInput; output: ProductImportCommitResult }
+  'import:customers-template': { input: void; output: ProductImportTemplate }
+  'import:customers-preview': { input: CustomerImportInput; output: CustomerImportPreview }
+  'import:customers-commit': { input: CustomerImportInput; output: CustomerImportCommitResult }
 }
 
 export type IpcChannel = keyof IpcContract
@@ -2638,7 +2677,10 @@ const channelRegistry: Record<IpcChannel, true> = {
   'backup:restore': true,
   'import:products-template': true,
   'import:products-preview': true,
-  'import:products-commit': true
+  'import:products-commit': true,
+  'import:customers-template': true,
+  'import:customers-preview': true,
+  'import:customers-commit': true
 }
 
 export const IPC_CHANNELS = Object.keys(channelRegistry) as IpcChannel[]

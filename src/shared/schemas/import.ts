@@ -27,3 +27,11 @@ export const productImportInputSchema = z.object({
     .max(MAX_CSV_BYTES, 'CSV file is too large (maximum 5 MB)'),
   mapping: productCsvColumnMappingSchema
 })
+
+/** M17-17: customers with their credit and opening balances. */
+export const customerImportInputSchema = z.object({
+  csvText: z
+    .string()
+    .min(1, 'Paste or choose a CSV file to import')
+    .max(MAX_CSV_BYTES, 'CSV file is too large (maximum 5 MB)')
+})
