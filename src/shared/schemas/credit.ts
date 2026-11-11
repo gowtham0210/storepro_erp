@@ -4,7 +4,7 @@
  */
 import { z } from 'zod'
 import { isBusinessDate } from '../storeTime'
-import { requiredText } from '../validation'
+import { optionalText, requiredText } from '../validation'
 import { overrideId } from './users'
 
 const id = z.number().int().positive()
@@ -61,4 +61,32 @@ export const customerOpeningBalanceSchema = z.object({
 export const customerOpeningBalanceReversalSchema = z.object({
   customerId: id,
   reason: requiredText('a reason', 200)
+})
+
+/** M17-09: money received from a customer. */
+export const customerReceiptSchema = z.object({
+  requestKey: z
+    .string()
+    .trim()
+    .min(1, 'A request key is required')
+    .max(120, 'Request key is too long'),
+  customerId: id,
+  amountMinor: z
+    .number()
+    .int('Amount must be in whole minor units')
+    .min(1, 'Enter an amount above zero')
+    .max(MAX_BALANCE_MINOR, 'Amount is too large'),
+  paymentMethodId: z.number().int().positive('Choose how it was paid'),
+  receivedOn: z
+    .string()
+    .trim()
+    .refine((value) => isBusinessDate(value), 'Enter a real date'),
+  reference: optionalText('the reference', 100),
+  note: optionalText('a note', 200)
+})
+
+export const customerReceiptListFilterSchema = z.object({
+  customerId: id,
+  offset: z.number().int().min(0).optional(),
+  limit: z.number().int().min(1).max(200).optional()
 })

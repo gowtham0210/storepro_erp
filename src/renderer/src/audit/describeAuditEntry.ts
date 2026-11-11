@@ -317,6 +317,8 @@ export function describeAuditEntry(entry: AuditLogEntry): string {
           : `owed by ${text(d['name'])}`
       return `${text(d['amount'])} ${who} as of ${text(d['asOf'])}${d['reason'] ? ` — ${text(d['reason'])}` : ''}`
     }
+    case 'credit.repayment_recorded':
+      return `${text(d['receiptNumber'])} · ${text(d['customer'])} · ${text(d['amount'])} by ${text(d['method'])} on ${text(d['receivedOn'])}`
     case 'supplier.payment_recorded':
       return `${text(d['paymentNumber'])} · ${text(d['supplier'])} · ${text(d['amount'])} by ${text(d['method'])}${d['reference'] ? ` (${text(d['reference'])})` : ''} on ${text(d['paidOn'])}`
     case 'supplier.payment_allocated': {

@@ -1421,6 +1421,58 @@ export interface CustomerOpeningBalanceReversal {
   reason: string
 }
 
+/** M17-09: money received from a customer against what they owe. Never edited; reversed (M17-11). */
+export interface CustomerReceiptInput {
+  /** From the screen, once per form: a repeated save returns the repayment already recorded. */
+  requestKey: string
+  customerId: number
+  amountMinor: number
+  /** How it was paid: one of the counter's methods, never "On account". */
+  paymentMethodId: number
+  /** The business date the money was received. */
+  receivedOn: string
+  /** UPI reference and the like. Recorded, not verified. */
+  reference: string | null
+  note: string | null
+}
+
+export interface CustomerReceipt {
+  customerReceiptId: number
+  receiptNumber: string
+  customerId: number
+  customerName: string
+  receivedAt: number
+  receivedOn: string
+  paymentMethodId: number
+  methodName: string
+  methodKind: PaymentKind
+  amountMinor: number
+  reference: string | null
+  note: string | null
+  recordedAt: number
+  recordedByName: string
+  /** M17-10: set against invoices so far; the rest is on account. */
+  allocatedMinor: number
+  reversed: boolean
+}
+
+export interface CustomerReceiptResult {
+  receipt: CustomerReceipt
+  /** What the customer owes after it. */
+  balanceMinor: number
+}
+
+export interface CustomerReceiptListFilter {
+  customerId: number
+  offset?: number | undefined
+  limit?: number | undefined
+}
+
+export interface CustomerReceiptListPage {
+  items: CustomerReceipt[]
+  total: number
+}
+
 /** M17-08: what a customer owes against what they may owe. */
 export interface CustomerCreditStatus {
   customerId: number
@@ -2190,6 +2242,11 @@ export interface IpcContract {
     output: CustomerSummary
   }
   'customers:set-credit': { input: CustomerCreditInput; output: CustomerSummary }
+  'customers:record-repayment': { input: CustomerReceiptInput; output: CustomerReceiptResult }
+  'customers:list-repayments': {
+    input: CustomerReceiptListFilter
+    output: CustomerReceiptListPage
+  }
   'customers:get-credit-status': {
     input: { customerId: number }
     output: CustomerCreditStatus
@@ -2370,6 +2427,8 @@ const channelRegistry: Record<IpcChannel, true> = {
   'customers:set-active': true,
   'customers:purchases': true,
   'customers:set-credit': true,
+  'customers:record-repayment': true,
+  'customers:list-repayments': true,
   'customers:get-credit-status': true,
   'customers:get-opening-balance': true,
   'customers:set-opening-balance': true,

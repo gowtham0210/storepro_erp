@@ -4,7 +4,9 @@ import {
   customerCreditSchema,
   customerIdSchema,
   customerOpeningBalanceReversalSchema,
-  customerOpeningBalanceSchema
+  customerOpeningBalanceSchema,
+  customerReceiptListFilterSchema,
+  customerReceiptSchema
 } from '@shared/schemas/credit'
 import type { CreditService } from '../../credit/creditService'
 import type { HandlerDefinition } from '../serviceHost'
@@ -12,6 +14,8 @@ import type { HandlerDefinition } from '../serviceHost'
 type Channel =
   | 'customers:set-credit'
   | 'customers:get-credit-status'
+  | 'customers:record-repayment'
+  | 'customers:list-repayments'
   | 'customers:get-opening-balance'
   | 'customers:set-opening-balance'
   | 'customers:reverse-opening-balance'
@@ -34,6 +38,16 @@ export function createCreditHandlers(credit: CreditService): {
       access: 'customer.view',
       input: customerIdSchema,
       handle: (input, { actor }) => credit.getCreditStatus(actor, input)
+    },
+    'customers:record-repayment': {
+      access: 'credit.collect',
+      input: customerReceiptSchema,
+      handle: (input, { actor }) => credit.recordRepayment(actor, input)
+    },
+    'customers:list-repayments': {
+      access: 'customer.view',
+      input: customerReceiptListFilterSchema,
+      handle: (input, { actor }) => credit.listRepayments(actor, input)
     },
     // M17-06: go-live data, entered by a manager or administrator.
     'customers:get-opening-balance': {

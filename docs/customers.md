@@ -69,7 +69,7 @@ button isn't shown.
 
 Decided 2026-10-22 for Release 1.1. Being built (tasks `M17-04` to `M17-18`): so far the database
 (`M17-04`, [`ledgers.md`](ledgers.md) §13) credit limits (`M17-05`, §7 below), opening balances (`M17-06`, §8), pay on credit at the counter
-(`M17-07`, §9) and the credit limit at checkout (`M17-08`, §10). The design is in [`ledgers.md`](ledgers.md).
+(`M17-07`, §9), the credit limit at checkout (`M17-08`, §10) and repayments (`M17-09`, §11). The design is in [`ledgers.md`](ledgers.md).
 
 - **Who:** only customers marked **Allow credit**. Walk-in sales stay cash, UPI or card.
 - **Limit:** each such customer has a **credit limit**. A sale that would take their balance above
@@ -140,8 +140,8 @@ Decided 2026-10-22 for Release 1.1. Being built (tasks `M17-04` to `M17-18`): so
 - **It is not money received.** Reports count it as **Sold on credit**, never as collected, and it
   never opens the cash drawer. The receipt shows it as an **On account** payment line.
 - **Audit:** the `sale.created` entry names the amount put on account and the customer.
-- **Not yet:** taking repayments (`M17-09`); a return on a credit sale reducing the balance (`M17-12`; until then its
-  refund is paid in money).
+- **Not yet:** a return on a credit sale reducing the balance (`M17-12`; until then its refund
+  is paid in money).
 
 ## 10. The credit limit at checkout (M17-08)
 
@@ -160,3 +160,23 @@ Decided 2026-10-22 for Release 1.1. Being built (tasks `M17-04` to `M17-18`): so
   account is refused.
 - **Channel:** `customers:get-credit-status` (balance, limit, whether it is the default, and how
   much more is allowed; never below zero).
+
+## 11. Repayments (M17-09)
+
+- **What it is:** money a customer pays back against what they owe. It is numbered from its own
+  sequence (`RCP000001`) and is **not a sale**: no invoice, tax or stock, and the sales figures
+  never count it.
+- **How it was paid:** one of the counter's payment methods (cash, UPI, card…), never **On
+  account**, and not an archived one. A reference (such as a UPI id) and a note are optional.
+- **Date:** the day the money was received, not in the future. Today's repayment is dated now; an
+  earlier one at the end of its day.
+- **More than is owed** is allowed and leaves credit in the customer's favour (a negative
+  balance), used up by their next sale on account.
+- **Once per form:** repeating the same request (a double click, a retry) returns the repayment
+  already recorded. A mistake is reversed, never edited (`M17-11`).
+- **Who:** `credit.collect` (cashiers, managers, administrators). An archived customer must be
+  restored first.
+- **Audit:** `credit.repayment_recorded` with the number, customer, amount, method, date,
+  reference and the balance after. Saved with the repayment or not at all.
+- **Channels:** `customers:record-repayment`, `customers:list-repayments`. The **Collect payment**
+  screen comes with `M17-14`; setting a repayment against invoices with `M17-10`.

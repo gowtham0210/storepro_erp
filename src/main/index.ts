@@ -412,6 +412,7 @@ function createServices(
     settings: creditSettingsRepository,
     ledger: customerLedgerRepository,
     limits: creditLimits,
+    payments: paymentsRepository,
     store: storeRepository,
     audit,
     clock

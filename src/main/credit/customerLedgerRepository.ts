@@ -1,4 +1,44 @@
+import type { PaymentKind } from '@shared/payments'
 import { Repository } from '../db/repository'
+
+export interface CustomerReceiptRow {
+  customerReceiptId: number
+  receiptNumber: string
+  customerId: number
+  customerName: string
+  receivedAt: number
+  paymentMethodId: number
+  methodName: string
+  methodKind: PaymentKind
+  amountMinor: number
+  reference: string | null
+  note: string | null
+  recordedAt: number
+  recordedByName: string
+  allocatedMinor: number
+  reversed: boolean
+}
+
+const RECEIPT_SELECT = `
+  SELECT r.customer_receipt_id AS customerReceiptId, r.receipt_number AS receiptNumber,
+         r.customer_id AS customerId, c.name AS customerName, r.received_at AS receivedAt,
+         r.payment_method_id AS paymentMethodId, m.name AS methodName, m.kind AS methodKind,
+         r.amount_minor AS amountMinor, r.reference, r.note,
+         r.recorded_at AS recordedAt, u.display_name AS recordedByName,
+         (SELECT coalesce(sum(a.amount_minor), 0) FROM customer_receipt_allocations a
+          WHERE a.customer_receipt_id = r.customer_receipt_id) AS allocatedMinor,
+         EXISTS (SELECT 1 FROM customer_credit_entries x
+                 WHERE x.reverses_customer_receipt_id = r.customer_receipt_id) AS reversed
+  FROM customer_receipts r
+  JOIN customers c ON c.customer_id = r.customer_id
+  JOIN payment_methods m ON m.payment_method_id = r.payment_method_id
+  JOIN users u ON u.user_id = r.recorded_by_user_id`
+
+function toReceipt(
+  row: Omit<CustomerReceiptRow, 'reversed'> & { reversed: number }
+): CustomerReceiptRow {
+  return { ...row, reversed: row.reversed === 1 }
+}
 
 export interface CustomerOpeningBalanceRow {
   customerCreditEntryId: number
@@ -77,5 +117,73 @@ export class CustomerLedgerRepository extends Repository {
         [customerId]
       )?.balance ?? 0
     )
+  }
+
+  // ---- Repayments (M17-09) -------------------------------------------------
+
+  findReceipt(customerReceiptId: number): CustomerReceiptRow | null {
+    const row = this.db.get<Parameters<typeof toReceipt>[0]>(
+      `${RECEIPT_SELECT} WHERE r.customer_receipt_id = ?`,
+      [customerReceiptId]
+    )
+    return row ? toReceipt(row) : null
+  }
+
+  findReceiptIdByRequestKey(requestKey: string): number | null {
+    return (
+      this.db.get<{ id: number }>(
+        'SELECT customer_receipt_id AS id FROM customer_receipts WHERE request_key = ?',
+        [requestKey]
+      )?.id ?? null
+    )
+  }
+
+  /** A customer's repayments, newest first. */
+  listReceipts(
+    customerId: number,
+    page: { limit: number; offset: number }
+  ): { items: CustomerReceiptRow[]; total: number } {
+    const total =
+      this.db.get<{ n: number }>(
+        'SELECT count(*) AS n FROM customer_receipts WHERE customer_id = ?',
+        [customerId]
+      )?.n ?? 0
+    const rows = this.db.all<Parameters<typeof toReceipt>[0]>(
+      `${RECEIPT_SELECT} WHERE r.customer_id = ?
+       ORDER BY r.received_at DESC, r.customer_receipt_id DESC
+       LIMIT ? OFFSET ?`,
+      [customerId, page.limit, page.offset]
+    )
+    return { items: rows.map(toReceipt), total }
+  }
+
+  insertReceipt(receipt: {
+    requestKey: string
+    customerId: number
+    receivedAt: number
+    paymentMethodId: number
+    amountMinor: number
+    reference: string | null
+    note: string | null
+    userId: number
+  }): number {
+    const receiptNumber = this.nextDocumentNumber(
+      'customer_receipt',
+      (candidate) =>
+        this.db.get('SELECT 1 FROM customer_receipts WHERE receipt_number = ?', [candidate]) !==
+        undefined
+    )
+    return this.insert('customer_receipts', {
+      receipt_number: receiptNumber,
+      request_key: receipt.requestKey,
+      customer_id: receipt.customerId,
+      received_at: receipt.receivedAt,
+      payment_method_id: receipt.paymentMethodId,
+      amount_minor: receipt.amountMinor,
+      reference: receipt.reference,
+      note: receipt.note,
+      recorded_by_user_id: receipt.userId,
+      recorded_at: this.now()
+    })
   }
 }

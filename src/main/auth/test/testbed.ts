@@ -237,6 +237,7 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
       settings: creditSettingsRepository,
       ledger: customerLedgerRepository,
       limits: creditLimits,
+      payments,
       store: stores,
       audit,
       clock

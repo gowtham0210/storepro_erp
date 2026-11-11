@@ -5,9 +5,14 @@ import type {
   CustomerOpeningBalance,
   CustomerOpeningBalanceInput,
   CustomerOpeningBalanceReversal,
+  CustomerReceipt,
+  CustomerReceiptInput,
+  CustomerReceiptListFilter,
+  CustomerReceiptListPage,
+  CustomerReceiptResult,
   CustomerSummary
 } from '@shared/ipc/contract'
-import { businessDateOf, startOfBusinessDay } from '@shared/storeTime'
+import { addDays, businessDateOf, startOfBusinessDay } from '@shared/storeTime'
 import { AppError } from '@shared/ipc/errors'
 import { formatMoney } from '@shared/money'
 import type { AuditLog } from '../audit/auditLog'
@@ -18,11 +23,13 @@ import type { CustomerRepository } from '../customers/customerRepository'
 import type { Database } from '../db/database'
 import type { Clock } from '../lib/clock'
 import type { StoreRepository } from '../store/storeRepository'
+import type { PaymentRepository } from '../payments/paymentRepository'
 import type { CreditLimits } from './creditLimits'
 import type { CreditSettingsRepository } from './creditSettingsRepository'
 import type {
   CustomerLedgerRepository,
-  CustomerOpeningBalanceRow
+  CustomerOpeningBalanceRow,
+  CustomerReceiptRow
 } from './customerLedgerRepository'
 
 export interface CreditServiceDeps {
@@ -31,6 +38,8 @@ export interface CreditServiceDeps {
   settings: CreditSettingsRepository
   ledger: CustomerLedgerRepository
   limits: CreditLimits
+  /** M17-09: the counter's payment methods, for how a repayment was made. */
+  payments: PaymentRepository
   store: StoreRepository
   audit: AuditLog
   clock: Clock
@@ -53,7 +62,15 @@ export interface CreditServiceDeps {
  * and enter it again. A negative amount is credit the store holds for them.
  * It doesn't need the customer to be allowed credit: it records a debt that
  * already exists.
+ *
+ * M17-09: a **repayment** is money received against what a customer owes,
+ * numbered RCP000001 onwards. It is money in (cash, UPI, card…), never a
+ * sale: it has no invoice, tax or stock, and the sales figures never count it.
+ * It needs `credit.collect`. Repeating the same request key returns the
+ * repayment already recorded. A mistake is reversed (M17-11), never edited.
+ * Paying more than is owed leaves credit in the customer's favour.
  */
+const DEFAULT_RECEIPT_PAGE_SIZE = 50
 export class CreditService {
   constructor(private readonly deps: CreditServiceDeps) {}
 
@@ -141,6 +158,106 @@ export class CreditService {
     const status = this.deps.limits.status(customerId)
     if (!status) throw new AppError('NOT_FOUND', 'That customer no longer exists.')
     return status
+  }
+
+  // ---- Repayments (M17-09) -------------------------------------------------
+
+  listRepayments(actor: Actor, filter: CustomerReceiptListFilter): CustomerReceiptListPage {
+    assertCan(actor, 'customer.view')
+    this.requireCustomer(filter.customerId)
+    const page = this.deps.ledger.listReceipts(filter.customerId, {
+      limit: filter.limit ?? DEFAULT_RECEIPT_PAGE_SIZE,
+      offset: filter.offset ?? 0
+    })
+    const timeZone = this.timeZone()
+    return { total: page.total, items: page.items.map((row) => this.toReceipt(row, timeZone)) }
+  }
+
+  /** Record money received from a customer, with its audit entry, in one transaction. */
+  recordRepayment(actor: Actor, input: CustomerReceiptInput): CustomerReceiptResult {
+    assertCan(actor, 'credit.collect')
+    const { db, ledger, audit, clock, payments } = this.deps
+
+    const receiptId = db.transaction(() => {
+      const already = ledger.findReceiptIdByRequestKey(input.requestKey)
+      if (already !== null) {
+        const existing = ledger.findReceipt(already)
+        if (
+          existing?.customerId !== input.customerId ||
+          existing.amountMinor !== input.amountMinor
+        ) {
+          throw new AppError(
+            'CONFLICT',
+            'This repayment form was already used for a different repayment. Close it and start again.'
+          )
+        }
+        return already
+      }
+
+      const customer = this.requireCustomer(input.customerId)
+      if (!customer.active) {
+        throw new AppError(
+          'CONFLICT',
+          `${customer.name} is archived. Restore them before recording a repayment.`
+        )
+      }
+      // Real money only: findMethod leaves out "On account".
+      const method = payments.findMethod(input.paymentMethodId)
+      if (!method) throw conflict('paymentMethodId', 'Choose how it was paid')
+      if (!method.active) {
+        throw conflict('paymentMethodId', `“${method.name}” is archived. Choose another way.`)
+      }
+      const timeZone = this.timeZone()
+      const now = clock.now()
+      const today = businessDateOf(now, timeZone)
+      if (input.receivedOn > today) throw conflict('receivedOn', "The date can't be in the future")
+      // Today's repayment is dated now; an earlier one at the end of its day.
+      const receivedAt =
+        input.receivedOn === today
+          ? now
+          : startOfBusinessDay(addDays(input.receivedOn, 1), timeZone) - 1
+
+      const id = ledger.insertReceipt({
+        requestKey: input.requestKey,
+        customerId: input.customerId,
+        receivedAt,
+        paymentMethodId: method.paymentMethodId,
+        amountMinor: input.amountMinor,
+        reference: input.reference,
+        note: input.note,
+        userId: actor.userId
+      })
+      const saved = ledger.findReceipt(id)
+      if (!saved) throw new Error('The repayment was not saved')
+      audit.change({
+        action: 'credit.repayment_recorded',
+        actor,
+        entity: { type: 'customer_receipt', id },
+        details: {
+          receiptNumber: saved.receiptNumber,
+          customer: customer.name,
+          amount: this.money(input.amountMinor),
+          method: method.name,
+          receivedOn: input.receivedOn,
+          ...(input.reference ? { reference: input.reference } : {}),
+          balanceAfter: this.money(ledger.balance(input.customerId))
+        }
+      })
+      return id
+    })
+
+    const receipt = this.requireReceipt(receiptId)
+    return { receipt, balanceMinor: this.deps.ledger.balance(receipt.customerId) }
+  }
+
+  private requireReceipt(customerReceiptId: number): CustomerReceipt {
+    const row = this.deps.ledger.findReceipt(customerReceiptId)
+    if (!row) throw new AppError('NOT_FOUND', 'That repayment no longer exists.')
+    return this.toReceipt(row, this.timeZone())
+  }
+
+  private toReceipt(row: CustomerReceiptRow, timeZone: string): CustomerReceipt {
+    return { ...row, receivedOn: businessDateOf(row.receivedAt, timeZone) }
   }
 
   // ---- Opening balance (M17-06) -------------------------------------------
