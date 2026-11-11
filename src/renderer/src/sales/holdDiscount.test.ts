@@ -44,6 +44,7 @@ function holdAndResume(
     label: held.label,
     customerId: null,
     customerName: null,
+    customerAllowsCredit: false,
     heldByName: 'Ravi Kumar',
     heldAt: 0,
     items: held.items.map((row) => {

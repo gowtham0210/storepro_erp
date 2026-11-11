@@ -230,16 +230,23 @@ export class SalesRepository extends Repository {
     }
   }
 
-  findCustomer(customerId: number): { customerId: number; name: string; active: boolean } | null {
-    const row = this.db.get<{ customer_id: number; name: string; archived_at: number | null }>(
-      'SELECT customer_id, name, archived_at FROM customers WHERE customer_id = ?',
-      [customerId]
-    )
+  findCustomer(
+    customerId: number
+  ): { customerId: number; name: string; active: boolean; allowCredit: boolean } | null {
+    const row = this.db.get<{
+      customer_id: number
+      name: string
+      archived_at: number | null
+      allow_credit: number
+    }>('SELECT customer_id, name, archived_at, allow_credit FROM customers WHERE customer_id = ?', [
+      customerId
+    ])
     if (!row) return null
     return {
       customerId: row.customer_id,
       name: row.name,
-      active: row.archived_at === null
+      active: row.archived_at === null,
+      allowCredit: row.allow_credit === 1
     }
   }
 
@@ -349,27 +356,25 @@ export class SalesRepository extends Repository {
          ORDER BY si.line_number`,
         [saleId]
       )
-      .map(
-        (row): SaleLineDetail => ({
-          saleItemId: row.sale_item_id,
-          lineNumber: row.line_number,
-          variantId: row.variant_id,
-          description: row.description,
-          sku: row.sku,
-          hsnCode: row.hsn_code,
-          unitCode: row.unit_code,
-          allowsFraction: row.allows_fraction === 1,
-          quantityMilli: row.quantity_milli,
-          unitPriceMinor: row.unit_price_minor,
-          grossMinor: row.gross_minor,
-          discountMinor: row.discount_minor,
-          netMinor: row.net_minor,
-          taxableMinor: row.taxable_minor,
-          taxMinor: row.tax_minor,
-          totalMinor: row.total_minor,
-          taxes: taxesByItem.get(row.sale_item_id) ?? []
-        })
-      )
+      .map((row): SaleLineDetail => ({
+        saleItemId: row.sale_item_id,
+        lineNumber: row.line_number,
+        variantId: row.variant_id,
+        description: row.description,
+        sku: row.sku,
+        hsnCode: row.hsn_code,
+        unitCode: row.unit_code,
+        allowsFraction: row.allows_fraction === 1,
+        quantityMilli: row.quantity_milli,
+        unitPriceMinor: row.unit_price_minor,
+        grossMinor: row.gross_minor,
+        discountMinor: row.discount_minor,
+        netMinor: row.net_minor,
+        taxableMinor: row.taxable_minor,
+        taxMinor: row.tax_minor,
+        totalMinor: row.total_minor,
+        taxes: taxesByItem.get(row.sale_item_id) ?? []
+      }))
 
     const summary = new Map<string, TaxSummaryRow>()
     for (const line of lines) {
@@ -502,19 +507,17 @@ export class SalesRepository extends Repository {
          LIMIT ? OFFSET ?`,
         [...params, limit, offset]
       )
-      .map(
-        (row): SaleListItem => ({
-          saleId: row.sale_id,
-          invoiceNumber: row.invoice_number,
-          completedAt: row.completed_at,
-          cashierName: row.cashier_name,
-          customerName: row.customer_name,
-          lineCount: row.line_count,
-          grandTotalMinor: row.grand_total_minor,
-          paymentSummary: row.payment_summary ?? '—',
-          isVoided: row.is_voided === 1
-        })
-      )
+      .map((row): SaleListItem => ({
+        saleId: row.sale_id,
+        invoiceNumber: row.invoice_number,
+        completedAt: row.completed_at,
+        cashierName: row.cashier_name,
+        customerName: row.customer_name,
+        lineCount: row.line_count,
+        grandTotalMinor: row.grand_total_minor,
+        paymentSummary: row.payment_summary ?? '—',
+        isVoided: row.is_voided === 1
+      }))
 
     return { items, total }
   }
@@ -673,11 +676,18 @@ export class SalesRepository extends Repository {
         }
       })
 
+    const customerAllowsCredit =
+      header.customerId !== null &&
+      this.db.get<{ allow_credit: number }>(
+        'SELECT allow_credit FROM customers WHERE customer_id = ?',
+        [header.customerId]
+      )?.allow_credit === 1
     return {
       heldBillId: header.heldBillId,
       label: header.label,
       customerId: header.customerId,
       customerName: header.customerName,
+      customerAllowsCredit,
       heldByName: header.heldByName,
       heldAt: header.heldAt,
       items
@@ -685,8 +695,6 @@ export class SalesRepository extends Repository {
   }
 
   deleteHeldBill(heldBillId: number): boolean {
-    return (
-      this.db.run('DELETE FROM held_bills WHERE held_bill_id = ?', [heldBillId]).changes > 0
-    )
+    return this.db.run('DELETE FROM held_bills WHERE held_bill_id = ?', [heldBillId]).changes > 0
   }
 }

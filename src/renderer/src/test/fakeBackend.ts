@@ -159,6 +159,16 @@ export const PAYMENT_METHODS: PaymentMethodInfo[] = [
     sortOrder: 3,
     active: true,
     inUse: false
+  },
+  // M17-07: the built-in "On account" method, which the real channel lists too.
+  {
+    paymentMethodId: 9,
+    methodCode: 'on_account',
+    name: 'On account',
+    kind: 'credit',
+    sortOrder: 4,
+    active: true,
+    inUse: false
   }
 ]
 

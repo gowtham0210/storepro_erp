@@ -185,7 +185,8 @@ export function NewReturnDialog({
   }, [rows, sale])
 
   const dueMinor = analysis.quote?.refundDueMinor ?? 0
-  const activeMethods = (methods.data ?? []).filter((m) => m.active)
+  // Refunds pay out real money; refunding to the account comes with M17-12 and M16-10.
+  const activeMethods = (methods.data ?? []).filter((m) => m.active && m.kind !== 'credit')
   const defaultMethodId = useMemo(() => {
     const paidBy = sale?.payments.find((p) =>
       activeMethods.some((m) => m.paymentMethodId === p.paymentMethodId)

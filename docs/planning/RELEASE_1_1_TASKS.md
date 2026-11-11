@@ -6,7 +6,7 @@
 **Task ID format:** `M<module>-<nn>`, with module numbers from MODULES.md. Numbers continue after the MVP tasks, so `M15-08` is the first new Suppliers & Purchases task (the MVP ended at `M15-07`). `R11-nn` is for release-wide work that belongs to no single module.
 **Size (rough estimate for one developer):** S = up to 1 day · M = 2–3 days · L = 4–5 days. Sizes are planning placeholders and should be re-estimated by the team.
 
-**Status (2026-11-11):** Phase 8 is done except the release branch (`R11-07`). Phase 9 is done except `M15-13` and `M15-14`: `M15-08` to `M15-12` and `M15-15` to `M15-19` are done; `M15-13` and `M15-14` wait for the GST answer. Phase 10 has started: `M17-04` to `M17-06` are done. Phases 11 and 12 are not started. The Phase 7 (MVP release readiness) tasks that are still open (M30-05, M30-10, DOC-01, PILOT-01 and the real code-signing certificate) are **on hold**, and are not part of this file. Release 1.1 is built on top of the MVP code in `main`.
+**Status (2026-11-11):** Phase 8 is done except the release branch (`R11-07`). Phase 9 is done except `M15-13` and `M15-14`: `M15-08` to `M15-12` and `M15-15` to `M15-19` are done; `M15-13` and `M15-14` wait for the GST answer. Phase 10 has started: `M17-04` to `M17-07` are done. Phases 11 and 12 are not started. The Phase 7 (MVP release readiness) tasks that are still open (M30-05, M30-10, DOC-01, PILOT-01 and the real code-signing certificate) are **on hold**, and are not part of this file. Release 1.1 is built on top of the MVP code in `main`.
 
 ---
 
@@ -118,11 +118,12 @@ FR-082: credit transactions and repayments are recorded as such, never treated a
 
 **Done when:** a regular customer can buy on credit within their limit, pay it back in parts, and the owner can see every rupee owed and every repayment without the sales reports changing.
 
-**Status (2026-11-11):** `M17-04` to `M17-06` are done; `M17-07` to `M17-18` are not started.
+**Status (2026-11-11):** `M17-04` to `M17-07` are done; `M17-08` to `M17-18` are not started.
 
 - **M17-04:** migration `0010` (`docs/ledgers.md` §13). `payment_methods` gains the kind `credit` and the one **On account** method; it is rebuilt, so the migration runs with foreign keys off. The app hides that method from the counter, the payment settings and expenses until `M17-07`. The database refuses a credit sale without a customer allowed credit, a refund to the account without a customer, and an expense or repayment on account; the limit itself is left to the checkout service (`M17-08`). `v_customer_invoices` was added beyond the task text, like `v_supplier_bills`. Repayment receipts are numbered `RCP000001`.
 - **M17-05:** **Credit** on each customer row allows credit with a limit of the customer's own or the store default, and **Settings → Customer credit** holds the default limit and the overdue days (`docs/customers.md` §7). Changing a customer's credit needs `credit.override`; a cashier asks a manager to approve. A customer can't be allowed credit with no limit at all, and the default can't be cleared while someone relies on it. Audit actions `customer.credit_limit_changed` and `credit.settings_updated`. The overdue-days setting was added here too, since it is a store-wide credit setting the later lists need. New `CreditService` (`src/main/credit/`), which the later credit tasks build on.
 - **M17-06:** **Opening balance** on each customer row (managers and administrators, `credit.override`, no approval offered to cashiers: it is go-live data). Once per customer; corrected by removing it with a reason and entering it again (`docs/customers.md` §8). It doesn't need the customer to be allowed credit. Audit actions `customer.opening_balance_set` and `customer.opening_balance_reversed`. New `CustomerLedgerRepository` (`src/main/credit/`).
+- **M17-07:** **On account** in **Take payment**, for a bill whose customer is allowed credit, by someone with `credit.sell` (`docs/customers.md` §9, `docs/billing-and-payments.md` §1). Checkout checks the customer and permission again; one on-account line per bill. `payments:list-methods` now includes the method; expenses and returns filter it out and their services refuse it. The sales report leaves it out of **Collected** and shows **Sold on credit** (`soldOnCreditMinor`). Held bills carry whether their customer allows credit. Until `M17-12`, a return on a credit sale refunds money.
 
 ---
 

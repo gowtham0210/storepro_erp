@@ -72,7 +72,13 @@ export const REPORT_METRICS = {
   },
   collections: {
     label: 'Collected',
-    definition: 'Money received on those bills, by payment method.'
+    definition:
+      'Money received on those bills, by payment method. What was put on account is not money received.'
+  },
+  soldOnCredit: {
+    label: 'Sold on credit',
+    definition:
+      'The part of those bills put on customers’ accounts, to be paid later. It is not collected.'
   },
   refundPayouts: {
     label: 'Paid back',

@@ -99,6 +99,7 @@ export function salesCsvRows(report: SalesReport, ctx: CsvContext): Table {
     ],
     [
       ['Other figures', 'Count', 'Amount'],
+      [REPORT_METRICS.soldOnCredit.label, '', m(s.soldOnCreditMinor)],
       [REPORT_METRICS.voided.label, s.voidedCount, m(s.voidedMinor)],
       [REPORT_METRICS.refundedTax.label, s.refundCount, m(s.refundedTaxMinor)],
       [REPORT_METRICS.averageBill.label, '', m(s.averageBillMinor)],

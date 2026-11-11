@@ -195,9 +195,9 @@ Points that differ from, or add detail to, the sections above:
 
 ## 13. Customer account as built (migration `0010`, task `M17-04`)
 
-The tables and views for the customer account exist. Credit limits (`M17-05`) and opening balances
-(`M17-06`) are written; see [`customers.md`](customers.md) §7 and §8. Pay on credit (`M17-07`) and
-repayments (`M17-09` to `M17-11`) come next.
+The tables and views for the customer account exist. Credit limits (`M17-05`), opening balances
+(`M17-06`) and pay on credit at the counter (`M17-07`) are written; see
+[`customers.md`](customers.md) §7 to §9. Repayments (`M17-09` to `M17-11`) come next.
 
 | Object                          | What it is                                                                                                            |
 | ------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
@@ -216,9 +216,9 @@ Points that differ from, or add detail to, the sections above:
 
 - **The credit method is one row in `payment_methods`**, of kind `credit`, added by the migration
   as **On account** (or **On account (credit)** when the store already used that name). There can
-  be only one; it can be renamed but not archived, deleted or turned into another kind. Until pay
-  on credit is built (`M17-07`) the app leaves it off the counter, the payment settings and
-  expenses.
+  be only one; it can be renamed but not archived, deleted or turned into another kind. Since
+  `M17-07` the billing counter offers it; expenses, returns and the payment method settings never
+  do.
 - **The database checks who may use it:** a sale on credit needs a customer marked **Allow
   credit**; a refund to the account needs the sale to have a customer; expenses and repayments
   must be real money. The **limit** is checked by the checkout service (`M17-08`), not by the

@@ -3,11 +3,11 @@ import { useMigratedDb } from '../db/test/testDb'
 import { rejection, setUpStore } from '../test/store'
 
 /**
- * M17-04: migration 0010 adds the store's "On account" method (kind 'credit').
- * Until pay on credit is built (M17-07), the counter, the payment settings and
- * expenses must not see or use it, and no other method may take its name.
+ * M17-04, M17-07: the store's "On account" method (kind 'credit'). Billing can
+ * use it; expenses, returns and the method settings never see it, and no
+ * other method may take its name.
  */
-describe('the on-account payment method before pay on credit (M17-04)', () => {
+describe('the on-account payment method (M17-04, M17-07)', () => {
   const getDb = useMigratedDb()
   let bed: Awaited<ReturnType<typeof setUpStore>>
   let onAccountId: number
@@ -19,20 +19,35 @@ describe('the on-account payment method before pay on credit (M17-04)', () => {
     )!.id
   })
 
-  it('is left off the payment methods the app lists', () => {
-    const methods = bed.paymentService.listMethods()
-    expect(methods.map((m) => m.methodCode)).not.toContain('on_account')
-    expect(methods.every((m) => (m.kind as string) !== 'credit')).toBe(true)
+  it('is listed for billing only, not for expenses, returns or method settings', () => {
+    const counter = bed.paymentService.listMethods({ includeCredit: true })
+    expect(counter.find((m) => m.methodCode === 'on_account')).toMatchObject({
+      kind: 'credit',
+      active: true
+    })
+    const others = bed.paymentService.listMethods()
+    expect(others.map((m) => m.methodCode)).not.toContain('on_account')
   })
 
-  it('cannot be used to pay for a sale yet', async () => {
-    const refused = await rejection(() =>
+  it('pays a sale (M17-07), but never an expense', async () => {
+    expect(
       bed.paymentService.validateSalePayments(100_00, [
         { paymentMethodId: onAccountId, amountMinor: 100_00 }
       ])
+    ).toMatchObject([{ kind: 'credit', amountMinor: 100_00, tenderedMinor: null, changeMinor: 0 }])
+    const refused = await rejection(() =>
+      bed.expenseService.record(bed.actor(), {
+        expenseCategoryId: getDb().get<{ id: number }>(
+          'SELECT min(expense_category_id) AS id FROM expense_categories'
+        )!.id,
+        expenseDate: '2026-10-19',
+        amountMinor: 500_00,
+        paymentMethodId: onAccountId,
+        description: null
+      })
     )
     expect(refused.details).toEqual([
-      { path: 'payments.0.paymentMethodId', message: 'That payment method does not exist' }
+      { path: 'paymentMethodId', message: 'Choose how it was paid' }
     ])
   })
 

@@ -116,7 +116,9 @@ export function ExpenseDialog({
       value: String(c.expenseCategoryId),
       label: c.active ? c.name : `${c.name} (archived)`
     }))
+  // An expense is real money: never "On account" (M17-07).
   const methodOptions = (methods.data ?? [])
+    .filter((m) => m.kind !== 'credit')
     .filter((m) => m.active || String(m.paymentMethodId) === methodId)
     .map((m) => ({
       value: String(m.paymentMethodId),

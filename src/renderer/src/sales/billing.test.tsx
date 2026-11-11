@@ -298,6 +298,7 @@ describe('POS Billing screen (M11-02 to M11-11, M12-02, M12-03)', () => {
         label: 'Counter 2',
         customerId: null,
         customerName: null,
+        customerAllowsCredit: false,
         heldByName: 'Ravi Kumar',
         heldAt: Date.UTC(2026, 9, 19, 6, 0),
         items: [

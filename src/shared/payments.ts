@@ -5,8 +5,14 @@
  * Runtime-dependency free: shared by renderer and main process.
  */
 
+/** The kinds a store can give its own payment methods. */
 export const PAYMENT_KINDS = ['cash', 'upi', 'card', 'other'] as const
-export type PaymentKind = (typeof PAYMENT_KINDS)[number]
+/**
+ * M17-07: plus 'credit', the one built-in "On account" method (migration
+ * 0010). Paying with it puts the amount on the customer's account: no money
+ * is received, so it is never counted as collected.
+ */
+export type PaymentKind = (typeof PAYMENT_KINDS)[number] | 'credit'
 
 /**
  * Label shown alongside UPI payments (M12-03, FR-035): StorePro records the
@@ -107,6 +113,11 @@ export function calculatePayments(
 
   if (entries.length === 0) {
     throw new PaymentError('Add at least one payment', null)
+  }
+
+  // M17-07: what goes on the account is one amount, not several.
+  if (entries.filter((entry) => entry.kind === 'credit').length > 1) {
+    throw new PaymentError('Put the amount on account in one line', null)
   }
 
   const payments = entries.map((entry, index): CalculatedPayment => {

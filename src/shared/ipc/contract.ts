@@ -763,6 +763,8 @@ export interface HeldBillDetail {
   label: string | null
   customerId: number | null
   customerName: string | null
+  /** M17-07: whether that customer may buy on credit now. */
+  customerAllowsCredit: boolean
   heldByName: string
   heldAt: number
   items: HeldBillLineDetail[]
@@ -1642,10 +1644,13 @@ export interface SalesSummary {
   netSalesMinor: number
   voidedCount: number
   voidedMinor: number
+  /** Real money only: "On account" is not a payment received (M17-07). */
   payments: PaymentTotal[]
   collectedMinor: number
   paidBackMinor: number
   netCollectedMinor: number
+  /** M17-07: what those bills put on customers' accounts. Not collected. */
+  soldOnCreditMinor: number
 }
 
 export interface DailySalesRow {

@@ -10,21 +10,22 @@ The definitions live in one place, `src/shared/reports.ts` (`REPORT_METRICS`), a
 CSV files and this page all use those words. **Gross sales, discounts, tax, refunds, net sales and
 collections are separate lines and are never folded into one "total"** (FR-096).
 
-| Figure        | Meaning                                                                                             |
-| ------------- | --------------------------------------------------------------------------------------------------- |
-| Bills         | Completed sales that were not voided, counted on the day they were billed                           |
-| Gross sales   | Quantity × price for every item, before any discount. Tax is inside it when prices include tax      |
-| Discounts     | Line discounts plus each line's share of any bill discount                                          |
-| Tax           | GST or sales tax on those bills. Already inside the billed total, whichever way the store prices    |
-| Round-off     | The adjustment that rounds each bill to the store's rounding step                                   |
-| Billed total  | What customers were charged: gross − discounts, plus tax when prices exclude it, plus round-off     |
-| Refunds       | What was paid back on returns taken in the period (goods and tax), counted on the day of the return |
-| Net sales     | Billed total − refunds                                                                              |
-| Collected     | Money received on those bills, by payment method                                                    |
-| Paid back     | Refund money paid out on returns in the period, by payment method                                   |
-| Net collected | Collected − paid back, by payment method                                                            |
-| Voided        | Bills cancelled after billing; left out of everything above and shown on their own line             |
-| Average bill  | Billed total ÷ bills, rounded half up to the minor unit                                             |
+| Figure         | Meaning                                                                                             |
+| -------------- | --------------------------------------------------------------------------------------------------- |
+| Bills          | Completed sales that were not voided, counted on the day they were billed                           |
+| Gross sales    | Quantity × price for every item, before any discount. Tax is inside it when prices include tax      |
+| Discounts      | Line discounts plus each line's share of any bill discount                                          |
+| Tax            | GST or sales tax on those bills. Already inside the billed total, whichever way the store prices    |
+| Round-off      | The adjustment that rounds each bill to the store's rounding step                                   |
+| Billed total   | What customers were charged: gross − discounts, plus tax when prices exclude it, plus round-off     |
+| Refunds        | What was paid back on returns taken in the period (goods and tax), counted on the day of the return |
+| Net sales      | Billed total − refunds                                                                              |
+| Collected      | Money received on those bills, by payment method. **On account** is not money received (`M17-07`)   |
+| Sold on credit | The part of those bills put on customers' accounts. Shown on its own line; not collected            |
+| Paid back      | Refund money paid out on returns in the period, by payment method                                   |
+| Net collected  | Collected − paid back, by payment method                                                            |
+| Voided         | Bills cancelled after billing; left out of everything above and shown on their own line             |
+| Average bill   | Billed total ÷ bills, rounded half up to the minor unit                                             |
 
 Rules that apply everywhere:
 
@@ -72,8 +73,8 @@ screen without asking; a period is at most 731 days.
   differently from an invoice.
 - **Reconciliation tests** (`src/main/reports/reportService.test.ts`) check each figure against totals
   worked out separately from the invoices (`salesService.get`) and returns: gross, discounts, tax,
-  round-off and billed total equal the sum of the invoices; collections equal billed; net collected
-  equals net sales; the daily rows add up to the period total; and the store-day edges (23:59 and 00:01,
+  round-off and billed total equal the sum of the invoices; collections plus sold on credit equal
+  billed; net collected equals net sales when nothing was sold on credit; the daily rows add up to the period total; and the store-day edges (23:59 and 00:01,
   the first and last instants of a day) and a 25-hour daylight-saving day land on the right dates.
 
 ## 4. CSV export (M22-03, FR-095)

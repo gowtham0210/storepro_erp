@@ -12,6 +12,8 @@ import { CustomerDialog } from './CustomerDialog'
 export interface PickedCustomer {
   customerId: number
   name: string
+  /** M17-07: may buy on credit, so "On account" is offered at payment. */
+  allowCredit?: boolean
 }
 
 /** M17-02: the customer on the bill, with a way to choose or clear one. Billing works without one. */
@@ -98,7 +100,13 @@ export function CustomerPickerDialog({
                 if (event.key !== 'Enter') return
                 event.preventDefault()
                 const first = items[0]
-                if (first) onPick({ customerId: first.customerId, name: first.name })
+                if (first) {
+                  onPick({
+                    customerId: first.customerId,
+                    name: first.name,
+                    allowCredit: first.allowCredit
+                  })
+                }
               }}
             />
           </Field>
@@ -123,7 +131,13 @@ export function CustomerPickerDialog({
                     <button
                       type="button"
                       className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-surface-muted"
-                      onClick={() => onPick({ customerId: c.customerId, name: c.name })}
+                      onClick={() =>
+                        onPick({
+                          customerId: c.customerId,
+                          name: c.name,
+                          allowCredit: c.allowCredit
+                        })
+                      }
                     >
                       <span className="font-medium">{c.name}</span>
                       <span className="text-sm text-fg-muted">{c.phone ?? c.email ?? ''}</span>
@@ -138,7 +152,13 @@ export function CustomerPickerDialog({
       {adding && (
         <CustomerDialog
           onClose={() => setAdding(false)}
-          onSaved={(saved) => onPick({ customerId: saved.customerId, name: saved.name })}
+          onSaved={(saved) =>
+            onPick({
+              customerId: saved.customerId,
+              name: saved.name,
+              allowCredit: saved.allowCredit
+            })
+          }
         />
       )}
     </>

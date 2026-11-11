@@ -68,7 +68,8 @@ button isn't shown.
 ## 6. Release 1.1 decision: customer credit (R11-01)
 
 Decided 2026-10-22 for Release 1.1. Being built (tasks `M17-04` to `M17-18`): so far the database
-(`M17-04`, [`ledgers.md`](ledgers.md) §13) credit limits (`M17-05`, §7 below) and opening balances (`M17-06`, §8). The design is in [`ledgers.md`](ledgers.md).
+(`M17-04`, [`ledgers.md`](ledgers.md) §13) credit limits (`M17-05`, §7 below), opening balances (`M17-06`, §8) and pay on credit at the counter
+(`M17-07`, §9). The design is in [`ledgers.md`](ledgers.md).
 
 - **Who:** only customers marked **Allow credit**. Walk-in sales stay cash, UPI or card.
 - **Limit:** each such customer has a **credit limit**. A sale that would take their balance above
@@ -124,3 +125,21 @@ Decided 2026-10-22 for Release 1.1. Being built (tasks `M17-04` to `M17-18`): so
 - **Channels:** `customers:get-opening-balance`, `customers:set-opening-balance`,
   `customers:reverse-opening-balance`. The CSV import of customers with opening balances is
   `M17-17`.
+
+## 9. Pay on credit at the counter (M17-07)
+
+- **At the counter:** choose the customer on the bill, then in **Take payment** choose **On
+  account** for the part they will pay later. The rest can be paid in cash, UPI or card in the
+  same bill (a split). The dialog says how much goes on their account.
+- **When it is offered:** only for a customer marked **Allow credit** (§7), and only to someone who
+  may sell on credit (`credit.sell`: cashiers, managers, administrators). A walk-in bill never
+  offers it.
+- **What it does:** the sale is saved as usual, with its invoice, tax and stock, and the amount on
+  account is added to what the customer owes, in the same transaction. A repeated checkout records
+  it once. Voiding the sale takes it off the account again.
+- **It is not money received.** Reports count it as **Sold on credit**, never as collected, and it
+  never opens the cash drawer. The receipt shows it as an **On account** payment line.
+- **Audit:** the `sale.created` entry names the amount put on account and the customer.
+- **Not yet:** the credit limit check and showing the balance on the bill (`M17-08`); taking
+  repayments (`M17-09`); a return on a credit sale reducing the balance (`M17-12`; until then its
+  refund is paid in money).

@@ -36,10 +36,12 @@ export function createSalesHandlers(
 ): { [C in Channel]: HandlerDefinition<C> } {
   return {
     // Everyone signed in can read active/configured payment methods for billing.
+    // M17-07: the list includes "On account" (kind 'credit'); screens that take
+    // real money leave it out, and their services refuse it.
     'payments:list-methods': {
       access: 'signed-in',
       input: z.void(),
-      handle: () => payments.listMethods()
+      handle: () => payments.listMethods({ includeCredit: true })
     },
     'payments:create-method': {
       access: 'settings.edit',

@@ -29,8 +29,13 @@ export interface PaymentServiceDeps {
 export class PaymentService {
   constructor(private readonly deps: PaymentServiceDeps) {}
 
-  listMethods(): PaymentMethodInfo[] {
-    return this.deps.payments.listMethods()
+  /**
+   * The store's payment methods. M17-07: with `includeCredit`, also the "On
+   * account" method, for the billing counter; screens that take real money
+   * (expenses, returns) leave it out.
+   */
+  listMethods(options: { includeCredit?: boolean } = {}): PaymentMethodInfo[] {
+    return this.deps.payments.listMethods(options)
   }
 
   createMethod(actor: Actor, input: PaymentMethodCreateInput): PaymentMethodInfo {
@@ -132,7 +137,7 @@ export class PaymentService {
     inputs: readonly CheckoutPaymentInput[]
   ): CalculatedPayment[] {
     const entries: PaymentEntryInput[] = inputs.map((item, index) => {
-      const method = this.deps.payments.findMethod(item.paymentMethodId)
+      const method = this.deps.payments.findMethod(item.paymentMethodId, { includeCredit: true })
       if (!method) {
         throw invalid(`payments.${index}.paymentMethodId`, 'That payment method does not exist')
       }

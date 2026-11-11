@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import { describe, expect, it } from 'vitest'
@@ -264,5 +264,103 @@ describe('Customer opening balance (M17-06)', () => {
     renderApp('/customers')
     await screen.findByRole('button', { name: 'Credit for Meena Stores' })
     expect(screen.queryByRole('button', { name: /Opening balance/ })).toBeNull()
+  })
+})
+
+describe('Pay on credit at the counter (M17-07)', () => {
+  const SOAP = {
+    variantId: 10,
+    productId: 1,
+    name: 'Neem Soap',
+    sku: 'SOAP-100',
+    unitCode: 'pcs',
+    allowsFraction: false,
+    sellingPriceMinor: 1_000_00,
+    mrpMinor: null,
+    taxClassId: 2,
+    tracksInventory: false,
+    onHandMilli: 0
+  }
+
+  async function billFor(user: ReturnType<typeof userEvent.setup>, customerName: string | null) {
+    fakeBackend.on('products:find-by-barcode', () => SOAP)
+    fakeBackend.on('customers:list', () => ({ items: [MEENA, RAVI], total: 2 }))
+    renderApp('/billing')
+    if (customerName) {
+      await user.click(await screen.findByRole('button', { name: 'Add customer' }))
+      const picker = await screen.findByRole('dialog', { name: 'Choose a customer' })
+      await user.click(
+        await within(picker).findByRole('button', { name: new RegExp(customerName) })
+      )
+    }
+    await user.type(await screen.findByLabelText('Scan barcode or enter SKU'), 'SOAP{Enter}')
+    await screen.findByRole('table', { name: 'Current bill items' })
+    fireEvent.keyDown(window, { key: 'F12', code: 'F12' })
+    return screen.findByRole('dialog', { name: 'Take payment' })
+  }
+
+  const methodNames = (dialog: HTMLElement): string[] =>
+    within(within(dialog).getAllByLabelText('Payment method')[0]!)
+      .getAllByRole('option')
+      .map((o) => o.textContent ?? '')
+
+  it('offers On account only for a customer allowed credit', async () => {
+    const user = userEvent.setup()
+    const walkIn = await billFor(user, null)
+    expect(methodNames(walkIn)).toEqual(['Cash', 'UPI', 'Card'])
+  })
+
+  it('hides it for a customer who is not allowed credit', async () => {
+    const user = userEvent.setup()
+    const dialog = await billFor(user, 'Meena Stores')
+    expect(methodNames(dialog)).not.toContain('On account')
+  })
+
+  it('splits a bill between cash and the customer’s account', async () => {
+    const user = userEvent.setup()
+    fakeBackend.on('sales:checkout', (input) => {
+      throw new AppError('INTERNAL', 'stop here', input)
+    })
+    const dialog = await billFor(user, 'Ravi Kumar')
+    expect(methodNames(dialog)).toContain('On account')
+
+    await user.click(within(dialog).getByRole('button', { name: 'Add split payment' }))
+    const [first, second] = within(dialog).getAllByLabelText('Amount')
+    await user.clear(first!)
+    await user.type(first!, '600')
+    await user.clear(second!)
+    await user.type(second!, '400')
+    await user.selectOptions(within(dialog).getAllByLabelText('Payment method')[1]!, 'On account')
+    expect(within(dialog).getByRole('note').textContent).toBe(
+      '₹400.00 goes on Ravi Kumar’s account, to be paid later. No money is taken now.'
+    )
+
+    await user.click(within(dialog).getByRole('button', { name: 'Complete sale' }))
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('sales:checkout')).toEqual([
+        expect.objectContaining({
+          customerId: 2,
+          payments: [
+            expect.objectContaining({ paymentMethodId: 1, amountMinor: 600_00 }),
+            expect.objectContaining({
+              paymentMethodId: 9,
+              amountMinor: 400_00,
+              tenderedMinor: null
+            })
+          ]
+        })
+      ])
+    )
+  })
+
+  it('is not offered without the permission to sell on credit', async () => {
+    const user = userEvent.setup()
+    const cashier = userWithRole('cashier')
+    fakeBackend.authState = {
+      status: 'signed-in',
+      user: { ...cashier, permissions: cashier.permissions.filter((p) => p !== 'credit.sell') }
+    }
+    const dialog = await billFor(user, 'Ravi Kumar')
+    expect(methodNames(dialog)).not.toContain('On account')
   })
 })

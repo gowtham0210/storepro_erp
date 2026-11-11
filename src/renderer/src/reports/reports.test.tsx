@@ -44,7 +44,8 @@ const SALES: SalesReport = {
     ],
     collectedMinor: 144_900,
     paidBackMinor: 20_000,
-    netCollectedMinor: 124_900
+    netCollectedMinor: 124_900,
+    soldOnCreditMinor: 0
   },
   days: [
     {

@@ -20,6 +20,13 @@ payments are configured and recorded:
   settlement.
 - **Split payments:** A bill's payable total can be split across any combination of active payment
   methods, provided the sum of payment allocations equals `payableMinor`.
+- **On account (`M17-07`):** the built-in **On account** method (kind `credit`, migration `0010`)
+  puts that part of the bill on the customer's account instead of taking money. The payment
+  dialog offers it only when the bill has a customer marked **Allow credit** and the cashier holds
+  `credit.sell`; checkout checks both again, and the database refuses a credit sale without such
+  a customer. It can pay the whole bill or one line of a split, never two lines. It has no
+  tendered amount or change, never opens the cash drawer, and is not money collected. Expenses and
+  returns never use it. The limit check is `M17-08`. See [`customers.md`](customers.md) §9.
 - **Return refund records (`M12-04`):** `PaymentRepository.listSaleRefunds()` and
   `SalesRepository.findById()` surface linked `return_refunds` records alongside original sale
   payments on every invoice.

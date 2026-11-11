@@ -275,10 +275,12 @@ export default function ExpensesPage(): React.JSX.Element {
             value={method === undefined ? '' : String(method)}
             onChange={(event) => setParam('method', event.target.value)}
             placeholder="Any way"
-            options={(methods.data ?? []).map((m) => ({
-              value: String(m.paymentMethodId),
-              label: m.active ? m.name : `${m.name} (archived)`
-            }))}
+            options={(methods.data ?? [])
+              .filter((m) => m.kind !== 'credit')
+              .map((m) => ({
+                value: String(m.paymentMethodId),
+                label: m.active ? m.name : `${m.name} (archived)`
+              }))}
           />
         </Field>
         <Field label="Show">

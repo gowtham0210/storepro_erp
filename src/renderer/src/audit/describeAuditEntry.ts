@@ -211,7 +211,11 @@ export function describeAuditEntry(entry: AuditLogEntry): string {
       const count = Number(d['items'] ?? 0)
       const itemsLabel = `${count} ${count === 1 ? 'item' : 'items'}`
       const discount = d['discount'] ? ` (${text(d['discount'])} discount)` : ''
-      return `${text(d['invoiceNumber'] ?? subject)} · ${itemsLabel} · ${text(d['total'])}${discount}`
+      // M17-07: the part put on the customer's account.
+      const onAccount = d['onAccount']
+        ? ` · ${text(d['onAccount'])} on ${text(d['customer'])}’s account`
+        : ''
+      return `${text(d['invoiceNumber'] ?? subject)} · ${itemsLabel} · ${text(d['total'])}${discount}${onAccount}`
     }
     case 'sale.voided': {
       const total = d['total'] ? ` (${text(d['total'])})` : ''

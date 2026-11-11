@@ -122,6 +122,12 @@ export function OverviewTab({ range }: { range: ReportRangeState }): React.JSX.E
           getRowId={(p) => p.paymentMethodId}
           empty={<EmptyState title="No payments in this period" />}
         />
+        {s.soldOnCreditMinor > 0 && (
+          <p className="px-4 py-3 text-sm text-fg-muted">
+            {REPORT_METRICS.soldOnCredit.label}: <Money minor={s.soldOnCreditMinor} />.{' '}
+            {REPORT_METRICS.soldOnCredit.definition}
+          </p>
+        )}
       </Card>
     </div>
   )

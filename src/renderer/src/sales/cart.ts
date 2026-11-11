@@ -30,6 +30,8 @@ export interface CartState {
   customerId: number | null
   /** The chosen customer's name, for showing on the bill. Not sent to checkout. */
   customerName: string | null
+  /** M17-07: whether that customer may buy on credit, so "On account" is offered. */
+  customerAllowsCredit: boolean
   heldBillId: number | null
 }
 
@@ -47,6 +49,7 @@ export function createEmptyCart(): CartState {
     billDiscount: null,
     customerId: null,
     customerName: null,
+    customerAllowsCredit: false,
     heldBillId: null
   }
 }
@@ -129,12 +132,13 @@ export function setBillDiscount(cart: CartState, billDiscount: Discount | null):
 /** M17-02: attach a customer to the bill, or null for a walk-in. */
 export function setCartCustomer(
   cart: CartState,
-  customer: { customerId: number; name: string } | null
+  customer: { customerId: number; name: string; allowCredit?: boolean | undefined } | null
 ): CartState {
   return {
     ...cart,
     customerId: customer?.customerId ?? null,
-    customerName: customer?.name ?? null
+    customerName: customer?.name ?? null,
+    customerAllowsCredit: customer?.allowCredit ?? false
   }
 }
 
@@ -143,6 +147,7 @@ export function resumeHeldBillToCart(held: HeldBillDetail): CartState {
     checkoutKey: nextCheckoutKey(),
     customerId: held.customerId,
     customerName: held.customerName,
+    customerAllowsCredit: held.customerAllowsCredit,
     heldBillId: held.heldBillId,
     billDiscount: null,
     lines: held.items.map((row) => ({
@@ -150,8 +155,7 @@ export function resumeHeldBillToCart(held: HeldBillDetail): CartState {
       item: row.item,
       quantityMilli: row.quantityMilli,
       unitPriceMinor: row.unitPriceOverrideMinor ?? row.item.sellingPriceMinor,
-      discount:
-        row.discountMinor > 0 ? { kind: 'amount', minor: row.discountMinor } : null
+      discount: row.discountMinor > 0 ? { kind: 'amount', minor: row.discountMinor } : null
     }))
   }
 }

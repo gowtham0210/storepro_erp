@@ -1,5 +1,15 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { CheckCircle2, PauseCircle, Percent, Plus, Printer, RotateCcw, Search, Trash2, Wallet } from 'lucide-react'
+import {
+  CheckCircle2,
+  PauseCircle,
+  Percent,
+  Plus,
+  Printer,
+  RotateCcw,
+  Search,
+  Trash2,
+  Wallet
+} from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type {
   CheckoutPaymentInput,
@@ -11,15 +21,11 @@ import type {
 } from '@shared/ipc/contract'
 import { formatMoney, multiplyByQuantity, parseMoney, toDecimalString } from '@shared/money'
 import { planCashTender, UPI_RECORDED_NOTICE } from '@shared/payments'
-import {
-  discountAmount,
-  PricingError,
-  type BillCalculation,
-  type Discount
-} from '@shared/pricing'
+import { discountAmount, PricingError, type BillCalculation, type Discount } from '@shared/pricing'
 import { formatQuantity } from '@shared/quantity'
 import { formatStoreTime } from '@shared/storeTime'
 import { useManagerApproval } from '../auth/ManagerApproval'
+import { useCan } from '../auth/permissions'
 import {
   Alert,
   Badge,
@@ -39,12 +45,7 @@ import { refreshInventory } from '../inventory/InventoryDialogs'
 import { invoke } from '../ipc/client'
 import { describeError } from '../lib/describeError'
 import { useStoreTimeZone } from '../store/storeContext'
-import {
-  toCheckoutInput,
-  toHoldBillInput,
-  type CartLine,
-  type CartState
-} from './cart'
+import { toCheckoutInput, toHoldBillInput, type CartLine, type CartState } from './cart'
 
 export async function refreshSalesAndInventory(
   queryClient: ReturnType<typeof useQueryClient>
@@ -226,9 +227,7 @@ export function LineEditDialog({
       return
     }
     if (line.item.mrpMinor !== null && nextPriceMinor > line.item.mrpMinor) {
-      setError(
-        `Unit price cannot exceed MRP (${formatMoney(line.item.mrpMinor, currency)})`
-      )
+      setError(`Unit price cannot exceed MRP (${formatMoney(line.item.mrpMinor, currency)})`)
       return
     }
 
@@ -273,9 +272,7 @@ export function LineEditDialog({
       size="sm"
       title={`Edit ${line.item.name}`}
       description={`Catalogue price: ${formatMoney(line.item.sellingPriceMinor, currency)}${
-        line.item.mrpMinor !== null
-          ? ` · MRP: ${formatMoney(line.item.mrpMinor, currency)}`
-          : ''
+        line.item.mrpMinor !== null ? ` · MRP: ${formatMoney(line.item.mrpMinor, currency)}` : ''
       }`}
     >
       <form noValidate onSubmit={handleSubmit} className="space-y-4">
@@ -309,9 +306,7 @@ export function LineEditDialog({
         </Field>
 
         {discountKind !== 'none' && (
-          <Field
-            label={discountKind === 'percent' ? 'Discount percentage (%)' : 'Discount amount'}
-          >
+          <Field label={discountKind === 'percent' ? 'Discount percentage (%)' : 'Discount amount'}>
             <TextInput
               value={discountText}
               onChange={(event) => setDiscountText(event.target.value)}
@@ -482,9 +477,7 @@ export function HoldBillDialog({
     try {
       const held = await invoke('sales:hold', toHoldBillInput(cart, calculated, label))
       await queryClient.invalidateQueries({ queryKey: ['sales:list-held'] })
-      toast.success(
-        held.label ? `Held bill “${held.label}”.` : `Held bill #${held.heldBillId}.`
-      )
+      toast.success(held.label ? `Held bill “${held.label}”.` : `Held bill #${held.heldBillId}.`)
       onHeld(held)
     } catch (failure) {
       setError(describeError(failure).message)
@@ -702,8 +695,14 @@ export function PaymentDialog({
   const currency = useCurrency()
   const queryClient = useQueryClient()
   const withApproval = useManagerApproval()
-  const activeMethods = useMemo(() => methods.filter((m) => m.active), [methods])
-  const defaultMethod = activeMethods[0]
+  // M17-07: "On account" only for a customer allowed credit, by someone who may sell on credit.
+  const canSellOnCredit = useCan()('credit.sell')
+  const creditAllowed = cart.customerId !== null && cart.customerAllowsCredit && canSellOnCredit
+  const activeMethods = useMemo(
+    () => methods.filter((m) => m.active && (m.kind !== 'credit' || creditAllowed)),
+    [methods, creditAllowed]
+  )
+  const defaultMethod = activeMethods.find((m) => m.kind !== 'credit') ?? activeMethods[0]
 
   const [entries, setEntries] = useState<PaymentEntryDraft[]>(() => [
     {
@@ -968,6 +967,13 @@ export function PaymentDialog({
                     </Field>
                   )}
 
+                  {method?.kind === 'credit' && (
+                    <p className="text-sm text-fg-muted" role="note">
+                      <Money minor={amountMinor} /> goes on {cart.customerName}’s account, to be
+                      paid later. No money is taken now.
+                    </p>
+                  )}
+
                   {(method?.kind === 'card' || method?.kind === 'other') && (
                     <Field label="Reference / slip number (optional)">
                       <TextInput
@@ -1135,11 +1141,7 @@ export function CompletedSaleDialog({
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-          <Button
-            icon={<Printer />}
-            loading={printing}
-            onClick={() => void handlePrint()}
-          >
+          <Button icon={<Printer />} loading={printing} onClick={() => void handlePrint()}>
             {printedOnce ? 'Print again' : 'Print receipt'}
           </Button>
           <Button variant="primary" icon={<CheckCircle2 />} onClick={onDone} autoFocus>

@@ -98,29 +98,38 @@ function toReturnRefund(row: ReturnRefundRow): ReturnRefundDetail {
  * Payment methods, sale payment records and linked return refund records (M12).
  *
  * M17-04: migration 0010 adds the store's one "on account" method, of kind
- * 'credit'. Until pay on credit is built (M17-07) the counter, the payment
- * settings and expenses never see it: `listMethods` and `findMethod` leave it
- * out. The name and code lookups still find it, so no other method can take
- * its name or code.
+ * 'credit'. `listMethods` and `findMethod` leave it out unless asked
+ * (`includeCredit`): only billing uses it (M17-07); expenses, returns and the
+ * method settings never do. The name and code lookups still find it, so no
+ * other method can take its name or code.
  */
 const NOT_CREDIT = "pm.kind <> 'credit'"
 
 export class PaymentRepository extends Repository {
-  listMethods(options: { activeOnly?: boolean } = {}): PaymentMethodInfo[] {
+  listMethods(
+    options: { activeOnly?: boolean; includeCredit?: boolean } = {}
+  ): PaymentMethodInfo[] {
+    const where = [
+      ...(options.includeCredit ? [] : [NOT_CREDIT]),
+      ...(options.activeOnly ? ['pm.archived_at IS NULL'] : [])
+    ]
     return this.db
       .all<MethodRow>(
         `SELECT pm.*, ${IN_USE} AS in_use
          FROM payment_methods pm
-         WHERE ${NOT_CREDIT} ${options.activeOnly ? 'AND pm.archived_at IS NULL' : ''}
+         ${where.length > 0 ? `WHERE ${where.join(' AND ')}` : ''}
          ORDER BY pm.archived_at IS NOT NULL, pm.sort_order, pm.name COLLATE NOCASE`
       )
       .map(toMethod)
   }
 
-  findMethod(paymentMethodId: number): PaymentMethodInfo | null {
+  findMethod(
+    paymentMethodId: number,
+    options: { includeCredit?: boolean } = {}
+  ): PaymentMethodInfo | null {
     const row = this.db.get<MethodRow>(
       `SELECT pm.*, ${IN_USE} AS in_use FROM payment_methods pm
-       WHERE pm.payment_method_id = ? AND ${NOT_CREDIT}`,
+       WHERE pm.payment_method_id = ? ${options.includeCredit ? '' : `AND ${NOT_CREDIT}`}`,
       [paymentMethodId]
     )
     return row ? toMethod(row) : null

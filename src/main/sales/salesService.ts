@@ -47,6 +47,10 @@ export class SalesService {
    *    and tax components onto `sale_items` and `sale_item_taxes`.
    *  - Enforces discount limits and price-override permissions (`M10-05`).
    *  - Enforces negative-stock policy (`M14-01`, `M14-03`).
+   *  - M17-07: an "On account" payment puts that part of the bill on the
+   *    customer's account. It needs `credit.sell` and a customer allowed
+   *    credit, and is saved with the sale or not at all. The limit check is
+   *    M17-08.
    */
   checkout(actor: Actor, input: CheckoutInput): SaleDetail {
     assertCan(actor, 'sale.create')
@@ -135,6 +139,24 @@ export class SalesService {
         input.payments
       )
 
+      // M17-07: the part paid "On account" goes on the customer's account.
+      const onAccountIndex = validatedPayments.findIndex((p) => p.kind === 'credit')
+      const onAccountMinor = validatedPayments[onAccountIndex]?.amountMinor ?? 0
+      if (onAccountIndex >= 0) {
+        if (!actor.permissions.has('credit.sell')) throw forbidden('credit.sell')
+        const path = `payments.${onAccountIndex}.paymentMethodId`
+        if (customerId === null) {
+          throw invalid(path, 'Choose the customer this goes on account for')
+        }
+        const customer = sales.findCustomer(customerId)
+        if (!customer?.allowCredit) {
+          throw invalid(
+            path,
+            `${customer?.name ?? 'This customer'} is not allowed to buy on credit`
+          )
+        }
+      }
+
       inventory.assertOutflowAllowed(
         input.lines.map((line) => ({
           variantId: line.variantId,
@@ -182,6 +204,12 @@ export class SalesService {
           total: formatMoney(saved.grandTotalMinor, currency),
           ...(saved.discountMinor > 0
             ? { discount: formatMoney(saved.discountMinor, currency) }
+            : {}),
+          ...(onAccountMinor > 0
+            ? {
+                onAccount: formatMoney(onAccountMinor, currency),
+                customer: saved.customerName ?? ''
+              }
             : {})
         }
       })

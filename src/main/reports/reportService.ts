@@ -77,9 +77,11 @@ export class ReportService {
     const returns = reports.returnFigures(from, to)
     const refundsMinor = returns.reduce((sum, r) => sum + r.refundDueMinor, 0)
     const refundedTaxMinor = returns.reduce((sum, r) => sum + r.taxMinor, 0)
+    // M17-07: "On account" is money still to come, not money collected.
+    const collections = reports.collections(from, to)
     const payments = this.paymentTotals(
-      reports.collections(from, to),
-      reports.refundPayouts(from, to)
+      collections.filter((money) => money.kind !== 'credit'),
+      reports.refundPayouts(from, to).filter((money) => money.kind !== 'credit')
     )
 
     const summary: SalesSummary = {
@@ -99,7 +101,10 @@ export class ReportService {
       payments,
       collectedMinor: payments.reduce((sum, p) => sum + p.collectedMinor, 0),
       paidBackMinor: payments.reduce((sum, p) => sum + p.refundedMinor, 0),
-      netCollectedMinor: payments.reduce((sum, p) => sum + p.netMinor, 0)
+      netCollectedMinor: payments.reduce((sum, p) => sum + p.netMinor, 0),
+      soldOnCreditMinor: collections
+        .filter((money) => money.kind === 'credit')
+        .reduce((sum, money) => sum + money.amountMinor, 0)
     }
 
     // One row for every date, so a quiet day shows as zeros instead of vanishing.
