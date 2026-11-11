@@ -16,6 +16,8 @@ import type {
   CustomerReceiptListPage,
   CustomerReceiptResult,
   CustomerReceiptReversalInput,
+  CustomerStatement,
+  CustomerStatementInput,
   CustomerSummary
 } from '@shared/ipc/contract'
 import { addDays, businessDateOf, startOfBusinessDay } from '@shared/storeTime'
@@ -269,6 +271,47 @@ export class CreditService {
 
     const receipt = this.requireReceipt(receiptId)
     return { receipt, balanceMinor: this.deps.ledger.balance(receipt.customerId) }
+  }
+
+  // ---- Statement (M17-13) --------------------------------------------------
+
+  /**
+   * Every entry on the customer's account between two business dates, both
+   * included, with the balance after each line. The balance before `from` is
+   * brought forward, so the closing balance always agrees with the account.
+   */
+  getStatement(actor: Actor, input: CustomerStatementInput): CustomerStatement {
+    assertCan(actor, 'customer.view')
+    const customer = this.requireCustomer(input.customerId)
+    const timeZone = this.timeZone()
+    const to = input.to ?? businessDateOf(this.deps.clock.now(), timeZone)
+    const from = input.from ?? null
+    if (from !== null && from > to) throw invalid('to', 'The end date is before the start date')
+    const { ledger } = this.deps
+    const start = from === null ? null : startOfBusinessDay(from, timeZone)
+    const broughtForwardMinor =
+      start === null ? 0 : ledger.balanceBefore(customer.customerId, start)
+    const until = startOfBusinessDay(addDays(to, 1), timeZone)
+    const entries = ledger
+      .statementEntries(customer.customerId, start, until)
+      .map((row) => ({ ...row, date: businessDateOf(row.occurredAt, timeZone) }))
+    const totals = { soldMinor: 0, refundedMinor: 0, repaidMinor: 0, otherMinor: 0 }
+    for (const entry of entries) {
+      if (entry.of === 'sale') totals.soldMinor += entry.amountMinor
+      else if (entry.of === 'refund') totals.refundedMinor -= entry.amountMinor
+      else if (entry.of === 'repayment') totals.repaidMinor -= entry.amountMinor
+      else totals.otherMinor += entry.amountMinor
+    }
+    return {
+      customerId: customer.customerId,
+      customerName: customer.name,
+      from,
+      to,
+      broughtForwardMinor,
+      entries,
+      totals,
+      closingBalanceMinor: entries.at(-1)?.balanceMinor ?? broughtForwardMinor
+    }
   }
 
   // ---- Invoices and allocations (M17-10) -----------------------------------

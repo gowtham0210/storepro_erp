@@ -370,8 +370,9 @@ FROM customer_credit_entries e
 WHERE e.kind = 'reversal';
 
 -- The account statement: every entry with the balance after it. Entries are
--- ordered by occurred_at, then reversals after other entries of the same
--- moment, then source_table, then source_id; read them in that order.
+-- ordered by occurred_at, then reversals and voids after other entries of the
+-- same moment (so they never come before what they undo), then source_table,
+-- then source_id; read them in that order.
 CREATE VIEW v_customer_ledger AS
 SELECT
   l.customer_id,
@@ -384,7 +385,7 @@ SELECT
   l.document_number,
   sum(l.amount_minor) OVER (
     PARTITION BY l.customer_id
-    ORDER BY l.occurred_at, l.entry_type = 'reversal', l.source_table, l.source_id
+    ORDER BY l.occurred_at, l.entry_type IN ('reversal', 'void'), l.source_table, l.source_id
     ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
   ) AS balance_minor
 FROM v_customer_ledger_entries l;

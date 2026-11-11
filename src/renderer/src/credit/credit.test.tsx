@@ -387,3 +387,131 @@ describe('Pay on credit at the counter (M17-07)', () => {
     expect(methodNames(dialog)).not.toContain('On account')
   })
 })
+
+describe('Customer account screen (M17-13)', () => {
+  it('shows what is owed, unpaid invoices with their age, repayments and the statement', async () => {
+    const user = userEvent.setup()
+    serve()
+    fakeBackend.on('customers:get-credit-status', () => ({
+      customerId: 2,
+      allowCredit: true,
+      limitMinor: 5_000_00,
+      usesDefaultLimit: false,
+      balanceMinor: 1_150_00,
+      availableMinor: 3_850_00
+    }))
+    fakeBackend.on('customers:list-invoices', () => [
+      {
+        saleId: 11,
+        invoiceNumber: 'INV000011',
+        completedAt: Date.UTC(2026, 8, 1, 6, 30),
+        chargedMinor: 1_000_00,
+        returnedMinor: 0,
+        paidMinor: 350_00,
+        outstandingMinor: 650_00,
+        paymentStatus: 'part_paid',
+        overdue: true
+      }
+    ])
+    fakeBackend.on('customers:list-repayments', () => ({
+      total: 1,
+      items: [
+        {
+          customerReceiptId: 4,
+          receiptNumber: 'RCP000004',
+          customerId: 2,
+          customerName: 'Ravi Kumar',
+          receivedAt: Date.UTC(2026, 9, 15, 6, 30),
+          receivedOn: '2026-10-15',
+          paymentMethodId: 2,
+          methodName: 'UPI',
+          methodKind: 'upi',
+          amountMinor: 500_00,
+          reference: 'UPI-1',
+          note: null,
+          recordedAt: Date.UTC(2026, 9, 15, 6, 30),
+          recordedByName: 'Ravi Kumar',
+          allocatedMinor: 350_00,
+          reversed: false
+        }
+      ]
+    }))
+    fakeBackend.on('customers:get-statement', () => ({
+      customerId: 2,
+      customerName: 'Ravi Kumar',
+      from: null,
+      to: '2026-10-19',
+      broughtForwardMinor: 0,
+      entries: [
+        {
+          key: 'sales:11',
+          kind: 'sale',
+          of: 'sale',
+          occurredAt: Date.UTC(2026, 8, 1, 6, 30),
+          date: '2026-09-01',
+          documentNumber: 'INV000011',
+          saleId: 11,
+          customerReceiptId: null,
+          methodName: null,
+          reference: null,
+          note: null,
+          reversed: false,
+          amountMinor: 1_000_00,
+          balanceMinor: 1_000_00
+        },
+        {
+          key: 'customer_receipts:4',
+          kind: 'repayment',
+          of: 'repayment',
+          occurredAt: Date.UTC(2026, 9, 15, 6, 30),
+          date: '2026-10-15',
+          documentNumber: 'RCP000004',
+          saleId: null,
+          customerReceiptId: 4,
+          methodName: 'UPI',
+          reference: 'UPI-1',
+          note: null,
+          reversed: false,
+          amountMinor: -500_00,
+          balanceMinor: 500_00
+        }
+      ],
+      totals: { soldMinor: 1_000_00, refundedMinor: 0, repaidMinor: 500_00, otherMinor: 0 },
+      closingBalanceMinor: 500_00
+    }))
+    fakeBackend.authState = { status: 'signed-in', user: userWithRole('cashier') }
+    renderApp('/customers')
+
+    await user.click(await screen.findByRole('button', { name: 'Account for Ravi Kumar' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Account for Ravi Kumar' })
+    const summary = await within(dialog).findByRole('region', { name: 'Account summary' })
+    expect(summary.textContent).toBe('Owes₹1,150.00Credit limit₹5,000.00More allowed₹3,850.00')
+
+    const invoices = await within(dialog).findByRole('table', { name: 'Unpaid invoices' })
+    const invoiceRow = (await within(invoices).findByText('INV000011')).closest('tr')!
+    expect(invoiceRow.textContent).toContain('Overdue')
+    expect(invoiceRow.textContent).toMatch(/\d+ days/)
+    expect(invoiceRow.textContent).toContain('₹650.00')
+
+    const repayments = await within(dialog).findByRole('table', { name: 'Repayments' })
+    expect((await within(repayments).findByText('RCP000004')).closest('tr')!.textContent).toContain(
+      '₹150.00'
+    )
+
+    const statement = await within(dialog).findByRole('table', {
+      name: 'Account statement for Ravi Kumar'
+    })
+    const rows = within(statement).getAllByRole('row').slice(1)
+    expect(rows.map((r) => r.textContent)).toEqual([
+      '1 Sept 2026Sale INV000011 on account ₹1,000.00₹1,000.00',
+      '15 Oct 2026Repayment RCP000004 UPI UPI-1₹500.00₹500.00'
+    ])
+    expect((await axe.run(dialog)).violations).toEqual([])
+
+    // A cashier can start a reversal; a manager approves it (M17-11).
+    await user.click(
+      within(repayments).getByRole('button', { name: 'Reverse repayment RCP000004' })
+    )
+    expect(await screen.findByRole('dialog', { name: 'Reverse repayment RCP000004?' })).toBeTruthy()
+  })
+})

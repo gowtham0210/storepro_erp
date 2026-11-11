@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   History,
+  Landmark,
   Pencil,
   Plus,
   Users,
@@ -36,6 +37,7 @@ import {
   useToast,
   type Column
 } from '../components/ui'
+import { CustomerAccountDialog } from '../credit/CustomerAccountDialog'
 import { CustomerCreditDialog } from '../credit/CustomerCreditDialog'
 import { CustomerOpeningBalanceDialog } from '../credit/CustomerOpeningBalanceDialog'
 import { CustomerDialog, refreshCustomers } from '../customers/CustomerDialog'
@@ -53,9 +55,13 @@ type DialogState =
   | { kind: 'history'; customerId: number }
   | { kind: 'credit'; customer: CustomerSummary }
   | { kind: 'opening'; customer: CustomerSummary }
+  | { kind: 'account'; customer: CustomerSummary }
   | null
 
-/** M17-01, M17-03: customers, their details and what they have bought. M17-05: their credit. */
+/**
+ * M17-01, M17-03: customers, their details and what they have bought. M17-05:
+ * their credit. M17-13: their account.
+ */
 export default function CustomersPage(): React.JSX.Element {
   const can = useCan()
   const canManage = can('customer.manage')
@@ -223,6 +229,15 @@ export default function CustomersPage(): React.JSX.Element {
               Purchases
             </Button>
           )}
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<Landmark />}
+            aria-label={`Account for ${c.name}`}
+            onClick={() => setDialog({ kind: 'account', customer: c })}
+          >
+            Account
+          </Button>
           {canOverrideCredit && c.active && (
             <Button
               size="sm"
@@ -366,6 +381,9 @@ export default function CustomersPage(): React.JSX.Element {
 
       {dialog?.kind === 'edit' && (
         <CustomerDialog customer={dialog.customer} onClose={() => setDialog(null)} />
+      )}
+      {dialog?.kind === 'account' && (
+        <CustomerAccountDialog customer={dialog.customer} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === 'opening' && (
         <CustomerOpeningBalanceDialog customer={dialog.customer} onClose={() => setDialog(null)} />

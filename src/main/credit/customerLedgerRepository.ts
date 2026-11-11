@@ -2,7 +2,8 @@ import type {
   CustomerInvoice,
   CustomerInvoicePaymentStatus,
   CustomerReceiptAllocation,
-  CustomerReceiptReversal
+  CustomerReceiptReversal,
+  CustomerStatementEntry
 } from '@shared/ipc/contract'
 import type { PaymentKind } from '@shared/payments'
 import { Repository } from '../db/repository'
@@ -295,5 +296,62 @@ export class CustomerLedgerRepository extends Repository {
       approved_by_user_id: reversal.approvedByUserId,
       recorded_at: now
     })
+  }
+
+  // ---- Statement (M17-13) --------------------------------------------------
+
+  /** What the customer owed just before `before` (epoch ms). */
+  balanceBefore(customerId: number, before: number): number {
+    return (
+      this.db.get<{ balance: number }>(
+        `SELECT coalesce(sum(amount_minor), 0) AS balance FROM v_customer_ledger_entries
+         WHERE customer_id = ? AND occurred_at < ?`,
+        [customerId, before]
+      )?.balance ?? 0
+    )
+  }
+
+  /**
+   * The account lines from `from` (inclusive, or the first entry when null) up
+   * to `until` (exclusive), in statement order, with the running balance over
+   * all of the customer's entries.
+   */
+  statementEntries(
+    customerId: number,
+    from: number | null,
+    until: number
+  ): Omit<CustomerStatementEntry, 'date'>[] {
+    const rows = this.db.all<
+      Omit<CustomerStatementEntry, 'date' | 'reversed'> & { reversed: number }
+    >(
+      `SELECT l.source_table || ':' || l.source_id AS key,
+              l.entry_type AS kind, l.component AS "of", l.occurred_at AS occurredAt,
+              l.document_number AS documentNumber,
+              CASE WHEN l.source_table IN ('sales', 'sale_voids') THEN l.source_id
+                   WHEN l.source_table = 'sale_returns' THEN rt.sale_id END AS saleId,
+              coalesce(r.customer_receipt_id, e.reverses_customer_receipt_id) AS customerReceiptId,
+              m.name AS methodName, r.reference,
+              coalesce(e.reason, r.note) AS note,
+              EXISTS (
+                SELECT 1 FROM customer_credit_entries x
+                WHERE (l.source_table = 'customer_receipts'
+                       AND x.reverses_customer_receipt_id = l.source_id)
+                   OR (l.source_table = 'customer_credit_entries'
+                       AND x.reverses_customer_credit_entry_id = l.source_id)
+              ) AS reversed,
+              l.amount_minor AS amountMinor, l.balance_minor AS balanceMinor
+       FROM v_customer_ledger l
+       LEFT JOIN customer_receipts r
+         ON l.source_table = 'customer_receipts' AND r.customer_receipt_id = l.source_id
+       LEFT JOIN payment_methods m ON m.payment_method_id = r.payment_method_id
+       LEFT JOIN sale_returns rt
+         ON l.source_table = 'sale_returns' AND rt.sale_return_id = l.source_id
+       LEFT JOIN customer_credit_entries e
+         ON l.source_table = 'customer_credit_entries' AND e.customer_credit_entry_id = l.source_id
+       WHERE l.customer_id = ? AND l.occurred_at >= ? AND l.occurred_at < ?
+       ORDER BY l.occurred_at, l.entry_type IN ('reversal', 'void'), l.source_table, l.source_id`,
+      [customerId, from ?? Number.MIN_SAFE_INTEGER, until]
+    )
+    return rows.map((row) => ({ ...row, reversed: row.reversed === 1 }))
   }
 }

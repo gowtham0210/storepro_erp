@@ -70,8 +70,8 @@ button isn't shown.
 Decided 2026-10-22 for Release 1.1. Being built (tasks `M17-04` to `M17-18`): so far the database
 (`M17-04`, [`ledgers.md`](ledgers.md) §13) credit limits (`M17-05`, §7 below), opening balances (`M17-06`, §8), pay on credit at the counter
 (`M17-07`, §9), the credit limit at checkout (`M17-08`, §10), repayments (`M17-09`, §11), setting them
-against invoices (`M17-10`, §12), reversing them (`M17-11`, §13) and voids and returns on credit
-sales (`M17-12`, §14). The design is in [`ledgers.md`](ledgers.md).
+against invoices (`M17-10`, §12), reversing them (`M17-11`, §13), voids and returns on credit
+sales (`M17-12`, §14) and the account screen (`M17-13`, §15). The design is in [`ledgers.md`](ledgers.md).
 
 - **Who:** only customers marked **Allow credit**. Walk-in sales stay cash, UPI or card.
 - **Limit:** each such customer has a **credit limit**. A sale that would take their balance above
@@ -216,7 +216,7 @@ sales (`M17-12`, §14). The design is in [`ledgers.md`](ledgers.md).
   the invoices it had settled and the balance after.
 - **Other entries:** an opening balance is corrected by removing it (§8). The app does not create
   adjustments yet, so there are no other credit entries to reverse.
-- **Channel:** `customers:reverse-repayment`. The screen comes with the account screen (`M17-13`).
+- **Channel:** `customers:reverse-repayment`. On screen: **Reverse** in the account screen (§15).
 
 ## 14. Voids and returns on credit sales (M17-12)
 
@@ -234,3 +234,21 @@ sales (`M17-12`, §14). The design is in [`ledgers.md`](ledgers.md).
   the account. On a cash sale nothing goes to the account (store credit is `M16-10`).
 - The return receipt says **Credited to account** for that part. It is not money paid back: the
   sales report counts it in refunds but not in **Paid back**.
+
+## 15. The customer account screen (M17-13)
+
+- **Where:** **Account** on each row of **Customers**, for anyone who can see customers.
+- **Summary:** what they owe (or the credit held for them), their credit limit (their own, the
+  store default, or no credit) and how much more is allowed.
+- **Unpaid invoices:** each credit invoice with something still owed, oldest first: its date, how
+  many days old it is, what it put on account and what is still owed, with **Overdue** once it is
+  older than the store's overdue days.
+- **Repayments:** newest first, with method and reference, what stays on account, and **Reverse**
+  for a repayment entered by mistake (§13; a cashier is asked for a manager's approval).
+- **Account statement:** every entry between two dates (from the first entry when **From** is
+  empty) with the balance after it: opening balance, sales on account, voids, returns credited to
+  the account, repayments and reversals. The balance before the first date is brought forward, so
+  the closing balance always agrees with the account. A void or reversal never shows before what
+  it undoes.
+- **Channel:** `customers:get-statement` (`customerId`, optional `from` and `to`). Printing the
+  statement is `M17-15`.

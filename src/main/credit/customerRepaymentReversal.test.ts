@@ -95,7 +95,7 @@ describe('CreditService: reversing a customer repayment (M17-11)', () => {
       getDb().all(
         `SELECT entry_type, component, document_number, amount_minor FROM v_customer_ledger
          WHERE customer_id = ? AND component = 'repayment'
-         ORDER BY occurred_at, entry_type = 'reversal', source_table, source_id`,
+         ORDER BY occurred_at, entry_type IN ('reversal', 'void'), source_table, source_id`,
         [meena]
       )
     ).toEqual([

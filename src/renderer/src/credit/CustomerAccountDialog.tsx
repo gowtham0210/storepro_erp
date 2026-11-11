@@ -1,0 +1,460 @@
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { FileText, Undo2 } from 'lucide-react'
+import { useState } from 'react'
+import type {
+  CustomerInvoice,
+  CustomerReceipt,
+  CustomerStatementEntry,
+  CustomerStatementInput,
+  CustomerSummary
+} from '@shared/ipc/contract'
+import { businessDateOf, isBusinessDate } from '@shared/storeTime'
+import { formatBusinessDate } from '@shared/supplierDocuments'
+import { useCan } from '../auth/permissions'
+import {
+  Alert,
+  Badge,
+  Button,
+  DataTable,
+  Dialog,
+  EmptyState,
+  Field,
+  Money,
+  Spinner,
+  TextInput,
+  type Column
+} from '../components/ui'
+import { invoke } from '../ipc/client'
+import { describeError } from '../lib/describeError'
+import { useBusinessToday } from '../lib/useBusinessToday'
+import { useStoreTimeZone } from '../store/storeContext'
+import { ReverseRepaymentDialog } from './ReverseRepaymentDialog'
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/** Whole days from one business date to another. */
+function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS)
+}
+
+const KIND_LABELS: Record<CustomerStatementEntry['of'], string> = {
+  opening: 'Opening balance',
+  adjustment: 'Adjustment',
+  sale: 'Sale',
+  refund: 'Return',
+  repayment: 'Repayment'
+}
+
+/** How an account line reads: "Sale INV000012 on account", "Repayment RCP000003". */
+export function describeAccountEntry(entry: CustomerStatementEntry): {
+  title: string
+  detail: string | null
+} {
+  const number = entry.documentNumber ? ` ${entry.documentNumber}` : ''
+  switch (entry.kind) {
+    case 'sale':
+      return { title: `Sale${number} on account`, detail: null }
+    case 'void':
+      return { title: `Sale${number} voided`, detail: null }
+    case 'refund':
+      return { title: `Return${number} credited to account`, detail: null }
+    case 'repayment':
+      return {
+        title: `Repayment${number}`,
+        detail:
+          [[entry.methodName, entry.reference].filter(Boolean).join(' '), entry.note]
+            .filter(Boolean)
+            .join(' · ') || null
+      }
+    case 'reversal':
+      return { title: `${KIND_LABELS[entry.of]}${number} reversed`, detail: entry.note }
+    default:
+      return { title: KIND_LABELS[entry.of], detail: entry.note }
+  }
+}
+
+/** What is owed reads as a plain amount; credit held for the customer says so. */
+function Balance({ minor }: { minor: number }): React.JSX.Element {
+  if (minor >= 0) return <Money minor={minor} />
+  return (
+    <span className="whitespace-nowrap">
+      <Money minor={-minor} /> <span className="text-sm text-fg-muted">credit held</span>
+    </span>
+  )
+}
+
+/**
+ * M17-13: a customer's account: what they owe against their limit, the
+ * invoices still unpaid and how old they are, their repayments, and every
+ * entry with the running balance for a range of dates.
+ */
+export function CustomerAccountDialog({
+  customer,
+  onClose
+}: {
+  customer: CustomerSummary
+  onClose: () => void
+}): React.JSX.Element {
+  const customerId = customer.customerId
+  const status = useQuery({
+    queryKey: ['customers:get-credit-status', customerId],
+    queryFn: () => invoke('customers:get-credit-status', { customerId })
+  })
+
+  return (
+    <Dialog
+      open
+      size="lg"
+      onClose={onClose}
+      title={`Account for ${customer.name}`}
+      description="What they owe, the invoices still unpaid, their repayments and every entry on the account."
+      footer={
+        <Button variant="primary" onClick={onClose}>
+          Close
+        </Button>
+      }
+    >
+      <div className="space-y-6">
+        {status.error ? (
+          <Alert tone="danger">{describeError(status.error).message}</Alert>
+        ) : !status.data ? (
+          <Spinner label="Loading" />
+        ) : (
+          <section aria-label="Account summary">
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-1 rounded-md border border-border p-3 sm:grid-cols-3">
+              <div>
+                <dt className="text-sm text-fg-muted">
+                  {status.data.balanceMinor < 0 ? 'Credit held for them' : 'Owes'}
+                </dt>
+                <dd className="font-medium">
+                  <Money minor={Math.abs(status.data.balanceMinor)} />
+                </dd>
+              </div>
+              <div>
+                <dt className="text-sm text-fg-muted">Credit limit</dt>
+                <dd>
+                  {!status.data.allowCredit ? (
+                    'No credit'
+                  ) : status.data.limitMinor === null ? (
+                    '–'
+                  ) : (
+                    <>
+                      <Money minor={status.data.limitMinor} />
+                      {status.data.usesDefaultLimit && (
+                        <span className="text-sm text-fg-muted"> default</span>
+                      )}
+                    </>
+                  )}
+                </dd>
+              </div>
+              {status.data.allowCredit && status.data.availableMinor !== null && (
+                <div>
+                  <dt className="text-sm text-fg-muted">More allowed</dt>
+                  <dd>
+                    <Money minor={status.data.availableMinor} />
+                  </dd>
+                </div>
+              )}
+            </dl>
+          </section>
+        )}
+        <UnpaidInvoices customerId={customerId} />
+        <Repayments customerId={customerId} customerName={customer.name} />
+        <Statement customerId={customerId} customerName={customer.name} />
+      </div>
+    </Dialog>
+  )
+}
+
+function UnpaidInvoices({ customerId }: { customerId: number }): React.JSX.Element {
+  const timeZone = useStoreTimeZone()
+  const today = useBusinessToday(timeZone)
+  const invoices = useQuery({
+    queryKey: ['customers:list-invoices', { customerId }],
+    queryFn: () => invoke('customers:list-invoices', { customerId })
+  })
+  const columns: Column<CustomerInvoice>[] = [
+    {
+      id: 'date',
+      header: 'Date',
+      cell: (i) => formatBusinessDate(businessDateOf(i.completedAt, timeZone))
+    },
+    {
+      id: 'invoice',
+      header: 'Invoice',
+      cell: (i) => (
+        <span>
+          <span className="font-mono">{i.invoiceNumber}</span>{' '}
+          {i.overdue && <Badge tone="danger">Overdue</Badge>}
+        </span>
+      )
+    },
+    {
+      id: 'age',
+      header: 'Age',
+      align: 'right',
+      cell: (i) => {
+        const days = daysBetween(businessDateOf(i.completedAt, timeZone), today)
+        return days === 0 ? 'Today' : days === 1 ? '1 day' : `${days} days`
+      }
+    },
+    {
+      id: 'charged',
+      header: 'On account',
+      align: 'right',
+      cell: (i) => <Money minor={i.chargedMinor} />
+    },
+    {
+      id: 'outstanding',
+      header: 'Still owed',
+      align: 'right',
+      cell: (i) => <Money minor={i.outstandingMinor} className="font-medium" />
+    }
+  ]
+  return (
+    <section aria-labelledby="unpaid-invoices">
+      <h3 id="unpaid-invoices" className="mb-2 font-medium">
+        Unpaid invoices
+      </h3>
+      {invoices.error ? (
+        <Alert tone="danger">{describeError(invoices.error).message}</Alert>
+      ) : (
+        <DataTable
+          caption="Unpaid invoices"
+          columns={columns}
+          rows={invoices.data ?? []}
+          getRowId={(i) => i.saleId}
+          loading={invoices.isPending}
+          empty={<EmptyState title="No unpaid invoices" />}
+        />
+      )}
+    </section>
+  )
+}
+
+function Repayments({
+  customerId,
+  customerName
+}: {
+  customerId: number
+  customerName: string
+}): React.JSX.Element {
+  const can = useCan()
+  // credit.override reverses directly; someone with credit.collect asks a manager (M17-11).
+  const canReverse = can('credit.override') || can('credit.collect')
+  const [reversing, setReversing] = useState<CustomerReceipt | null>(null)
+  const repayments = useQuery({
+    queryKey: ['customers:list-repayments', { customerId }],
+    queryFn: () => invoke('customers:list-repayments', { customerId, limit: 200 })
+  })
+  const columns: Column<CustomerReceipt>[] = [
+    { id: 'date', header: 'Date', cell: (r) => formatBusinessDate(r.receivedOn) },
+    {
+      id: 'number',
+      header: 'Repayment',
+      cell: (r) => (
+        <div>
+          <span className="font-mono">{r.receiptNumber}</span>{' '}
+          {r.reversed && <Badge>Reversed</Badge>}
+          <div className="text-sm text-fg-muted">
+            {[r.methodName, r.reference].filter(Boolean).join(' ')}
+          </div>
+        </div>
+      )
+    },
+    {
+      id: 'amount',
+      header: 'Amount',
+      align: 'right',
+      cell: (r) => <Money minor={r.amountMinor} />
+    },
+    {
+      id: 'onAccount',
+      header: 'On account',
+      align: 'right',
+      cell: (r) =>
+        r.reversed ? (
+          <span className="text-fg-muted">–</span>
+        ) : (
+          <Money minor={r.amountMinor - r.allocatedMinor} />
+        )
+    },
+    ...(canReverse
+      ? [
+          {
+            id: 'actions',
+            header: 'Actions',
+            align: 'right' as const,
+            cell: (r: CustomerReceipt) =>
+              r.reversed ? null : (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon={<Undo2 />}
+                  aria-label={`Reverse repayment ${r.receiptNumber}`}
+                  onClick={() => setReversing(r)}
+                >
+                  Reverse
+                </Button>
+              )
+          }
+        ]
+      : [])
+  ]
+  return (
+    <section aria-labelledby="repayments">
+      <h3 id="repayments" className="mb-2 font-medium">
+        Repayments
+      </h3>
+      {repayments.error ? (
+        <Alert tone="danger">{describeError(repayments.error).message}</Alert>
+      ) : (
+        <DataTable
+          caption="Repayments"
+          columns={columns}
+          rows={repayments.data?.items ?? []}
+          getRowId={(r) => r.customerReceiptId}
+          loading={repayments.isPending}
+          empty={<EmptyState title="No repayments yet" />}
+        />
+      )}
+      {reversing && (
+        <ReverseRepaymentDialog
+          customerReceiptId={reversing.customerReceiptId}
+          receiptNumber={reversing.receiptNumber}
+          customerName={customerName}
+          amountMinor={reversing.amountMinor}
+          onClose={() => setReversing(null)}
+        />
+      )}
+    </section>
+  )
+}
+
+function Statement({
+  customerId,
+  customerName
+}: {
+  customerId: number
+  customerName: string
+}): React.JSX.Element {
+  const timeZone = useStoreTimeZone()
+  const [today] = useState(() => businessDateOf(Date.now(), timeZone))
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState(today)
+  const fromValid = from === '' || isBusinessDate(from)
+  const toValid = to === '' || isBusinessDate(to)
+  const rangeError =
+    fromValid && toValid && from !== '' && to !== '' && from > to
+      ? 'The end date is before the start date'
+      : null
+  const ready = fromValid && toValid && rangeError === null
+  const input: CustomerStatementInput = {
+    customerId,
+    ...(from ? { from } : {}),
+    ...(to ? { to } : {})
+  }
+  const statement = useQuery({
+    queryKey: ['customers:get-statement', input],
+    queryFn: () => invoke('customers:get-statement', input),
+    enabled: ready,
+    placeholderData: keepPreviousData
+  })
+  const data = statement.data
+
+  const columns: Column<CustomerStatementEntry>[] = [
+    {
+      id: 'date',
+      header: 'Date',
+      cell: (e) => <span className="whitespace-nowrap">{formatBusinessDate(e.date)}</span>
+    },
+    {
+      id: 'entry',
+      header: 'Entry',
+      cell: (e) => {
+        const { title, detail } = describeAccountEntry(e)
+        return (
+          <div>
+            <span className="font-medium">{title}</span> {e.reversed && <Badge>Reversed</Badge>}
+            {detail && <div className="text-sm text-fg-muted">{detail}</div>}
+          </div>
+        )
+      }
+    },
+    {
+      id: 'more',
+      header: 'Owes more',
+      align: 'right',
+      cell: (e) => (e.amountMinor > 0 ? <Money minor={e.amountMinor} /> : null)
+    },
+    {
+      id: 'less',
+      header: 'Owes less',
+      align: 'right',
+      cell: (e) => (e.amountMinor < 0 ? <Money minor={-e.amountMinor} /> : null)
+    },
+    {
+      id: 'balance',
+      header: 'Balance',
+      align: 'right',
+      cell: (e) => <Balance minor={e.balanceMinor} />
+    }
+  ]
+
+  return (
+    <section aria-labelledby="account-statement">
+      <h3 id="account-statement" className="mb-2 font-medium">
+        Account statement
+      </h3>
+      <form
+        aria-label="Statement dates"
+        onSubmit={(event) => event.preventDefault()}
+        className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2"
+      >
+        <Field
+          label="From"
+          hint="Leave empty to start from the first entry"
+          error={fromValid ? undefined : 'Enter a real date'}
+        >
+          <TextInput
+            type="date"
+            value={from}
+            max={today}
+            onChange={(e) => setFrom(e.target.value)}
+          />
+        </Field>
+        <Field label="To" error={toValid ? (rangeError ?? undefined) : 'Enter a real date'}>
+          <TextInput type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+        </Field>
+      </form>
+      {statement.error ? (
+        <Alert tone="danger">{describeError(statement.error).message}</Alert>
+      ) : (
+        <>
+          {data && (
+            <p className="mb-2 text-sm text-fg-muted">
+              {data.from ? `Before ${formatBusinessDate(data.from)}: ` : 'Starting balance: '}
+              <Balance minor={data.broughtForwardMinor} />
+              {' · '}At the end of {formatBusinessDate(data.to)}:{' '}
+              <Balance minor={data.closingBalanceMinor} />
+            </p>
+          )}
+          <DataTable
+            caption={`Account statement for ${customerName}`}
+            columns={columns}
+            rows={data?.entries ?? []}
+            getRowId={(e) => e.key}
+            loading={statement.isPending && ready}
+            empty={
+              <EmptyState
+                icon={<FileText />}
+                title="Nothing in these dates"
+                description="No sales on account, repayments or other entries for this customer between these dates."
+              />
+            }
+          />
+        </>
+      )}
+    </section>
+  )
+}

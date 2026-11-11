@@ -62,6 +62,9 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
   and puts its repayments back on account; a return goes back on the account first, up to what the
   invoice still owes, and only the rest is paid in money. The return receipt says "Credited to
   account".
+- Customer account screen (`M17-13`): **Account** on each customer shows what they owe against
+  their limit, unpaid invoices with their age, repayments (with **Reverse**), and the account
+  statement for a range of dates.
 - Customer opening balance (`M17-06`): enter what a customer already owed at go-live, once, from
   **Customers**. Remove it with a reason to correct it.
 

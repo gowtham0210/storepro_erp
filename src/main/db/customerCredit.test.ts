@@ -240,7 +240,7 @@ describe('customer credit schema (M17-04)', () => {
         db.all(
           `SELECT entry_type, document_number, amount_minor, balance_minor FROM v_customer_ledger
            WHERE customer_id = ?
-           ORDER BY occurred_at, entry_type = 'reversal', source_table, source_id`,
+           ORDER BY occurred_at, entry_type IN ('reversal', 'void'), source_table, source_id`,
           [meena]
         )
       ).toEqual([

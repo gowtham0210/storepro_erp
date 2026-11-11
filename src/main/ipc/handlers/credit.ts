@@ -10,7 +10,8 @@ import {
   customerReceiptIdSchema,
   customerReceiptListFilterSchema,
   customerReceiptReversalSchema,
-  customerReceiptSchema
+  customerReceiptSchema,
+  customerStatementSchema
 } from '@shared/schemas/credit'
 import type { CreditService } from '../../credit/creditService'
 import type { HandlerDefinition } from '../serviceHost'
@@ -18,6 +19,7 @@ import type { HandlerDefinition } from '../serviceHost'
 type Channel =
   | 'customers:set-credit'
   | 'customers:get-credit-status'
+  | 'customers:get-statement'
   | 'customers:record-repayment'
   | 'customers:list-repayments'
   | 'customers:get-repayment'
@@ -46,6 +48,11 @@ export function createCreditHandlers(credit: CreditService): {
       access: 'customer.view',
       input: customerIdSchema,
       handle: (input, { actor }) => credit.getCreditStatus(actor, input)
+    },
+    'customers:get-statement': {
+      access: 'customer.view',
+      input: customerStatementSchema,
+      handle: (input, { actor }) => credit.getStatement(actor, input)
     },
     'customers:record-repayment': {
       access: 'credit.collect',

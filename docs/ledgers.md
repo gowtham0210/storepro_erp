@@ -230,5 +230,6 @@ Points that differ from, or add detail to, the sections above:
   on the account. Anything more is credit on the account (a negative balance), not on the invoice.
 - **A reversal stores no amount.** It names the repayment or entry it reverses, and the view works
   out the opposite amount. A reversed repayment keeps its allocations, but they stop counting.
-- **Statement order** is the same as the supplier account: `occurred_at`, then reversals after
-  other entries of the same moment, then `source_table`, then `source_id`.
+- **Statement order** is like the supplier account: `occurred_at`, then reversals **and voids**
+  after other entries of the same moment (so they never come before what they undo), then
+  `source_table`, then `source_id`.

@@ -1536,6 +1536,52 @@ export interface CustomerReceiptListPage {
   total: number
 }
 
+/** M17-13: what a line on the customer's account statement is. */
+export type CustomerStatementEntryKind =
+  'opening' | 'adjustment' | 'sale' | 'void' | 'refund' | 'repayment' | 'reversal'
+
+/** One line of the customer's account, with the balance after it. */
+export interface CustomerStatementEntry {
+  key: string
+  kind: CustomerStatementEntryKind
+  /** Which total it belongs to: a void counts under 'sale', a reversal under what it undoes. */
+  of: 'opening' | 'adjustment' | 'sale' | 'refund' | 'repayment'
+  occurredAt: number
+  date: string
+  /** Invoice, return or repayment number; null for an opening balance or adjustment. */
+  documentNumber: string | null
+  saleId: number | null
+  customerReceiptId: number | null
+  /** How a repayment was made. */
+  methodName: string | null
+  reference: string | null
+  /** The reason for a reversal or adjustment, or a repayment's note. */
+  note: string | null
+  /** True when a later line takes this one back. */
+  reversed: boolean
+  /** Positive: the customer owes more. */
+  amountMinor: number
+  balanceMinor: number
+}
+
+export interface CustomerStatementInput {
+  customerId: number
+  from?: string | undefined
+  to?: string | undefined
+}
+
+export interface CustomerStatement {
+  customerId: number
+  customerName: string
+  from: string | null
+  to: string
+  broughtForwardMinor: number
+  entries: CustomerStatementEntry[]
+  /** closing = broughtForward + sold − refunded − repaid + other, each net of reversals. */
+  totals: { soldMinor: number; refundedMinor: number; repaidMinor: number; otherMinor: number }
+  closingBalanceMinor: number
+}
+
 /** M17-08: what a customer owes against what they may owe. */
 export interface CustomerCreditStatus {
   customerId: number
@@ -2328,6 +2374,7 @@ export interface IpcContract {
     input: CustomerReceiptReversalInput
     output: CustomerReceiptResult
   }
+  'customers:get-statement': { input: CustomerStatementInput; output: CustomerStatement }
   'customers:get-credit-status': {
     input: { customerId: number }
     output: CustomerCreditStatus
@@ -2515,6 +2562,7 @@ const channelRegistry: Record<IpcChannel, true> = {
   'customers:set-repayment-allocations': true,
   'customers:reverse-repayment': true,
   'customers:get-credit-status': true,
+  'customers:get-statement': true,
   'customers:get-opening-balance': true,
   'customers:set-opening-balance': true,
   'customers:reverse-opening-balance': true,

@@ -124,7 +124,7 @@ describe('CreditService: customer opening balance (M17-06)', () => {
     expect(
       getDb().all(
         `SELECT entry_type, component, amount_minor, balance_minor FROM v_customer_ledger
-         WHERE customer_id = ? ORDER BY occurred_at, entry_type = 'reversal', source_table, source_id`,
+         WHERE customer_id = ? ORDER BY occurred_at, entry_type IN ('reversal', 'void'), source_table, source_id`,
         [customerId]
       )
     ).toEqual([

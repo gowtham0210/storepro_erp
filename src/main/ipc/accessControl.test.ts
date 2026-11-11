@@ -277,6 +277,7 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
   'customers:set-credit': [{ customerId: 1, allowCredit: true, creditLimitMinor: 500000 }],
   'customers:get-opening-balance': [{ customerId: 1 }],
   'customers:get-credit-status': [{ customerId: 1 }],
+  'customers:get-statement': [{ customerId: 1 }],
   'customers:record-repayment': [
     {
       requestKey: 'rcp-1',

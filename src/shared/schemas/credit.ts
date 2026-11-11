@@ -148,3 +148,21 @@ export const customerReceiptReversalSchema = z.object({
   reason: requiredText('a reason', 200),
   overrideId
 })
+
+const statementDate = z
+  .string()
+  .trim()
+  .refine((value) => isBusinessDate(value), 'Enter a real date')
+
+/** M17-13: a customer's account for a range of business dates, both ends included. */
+export const customerStatementSchema = z
+  .object({ customerId: id, from: statementDate.optional(), to: statementDate.optional() })
+  .superRefine((range, ctx) => {
+    if (range.from !== undefined && range.to !== undefined && range.from > range.to) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['to'],
+        message: 'The end date is before the start date'
+      })
+    }
+  })
