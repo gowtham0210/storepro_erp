@@ -19,6 +19,7 @@ import {
 import { invoke } from '../ipc/client'
 import { describeError, fieldErrorsFrom } from '../lib/describeError'
 import { useStoreTimeZone } from '../store/storeContext'
+import { refreshSupplierDues } from './refresh'
 
 function formatDate(date: string): string {
   return new Date(`${date}T00:00:00Z`).toLocaleDateString('en-IN', {
@@ -68,14 +69,14 @@ export function SupplierOpeningBalanceDialog({
   )
 }
 
+/** The opening balance itself, and everything that shows the account (the list, the statement). */
 function useRefresh(): () => Promise<void> {
   const queryClient = useQueryClient()
   return async () => {
-    await Promise.all(
-      ['suppliers:get-opening-balance', 'suppliers:list'].map((key) =>
-        queryClient.invalidateQueries({ queryKey: [key] })
-      )
-    )
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['suppliers:get-opening-balance'] }),
+      refreshSupplierDues(queryClient)
+    ])
   }
 }
 

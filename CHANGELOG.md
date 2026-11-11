@@ -33,6 +33,9 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
   and how much is overdue, with a filter for both. **Pay** records a payment and sets it against
   the bills you tick, oldest first. **Reverse** on a payment line of the statement undoes it, with
   a manager's approval when needed.
+- Printing for supplier dues (`M15-18`): a payment voucher for the supplier to sign (from the
+  **Pay** dialog or the statement), and the supplier statement, on the receipt printer's 58 mm or
+  80 mm roll. Each voucher print is audited.
 
 ### Changed
 

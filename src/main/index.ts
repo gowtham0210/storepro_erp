@@ -381,7 +381,8 @@ function createServices(
     ledger: new SupplierLedgerRepository(db, clock),
     store: storeRepository,
     audit,
-    clock
+    clock,
+    printing
   })
   const expenses = new ExpenseService({
     db,

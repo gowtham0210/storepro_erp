@@ -1,13 +1,13 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { FileText, Undo2 } from 'lucide-react'
+import { FileText, Printer, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import type {
   SupplierStatementEntry,
   SupplierStatementInput,
   SupplierSummary
 } from '@shared/ipc/contract'
-import { SUPPLIER_PAYMENT_METHOD_LABELS } from '@shared/schemas/purchasing'
 import { businessDateOf, isBusinessDate } from '@shared/storeTime'
+import { describeStatementEntry, formatBusinessDate } from '@shared/supplierDocuments'
 import {
   Alert,
   Badge,
@@ -18,6 +18,7 @@ import {
   Field,
   Money,
   TextInput,
+  useToast,
   type Column
 } from '../components/ui'
 import { useCan } from '../auth/permissions'
@@ -25,47 +26,6 @@ import { invoke } from '../ipc/client'
 import { ReversePaymentDialog } from './ReversePaymentDialog'
 import { describeError } from '../lib/describeError'
 import { useStoreTimeZone } from '../store/storeContext'
-
-function formatDate(date: string): string {
-  return new Date(`${date}T00:00:00Z`).toLocaleDateString('en-IN', {
-    timeZone: 'UTC',
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric'
-  })
-}
-
-const KIND_LABELS: Record<SupplierStatementEntry['of'], string> = {
-  opening: 'Opening balance',
-  adjustment: 'Adjustment',
-  bill: 'Bill',
-  payment: 'Payment',
-  credit_note: 'Credit note'
-}
-
-/** "Bill GRN000012", "Payment PV000003", "Opening balance". */
-function nameOf(entry: SupplierStatementEntry): string {
-  const label = KIND_LABELS[entry.of]
-  return entry.documentNumber ? `${label} ${entry.documentNumber}` : label
-}
-
-function describeEntry(entry: SupplierStatementEntry): { title: string; detail: string | null } {
-  if (entry.kind === 'reversal') {
-    return { title: `${nameOf(entry)} reversed`, detail: entry.note }
-  }
-  const details: string[] = []
-  if (entry.kind === 'bill' && entry.reference) details.push(`Supplier bill ${entry.reference}`)
-  if (entry.kind === 'payment' && entry.method) {
-    details.push(
-      [SUPPLIER_PAYMENT_METHOD_LABELS[entry.method], entry.reference].filter(Boolean).join(' ')
-    )
-  }
-  if (entry.kind === 'credit_note' && entry.reference) {
-    details.push(`Supplier ref. ${entry.reference}`)
-  }
-  if (entry.note) details.push(entry.note)
-  return { title: nameOf(entry), detail: details.length > 0 ? details.join(' · ') : null }
-}
 
 /** What is owed reads as a plain amount; an advance says so, never a minus sign. */
 function Balance({ minor }: { minor: number }): React.JSX.Element {
@@ -97,6 +57,21 @@ export function SupplierStatementDialog({
   // supplier.pay reverses directly; an inventory operator asks a manager (M15-12).
   const canReverse = can('supplier.pay') || can('supplier.manage')
   const [reversing, setReversing] = useState<SupplierStatementEntry | null>(null)
+  const toast = useToast()
+  const [printing, setPrinting] = useState<string | null>(null)
+
+  /** M15-18: printing never changes the account, so a failure only needs saying. */
+  const print = async (job: string, run: () => Promise<unknown>, done: string): Promise<void> => {
+    setPrinting(job)
+    try {
+      await run()
+      toast.success(done)
+    } catch (failure) {
+      toast.error(`Could not print: ${describeError(failure).message}`)
+    } finally {
+      setPrinting(null)
+    }
+  }
 
   const fromValid = from === '' || isBusinessDate(from)
   const toValid = to === '' || isBusinessDate(to)
@@ -123,13 +98,13 @@ export function SupplierStatementDialog({
     {
       id: 'date',
       header: 'Date',
-      cell: (e) => <span className="whitespace-nowrap">{formatDate(e.date)}</span>
+      cell: (e) => <span className="whitespace-nowrap">{formatBusinessDate(e.date)}</span>
     },
     {
       id: 'entry',
       header: 'Entry',
       cell: (e) => {
-        const { title, detail } = describeEntry(e)
+        const { title, detail } = describeStatementEntry(e)
         return (
           <div>
             <span className="font-medium">{title}</span> {e.reversed && <Badge>Reversed</Badge>}
@@ -156,44 +131,70 @@ export function SupplierStatementDialog({
       align: 'right',
       cell: (e) => <Balance minor={e.balanceMinor} />
     },
-    ...(canReverse
-      ? [
-          {
-            id: 'actions',
-            header: 'Actions',
-            align: 'right' as const,
-            cell: (e: SupplierStatementEntry) =>
-              e.kind === 'payment' && !e.reversed && e.supplierPaymentId !== null ? (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  icon={<Undo2 />}
-                  aria-label={`Reverse payment ${e.documentNumber ?? ''}`}
-                  onClick={() => setReversing(e)}
-                >
-                  Reverse
-                </Button>
-              ) : null
-          }
-        ]
-      : [])
+    {
+      id: 'actions',
+      header: 'Actions',
+      align: 'right',
+      cell: (e) => {
+        const paymentId = e.kind === 'payment' ? e.supplierPaymentId : null
+        if (paymentId === null) return null
+        const job = `voucher-${paymentId}`
+        return (
+          <span className="inline-flex gap-1">
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<Printer />}
+              aria-label={`Print voucher ${e.documentNumber ?? ''}`}
+              loading={printing === job}
+              onClick={() =>
+                void print(
+                  job,
+                  () => invoke('suppliers:print-payment-voucher', { supplierPaymentId: paymentId }),
+                  `Voucher ${e.documentNumber ?? ''} sent to the printer.`
+                )
+              }
+            >
+              Voucher
+            </Button>
+            {canReverse && !e.reversed && (
+              <Button
+                size="sm"
+                variant="ghost"
+                icon={<Undo2 />}
+                aria-label={`Reverse payment ${e.documentNumber ?? ''}`}
+                onClick={() => setReversing(e)}
+              >
+                Reverse
+              </Button>
+            )}
+          </span>
+        )
+      }
+    }
   ]
 
   const summary = data && [
     {
-      label: data.from ? `Balance on ${formatDate(data.from)}` : 'Starting balance',
+      id: 'start',
+      label: data.from ? `Balance before ${formatBusinessDate(data.from)}` : 'Starting balance',
       minor: data.broughtForwardMinor,
       balance: true
     },
-    { label: 'Bills', minor: data.totals.billedMinor },
-    { label: 'Payments', minor: data.totals.paidMinor },
+    { id: 'bills', label: 'Bills', minor: data.totals.billedMinor },
+    { id: 'payments', label: 'Payments', minor: data.totals.paidMinor },
     ...(data.totals.creditedMinor !== 0
-      ? [{ label: 'Credit notes', minor: data.totals.creditedMinor }]
+      ? [{ id: 'credit-notes', label: 'Credit notes', minor: data.totals.creditedMinor }]
       : []),
     ...(data.totals.otherMinor !== 0
-      ? [{ label: 'Opening balance and adjustments', minor: data.totals.otherMinor }]
+      ? [{ id: 'other', label: 'Opening balance and adjustments', minor: data.totals.otherMinor }]
       : []),
-    { label: `Balance on ${formatDate(data.to)}`, minor: data.closingBalanceMinor, balance: true }
+    {
+      id: 'end',
+      label: `Balance at the end of ${formatBusinessDate(data.to)}`,
+      minor: data.closingBalanceMinor,
+      balance: true
+    }
   ]
 
   return (
@@ -204,7 +205,27 @@ export function SupplierStatementDialog({
         onClose={onClose}
         title={`Statement for ${supplier.name}`}
         description="Bills, payments and other entries, with what you owe after each one."
-        footer={<Button onClick={onClose}>Close</Button>}
+        footer={
+          <>
+            <Button
+              icon={<Printer />}
+              disabled={!ready || !data}
+              loading={printing === 'statement'}
+              onClick={() =>
+                void print(
+                  'statement',
+                  () => invoke('suppliers:print-statement', input),
+                  'Statement sent to the printer.'
+                )
+              }
+            >
+              Print statement
+            </Button>
+            <Button variant="primary" onClick={onClose}>
+              Close
+            </Button>
+          </>
+        }
       >
         <form
           aria-label="Statement dates"
@@ -238,7 +259,7 @@ export function SupplierStatementDialog({
               <section aria-label="Statement summary" className="mb-4">
                 <dl className="grid grid-cols-2 gap-x-6 gap-y-1 rounded-md border border-border p-3 sm:grid-cols-3">
                   {summary.map((item) => (
-                    <div key={item.label}>
+                    <div key={item.id}>
                       <dt className="text-sm text-fg-muted">{item.label}</dt>
                       <dd className={item.balance ? 'font-medium' : undefined}>
                         {item.balance ? (

@@ -203,6 +203,8 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
   'suppliers:set-payment-allocations': [{ supplierPaymentId: 1, allocations: [] }],
   'suppliers:reverse-payment': [{ supplierPaymentId: 1, reason: 'Entered twice' }],
   'suppliers:get-statement': [{ supplierId: 1 }],
+  'suppliers:print-payment-voucher': [{ supplierPaymentId: 1 }],
+  'suppliers:print-statement': [{ supplierId: 1 }],
   'purchases:list-orders': [{}],
   'purchases:get-order': [{ purchaseOrderId: 1 }],
   'purchases:save-order': [

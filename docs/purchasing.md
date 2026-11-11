@@ -237,8 +237,9 @@ It is never edited or deleted.
   store owes. The payment's bills show as unpaid or part-paid again: its allocations stay on
   record but no longer count. The payment stays in the list and the statement, marked reversed,
   with the reversal beside it.
-- **Once only.** A reversed payment can't be reversed again or set against bills. To correct a
-  wrong amount, reverse it and record the right payment.
+- **Once only.** A reversed payment can't be reversed again, and its bills can't be changed, not
+  even cleared, so the record of what it paid stays as it was. To correct a wrong amount, reverse
+  it and record the right payment.
 - **A reason is required.** It is kept with the reversal and in the audit log.
 - **Who:** anyone with `supplier.pay` (administrators and managers). Someone without it, such as
   an inventory operator, can ask a manager to approve it for that one request (the manager
@@ -304,3 +305,24 @@ It is never edited or deleted.
 - **Reverse:** on each payment line of the statement (§14) that is not reversed. It needs a
   reason. Managers and administrators reverse directly; an inventory operator is asked for a
   manager's approval (§12).
+
+## 16. Printing the voucher and the statement (M15-18)
+
+- **Payment voucher:** **Voucher** on any payment line of the statement, or **Print a payment
+  voucher** in the **Pay** dialog (ticked by default; it prints right after the payment is saved).
+  It shows the voucher number and date, who was paid and how, the amount, the bills it settles and
+  what stays on account, and a line for the supplier to sign. A reversed payment's voucher says
+  **REVERSED - NOT PAID** with the reason, so a copy can't pass as a live payment.
+- **Statement:** **Print statement** in the statement window prints the dates on screen: the
+  balance brought forward, every entry with the balance after it, the totals and what is owed.
+- **Paper:** the receipt printer's roll (58 mm or 80 mm), set under **Manage → Settings**. There is
+  no A4 layout yet; a long statement prints as a long receipt. A4 can be added later on the same
+  documents.
+- **Who:** anyone with `supplier.view`. Printing never changes the account, and a failed print
+  loses nothing: the screen says what went wrong and the voucher can be printed again from the
+  statement.
+- **Audit:** each voucher print is recorded as `supplier.voucher_printed` (payment number,
+  supplier, amount, and whether it was reversed), so copies can be traced. Statement prints are
+  not audited; they show only what the statement screen shows.
+- **Channels:** `suppliers:print-payment-voucher` (`supplierPaymentId`) and
+  `suppliers:print-statement` (`supplierId`, optional `from` and `to`).

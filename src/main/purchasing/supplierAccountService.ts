@@ -1,4 +1,5 @@
 import type {
+  PrintJobResult,
   SupplierBill,
   SupplierBillListFilter,
   SupplierOpeningBalance,
@@ -21,11 +22,17 @@ import { AppError } from '@shared/ipc/errors'
 import { formatMoney } from '@shared/money'
 import { SUPPLIER_PAYMENT_METHOD_LABELS } from '@shared/schemas/purchasing'
 import { addDays, businessDateOf, startOfBusinessDay } from '@shared/storeTime'
+import {
+  buildPaymentVoucherDocument,
+  buildSupplierStatementDocument,
+  type SupplierDocumentOptions
+} from '@shared/supplierDocuments'
 import type { AuditLog } from '../audit/auditLog'
 import { assertCan, type Actor } from '../auth/access'
 import { conflict, invalid } from '../catalog/catalogService'
 import type { Database } from '../db/database'
 import type { Clock } from '../lib/clock'
+import type { PrintingService } from '../printing/printingService'
 import type { StoreRepository } from '../store/storeRepository'
 import type {
   OpeningBalanceRow,
@@ -41,6 +48,8 @@ export interface SupplierAccountServiceDeps {
   store: StoreRepository
   audit: AuditLog
   clock: Clock
+  /** M15-18: prints the payment voucher and the statement on the receipt printer. */
+  printing: PrintingService
 }
 
 /**
@@ -72,6 +81,9 @@ export interface SupplierAccountServiceDeps {
  *
  * M15-16: the **statement** lists the account's entries for a date range with
  * the running balance, the balance brought forward and the closing balance.
+ *
+ * M15-18: the **payment voucher** and the statement print on the receipt
+ * printer. Printing never changes the account; a failed print loses nothing.
  */
 const DEFAULT_PAYMENT_PAGE_SIZE = 50
 
@@ -280,6 +292,13 @@ export class SupplierAccountService {
     db.transaction(() => {
       const payment = ledger.findPayment(input.supplierPaymentId)
       if (!payment) throw new AppError('NOT_FOUND', 'That payment no longer exists.')
+      // A reversed payment keeps the bills it had, as a record; not even clearing them is allowed.
+      if (payment.reversed) {
+        throw new AppError(
+          'CONFLICT',
+          `Payment ${payment.paymentNumber} has been reversed and can't be set against bills.`
+        )
+      }
       const before = ledger.listAllocations(payment.supplierPaymentId)
       ledger.deleteAllocations(payment.supplierPaymentId)
       const bills = this.applyAllocations(payment, input.allocations, actor)
@@ -398,6 +417,54 @@ export class SupplierAccountService {
       totals,
       closingBalanceMinor: entries.at(-1)?.balanceMinor ?? broughtForwardMinor
     }
+  }
+
+  // ---- Printing (M15-18) ---------------------------------------------------
+
+  /** Print a payment's voucher. Each print is audited, so copies can be traced. */
+  async printPaymentVoucher(
+    actor: Actor,
+    { supplierPaymentId }: { supplierPaymentId: number }
+  ): Promise<PrintJobResult> {
+    assertCan(actor, 'supplier.view')
+    const payment = this.requirePaymentDetail(supplierPaymentId)
+    const store = this.requireStore()
+    const doc = buildPaymentVoucherDocument(store, payment, this.printOptions(actor))
+    const result = await this.deps.printing.printDocument(doc)
+    this.deps.audit.event({
+      action: 'supplier.voucher_printed',
+      actor,
+      entity: { type: 'supplier_payment', id: payment.supplierPaymentId },
+      details: {
+        paymentNumber: payment.paymentNumber,
+        supplier: payment.supplierName,
+        amount: this.formatAmount(payment.amountMinor),
+        ...(payment.reversed ? { reversed: true } : {})
+      }
+    })
+    return result
+  }
+
+  /** Print the statement for the same dates as on screen. */
+  async printStatement(actor: Actor, input: SupplierStatementInput): Promise<PrintJobResult> {
+    const statement = this.getStatement(actor, input)
+    const store = this.requireStore()
+    const doc = buildSupplierStatementDocument(store, statement, this.printOptions(actor))
+    return this.deps.printing.printDocument(doc)
+  }
+
+  private printOptions(actor: Actor): SupplierDocumentOptions {
+    return {
+      paperWidthMm: this.deps.printing.getPrinterConfig(actor).paperWidthMm,
+      printedAt: this.deps.clock.now(),
+      printedByName: actor.displayName
+    }
+  }
+
+  private requireStore() {
+    const store = this.deps.store.get()
+    if (!store) throw new AppError('SETUP_REQUIRED', 'Set up the store before printing')
+    return store
   }
 
   /**

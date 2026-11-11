@@ -240,7 +240,8 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
       ledger: new SupplierLedgerRepository(db, clock),
       store: stores,
       audit,
-      clock
+      clock,
+      printing: printingService
     }),
     purchaseRepository,
     purchaseService: new PurchaseService({

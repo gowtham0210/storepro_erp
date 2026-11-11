@@ -14,7 +14,7 @@ import {
   GOODS_RECEIPT_STATUS_FILTERS,
   PURCHASE_ORDER_STATUS_FILTERS
 } from '@shared/schemas/purchasing'
-import { businessDateOf, formatStoreTime } from '@shared/storeTime'
+import { formatStoreTime } from '@shared/storeTime'
 import { useCan } from '../auth/permissions'
 import {
   Alert,
@@ -31,6 +31,7 @@ import {
 } from '../components/ui'
 import { invoke } from '../ipc/client'
 import { describeError } from '../lib/describeError'
+import { useBusinessToday } from '../lib/useBusinessToday'
 import { useSettled } from '../lib/useSettled'
 import { CostHistoryDialog } from '../purchasing/CostHistoryDialog'
 import { PurchaseOrderDetailDialog, PurchaseOrderDialog } from '../purchasing/OrderDialogs'
@@ -159,8 +160,8 @@ export default function PurchasesPage(): React.JSX.Element {
     }
   ]
 
-  // Read once when the page opens; enough to mark bills overdue (M15-15).
-  const [today] = useState(() => businessDateOf(Date.now(), timeZone))
+  // Moves on at midnight while the page stays open, to mark bills overdue (M15-15).
+  const today = useBusinessToday(timeZone)
   const receiptColumns: Column<GoodsReceiptListItem>[] = [
     {
       id: 'number',

@@ -96,6 +96,7 @@ export function SupplierPaymentDialog({
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [printVoucher, setPrintVoucher] = useState(true)
 
   const bills = useQuery({
     queryKey: ['suppliers:list-bills', { supplierId: supplier.supplierId }],
@@ -161,6 +162,18 @@ export function SupplierPaymentDialog({
       )
       await refreshSupplierDues(queryClient)
       onClose()
+      // M15-18: the payment is saved whatever the printer does.
+      if (printVoucher) {
+        try {
+          await invoke('suppliers:print-payment-voucher', {
+            supplierPaymentId: result.payment.supplierPaymentId
+          })
+        } catch (failure) {
+          toast.error(
+            `The payment is saved, but its voucher did not print: ${describeError(failure).message} Print it again from the supplier's statement.`
+          )
+        }
+      }
     } catch (failure) {
       const fields = fieldErrorsFrom(failure)
       const simple = Object.fromEntries(
@@ -317,6 +330,15 @@ export function SupplierPaymentDialog({
             onChange={(event) => setNote(event.target.value)}
           />
         </Field>
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            className="size-4"
+            checked={printVoucher}
+            onChange={(event) => setPrintVoucher(event.target.checked)}
+          />
+          Print a payment voucher for the supplier to sign
+        </label>
 
         {amountMinor > 0 && (
           <p role="status" className="text-fg-muted">

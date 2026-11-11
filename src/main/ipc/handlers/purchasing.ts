@@ -43,6 +43,8 @@ type Channel =
   | 'suppliers:set-payment-allocations'
   | 'suppliers:reverse-payment'
   | 'suppliers:get-statement'
+  | 'suppliers:print-payment-voucher'
+  | 'suppliers:print-statement'
   | 'purchases:list-orders'
   | 'purchases:get-order'
   | 'purchases:save-order'
@@ -133,6 +135,16 @@ export function createPurchasingHandlers(
       access: 'supplier.view',
       input: supplierStatementSchema,
       handle: (input, { actor }) => supplierAccounts.getStatement(actor, input)
+    },
+    'suppliers:print-payment-voucher': {
+      access: 'supplier.view',
+      input: supplierPaymentIdSchema,
+      handle: (input, { actor }) => supplierAccounts.printPaymentVoucher(actor, input)
+    },
+    'suppliers:print-statement': {
+      access: 'supplier.view',
+      input: supplierStatementSchema,
+      handle: (input, { actor }) => supplierAccounts.printStatement(actor, input)
     },
     'purchases:list-orders': {
       access: 'purchase.view',

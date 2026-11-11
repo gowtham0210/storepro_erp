@@ -298,6 +298,8 @@ export function describeAuditEntry(entry: AuditLogEntry): string {
     }
     case 'supplier.payment_reversed':
       return `${text(d['paymentNumber'])} · ${text(d['supplier'])} · ${text(d['amount'])} by ${text(d['method'])} on ${text(d['paidOn'])} — ${text(d['reason'])}`
+    case 'supplier.voucher_printed':
+      return `${text(d['paymentNumber'])} · ${text(d['supplier'])} · ${text(d['amount'])}${d['reversed'] ? ' (reversed)' : ''}`
     case 'supplier.updated':
       return `${text(d['name'] ?? subject)}: ${changes(d['changes'], SUPPLIER_FIELDS)}`
     case 'purchase_order.created':

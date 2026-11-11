@@ -6,6 +6,7 @@ import { AppError } from '@shared/ipc/errors'
 import type {
   GoodsReceiptDetail,
   ItemLookup,
+  PrintJobResult,
   PurchaseOrderDetail,
   SupplierBill,
   SupplierOpeningBalance,
@@ -76,6 +77,14 @@ const ORDER: PurchaseOrderDetail = {
     }
   ],
   receipts: []
+}
+
+const PRINTED: PrintJobResult = {
+  printed: true,
+  printerName: null,
+  printMode: 'driver',
+  paperWidthMm: 80,
+  escPosByteLength: null
 }
 
 function serveSuppliers(): void {
@@ -279,6 +288,54 @@ describe('Supplier opening balance (M15-09)', () => {
     expect(await screen.findByRole('button', { name: 'Save opening balance' })).toBeTruthy()
   })
 
+  it('refreshes the statement after the opening balance changes', async () => {
+    const user = userEvent.setup()
+    serveSuppliers()
+    let current: SupplierOpeningBalance | null = OPENING
+    fakeBackend.on('suppliers:get-opening-balance', () => current)
+    fakeBackend.on('suppliers:reverse-opening-balance', () => {
+      current = null
+    })
+    fakeBackend.on('suppliers:get-statement', () => ({
+      supplierId: 1,
+      supplierName: 'Anand Wholesale',
+      from: null,
+      to: '2026-10-19',
+      broughtForwardMinor: 0,
+      entries: [],
+      totals: { billedMinor: 0, paidMinor: 0, creditedMinor: 0, otherMinor: current ? 1 : 0 },
+      closingBalanceMinor: 0
+    }))
+    renderApp('/suppliers')
+
+    const openStatement = async (): Promise<HTMLElement> => {
+      await user.click(await screen.findByRole('button', { name: 'Statement for Anand Wholesale' }))
+      const dialog = await screen.findByRole('dialog', { name: 'Statement for Anand Wholesale' })
+      await within(dialog).findByText('Nothing in these dates')
+      return dialog
+    }
+    await openStatement()
+    await user.keyboard('{Escape}')
+    const loads = fakeBackend.callsTo('suppliers:get-statement').length
+
+    await user.click(screen.getByRole('button', { name: 'Opening balance for Anand Wholesale' }))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Opening balance for Anand Wholesale'
+    })
+    await user.click(await within(dialog).findByRole('button', { name: 'Remove…' }))
+    await user.type(within(dialog).getByLabelText(/Reason/), 'Typed the wrong amount')
+    await user.click(within(dialog).getByRole('button', { name: 'Remove opening balance' }))
+    // With it removed, the dialog changes to entering a new one.
+    const entering = await screen.findByRole('dialog', {
+      name: 'Opening balance for Anand Wholesale'
+    })
+    await within(entering).findByRole('button', { name: 'Save opening balance' })
+    await user.click(within(entering).getByRole('button', { name: 'Cancel' }))
+
+    await openStatement()
+    expect(fakeBackend.callsTo('suppliers:get-statement').length).toBeGreaterThan(loads)
+  })
+
   it('is not offered to someone who cannot pay suppliers', async () => {
     serveSuppliers()
     fakeBackend.authState = { status: 'signed-in', user: userWithRole('inventory_operator') }
@@ -365,16 +422,16 @@ describe('Supplier statement (M15-16)', () => {
     const rows = within(table).getAllByRole('row').slice(1)
     expect(rows.map((row) => row.textContent)).toEqual([
       '5 Oct 2026Bill GRN000001 Supplier bill AW/2291₹5,000.00₹6,000.00',
-      '10 Oct 2026Payment PV000001 ReversedCheque 004512₹7,000.00₹1,000.00 advance',
+      '10 Oct 2026Payment PV000001 ReversedCheque 004512₹7,000.00₹1,000.00 advanceVoucher',
       '10 Oct 2026Payment PV000001 reversed Cheque bounced₹7,000.00₹6,000.00'
     ])
     const summary = within(dialog).getByRole('region', { name: 'Statement summary' })
-    expect(within(summary).getByText('Balance on 5 Oct 2026').nextSibling?.textContent).toBe(
+    expect(within(summary).getByText('Balance before 5 Oct 2026').nextSibling?.textContent).toBe(
       '₹1,000.00'
     )
-    expect(within(summary).getByText('Balance on 19 Oct 2026').nextSibling?.textContent).toBe(
-      '₹6,000.00'
-    )
+    expect(
+      within(summary).getByText('Balance at the end of 19 Oct 2026').nextSibling?.textContent
+    ).toBe('₹6,000.00')
     expect((await axe.run(dialog)).violations).toEqual([])
 
     // The first call is up to today, from the first entry.
@@ -447,6 +504,43 @@ describe('Supplier statement (M15-16)', () => {
     expect(await screen.findByText('Payment PV000001 was reversed.')).toBeTruthy()
     // Bills have no reverse action.
     expect(within(statement).getAllByRole('button', { name: /Reverse payment/ })).toHaveLength(1)
+  })
+
+  it('prints the statement for the chosen dates, and a payment voucher', async () => {
+    const user = userEvent.setup()
+    serveSuppliers()
+    fakeBackend.on('suppliers:get-statement', () => STATEMENT)
+    fakeBackend.on('suppliers:print-statement', () => PRINTED)
+    let voucherFails = true
+    fakeBackend.on('suppliers:print-payment-voucher', () => {
+      if (voucherFails) throw new AppError('NOT_FOUND', 'Printer “Counter” is not available')
+      return PRINTED
+    })
+    renderApp('/suppliers')
+
+    await user.click(await screen.findByRole('button', { name: 'Statement for Anand Wholesale' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Statement for Anand Wholesale' })
+    await within(dialog).findByRole('table', { name: 'Statement for Anand Wholesale' })
+    await user.type(within(dialog).getByLabelText(/From/), '2026-10-05')
+    await user.click(within(dialog).getByRole('button', { name: 'Print statement' }))
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('suppliers:print-statement')).toEqual([
+        { supplierId: 1, from: '2026-10-05', to: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }
+      ])
+    )
+    expect(await screen.findByText('Statement sent to the printer.')).toBeTruthy()
+
+    // A failed print says so; nothing else changes.
+    await user.click(within(dialog).getByRole('button', { name: 'Print voucher PV000001' }))
+    expect(
+      await screen.findByText('Could not print: Printer “Counter” is not available')
+    ).toBeTruthy()
+    voucherFails = false
+    await user.click(within(dialog).getByRole('button', { name: 'Print voucher PV000001' }))
+    expect(await screen.findByText('Voucher PV000001 sent to the printer.')).toBeTruthy()
+    expect(fakeBackend.callsTo('suppliers:print-payment-voucher').at(-1)).toEqual({
+      supplierPaymentId: 1
+    })
   })
 
   it('does not ask for an end date before the start date', async () => {
@@ -532,6 +626,9 @@ describe('Supplier dues and Pay supplier (M15-17)', () => {
     const user = userEvent.setup()
     serveSuppliers()
     fakeBackend.on('suppliers:list-bills', () => BILLS)
+    fakeBackend.on('suppliers:print-payment-voucher', () => {
+      throw new AppError('NOT_FOUND', 'Printer “Counter” is not available.')
+    })
     fakeBackend.on('suppliers:record-payment', (input) => ({
       payment: {
         supplierPaymentId: 3,
@@ -600,6 +697,13 @@ describe('Supplier dues and Pay supplier (M15-17)', () => {
     expect(
       await screen.findByText('Payment PV000003 of ₹7,000.00 to Anand Wholesale was recorded.')
     ).toBeTruthy()
+    // The voucher prints straight after; failing to print leaves the payment saved.
+    expect(
+      await screen.findByText(/The payment is saved, but its voucher did not print/)
+    ).toBeTruthy()
+    expect(fakeBackend.callsTo('suppliers:print-payment-voucher')).toEqual([
+      { supplierPaymentId: 3 }
+    ])
   })
 
   it('keeps a payment with no bills ticked on account', async () => {
@@ -613,6 +717,16 @@ describe('Supplier dues and Pay supplier (M15-17)', () => {
     expect(await within(dialog).findByText(/No unpaid bills/)).toBeTruthy()
     await user.type(within(dialog).getByLabelText(/Amount paid/), '500')
     expect(within(dialog).getByRole('status').textContent).toBe('All ₹500.00 stays on account.')
+
+    // Without the voucher option, nothing is printed.
+    fakeBackend.on('suppliers:record-payment', () => ({
+      payment: { supplierPaymentId: 4, paymentNumber: 'PV000004' } as SupplierPaymentDetail,
+      balanceMinor: 0
+    }))
+    await user.click(within(dialog).getByLabelText(/Print a payment voucher/))
+    await user.click(within(dialog).getByRole('button', { name: 'Record payment' }))
+    expect(await screen.findByText(/Payment PV000004 of ₹500.00/)).toBeTruthy()
+    expect(fakeBackend.callsTo('suppliers:print-payment-voucher')).toHaveLength(0)
   })
 
   it('is not offered to someone who cannot pay suppliers', async () => {

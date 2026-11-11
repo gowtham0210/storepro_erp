@@ -130,6 +130,20 @@ describe('SupplierAccountService: reversing a payment (M15-12)', () => {
     expect(again.message).toContain('already been reversed')
     expect(supplierBalance(getDb(), supplierId)).toBe(5_000_00)
 
+    // Its bills stay on record: they can't be changed, not even cleared.
+    const cleared = await rejection(() =>
+      bed.supplierAccountService.setPaymentAllocations(bed.actor(), {
+        supplierPaymentId: payment.supplierPaymentId,
+        allocations: []
+      })
+    )
+    expect(cleared.code).toBe('CONFLICT')
+    expect(
+      bed.supplierAccountService
+        .getPayment(bed.actor(), payment)
+        .allocations.map((a) => [a.receiptNumber, a.amountMinor])
+    ).toEqual([['GRN-T1', 2_000_00]])
+
     pay(5_000_00)
     expect(billStatus()).toEqual([[5_000_00, 'paid']])
     expect((await rejection(() => reverse(9_999))).code).toBe('NOT_FOUND')

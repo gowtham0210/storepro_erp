@@ -2084,6 +2084,11 @@ export interface IpcContract {
     output: SupplierPaymentResult
   }
   'suppliers:get-statement': { input: SupplierStatementInput; output: SupplierStatement }
+  'suppliers:print-payment-voucher': {
+    input: { supplierPaymentId: number }
+    output: PrintJobResult
+  }
+  'suppliers:print-statement': { input: SupplierStatementInput; output: PrintJobResult }
   'purchases:list-orders': { input: PurchaseOrderListFilter; output: PurchaseOrderListPage }
   'purchases:get-order': { input: { purchaseOrderId: number }; output: PurchaseOrderDetail }
   'purchases:save-order': { input: PurchaseOrderInput; output: PurchaseOrderDetail }
@@ -2257,6 +2262,8 @@ const channelRegistry: Record<IpcChannel, true> = {
   'suppliers:set-payment-allocations': true,
   'suppliers:reverse-payment': true,
   'suppliers:get-statement': true,
+  'suppliers:print-payment-voucher': true,
+  'suppliers:print-statement': true,
   'purchases:list-orders': true,
   'purchases:get-order': true,
   'purchases:save-order': true,

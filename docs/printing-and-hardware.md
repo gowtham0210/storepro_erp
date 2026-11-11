@@ -25,6 +25,17 @@ How StorePro formats and prints receipts, detects hardware barcode scanners, com
 
 ---
 
+### 1.1 Supplier payment voucher and statement (`M15-18`)
+
+`src/shared/supplierDocuments.ts` builds two more documents on the same engine, for the same 58 mm and 80 mm rolls, printed by driver or ESC/POS like any receipt (`PrintingService.printDocument`):
+
+- **Payment voucher:** store header, `*** PAYMENT VOUCHER ***`, voucher number and date, who was paid and how, the amount, the bills it settles and what stays on account, and a line for the supplier to sign. A reversed payment prints `*** REVERSED - NOT PAID ***` with the reason.
+- **Supplier statement:** the supplier, the period, the balance brought forward, each entry with the balance after it, the period's totals and the closing balance (`WE OWE`, or `ADVANCE WITH SUPPLIER`).
+
+The store's customer receipt header and footer are left off both. There is no A4 layout yet; see `docs/purchasing.md` §16.
+
+---
+
 ## 2. Checkout Printing, Non-Fatal Failure & Reprints (`M13-04`, `M13-05`)
 
 - **Post-checkout printing (`M13-04`):**
