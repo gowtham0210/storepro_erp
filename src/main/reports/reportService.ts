@@ -1,4 +1,5 @@
 import type {
+  CreditRemindersReport,
   DailySalesRow,
   ExpensesReport,
   ReportExportRequest,
@@ -18,6 +19,7 @@ import type {
 import { AppError } from '@shared/ipc/errors'
 import { toCsv } from '@shared/csv'
 import {
+  creditRemindersCsvRows,
   expensesCsvRows,
   movementsCsvRows,
   purchasesCsvRows,
@@ -27,7 +29,7 @@ import {
   type CsvContext
 } from '@shared/reportCsv'
 import { averageBill } from '@shared/reports'
-import { addDays, businessDateOf, businessDayRange } from '@shared/storeTime'
+import { addDays, businessDateOf, businessDayRange, startOfBusinessDay } from '@shared/storeTime'
 import type { AuditLog } from '../audit/auditLog'
 import { assertCan, type Actor } from '../auth/access'
 import type { Clock } from '../lib/clock'
@@ -52,7 +54,8 @@ const EXPORT_LABELS: Record<ReportExportRequest['report'], string> = {
   stock: 'Stock',
   'stock-movements': 'Stock movements',
   purchases: 'Purchases',
-  expenses: 'Expenses'
+  expenses: 'Expenses',
+  'credit-reminders': 'Credit reminders'
 }
 
 const DEFAULT_TOP_PRODUCTS = 20
@@ -218,6 +221,45 @@ export class ReportService {
    * reconcile with what was seen. The person chooses where it goes; cancelling
    * the dialog writes nothing and is not an error.
    */
+  /**
+   * M17-16: customers who have owed money for longer than `olderThanDays`,
+   * most overdue first, with phone numbers, for reminding them. Nothing is
+   * sent; the list can be saved as CSV.
+   */
+  creditReminders(
+    actor: Actor,
+    { olderThanDays }: { olderThanDays: number }
+  ): CreditRemindersReport {
+    assertCan(actor, 'report.view')
+    assertCan(actor, 'customer.view')
+    const timeZone = this.timeZone()
+    const asOf = businessDateOf(this.deps.clock.now(), timeZone)
+    const since = startOfBusinessDay(addDays(asOf, -olderThanDays), timeZone)
+    const items = this.deps.reports
+      .creditReminders(since)
+      .map((row) => ({
+        customerId: row.customerId,
+        name: row.name,
+        phone: row.phone,
+        email: row.email,
+        balanceMinor: row.balanceMinor,
+        olderMinor: Math.max(0, row.balanceMinor - row.recentMinor),
+        lastRepaymentOn:
+          row.lastRepaymentAt === null ? null : businessDateOf(row.lastRepaymentAt, timeZone),
+        lastSaleOnAccountOn:
+          row.lastSaleAt === null ? null : businessDateOf(row.lastSaleAt, timeZone)
+      }))
+      .filter((row) => row.olderMinor > 0)
+      .sort((a, b) => b.olderMinor - a.olderMinor || a.name.localeCompare(b.name))
+    return {
+      olderThanDays,
+      asOf,
+      items,
+      totalOwedMinor: items.reduce((sum, r) => sum + r.balanceMinor, 0),
+      totalOlderMinor: items.reduce((sum, r) => sum + r.olderMinor, 0)
+    }
+  }
+
   async exportReport(actor: Actor, request: ReportExportRequest): Promise<ReportExportResult> {
     assertCan(actor, 'report.view')
     assertCan(actor, 'data.export')
@@ -334,6 +376,15 @@ export class ReportService {
           rows: expensesCsvRows(report, ctx),
           dataRows: report.byCategory.length,
           period: `${request.from} to ${request.to}`
+        }
+      }
+      case 'credit-reminders': {
+        const report = this.creditReminders(actor, request)
+        return {
+          fileName: `credit-reminders_${report.asOf}.csv`,
+          rows: creditRemindersCsvRows(report, ctx),
+          dataRows: report.items.length,
+          period: undefined
         }
       }
     }

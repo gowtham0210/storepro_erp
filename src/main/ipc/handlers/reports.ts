@@ -1,4 +1,5 @@
 import {
+  creditRemindersSchema,
   purchasesReportSchema,
   reportExportSchema,
   reportRangeSchema,
@@ -16,6 +17,7 @@ type Channel =
   | 'reports:stock-movements'
   | 'reports:purchases'
   | 'reports:expenses'
+  | 'reports:credit-reminders'
   | 'reports:export'
 
 export function createReportHandlers(reports: ReportService): {
@@ -51,6 +53,11 @@ export function createReportHandlers(reports: ReportService): {
       access: 'report.view',
       input: reportRangeSchema,
       handle: (input, { actor }) => reports.expenses(actor, input)
+    },
+    'reports:credit-reminders': {
+      access: 'report.view',
+      input: creditRemindersSchema,
+      handle: (input, { actor }) => reports.creditReminders(actor, input)
     },
     'reports:export': {
       access: 'data.export',

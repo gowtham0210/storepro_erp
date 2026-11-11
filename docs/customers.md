@@ -72,7 +72,8 @@ Decided 2026-10-22 for Release 1.1. Being built (tasks `M17-04` to `M17-18`): so
 (`M17-07`, §9), the credit limit at checkout (`M17-08`, §10), repayments (`M17-09`, §11), setting them
 against invoices (`M17-10`, §12), reversing them (`M17-11`, §13), voids and returns on credit
 sales (`M17-12`, §14) the account screen (`M17-13`, §15) dues on the list, Collect
-payment and the picker (`M17-14`, §16), and printing (`M17-15`, §17). The design is in [`ledgers.md`](ledgers.md).
+payment and the picker (`M17-14`, §16), printing (`M17-15`, §17) and
+the reminder list (`M17-16`, §18). The design is in [`ledgers.md`](ledgers.md).
 
 - **Who:** only customers marked **Allow credit**. Walk-in sales stay cash, UPI or card.
 - **Limit:** each such customer has a **credit limit**. A sale that would take their balance above
@@ -291,3 +292,20 @@ payment and the picker (`M17-14`, §16), and printing (`M17-15`, §17). The desi
   Open Decisions). Credit-sale invoices are unchanged: their **On account** payment line shows
   what went on the account.
 - **Channels:** `customers:print-repayment-receipt`, `customers:print-statement`.
+
+## 18. Reminder list (M17-16)
+
+- **Where:** **Reports → Credit reminders** (anyone with `report.view` who can see customers:
+  managers and administrators).
+- **What:** customers who still owe money from more than a chosen number of days ago (the store's
+  **Overdue after** days to start with), most first, with phone and email, what they owe in all,
+  the part owed for longer, and when they last repaid and last bought on account.
+- **How the age is worked out:** repayments settle the oldest money first. So the part owed for
+  longer is what they owe now less everything added to their account in those last days (sales on
+  account, an opening balance, a reversed repayment). An opening balance from go-live counts as old
+  money, which invoice-by-invoice ageing would miss.
+- **Nothing is sent.** StorePro does not message customers in this release: **Export CSV** saves
+  the list (`credit-reminders_<date>.csv`) for calling or messaging them yourself. Exporting needs
+  `data.export`, like the other reports.
+- **Channels:** `reports:credit-reminders` (`olderThanDays`, 1 to 365), and `reports:export` with
+  `report: 'credit-reminders'`.

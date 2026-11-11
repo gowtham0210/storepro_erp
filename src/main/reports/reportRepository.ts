@@ -547,4 +547,39 @@ export class ReportRepository extends Repository {
       byMethod
     }
   }
+
+  /**
+   * M17-16: customers who owe money, with what was added to their account
+   * since `since` (epoch ms). Repayments settle the oldest money first, so
+   * what they owe beyond those recent additions is older than `since`.
+   */
+  creditReminders(since: number): {
+    customerId: number
+    name: string
+    phone: string | null
+    email: string | null
+    balanceMinor: number
+    recentMinor: number
+    lastRepaymentAt: number | null
+    lastSaleAt: number | null
+  }[] {
+    return this.db.all(
+      `SELECT c.customer_id AS customerId, c.name, c.phone, c.email,
+              b.balance_minor AS balanceMinor,
+              (SELECT coalesce(sum(l.amount_minor), 0) FROM v_customer_ledger_entries l
+               WHERE l.customer_id = c.customer_id AND l.amount_minor > 0
+                 AND l.occurred_at >= ?) AS recentMinor,
+              (SELECT max(r.received_at) FROM customer_receipts r
+               WHERE r.customer_id = c.customer_id
+                 AND NOT EXISTS (SELECT 1 FROM customer_credit_entries x
+                                 WHERE x.reverses_customer_receipt_id = r.customer_receipt_id))
+                AS lastRepaymentAt,
+              (SELECT max(l.occurred_at) FROM v_customer_ledger_entries l
+               WHERE l.customer_id = c.customer_id AND l.entry_type = 'sale') AS lastSaleAt
+       FROM customers c
+       JOIN v_customer_balances b ON b.customer_id = c.customer_id
+       WHERE b.balance_minor > 0`,
+      [since]
+    )
+  }
 }

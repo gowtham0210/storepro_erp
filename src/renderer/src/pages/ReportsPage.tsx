@@ -5,6 +5,7 @@ import { MovementsTab } from '../reports/MovementsTab'
 import { OverviewTab } from '../reports/OverviewTab'
 import { ProductsTab } from '../reports/ProductsTab'
 import { PurchasesTab } from '../reports/PurchasesTab'
+import { RemindersTab } from '../reports/RemindersTab'
 import { ReportRange } from '../reports/ReportRange'
 import { SalesTab } from '../reports/SalesTab'
 import { StockTab } from '../reports/StockTab'
@@ -17,7 +18,8 @@ const TABS = [
   ['stock', 'Stock'],
   ['movements', 'Stock movements'],
   ['purchases', 'Purchases'],
-  ['expenses', 'Expenses']
+  ['expenses', 'Expenses'],
+  ['reminders', 'Credit reminders']
 ] as const
 
 type TabId = (typeof TABS)[number][0]
@@ -29,7 +31,7 @@ export default function ReportsPage(): React.JSX.Element {
   const requested = params.get('tab')
   const tab: TabId = TABS.some(([id]) => id === requested) ? (requested as TabId) : 'overview'
   // Stock is as of now, so it has no period.
-  const usesPeriod = tab !== 'stock'
+  const usesPeriod = tab !== 'stock' && tab !== 'reminders'
 
   const choose = (id: TabId): void =>
     setParams(
@@ -70,6 +72,7 @@ export default function ReportsPage(): React.JSX.Element {
       {tab === 'movements' && <MovementsTab range={range} />}
       {tab === 'purchases' && <PurchasesTab range={range} />}
       {tab === 'expenses' && <ExpensesTab range={range} />}
+      {tab === 'reminders' && <RemindersTab />}
     </>
   )
 }

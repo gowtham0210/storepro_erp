@@ -278,6 +278,7 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
   'customers:get-opening-balance': [{ customerId: 1 }],
   'customers:get-credit-status': [{ customerId: 1 }],
   'customers:get-statement': [{ customerId: 1 }],
+  'reports:credit-reminders': [{ olderThanDays: 30 }],
   'customers:print-statement': [{ customerId: 1 }],
   'customers:print-repayment-receipt': [{ customerReceiptId: 1 }],
   'customers:record-repayment': [

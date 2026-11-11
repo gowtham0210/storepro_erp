@@ -71,6 +71,8 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
 - Printing for customer credit (`M17-15`): a repayment receipt headed "Payment received" (not a tax
   invoice), from **Collect payment** or the account screen, and the customer's account statement,
   on the receipt printer. Each receipt print is audited.
+- Credit reminders (`M17-16`): **Reports → Credit reminders** lists customers who have owed money
+  for longer than a chosen number of days, with phone numbers, and saves it as CSV. Nothing is sent.
 - Customer opening balance (`M17-06`): enter what a customer already owed at go-live, once, from
   **Customers**. Remove it with a reason to correct it.
 

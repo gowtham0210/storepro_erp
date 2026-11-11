@@ -2017,6 +2017,29 @@ export interface ExpensesReport {
 }
 
 /** Which report to save as a CSV file, with the same choices the screen has (M22-03). */
+/** M17-16: a customer who has owed money for longer than the chosen days. */
+export interface CreditReminderRow {
+  customerId: number
+  name: string
+  phone: string | null
+  email: string | null
+  /** What they owe now. */
+  balanceMinor: number
+  /** The part owed for longer than the chosen days (repayments settle the oldest first). */
+  olderMinor: number
+  lastRepaymentOn: string | null
+  lastSaleOnAccountOn: string | null
+}
+
+export interface CreditRemindersReport {
+  olderThanDays: number
+  /** Today's business date, when the ages were worked out. */
+  asOf: string
+  items: CreditReminderRow[]
+  totalOwedMinor: number
+  totalOlderMinor: number
+}
+
 export type ReportExportRequest =
   | { report: 'sales'; from: string; to: string }
   | { report: 'top-products'; from: string; to: string; rankBy: TopProductRank }
@@ -2029,6 +2052,7 @@ export type ReportExportRequest =
   | { report: 'stock-movements'; from: string; to: string; movementType?: MovementType | undefined }
   | { report: 'purchases'; from: string; to: string; supplierId?: number | undefined }
   | { report: 'expenses'; from: string; to: string }
+  | { report: 'credit-reminders'; olderThanDays: number }
 
 export type ReportExportResult =
   /** The file was written; `rows` counts the data rows of its main table. */
@@ -2426,6 +2450,10 @@ export interface IpcContract {
   'reports:stock-movements': { input: StockMovementsFilter; output: StockMovementsReport }
   'reports:purchases': { input: PurchasesReportFilter; output: PurchasesReport }
   'reports:expenses': { input: { from: string; to: string }; output: ExpensesReport }
+  'reports:credit-reminders': {
+    input: { olderThanDays: number }
+    output: CreditRemindersReport
+  }
   'reports:export': { input: ReportExportRequest; output: ReportExportResult }
   'backup:get-status': { input: void; output: BackupStatus }
   'backup:set-config': { input: BackupConfig; output: BackupStatus }
@@ -2599,6 +2627,7 @@ const channelRegistry: Record<IpcChannel, true> = {
   'reports:stock-movements': true,
   'reports:purchases': true,
   'reports:expenses': true,
+  'reports:credit-reminders': true,
   'reports:export': true,
   'backup:get-status': true,
   'backup:set-config': true,

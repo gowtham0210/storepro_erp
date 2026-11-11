@@ -77,6 +77,13 @@ screen without asking; a period is at most 731 days.
   billed; net collected equals net sales when nothing was sold on credit; the daily rows add up to the period total; and the store-day edges (23:59 and 00:01,
   the first and last instants of a day) and a 25-hour daylight-saving day land on the right dates.
 
+## 3a. Credit reminders (M17-16)
+
+**Credit reminders** lists customers who still owe money from more than a chosen number of days
+ago, with phone numbers, for calling them; nothing is sent. Repayments settle the oldest money
+first, so the part owed for longer is what they owe less what was added in those last days. It has
+no period: it is as of today. See [`customers.md`](customers.md) §18.
+
 ## 4. CSV export (M22-03, FR-095)
 
 Each tab has **Export CSV** for people who hold `data.export` (administrators and managers). It asks

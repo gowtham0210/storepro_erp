@@ -675,3 +675,53 @@ describe('Customer dues and Collect payment (M17-14)', () => {
     )
   })
 })
+
+describe('Credit reminders report (M17-16)', () => {
+  it('lists customers who have owed money for longer, and saves the list as CSV', async () => {
+    const user = userEvent.setup()
+    fakeBackend.on('credit:get-settings', () => ({ defaultLimitMinor: null, overdueDays: 30 }))
+    fakeBackend.on('reports:credit-reminders', ({ olderThanDays }) => ({
+      olderThanDays,
+      asOf: '2026-10-19',
+      items: [
+        {
+          customerId: 1,
+          name: 'Meena Stores',
+          phone: '9840012345',
+          email: null,
+          balanceMinor: 2_200_00,
+          olderMinor: 1_500_00,
+          lastRepaymentOn: '2026-10-19',
+          lastSaleOnAccountOn: '2026-10-19'
+        }
+      ],
+      totalOwedMinor: 2_200_00,
+      totalOlderMinor: 1_500_00
+    }))
+    fakeBackend.on('reports:export', () => ({
+      status: 'saved',
+      fileName: 'credit-reminders_2026-10-19.csv',
+      rows: 1
+    }))
+    renderApp('/reports?tab=reminders')
+
+    const table = await screen.findByRole('table', { name: 'Customers to remind' })
+    const row = (await within(table).findByText('Meena Stores')).closest('tr')!
+    expect(row.textContent).toContain('9840012345')
+    expect(row.textContent).toContain('₹1,500.00')
+    expect(fakeBackend.callsTo('reports:credit-reminders')[0]).toEqual({ olderThanDays: 30 })
+
+    const days = screen.getByLabelText(/Owed for more than/)
+    await user.clear(days)
+    await user.type(days, '60')
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('reports:credit-reminders').at(-1)).toEqual({ olderThanDays: 60 })
+    )
+    await user.click(screen.getByRole('button', { name: 'Export CSV' }))
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('reports:export')).toEqual([
+        { report: 'credit-reminders', olderThanDays: 60 }
+      ])
+    )
+  })
+})

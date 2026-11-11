@@ -8,6 +8,7 @@
  * a spreadsheet reads them as numbers. Times are the store's own.
  */
 import type {
+  CreditRemindersReport,
   ExpensesReport,
   PurchasesReport,
   SalesReport,
@@ -222,4 +223,29 @@ export function expensesCsvRows(report: ExpensesReport, ctx: CsvContext): Table 
       ['Voided', report.voidedCount, money(report.voidedMinor, ctx)]
     ]
   )
+}
+
+/** M17-16: customers to remind, for a phone list or a spreadsheet. */
+export function creditRemindersCsvRows(report: CreditRemindersReport, ctx: CsvContext): Table {
+  return [
+    [
+      'Customer',
+      'Phone',
+      'Email',
+      'Owes',
+      `Owed for more than ${report.olderThanDays} days`,
+      'Last repayment',
+      'Last sale on account'
+    ],
+    ...report.items.map((r) => [
+      r.name,
+      r.phone ?? '',
+      r.email ?? '',
+      money(r.balanceMinor, ctx),
+      money(r.olderMinor, ctx),
+      r.lastRepaymentOn ?? '',
+      r.lastSaleOnAccountOn ?? ''
+    ]),
+    ['Total', '', '', money(report.totalOwedMinor, ctx), money(report.totalOlderMinor, ctx), '', '']
+  ]
 }
