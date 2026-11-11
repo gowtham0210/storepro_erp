@@ -30,6 +30,7 @@ import { ProductRepository } from './catalog/productRepository'
 import { ProductService } from './catalog/productService'
 import { TaxClassRepository } from './catalog/taxClassRepository'
 import { CustomerRepository } from './customers/customerRepository'
+import { CreditLimits } from './credit/creditLimits'
 import { CreditService } from './credit/creditService'
 import { CreditSettingsRepository } from './credit/creditSettingsRepository'
 import { CustomerLedgerRepository } from './credit/customerLedgerRepository'
@@ -343,6 +344,14 @@ function createServices(
   const paymentsRepository = new PaymentRepository(db, clock)
   const payments = new PaymentService({ db, payments: paymentsRepository, audit })
   const salesRepository = new SalesRepository(db, clock, paymentsRepository)
+  const customerRepository = new CustomerRepository(db, clock)
+  const creditSettingsRepository = new CreditSettingsRepository(db, clock)
+  const customerLedgerRepository = new CustomerLedgerRepository(db, clock)
+  const creditLimits = new CreditLimits({
+    customers: customerRepository,
+    settings: creditSettingsRepository,
+    ledger: customerLedgerRepository
+  })
   const sales = new SalesService({
     db,
     sales: salesRepository,
@@ -350,7 +359,8 @@ function createServices(
     pricing,
     inventory,
     store: storeRepository,
-    audit
+    audit,
+    creditLimits
   })
   const printing = new PrintingService({
     db,
@@ -395,13 +405,13 @@ function createServices(
     audit,
     currency: () => storeRepository.get()?.currency ?? DEFAULT_CURRENCY
   })
-  const customerRepository = new CustomerRepository(db, clock)
   const customers = new CustomerService({ db, customers: customerRepository, audit })
   const credit = new CreditService({
     db,
     customers: customerRepository,
-    settings: new CreditSettingsRepository(db, clock),
-    ledger: new CustomerLedgerRepository(db, clock),
+    settings: creditSettingsRepository,
+    ledger: customerLedgerRepository,
+    limits: creditLimits,
     store: storeRepository,
     audit,
     clock

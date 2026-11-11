@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { UserPlus, UserRound, X } from 'lucide-react'
 import { useState } from 'react'
 import type { CustomerSummary } from '@shared/ipc/contract'
-import { Alert, Button, Dialog, Field, TextInput } from '../components/ui'
+import { Alert, Button, Dialog, Field, Money, TextInput } from '../components/ui'
 import { invoke } from '../ipc/client'
 import { describeError } from '../lib/describeError'
 import { useSettled } from '../lib/useSettled'
@@ -49,7 +49,45 @@ export function CustomerBar({
           Remove
         </Button>
       )}
+      {customer?.allowCredit && <CreditHeadroom customerId={customer.customerId} />}
     </div>
+  )
+}
+
+/** M17-08: what the customer owes and how much more may go on account. */
+function CreditHeadroom({ customerId }: { customerId: number }): React.JSX.Element | null {
+  const status = useQuery({
+    queryKey: ['customers:get-credit-status', customerId],
+    queryFn: () => invoke('customers:get-credit-status', { customerId })
+  })
+  if (!status.data) return null
+  const { balanceMinor, limitMinor, availableMinor } = status.data
+  return (
+    <span className="text-sm text-fg-muted" aria-label="Credit">
+      {balanceMinor < 0 ? (
+        <>
+          Credit held for them: <Money minor={-balanceMinor} />
+        </>
+      ) : (
+        <>
+          Owes <Money minor={balanceMinor} />
+        </>
+      )}
+      {limitMinor !== null && availableMinor !== null && (
+        <>
+          {' · '}
+          {availableMinor > 0 ? (
+            <>
+              <Money minor={availableMinor} /> more allowed of <Money minor={limitMinor} />
+            </>
+          ) : (
+            <span className="font-medium text-danger">
+              At their limit of <Money minor={limitMinor} />
+            </span>
+          )}
+        </>
+      )}
+    </span>
   )
 }
 

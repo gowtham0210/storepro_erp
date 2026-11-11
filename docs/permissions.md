@@ -152,7 +152,8 @@ await withApproval((overrideId) => invoke('sales:void', { saleId, overrideId }))
 
 Point of sale (M11) was the first to use it. `suppliers:reverse-payment` (M15-12) uses it too, for
 `supplier.pay`, and `customers:set-credit` (M17-05) for `credit.override`, so a cashier can change a
-customer's credit with a manager's approval. PINs instead of
+customer's credit with a manager's approval. `sales:checkout` asks for `credit.override` too
+(M17-08) when a sale on account takes the customer over their credit limit. PINs instead of
 passwords are not supported. They would be faster at the counter, but a 4-digit PIN is easy to
 guess and would need its own throttling and storage.
 

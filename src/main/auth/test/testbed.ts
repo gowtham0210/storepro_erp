@@ -11,6 +11,7 @@ import { ProductService } from '../../catalog/productService'
 import { TaxClassRepository } from '../../catalog/taxClassRepository'
 import type { Database } from '../../db/database'
 import { CustomerRepository } from '../../customers/customerRepository'
+import { CreditLimits } from '../../credit/creditLimits'
 import { CreditService } from '../../credit/creditService'
 import { CreditSettingsRepository } from '../../credit/creditSettingsRepository'
 import { CustomerLedgerRepository } from '../../credit/customerLedgerRepository'
@@ -146,6 +147,14 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
   const pricingService = new PricingService({ db, store: stores, taxClasses, audit })
   const inventoryService = new InventoryService({ db, inventory, store: stores, audit })
   const paymentService = new PaymentService({ db, payments, audit })
+  const customerRepository = new CustomerRepository(db, clock)
+  const creditSettingsRepository = new CreditSettingsRepository(db, clock)
+  const customerLedgerRepository = new CustomerLedgerRepository(db, clock)
+  const creditLimits = new CreditLimits({
+    customers: customerRepository,
+    settings: creditSettingsRepository,
+    ledger: customerLedgerRepository
+  })
   const salesService = new SalesService({
     db,
     sales,
@@ -153,7 +162,8 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
     pricing: pricingService,
     inventory: inventoryService,
     store: stores,
-    audit
+    audit,
+    creditLimits
   })
   const printingService = new PrintingService({
     db,
@@ -167,7 +177,6 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
   const supplierRepository = new SupplierRepository(db, clock)
   const purchaseRepository = new PurchaseRepository(db, clock)
   const expenseRepository = new ExpenseRepository(db, clock)
-  const customerRepository = new CustomerRepository(db, clock)
   const returnRepository = new ReturnRepository(db, clock, payments)
   const savedFiles: Testbed['savedFiles'] = []
   const fileDialog = { cancelNextSave: false }
@@ -225,8 +234,9 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
     creditService: new CreditService({
       db,
       customers: customerRepository,
-      settings: new CreditSettingsRepository(db, clock),
-      ledger: new CustomerLedgerRepository(db, clock),
+      settings: creditSettingsRepository,
+      ledger: customerLedgerRepository,
+      limits: creditLimits,
       store: stores,
       audit,
       clock

@@ -1421,6 +1421,19 @@ export interface CustomerOpeningBalanceReversal {
   reason: string
 }
 
+/** M17-08: what a customer owes against what they may owe. */
+export interface CustomerCreditStatus {
+  customerId: number
+  allowCredit: boolean
+  /** Their own limit, or the store default; null when there is neither. */
+  limitMinor: number | null
+  usesDefaultLimit: boolean
+  /** What they owe now; negative when the store holds credit for them. */
+  balanceMinor: number
+  /** How much more may go on account before the limit; null without a limit. */
+  availableMinor: number | null
+}
+
 /** M17-05: whether a customer may buy on credit, and their own limit. */
 export interface CustomerCreditInput {
   customerId: number
@@ -2177,6 +2190,10 @@ export interface IpcContract {
     output: CustomerSummary
   }
   'customers:set-credit': { input: CustomerCreditInput; output: CustomerSummary }
+  'customers:get-credit-status': {
+    input: { customerId: number }
+    output: CustomerCreditStatus
+  }
   'customers:get-opening-balance': {
     input: { customerId: number }
     output: CustomerOpeningBalance | null
@@ -2353,6 +2370,7 @@ const channelRegistry: Record<IpcChannel, true> = {
   'customers:set-active': true,
   'customers:purchases': true,
   'customers:set-credit': true,
+  'customers:get-credit-status': true,
   'customers:get-opening-balance': true,
   'customers:set-opening-balance': true,
   'customers:reverse-opening-balance': true,

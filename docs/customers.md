@@ -68,8 +68,8 @@ button isn't shown.
 ## 6. Release 1.1 decision: customer credit (R11-01)
 
 Decided 2026-10-22 for Release 1.1. Being built (tasks `M17-04` to `M17-18`): so far the database
-(`M17-04`, [`ledgers.md`](ledgers.md) §13) credit limits (`M17-05`, §7 below), opening balances (`M17-06`, §8) and pay on credit at the counter
-(`M17-07`, §9). The design is in [`ledgers.md`](ledgers.md).
+(`M17-04`, [`ledgers.md`](ledgers.md) §13) credit limits (`M17-05`, §7 below), opening balances (`M17-06`, §8), pay on credit at the counter
+(`M17-07`, §9) and the credit limit at checkout (`M17-08`, §10). The design is in [`ledgers.md`](ledgers.md).
 
 - **Who:** only customers marked **Allow credit**. Walk-in sales stay cash, UPI or card.
 - **Limit:** each such customer has a **credit limit**. A sale that would take their balance above
@@ -140,6 +140,23 @@ Decided 2026-10-22 for Release 1.1. Being built (tasks `M17-04` to `M17-18`): so
 - **It is not money received.** Reports count it as **Sold on credit**, never as collected, and it
   never opens the cash drawer. The receipt shows it as an **On account** payment line.
 - **Audit:** the `sale.created` entry names the amount put on account and the customer.
-- **Not yet:** the credit limit check and showing the balance on the bill (`M17-08`); taking
-  repayments (`M17-09`); a return on a credit sale reducing the balance (`M17-12`; until then its
+- **Not yet:** taking repayments (`M17-09`); a return on a credit sale reducing the balance (`M17-12`; until then its
   refund is paid in money).
+
+## 10. The credit limit at checkout (M17-08)
+
+- **On the bill:** when the bill's customer is allowed credit, the customer bar shows what they owe
+  and how much more is allowed, for example "Owes ₹4,800.00 · ₹200.00 more allowed of
+  ₹5,000.00", or "At their limit". Credit the store holds for them shows as such, and counts as
+  room to spend.
+- **The check:** what they owe now (opening balance, earlier sales on account, less repayments and
+  refunds) plus the amount on account on this bill must stay within their limit (their own, or the
+  store default). Up to the limit itself is fine.
+- **Over the limit** needs `credit.override`. A cashier sees a warning in **Take payment** before
+  completing, and is then asked for a manager's approval for that one sale. Managers and
+  administrators can go over directly. The `sale.created` audit entry records the limit, the
+  balance after the sale and the approver.
+- A customer allowed credit always has a limit (§7); if the data ever said otherwise, the sale on
+  account is refused.
+- **Channel:** `customers:get-credit-status` (balance, limit, whether it is the default, and how
+  much more is allowed; never below zero).

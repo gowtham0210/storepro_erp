@@ -276,6 +276,7 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
   'customers:purchases': [{ customerId: 1 }],
   'customers:set-credit': [{ customerId: 1, allowCredit: true, creditLimitMinor: 500000 }],
   'customers:get-opening-balance': [{ customerId: 1 }],
+  'customers:get-credit-status': [{ customerId: 1 }],
   'customers:set-opening-balance': [{ customerId: 1, amountMinor: 50000, asOfDate: '2026-10-01' }],
   'customers:reverse-opening-balance': [{ customerId: 1, reason: 'Wrong amount' }],
   'credit:get-settings': [],

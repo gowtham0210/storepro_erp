@@ -43,7 +43,10 @@ export const ROLE_PERMISSIONS = {
     'customer.view',
     'customer.manage',
     'product.view',
-    'inventory.view'
+    'inventory.view',
+    // Release 1.1 (migration 0008): cashiers sell on credit and take repayments.
+    'credit.sell',
+    'credit.collect'
   ],
   inventory_operator: [
     'product.view',

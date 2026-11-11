@@ -353,6 +353,29 @@ describe('Pay on credit at the counter (M17-07)', () => {
     )
   })
 
+  it('shows the balance and headroom on the bill, and warns over the limit (M17-08)', async () => {
+    const user = userEvent.setup()
+    fakeBackend.on('customers:get-credit-status', () => ({
+      customerId: 2,
+      allowCredit: true,
+      limitMinor: 5_000_00,
+      usesDefaultLimit: false,
+      balanceMinor: 4_800_00,
+      availableMinor: 200_00
+    }))
+    fakeBackend.authState = { status: 'signed-in', user: userWithRole('cashier') }
+    const dialog = await billFor(user, 'Ravi Kumar')
+    expect(screen.getByLabelText('Credit').textContent).toBe(
+      'Owes ₹4,800.00 · ₹200.00 more allowed of ₹5,000.00'
+    )
+
+    await user.selectOptions(within(dialog).getByLabelText('Payment method'), 'On account')
+    expect(await within(dialog).findByText(/over Ravi Kumar’s credit limit by/)).toBeTruthy()
+    expect(dialog.textContent).toContain(
+      'This is over Ravi Kumar’s credit limit by ₹800.00. A manager will be asked to approve.'
+    )
+  })
+
   it('is not offered without the permission to sell on credit', async () => {
     const user = userEvent.setup()
     const cashier = userWithRole('cashier')

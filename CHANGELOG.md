@@ -48,6 +48,8 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
 - Pay on credit at the counter (`M17-07`): **On account** in **Take payment** puts all or part of a
   bill on the customer's account, for customers allowed credit. Reports show it as **Sold on
   credit**, not as money collected.
+- Credit limit at checkout (`M17-08`): the bill shows what the customer owes and how much more is
+  allowed; a sale on account over the limit needs a manager's approval, recorded in the audit log.
 - Customer opening balance (`M17-06`): enter what a customer already owed at go-live, once, from
   **Customers**. Remove it with a reason to correct it.
 

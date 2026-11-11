@@ -54,7 +54,10 @@ export async function refreshSalesAndInventory(
     refreshInventory(queryClient),
     queryClient.invalidateQueries({ queryKey: ['sales:list'] }),
     queryClient.invalidateQueries({ queryKey: ['sales:list-held'] }),
-    queryClient.invalidateQueries({ queryKey: ['products:search'] })
+    queryClient.invalidateQueries({ queryKey: ['products:search'] }),
+    // M17-08: a sale on account changes what the customer owes.
+    queryClient.invalidateQueries({ queryKey: ['customers:get-credit-status'] }),
+    queryClient.invalidateQueries({ queryKey: ['customers:list'] })
   ])
 }
 
@@ -703,6 +706,13 @@ export function PaymentDialog({
     [methods, creditAllowed]
   )
   const defaultMethod = activeMethods.find((m) => m.kind !== 'credit') ?? activeMethods[0]
+  // M17-08: warn before checkout when the amount on account passes the limit.
+  const canOverrideCredit = useCan()('credit.override')
+  const creditStatus = useQuery({
+    queryKey: ['customers:get-credit-status', cart.customerId],
+    queryFn: () => invoke('customers:get-credit-status', { customerId: cart.customerId ?? 0 }),
+    enabled: creditAllowed
+  })
 
   const [entries, setEntries] = useState<PaymentEntryDraft[]>(() => [
     {
@@ -968,10 +978,22 @@ export function PaymentDialog({
                   )}
 
                   {method?.kind === 'credit' && (
-                    <p className="text-sm text-fg-muted" role="note">
-                      <Money minor={amountMinor} /> goes on {cart.customerName}’s account, to be
-                      paid later. No money is taken now.
-                    </p>
+                    <>
+                      <p className="text-sm text-fg-muted" role="note">
+                        <Money minor={amountMinor} /> goes on {cart.customerName}’s account, to be
+                        paid later. No money is taken now.
+                      </p>
+                      {creditStatus.data?.availableMinor != null &&
+                        amountMinor > creditStatus.data.availableMinor && (
+                          <Alert tone="warning">
+                            This is over {cart.customerName}’s credit limit by{' '}
+                            <Money minor={amountMinor - creditStatus.data.availableMinor} />.
+                            {canOverrideCredit
+                              ? ' You can still complete the sale.'
+                              : ' A manager will be asked to approve.'}
+                          </Alert>
+                        )}
+                    </>
                   )}
 
                   {(method?.kind === 'card' || method?.kind === 'other') && (

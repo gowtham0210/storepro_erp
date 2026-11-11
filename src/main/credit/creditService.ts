@@ -1,6 +1,7 @@
 import type {
   CreditSettings,
   CustomerCreditInput,
+  CustomerCreditStatus,
   CustomerOpeningBalance,
   CustomerOpeningBalanceInput,
   CustomerOpeningBalanceReversal,
@@ -17,6 +18,7 @@ import type { CustomerRepository } from '../customers/customerRepository'
 import type { Database } from '../db/database'
 import type { Clock } from '../lib/clock'
 import type { StoreRepository } from '../store/storeRepository'
+import type { CreditLimits } from './creditLimits'
 import type { CreditSettingsRepository } from './creditSettingsRepository'
 import type {
   CustomerLedgerRepository,
@@ -28,6 +30,7 @@ export interface CreditServiceDeps {
   customers: CustomerRepository
   settings: CreditSettingsRepository
   ledger: CustomerLedgerRepository
+  limits: CreditLimits
   store: StoreRepository
   audit: AuditLog
   clock: Clock
@@ -130,6 +133,14 @@ export class CreditService {
     const saved = customers.find(input.customerId)
     if (!saved) throw new AppError('NOT_FOUND', 'That customer no longer exists.')
     return saved
+  }
+
+  /** M17-08: balance, limit and headroom, for the bill and the account screen. */
+  getCreditStatus(actor: Actor, { customerId }: { customerId: number }): CustomerCreditStatus {
+    assertCan(actor, 'customer.view')
+    const status = this.deps.limits.status(customerId)
+    if (!status) throw new AppError('NOT_FOUND', 'That customer no longer exists.')
+    return status
   }
 
   // ---- Opening balance (M17-06) -------------------------------------------

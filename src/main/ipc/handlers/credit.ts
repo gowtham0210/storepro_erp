@@ -11,6 +11,7 @@ import type { HandlerDefinition } from '../serviceHost'
 
 type Channel =
   | 'customers:set-credit'
+  | 'customers:get-credit-status'
   | 'customers:get-opening-balance'
   | 'customers:set-opening-balance'
   | 'customers:reverse-opening-balance'
@@ -28,6 +29,11 @@ export function createCreditHandlers(credit: CreditService): {
       overridable: true,
       input: customerCreditSchema,
       handle: (input, { actor }) => credit.setCustomerCredit(actor, input)
+    },
+    'customers:get-credit-status': {
+      access: 'customer.view',
+      input: customerIdSchema,
+      handle: (input, { actor }) => credit.getCreditStatus(actor, input)
     },
     // M17-06: go-live data, entered by a manager or administrator.
     'customers:get-opening-balance': {

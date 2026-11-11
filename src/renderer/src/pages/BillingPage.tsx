@@ -269,7 +269,11 @@ export default function BillingPage(): React.JSX.Element {
             customer={
               cart.customerId === null
                 ? null
-                : { customerId: cart.customerId, name: cart.customerName ?? 'Customer' }
+                : {
+                    customerId: cart.customerId,
+                    name: cart.customerName ?? 'Customer',
+                    allowCredit: cart.customerAllowsCredit
+                  }
             }
             onChoose={() => setModal({ kind: 'customer' })}
             onClear={() => setCart((prev) => setCartCustomer(prev, null))}

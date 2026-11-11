@@ -19,6 +19,7 @@ import type { InventoryService } from '../inventory/inventoryService'
 import type { PaymentService } from '../payments/paymentService'
 import type { PricingService } from '../pricing/pricingService'
 import type { StoreRepository } from '../store/storeRepository'
+import type { CreditLimits } from '../credit/creditLimits'
 import type { CheckoutVariantSnapshot, SalesRepository } from './salesRepository'
 
 export interface SalesServiceDeps {
@@ -29,6 +30,8 @@ export interface SalesServiceDeps {
   inventory: InventoryService
   store: StoreRepository
   audit: AuditLog
+  /** M17-08: the customer's balance and limit, for the credit limit check. */
+  creditLimits: CreditLimits
 }
 
 /**
@@ -49,8 +52,11 @@ export class SalesService {
    *  - Enforces negative-stock policy (`M14-01`, `M14-03`).
    *  - M17-07: an "On account" payment puts that part of the bill on the
    *    customer's account. It needs `credit.sell` and a customer allowed
-   *    credit, and is saved with the sale or not at all. The limit check is
-   *    M17-08.
+   *    credit, and is saved with the sale or not at all.
+   *  - M17-08: when it would take the customer's balance over their limit
+   *    (their own, or the store default), it needs `credit.override`: a
+   *    cashier asks a manager to approve, and the approver and the limit are
+   *    on the audit entry.
    */
   checkout(actor: Actor, input: CheckoutInput): SaleDetail {
     assertCan(actor, 'sale.create')
@@ -142,6 +148,7 @@ export class SalesService {
       // M17-07: the part paid "On account" goes on the customer's account.
       const onAccountIndex = validatedPayments.findIndex((p) => p.kind === 'credit')
       const onAccountMinor = validatedPayments[onAccountIndex]?.amountMinor ?? 0
+      let overLimit: { limitMinor: number; balanceAfterMinor: number } | null = null
       if (onAccountIndex >= 0) {
         if (!actor.permissions.has('credit.sell')) throw forbidden('credit.sell')
         const path = `payments.${onAccountIndex}.paymentMethodId`
@@ -154,6 +161,23 @@ export class SalesService {
             path,
             `${customer?.name ?? 'This customer'} is not allowed to buy on credit`
           )
+        }
+        // M17-08: over the limit only with credit.override (a manager may approve).
+        const status = this.deps.creditLimits.status(customerId)
+        if (status?.limitMinor == null) {
+          throw invalid(path, `${customer.name} has no credit limit. Set one in Customers first.`)
+        }
+        const balanceAfterMinor = status.balanceMinor + onAccountMinor
+        if (balanceAfterMinor > status.limitMinor) {
+          if (!actor.permissions.has('credit.override')) {
+            const currency = store.get()?.currency ?? DEFAULT_CURRENCY
+            throw new AppError(
+              'FORBIDDEN',
+              `This takes ${customer.name} to ${formatMoney(balanceAfterMinor, currency)}, over their credit limit of ${formatMoney(status.limitMinor, currency)}. A manager must approve.`,
+              forbidden('credit.override', true).details
+            )
+          }
+          overLimit = { limitMinor: status.limitMinor, balanceAfterMinor }
         }
       }
 
@@ -209,6 +233,12 @@ export class SalesService {
             ? {
                 onAccount: formatMoney(onAccountMinor, currency),
                 customer: saved.customerName ?? ''
+              }
+            : {}),
+          ...(overLimit
+            ? {
+                creditLimit: formatMoney(overLimit.limitMinor, currency),
+                balanceAfter: formatMoney(overLimit.balanceAfterMinor, currency)
               }
             : {})
         }
