@@ -36,6 +36,12 @@ export interface ProductServiceDeps {
   currency(): CurrencyFormat
   /** Variable-weight barcode configuration for grocery scales (M24-02). */
   weighBarcodeConfig?: () => WeighBarcodeConfig
+  /**
+   * M25-03: whether a product tracks serial numbers (Electronics module on). Such a
+   * product must keep tracking stock and be counted in whole units, because a device
+   * is one whole unit and stock must equal the devices in stock.
+   */
+  tracksSerials?: (productId: number) => boolean
 }
 
 const SEARCH_LIMIT = 20
@@ -135,6 +141,12 @@ export class ProductService {
     db.transaction(() => {
       const before = this.require(input.productId)
       this.checkProduct(input, before)
+      if (!input.tracksInventory && this.deps.tracksSerials?.(input.productId)) {
+        throw invalid(
+          'tracksInventory',
+          'This product tracks serial numbers, so its stock must stay tracked. Switch serial tracking off first.'
+        )
+      }
       const changes = changesBetween(
         this.readableProduct(before),
         this.readableProduct({ ...input, returnable: input.returnable ?? before.returnable })
@@ -160,6 +172,7 @@ export class ProductService {
     db.transaction(() => {
       const product = this.require(productId)
       this.checkVariantSet([...product.variants.map(toInput), variant])
+      this.checkWholeUnit(productId, variant.unitCode)
       const resolved = this.checkVariant(variant, null, '')
       const variantId = products.createVariant(productId, resolved)
       audit.change({
@@ -194,6 +207,7 @@ export class ProductService {
           "The unit can't change once the item has been sold, bought or counted. Add a new pack size instead."
         )
       }
+      this.checkWholeUnit(productId, variant.unitCode)
       const resolved = this.checkVariant(variant, before, '')
       const item = itemName(product.name, resolved.variantName)
       const prices = changesBetween(
@@ -292,6 +306,18 @@ export class ProductService {
     if (!taxClass) throw invalid('taxClassId', 'Choose a tax rate')
     if (!taxClass.active && input.taxClassId !== before?.taxClassId) {
       throw invalid('taxClassId', `The tax rate “${taxClass.name}” is archived`)
+    }
+  }
+
+  /** A product that tracks serial numbers is counted in whole units only (M25-03). */
+  private checkWholeUnit(productId: number, unitCode: string): void {
+    if (!this.deps.tracksSerials?.(productId)) return
+    const unit = this.deps.catalog.findUnit(unitCode)
+    if (unit?.allowsFraction) {
+      throw invalid(
+        'unitCode',
+        'This product tracks serial numbers, so it is counted in whole units. Choose a unit that does not allow fractions.'
+      )
     }
   }
 

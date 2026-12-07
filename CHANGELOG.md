@@ -23,6 +23,10 @@ warranty and device-return screens come in the next phases.
   goods-receipt or adjustment line, finding a device by either IMEI, and its history. A device with
   no serial needs the `serial.override` permission and a reason. New audit entries are listed in
   `docs/audit-log.md`.
+- Serial tracking on a product (`M25-03`): while Electronics is on, the product screen has a
+  **Serial numbers and warranty** section. Tracking can be switched on only at zero stock, for a
+  product that tracks stock and is counted in whole units, and off only when no device is in stock
+  or faulty. A tracked product must keep tracking stock and keep whole-number units.
 - The Electronics module is now available (`R12-06`): an administrator can switch it on in
   **Settings → Modules**. Switching it off hides it and never deletes data.
 

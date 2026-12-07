@@ -56,6 +56,8 @@ import { ReturnReasonRepository } from './returns/returnReasonRepository'
 import { ReturnReasonService } from './returns/returnReasonService'
 import { ReturnRepository } from './returns/returnRepository'
 import { ReturnService } from './returns/returnService'
+import { SerialRepository } from './electronics/serialRepository'
+import { SerialService } from './electronics/serialService'
 import { InventoryRepository } from './inventory/inventoryRepository'
 import { InventoryService } from './inventory/inventoryService'
 import { PurchaseRepository } from './purchasing/purchaseRepository'
@@ -282,6 +284,7 @@ function createServices(
   backups: BackupService
   pricing: PricingService
   inventory: InventoryService
+  serials: SerialService
   payments: PaymentService
   sales: SalesService
   printing: PrintingService
@@ -325,6 +328,12 @@ function createServices(
   const modules = new ModuleService({ db, modules: new ModuleRepository(db, clock), audit })
   const catalogRepository = new CatalogRepository(db, clock)
   const catalog = new CatalogService({ db, catalog: catalogRepository, taxClasses, audit })
+  const serials = new SerialService({
+    db,
+    serials: new SerialRepository(db, clock),
+    modules,
+    audit
+  })
   const productRepository = new ProductRepository(db, clock)
   const printerRepository = new PrinterRepository(db, clock)
   const products = new ProductService({
@@ -334,6 +343,7 @@ function createServices(
     taxClasses,
     audit,
     currency: () => storeRepository.get()?.currency ?? DEFAULT_CURRENCY,
+    tracksSerials: (productId) => serials.tracksSerials(productId),
     weighBarcodeConfig: () =>
       modules.isEnabled('grocery')
         ? printerRepository.getWeighBarcodeSettings()
@@ -557,6 +567,7 @@ function createServices(
     backups,
     pricing,
     inventory,
+    serials,
     payments,
     sales,
     printing,

@@ -421,6 +421,7 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
       taxClasses,
       audit,
       currency: () => stores.get()?.currency ?? DEFAULT_CURRENCY,
+      tracksSerials: (productId) => serialService.tracksSerials(productId),
       weighBarcodeConfig: () =>
         moduleService.isEnabled('grocery')
           ? printers.getWeighBarcodeSettings()

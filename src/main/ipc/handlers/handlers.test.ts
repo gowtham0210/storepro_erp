@@ -10,6 +10,7 @@ import type { CreditService } from '../../credit/creditService'
 import type { CustomerImportService } from '../../customers/customerImportService'
 import type { CustomerService } from '../../customers/customerService'
 import type { ExpenseService } from '../../expenses/expenseService'
+import type { SerialService } from '../../electronics/serialService'
 import type { InventoryService } from '../../inventory/inventoryService'
 import type { PaymentService } from '../../payments/paymentService'
 import type { PricingService } from '../../pricing/pricingService'
@@ -68,6 +69,7 @@ function setup() {
     backups: {} as BackupService,
     pricing: {} as PricingService,
     inventory: {} as InventoryService,
+    serials: {} as SerialService,
     payments: {} as PaymentService,
     sales: {} as SalesService,
     printing: {} as PrintingService,

@@ -1,3 +1,4 @@
+import type { SerialSettings, SetSerialTracking as SetTrackingInput } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
 import {
   isImeiShaped,
@@ -6,7 +7,7 @@ import {
   isPlaceholder,
   placeholderSerial
 } from '@shared/serials'
-import type { AuditLog } from '../audit/auditLog'
+import { changesBetween, type AuditLog } from '../audit/auditLog'
 import { assertCan, can, forbidden, type Actor } from '../auth/access'
 import { invalid } from '../catalog/catalogService'
 import type { Database } from '../db/database'
@@ -47,6 +48,8 @@ export interface AddDevicesInput {
   /** The person has seen the IMEI check-digit warnings and wants to go on. */
   confirmImeiWarnings?: boolean
 }
+
+export type { SerialSettings, SetSerialTracking as SetTrackingInput } from '@shared/ipc/contract'
 
 export interface SerialWarningDetails {
   requiresConfirmation: true
@@ -98,6 +101,89 @@ export function statusWords(status: SerialHolder['status']): string {
  */
 export class SerialService {
   constructor(private readonly deps: SerialServiceDeps) {}
+
+  /** M25-03: whether a product tracks serial numbers, and its warranty. */
+  getSettings(actor: Actor, productId: number): SerialSettings {
+    assertCan(actor, 'product.view')
+    this.deps.modules.assertEnabled('electronics')
+    const product = this.requireProduct(productId)
+    const settings = this.deps.serials.settings(productId)
+    const blocker = settings?.tracksSerials ? null : this.enableBlocker(product)
+    return {
+      productId,
+      tracksSerials: settings?.tracksSerials ?? false,
+      warrantyMonths: settings?.warrantyMonths ?? 0,
+      cannotEnableReason: blocker?.message ?? null,
+      needsEnableFlow: blocker?.kind === 'stock'
+    }
+  }
+
+  /**
+   * M25-03: switch serial tracking on or off for a product, and set its warranty.
+   * On only while stock is zero (a product with stock uses the Enable serial tracking
+   * flow, M25-05); off only while no device is in stock or set aside as faulty.
+   * Changing only the warranty months is always allowed, and never changes devices
+   * already sold (the months are copied onto each sale line).
+   */
+  setTracking(actor: Actor, input: SetTrackingInput): SerialSettings {
+    assertCan(actor, 'product.manage')
+    const { db, serials, modules, audit } = this.deps
+    modules.assertEnabled('electronics')
+    if (
+      !Number.isInteger(input.warrantyMonths) ||
+      input.warrantyMonths < 0 ||
+      input.warrantyMonths > 120
+    ) {
+      throw invalid('warrantyMonths', 'Warranty is 0 to 120 whole months')
+    }
+    db.transaction(() => {
+      const product = this.requireProduct(input.productId)
+      const before = serials.settings(input.productId) ?? {
+        tracksSerials: false,
+        warrantyMonths: 0
+      }
+      if (input.tracksSerials && !before.tracksSerials) {
+        const blocker = this.enableBlocker(product)
+        if (blocker) {
+          throw new AppError('CONFLICT', blocker.message, {
+            field: 'tracksSerials',
+            ...(blocker.kind === 'stock' ? { needsEnableFlow: true } : {})
+          })
+        }
+      }
+      if (
+        !input.tracksSerials &&
+        before.tracksSerials &&
+        serials.hasDevices(input.productId, ['IN_STOCK', 'FAULTY'])
+      ) {
+        throw new AppError(
+          'CONFLICT',
+          `${product.name} still has devices in stock or set aside as faulty. Sell, write them off or adjust them first.`,
+          { field: 'tracksSerials' }
+        )
+      }
+      const readable = (s: { tracksSerials: boolean; warrantyMonths: number }) => ({
+        tracksSerials: s.tracksSerials ? 'yes' : 'no',
+        warrantyMonths: s.warrantyMonths
+      })
+      const changes = changesBetween(readable(before), readable(input))
+      if (!changes) return
+      serials.saveSettings(input.productId, input.tracksSerials, input.warrantyMonths)
+      audit.change({
+        action: 'product.updated',
+        actor,
+        entity: { type: 'product', id: input.productId },
+        details: { name: product.name, changes }
+      })
+    })
+    return this.getSettings(actor, input.productId)
+  }
+
+  /** Whether a product tracks serials now. False while the module is off (its rules do not run). */
+  tracksSerials(productId: number): boolean {
+    if (!this.deps.modules.isEnabled('electronics')) return false
+    return this.deps.serials.settings(productId)?.tracksSerials ?? false
+  }
 
   /** Find devices by a serial or IMEI, either slot. A typed value is cleaned first. */
   find(actor: Actor, text: string): SerialDevice[] {
@@ -251,6 +337,49 @@ export class SerialService {
       }
       return devices
     })
+  }
+
+  private requireProduct(
+    productId: number
+  ): NonNullable<ReturnType<SerialRepository['productForTracking']>> {
+    const product = this.deps.serials.productForTracking(productId)
+    if (!product) throw new AppError('NOT_FOUND', 'That product no longer exists.')
+    return product
+  }
+
+  /** What stops tracking being switched on, if anything. */
+  private enableBlocker(
+    product: NonNullable<ReturnType<SerialRepository['productForTracking']>>
+  ): { kind: 'stock' | 'other'; message: string } | null {
+    if (!product.tracksInventory) {
+      return {
+        kind: 'other',
+        message: `${product.name} does not track stock. Turn on “tracks stock” first: serial numbers follow stock.`
+      }
+    }
+    const fraction = product.variants.find((v) => v.allowsFraction)
+    if (fraction) {
+      return {
+        kind: 'other',
+        message: `${fraction.name} is counted in a unit that allows fractions. A device is one whole unit: change its unit first.`
+      }
+    }
+    const negative = product.variants.find((v) => v.onHandMilli < 0)
+    if (negative) {
+      return {
+        kind: 'other',
+        message: `${negative.name} has negative stock. Correct its stock before switching serial tracking on.`
+      }
+    }
+    const withStock = product.variants.filter((v) => v.onHandMilli > 0)
+    if (withStock.length > 0) {
+      const units = withStock.reduce((sum, v) => sum + v.onHandMilli / 1000, 0)
+      return {
+        kind: 'stock',
+        message: `${product.name} has ${units} in stock. Use “Enable serial tracking” to enter the serial number of each one.`
+      }
+    }
+    return null
   }
 
   private isBlank(value: string | null | undefined): boolean {

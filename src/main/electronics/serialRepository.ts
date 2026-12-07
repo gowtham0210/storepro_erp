@@ -206,6 +206,84 @@ export class SerialRepository extends Repository {
     }
   }
 
+  settings(productId: number): { tracksSerials: boolean; warrantyMonths: number } | undefined {
+    const row = this.db.get<{ tracks_serials: number; warranty_months: number }>(
+      'SELECT tracks_serials, warranty_months FROM serial_settings WHERE product_id = ?',
+      [productId]
+    )
+    return row && { tracksSerials: row.tracks_serials === 1, warrantyMonths: row.warranty_months }
+  }
+
+  saveSettings(productId: number, tracksSerials: boolean, warrantyMonths: number): void {
+    this.db.run(
+      `INSERT INTO serial_settings (product_id, tracks_serials, warranty_months) VALUES (?, ?, ?)
+       ON CONFLICT (product_id) DO UPDATE SET tracks_serials = excluded.tracks_serials,
+                                              warranty_months = excluded.warranty_months`,
+      [productId, tracksSerials ? 1 : 0, warrantyMonths]
+    )
+  }
+
+  /** The product with each pack size's unit and stock, for the rules on switching tracking on. */
+  productForTracking(productId: number):
+    | {
+        productId: number
+        name: string
+        tracksInventory: boolean
+        variants: {
+          variantId: number
+          name: string
+          allowsFraction: boolean
+          onHandMilli: number
+        }[]
+      }
+    | undefined {
+    const product = this.db.get<{ name: string; tracks_inventory: number }>(
+      'SELECT name, tracks_inventory FROM products WHERE product_id = ?',
+      [productId]
+    )
+    if (!product) return undefined
+    const variants = this.db
+      .all<{
+        variant_id: number
+        variant_name: string | null
+        allows_fraction: number
+        on_hand_milli: number
+      }>(
+        `SELECT v.variant_id, v.variant_name, u.allows_fraction,
+                coalesce((SELECT sum(m.quantity_delta_milli) FROM v_inventory_movements m
+                          WHERE m.variant_id = v.variant_id), 0) AS on_hand_milli
+         FROM product_variants v JOIN units u ON u.unit_code = v.unit_code
+         WHERE v.product_id = ? ORDER BY v.variant_id`,
+        [productId]
+      )
+      .map((v) => ({
+        variantId: v.variant_id,
+        name: v.variant_name ? `${product.name} ${v.variant_name}` : product.name,
+        allowsFraction: v.allows_fraction === 1,
+        onHandMilli: v.on_hand_milli
+      }))
+    return {
+      productId,
+      name: product.name,
+      tracksInventory: product.tracks_inventory === 1,
+      variants
+    }
+  }
+
+  /** Whether any device of the product is in one of these statuses. */
+  hasDevices(productId: number, statuses: readonly SerialStatus[]): boolean {
+    const marks = statuses.map(() => '?').join(', ')
+    return (
+      this.db.get(
+        `SELECT 1 FROM serial_units u
+         JOIN product_variants v ON v.variant_id = u.variant_id
+         JOIN v_serial_status st ON st.serial_unit_id = u.serial_unit_id
+         WHERE v.product_id = ? AND st.status IN (${marks}) LIMIT 1`,
+        [productId, ...statuses]
+      ) !== undefined
+    )
+  }
+
   nextUnitId(): number {
     return (
       this.db.get<{ n: number }>(

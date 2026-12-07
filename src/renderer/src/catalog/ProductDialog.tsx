@@ -27,6 +27,7 @@ import {
   useToast,
   type Column
 } from '../components/ui'
+import { SerialTrackingSection } from '../electronics/SerialTrackingSection'
 import { useForm } from '../forms/useForm'
 import { invoke } from '../ipc/client'
 import { useIpcQuery } from '../ipc/hooks'
@@ -216,6 +217,7 @@ function ProductEditor({
   const canManage = can('product.manage')
   const store = useStore()
   const groceryEnabled = store.enabledModules.includes('grocery')
+  const electronicsEnabled = store.enabledModules.includes('electronics')
   const queryClient = useQueryClient()
   const toast = useToast()
   const confirm = useConfirm()
@@ -407,6 +409,9 @@ function ProductEditor({
           </div>
         )}
       </form>
+      {electronicsEnabled && (
+        <SerialTrackingSection productId={product.productId} canManage={canManage} />
+      )}
       <section aria-labelledby="pack-sizes" className="space-y-3">
         <div className="flex items-center justify-between gap-3">
           <h3 id="pack-sizes" className="font-semibold">

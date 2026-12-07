@@ -445,6 +445,190 @@ describe('SerialService (M25-02)', () => {
     })
   })
 
+  describe('switching tracking on a product (M25-03)', () => {
+    let plain: { productId: number; variantId: number }
+    const setTracking = (productId: number, tracksSerials: boolean, warrantyMonths = 12) =>
+      bed.serialService.setTracking(bed.actor(), { productId, tracksSerials, warrantyMonths })
+
+    beforeEach(() => {
+      const db = getDb()
+      const { productId, variantIds } = insertProduct(db, {
+        name: 'Charger',
+        taxClassId: db.get<{ id: number }>('SELECT tax_class_id AS id FROM tax_classes LIMIT 1')!
+          .id,
+        variants: [{ sku: 'CHARGER', priceMinor: 500_00 }]
+      })
+      plain = { productId, variantId: variantIds[0]! }
+    })
+
+    it('switches on at zero stock, with the warranty, and audits the change', () => {
+      const settings = setTracking(plain.productId, true, 24)
+      expect(settings).toMatchObject({
+        tracksSerials: true,
+        warrantyMonths: 24,
+        cannotEnableReason: null
+      })
+      const entry = bed
+        .audit()
+        .filter((e) => e.action === 'product.updated')
+        .at(-1)!
+      expect(JSON.parse(entry.details!).changes).toEqual({
+        tracksSerials: { from: 'no', to: 'yes' },
+        warrantyMonths: { from: 0, to: 24 }
+      })
+    })
+
+    it('changes only the warranty months without a fuss, and does nothing when nothing changed', () => {
+      setTracking(plain.productId, true, 12)
+      const before = bed.audit().length
+      setTracking(plain.productId, true, 12)
+      expect(bed.audit()).toHaveLength(before)
+      expect(setTracking(plain.productId, true, 6).warrantyMonths).toBe(6)
+    })
+
+    it('refuses to switch on while there is stock, and points to the Enable serial tracking flow', async () => {
+      insertGoodsReceipt(getDb(), {
+        receiptNumber: 'GRN-PLAIN',
+        supplierId,
+        userId: bed.actor().userId,
+        lines: [{ variantId: plain.variantId, quantityMilli: 5000, unitCostMinor: 100_00 }]
+      })
+      const settings = bed.serialService.getSettings(bed.actor(), plain.productId)
+      expect(settings).toMatchObject({ tracksSerials: false, needsEnableFlow: true })
+      expect(settings.cannotEnableReason).toMatch(/5 in stock.*Enable serial tracking/)
+      const error = await rejection(() => setTracking(plain.productId, true))
+      expect(error.code).toBe('CONFLICT')
+      expect(error.details).toMatchObject({ needsEnableFlow: true })
+      expect(
+        getDb().get('SELECT count(*) AS n FROM serial_settings WHERE product_id = ?', [
+          plain.productId
+        ])
+      ).toEqual({ n: 0 })
+    })
+
+    it('refuses negative stock, a product that does not track stock, and a unit with fractions', async () => {
+      insertAdjustment(getDb(), {
+        adjustmentNumber: 'ADJ-NEG',
+        reasonCode: 'damage',
+        userId: bed.actor().userId,
+        lines: [{ variantId: plain.variantId, quantityDeltaMilli: -1000 }]
+      })
+      expect((await rejection(() => setTracking(plain.productId, true))).message).toMatch(
+        /negative stock/
+      )
+
+      const db = getDb()
+      const taxClassId = db.get<{ id: number }>(
+        'SELECT tax_class_id AS id FROM tax_classes LIMIT 1'
+      )!.id
+      const noStock = insertProduct(db, {
+        name: 'Service fee',
+        taxClassId,
+        tracksInventory: false,
+        variants: [{ sku: 'FEE', priceMinor: 100 }]
+      })
+      expect((await rejection(() => setTracking(noStock.productId, true))).message).toMatch(
+        /does not track stock/
+      )
+
+      const loose = insertProduct(db, {
+        name: 'Loose wire',
+        taxClassId,
+        variants: [{ sku: 'WIRE', priceMinor: 100, unitCode: 'kg' }]
+      })
+      expect((await rejection(() => setTracking(loose.productId, true))).message).toMatch(
+        /allows fractions/
+      )
+    })
+
+    it('refuses to switch off while a device is in stock, and allows it once none is', async () => {
+      const [device] = receive(phone.variantId, [{ serialPrimary: 'SN-001' }])
+      const error = await rejection(() => setTracking(phone.productId, false))
+      expect(error.message).toMatch(/still has devices in stock/)
+
+      // Sold: nothing in stock or faulty, so tracking can go off
+      const sale = getDb()
+      sale.run(
+        `INSERT INTO sales (invoice_number, checkout_key, completed_at, cashier_user_id, prices_include_tax, round_off_minor)
+         VALUES ('INV000001', 'k', 1, ?, 1, 0)`,
+        [bed.actor().userId]
+      )
+      const saleItemId = sale.run(
+        `INSERT INTO sale_items (sale_id, line_number, variant_id, description, unit_code, quantity_milli, unit_price_minor)
+         VALUES (1, 1, ?, 'Phone X', 'pcs', 1000, 100)`,
+        [phone.variantId]
+      ).lastInsertRowid
+      sale.run(
+        `INSERT INTO serial_events (serial_unit_id, event_type, occurred_at, by_user_id, sale_item_id)
+         VALUES (?, 'SOLD', 2, ?, ?)`,
+        [device!.serialUnitId, bed.actor().userId, saleItemId]
+      )
+      expect(setTracking(phone.productId, false).tracksSerials).toBe(false)
+    })
+
+    it('checks the warranty is 0 to 120 whole months', async () => {
+      for (const bad of [-1, 121, 1.5]) {
+        expect((await rejection(() => setTracking(plain.productId, true, bad))).code).toBe(
+          'VALIDATION_FAILED'
+        )
+      }
+    })
+
+    it('needs product.manage, and the module on', async () => {
+      await bed.signInAs('cashier')
+      expect((await rejection(() => setTracking(plain.productId, true))).code).toBe('FORBIDDEN')
+    })
+
+    it('is refused while the module is off, and the product rules stop applying', async () => {
+      setTracking(plain.productId, true)
+      bed.moduleService.setEnabled(bed.actor(), { code: 'electronics', enabled: false })
+      expect((await rejection(() => setTracking(plain.productId, false))).code).toBe(
+        'MODULE_DISABLED'
+      )
+      expect(bed.serialService.tracksSerials(plain.productId)).toBe(false)
+    })
+
+    describe('what a tracked product may not become', () => {
+      const edit = (tracksInventory: boolean) => {
+        const p = bed.productService.get(bed.actor(), { productId: phone.productId })
+        return bed.productService.update(bed.actor(), {
+          productId: p.productId,
+          name: p.name,
+          categoryId: p.categoryId,
+          taxClassId: p.taxClassId,
+          hsnCode: p.hsnCode,
+          tracksInventory
+        })
+      }
+
+      it('keeps tracking stock', async () => {
+        expect((await rejection(() => edit(false))).message).toMatch(/stock must stay tracked/)
+        expect(() => edit(true)).not.toThrow()
+      })
+
+      it('is counted in whole units for every pack size', async () => {
+        const variant = {
+          variantName: '1 kg',
+          sku: null,
+          unitCode: 'kg',
+          sellingPriceMinor: 100,
+          mrpMinor: null,
+          costPriceMinor: null,
+          reorderLevelMilli: null,
+          barcodes: []
+        }
+        const error = await rejection(() =>
+          bed.productService.addVariant(bed.actor(), { productId: phone.productId, ...variant })
+        )
+        expect(error.message).toMatch(/whole units/)
+        // A product that does not track serials may still use kg
+        expect(() =>
+          bed.productService.addVariant(bed.actor(), { productId: cable.productId, ...variant })
+        ).not.toThrow()
+      })
+    })
+  })
+
   describe('audit summary', () => {
     it('lists the first serials and the count', () => {
       const entries = Array.from({ length: AUDIT_SERIAL_LIMIT + 5 }, (_, i) => ({

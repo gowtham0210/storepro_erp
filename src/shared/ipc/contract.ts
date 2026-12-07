@@ -358,6 +358,24 @@ export interface ProductInput {
   returnable?: boolean | undefined
 }
 
+/** M25-03: what a product says about serial numbers (Electronics module). */
+export interface SerialSettings {
+  productId: number
+  tracksSerials: boolean
+  /** Whole months; 0 means no warranty. */
+  warrantyMonths: number
+  /** Why tracking cannot be switched on now, in words for the screen; null when it can. */
+  cannotEnableReason: string | null
+  /** True when only stock on hand is in the way: the Enable serial tracking flow applies. */
+  needsEnableFlow: boolean
+}
+
+export interface SetSerialTracking {
+  productId: number
+  tracksSerials: boolean
+  warrantyMonths: number
+}
+
 /** One pack size: what is priced, scanned, sold and counted. */
 export interface VariantInput {
   variantName: string | null
@@ -3337,6 +3355,8 @@ export interface IpcContract {
   'import:customers-template': { input: void; output: ProductImportTemplate }
   'import:customers-preview': { input: CustomerImportInput; output: CustomerImportPreview }
   'import:customers-commit': { input: CustomerImportInput; output: CustomerImportCommitResult }
+  'serials:get-settings': { input: { productId: number }; output: SerialSettings }
+  'serials:set-tracking': { input: SetSerialTracking; output: SerialSettings }
 }
 
 export type IpcChannel = keyof IpcContract
@@ -3556,7 +3576,9 @@ const channelRegistry: Record<IpcChannel, true> = {
   'import:products-commit': true,
   'import:customers-template': true,
   'import:customers-preview': true,
-  'import:customers-commit': true
+  'import:customers-commit': true,
+  'serials:get-settings': true,
+  'serials:set-tracking': true
 }
 
 export const IPC_CHANNELS = Object.keys(channelRegistry) as IpcChannel[]

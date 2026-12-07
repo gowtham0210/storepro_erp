@@ -157,6 +157,8 @@ export const PRODUCT_FIELD_LABELS: Record<string, string> = {
   hsnCode: 'HSN code',
   tracksInventory: 'tracks stock',
   returnable: 'can be returned',
+  tracksSerials: 'tracks serial numbers',
+  warrantyMonths: 'warranty (months)',
   variantName: 'pack size',
   sku: 'SKU',
   unit: 'unit',
