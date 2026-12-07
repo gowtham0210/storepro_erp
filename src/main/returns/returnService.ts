@@ -190,22 +190,26 @@ export class ReturnService {
       }
 
       // M17-12: on a credit sale, the refund goes back on the customer's account
-      // first, up to what is still owed on this invoice; only the rest is money.
+      // first, up to what is still owed on this invoice. M16-10: any more of it
+      // may also go on the account as store credit, held in the customer's favour.
+      // Whatever goes to the account is one `credit` refund; the rest is money.
       const toAccountMinor = Math.min(quote.refundDueMinor, sale.onAccountOwedMinor)
       const money = (minor: number): string => formatMoney(minor, this.currency())
+      const customer = sale.customerName ?? 'the customer'
+      let accountMinor = 0
       const refunds = input.refunds.map((refund, index) => {
         const method = payments.findMethod(refund.paymentMethodId, { includeCredit: true })
-        if (method?.kind === 'credit') {
-          if (refund.amountMinor !== toAccountMinor) {
+        if (!method) {
+          throw invalid(`refunds.${index}.paymentMethodId`, 'That payment method does not exist')
+        }
+        if (method.kind === 'credit') {
+          if (sale.customerName === null) {
             throw invalid(
-              `refunds.${index}.amountMinor`,
-              toAccountMinor === 0
-                ? 'Nothing is owed on account for this invoice, so the refund is paid in money.'
-                : `Exactly ${money(toAccountMinor)} goes back on ${sale.customerName ?? 'the customer'}’s account.`
+              `refunds.${index}.paymentMethodId`,
+              'Store credit needs a customer on the invoice. Pay this refund back in money.'
             )
           }
-        } else if (!method) {
-          throw invalid(`refunds.${index}.paymentMethodId`, 'That payment method does not exist')
+          accountMinor += refund.amountMinor
         }
         if (!method.active) {
           throw invalid(
@@ -221,10 +225,11 @@ export class ReturnService {
           kind: method.kind
         }
       })
-      if (toAccountMinor > 0 && !refunds.some((refund) => refund.kind === 'credit')) {
+      // What the invoice still owes comes off first; anything above that is store credit.
+      if (accountMinor < toAccountMinor) {
         throw invalid(
           'refunds',
-          `${money(toAccountMinor)} of this refund must first go back on ${sale.customerName ?? 'the customer'}’s account, which still owes it on this invoice.`
+          `${money(toAccountMinor)} of this refund must first go back on ${customer}’s account, which still owes it on this invoice.`
         )
       }
       const refundedMinor = refunds.reduce((sum, refund) => sum + refund.amountMinor, 0)

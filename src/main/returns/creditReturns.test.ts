@@ -139,35 +139,75 @@ describe('voids and returns on credit sales (M17-12)', () => {
             '₹300.00 of this refund must first go back on Meena Stores’s account, which still owes it on this invoice.'
         }
       ])
-      const wrong = await rejection(() =>
+      // Less than the invoice still owes goes on the account is not enough either.
+      const short = await rejection(() =>
         giveBack(sale, 300, [
           { paymentMethodId: onAccount, amountMinor: 100_00 },
           { paymentMethodId: cash, amountMinor: 200_00 }
         ])
       )
-      expect(wrong.details).toEqual([
+      expect(short.details).toEqual([
         {
-          path: 'refunds.0.amountMinor',
-          message: 'Exactly ₹300.00 goes back on Meena Stores’s account.'
+          path: 'refunds',
+          message:
+            '₹300.00 of this refund must first go back on Meena Stores’s account, which still owes it on this invoice.'
         }
       ])
       expect(getDb().get('SELECT count(*) AS n FROM sale_returns')).toEqual({ n: 0 })
     })
 
-    it('pays money back on a cash sale, never to the account', async () => {
+    it('puts a refund on the account as store credit, on a cash sale (M16-10)', () => {
       const sale = sell([{ paymentMethodId: cash, amountMinor: 1_000_00 }])
       expect(owedOn(sale.saleId)).toBe(0)
+      const made = giveBack(sale, 100, [{ paymentMethodId: onAccount, amountMinor: 100_00 }])
+      expect(made.refunds).toEqual([
+        expect.objectContaining({ kind: 'credit', amountMinor: 100_00 })
+      ])
+      // The customer is now owed ₹100.00 by the store: a negative balance, no till money.
+      expect(customerBalance(getDb(), meena)).toBe(-100_00)
+      expect(
+        bed.reportService.sales(bed.actor(), { from: '2026-10-19', to: '2026-10-19' }).summary
+      ).toMatchObject({ refundsMinor: 100_00, paidBackMinor: 0 })
+
+      // Part store credit, part cash.
+      giveBack(sale, 100, [
+        { paymentMethodId: onAccount, amountMinor: 40_00 },
+        { paymentMethodId: cash, amountMinor: 60_00 }
+      ])
+      expect(customerBalance(getDb(), meena)).toBe(-140_00)
+    })
+
+    it('puts the rest on the account as store credit once the invoice is cleared', () => {
+      const sale = sell([
+        { paymentMethodId: onAccount, amountMinor: 400_00 },
+        { paymentMethodId: cash, amountMinor: 600_00 }
+      ])
+      // 500 comes back: 400 must clear the debt, and the other 100 is store credit.
+      giveBack(sale, 500, [{ paymentMethodId: onAccount, amountMinor: 500_00 }])
+      expect(customerBalance(getDb(), meena)).toBe(-100_00)
+      expect(owedOn(sale.saleId)).toBe(0)
+
+      // The next sale on account uses the credit up before adding to what they owe.
+      sell([{ paymentMethodId: onAccount, amountMinor: 1_000_00 }])
+      expect(customerBalance(getDb(), meena)).toBe(900_00)
+    })
+
+    it('needs a customer on the invoice for store credit', async () => {
+      const walkIn = bed.salesService.checkout(bed.actor(), {
+        checkoutKey: 'walk-in',
+        lines: [{ variantId, quantityMilli: 1_000_000, unitPriceMinor: 100 }],
+        payments: [{ paymentMethodId: cash, amountMinor: 1_000_00 }]
+      })
       const refused = await rejection(() =>
-        giveBack(sale, 100, [{ paymentMethodId: onAccount, amountMinor: 100_00 }])
+        giveBack(walkIn, 100, [{ paymentMethodId: onAccount, amountMinor: 100_00 }])
       )
       expect(refused.details).toEqual([
         {
-          path: 'refunds.0.amountMinor',
-          message: 'Nothing is owed on account for this invoice, so the refund is paid in money.'
+          path: 'refunds.0.paymentMethodId',
+          message: 'Store credit needs a customer on the invoice. Pay this refund back in money.'
         }
       ])
-      giveBack(sale, 100, [{ paymentMethodId: cash, amountMinor: 100_00 }])
-      expect(customerBalance(getDb(), meena)).toBe(0)
+      expect(getDb().get('SELECT count(*) AS n FROM sale_returns')).toEqual({ n: 0 })
     })
 
     it('is not counted as money paid back in the sales report', () => {

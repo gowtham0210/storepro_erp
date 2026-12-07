@@ -109,6 +109,7 @@ customer's account.
   credit sale before any amount is added to what they owe.
 - No till money moves. The return receipt says "Credited to account".
 - A customer is required for this method.
+- Built in `M16-10`: the return service accepts any amount on this method between what the invoice still owes and what is due.
 
 ## 7. Opening balances
 

@@ -86,6 +86,8 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
 - Return policy enforced (`M16-09`): a return after the window needs a manager to accept it (or is
   refused if the store never takes late returns), and the audit entry says so. A product marked
   **Cannot be returned** is never taken back. The return screen shows both.
+- Refund to store credit (`M16-10`): a refund can be put on the customer's account instead of
+  being paid out. It is credit held for them, used up by their next sale on account.
 
 ### Changed
 

@@ -115,7 +115,6 @@ and the credit, the refund due, how it was refunded, the reason), `return.printe
 - **Exchanges** (a return and a new sale in one step): take the return, then bill the new item.
 - **Return policy settings beyond the window** (no-invoice limits are `M16-12`).
 - **Returns without an invoice.**
-- **Refund to store credit** (customer credit is P1).
 - **Returns reports** (M19).
 
 ## 9. Release 1.1 decision: returns policy (R11-03)
@@ -176,3 +175,13 @@ function, `returnWindowStatus` in `src/shared/returns.ts`.
   nothing from it is saved. The flag read is the product's current one, not the one on the day of
   sale.
 - A return already saved is never re-checked: changing the policy affects only new returns.
+
+## 12. Refund to store credit (M16-10)
+
+With a customer on the invoice, the refund may include **Store credit (on account)**. It is the
+same `credit` refund as for a credit sale ([`customers.md`](customers.md) §14): one line on the
+return, one negative entry on the customer's account, no till money. The service adds up everything
+refunded to the account and requires it to be at least what the invoice still owes
+(`onAccountOwedMinor`); anything above that is store credit. A customer is required, and the service
+refuses it for an invoice without one. The screen sends one account refund, however many rows were
+set to store credit. The refunds must still add up to exactly what is due.

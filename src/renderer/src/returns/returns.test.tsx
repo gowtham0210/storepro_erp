@@ -220,6 +220,65 @@ describe('Returns (M16)', () => {
     )
   })
 
+  it('refunds to store credit on the customer’s account, instead of paying it out (M16-10)', async () => {
+    const user = userEvent.setup()
+    serveInvoice()
+    fakeBackend.on('returns:create', (input) => detailOf(input))
+    renderApp('/sales')
+    const dialog = await openNewReturn(user)
+    await findInvoice(user, dialog)
+    await within(dialog).findByText('Ponni Rice 5 kg')
+
+    await user.type(within(dialog).getByLabelText('Quantity of Ponni Rice 5 kg to return'), '1')
+    const method = await within(dialog).findByLabelText('Refund method 1')
+    expect(
+      within(method)
+        .getAllByRole('option')
+        .map((o) => o.textContent)
+    ).toContain('Store credit (on account)')
+
+    // ₹100.00 as store credit, the rest in cash.
+    await user.click(within(dialog).getByRole('button', { name: 'Refund part another way' }))
+    await user.selectOptions(
+      within(dialog).getByLabelText('Refund method 2'),
+      'Store credit (on account)'
+    )
+    const first = within(dialog).getByLabelText('Refund amount 1')
+    await user.clear(first)
+    await user.type(first, '220')
+    const second = within(dialog).getByLabelText('Refund amount 2')
+    await user.clear(second)
+    await user.type(second, '100')
+    expect(await within(dialog).findByText('The refund adds up.')).toBeTruthy()
+    await user.click(within(dialog).getByRole('button', { name: 'Record return and refund' }))
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('returns:create')).toEqual([
+        expect.objectContaining({
+          refunds: [
+            { paymentMethodId: 9, amountMinor: 10_000 },
+            { paymentMethodId: 1, amountMinor: 22_000, reference: null }
+          ]
+        })
+      ])
+    )
+  })
+
+  it('offers no store credit when the invoice has no customer (M16-10)', async () => {
+    const user = userEvent.setup()
+    serveInvoice({ ...INVOICE, customerName: null })
+    renderApp('/sales')
+    const dialog = await openNewReturn(user)
+    await findInvoice(user, dialog)
+    await within(dialog).findByText('Ponni Rice 5 kg')
+    await user.type(within(dialog).getByLabelText('Quantity of Ponni Rice 5 kg to return'), '1')
+    const method = await within(dialog).findByLabelText('Refund method 1')
+    expect(
+      within(method)
+        .getAllByRole('option')
+        .map((o) => o.textContent)
+    ).not.toContain('Store credit (on account)')
+  })
+
   it('splits a line so some goods go back on the shelf and some are written off', async () => {
     const user = userEvent.setup()
     serveInvoice()

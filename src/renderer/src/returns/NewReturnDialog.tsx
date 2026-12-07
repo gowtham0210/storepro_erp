@@ -1,7 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, Search, Split, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { ReturnableLine, ReturnableSale, ReturnDetail } from '@shared/ipc/contract'
+import type {
+  ReturnableLine,
+  ReturnableSale,
+  ReturnDetail,
+  ReturnInput
+} from '@shared/ipc/contract'
 import { formatMoney, parseMoney, toDecimalString } from '@shared/money'
 import { formatQuantity, parseQuantity } from '@shared/quantity'
 import {
@@ -194,6 +199,9 @@ export function NewReturnDialog({
   const toAccountMinor = Math.min(dueMinor, sale?.onAccountOwedMinor ?? 0)
   const moneyDueMinor = dueMinor - toAccountMinor
   const activeMethods = (methods.data ?? []).filter((m) => m.active && m.kind !== 'credit')
+  // M16-10: with a customer on the invoice, a refund may also be put on their account as store credit.
+  const storeCredit = sale?.customerName && creditMethod?.active ? creditMethod : undefined
+  const rowMethods = storeCredit ? [...activeMethods, storeCredit] : activeMethods
   const defaultMethodId = useMemo(() => {
     const paidBy = sale?.payments.find((p) =>
       activeMethods.some((m) => m.paymentMethodId === p.paymentMethodId)
@@ -268,6 +276,26 @@ export function NewReturnDialog({
       })
       return
     }
+    const buildRefunds = (): ReturnInput['refunds'] => {
+      // Everything for the account (what the invoice still owes, then any store credit) is one refund.
+      const inMoney = parsedRefunds.filter(
+        ({ row }) => Number(row.methodId) !== creditMethod?.paymentMethodId
+      )
+      const storeCreditMinor = parsedRefunds
+        .filter(({ row }) => Number(row.methodId) === creditMethod?.paymentMethodId)
+        .reduce((sum, { amountMinor }) => sum + amountMinor, 0)
+      const accountMinor = toAccountMinor + storeCreditMinor
+      return [
+        ...(accountMinor > 0 && creditMethod
+          ? [{ paymentMethodId: creditMethod.paymentMethodId, amountMinor: accountMinor }]
+          : []),
+        ...inMoney.map(({ row, amountMinor }) => ({
+          paymentMethodId: Number(row.methodId),
+          amountMinor,
+          reference: row.reference.trim() === '' ? null : row.reference.trim()
+        }))
+      ]
+    }
     setSaving(true)
     try {
       const made = await withApproval((overrideId) =>
@@ -275,16 +303,7 @@ export function NewReturnDialog({
           saleId: sale.saleId,
           reason: reason.trim() === '' ? null : reason.trim(),
           lines: analysis.requests,
-          refunds: [
-            ...(toAccountMinor > 0 && creditMethod
-              ? [{ paymentMethodId: creditMethod.paymentMethodId, amountMinor: toAccountMinor }]
-              : []),
-            ...parsedRefunds.map(({ row, amountMinor }) => ({
-              paymentMethodId: Number(row.methodId),
-              amountMinor,
-              reference: row.reference.trim() === '' ? null : row.reference.trim()
-            }))
-          ],
+          refunds: buildRefunds(),
           ...(sale.window.expired && acceptLate ? { acceptLate: true } : {}),
           ...(overrideId === undefined ? {} : { overrideId })
         })
@@ -550,7 +569,7 @@ export function NewReturnDialog({
                         </p>
                       )}
                       {refundRows.map((row, index) => {
-                        const kind = activeMethods.find(
+                        const kind = rowMethods.find(
                           (m) => String(m.paymentMethodId) === row.methodId
                         )?.kind
                         return (
@@ -568,9 +587,9 @@ export function NewReturnDialog({
                                     )
                                   )
                                 }
-                                options={activeMethods.map((m) => ({
+                                options={rowMethods.map((m) => ({
                                   value: String(m.paymentMethodId),
-                                  label: m.name
+                                  label: m.kind === 'credit' ? 'Store credit (on account)' : m.name
                                 }))}
                                 aria-label={`Refund method ${index + 1}`}
                               />

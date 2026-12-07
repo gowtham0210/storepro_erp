@@ -234,9 +234,20 @@ reminder list (`M17-16`, §18) and importing customers from CSV (`M17-17`,
   ₹400 goes back on the account and ₹100 is paid in cash.
 - The return dialog shows the account part and asks only for the rest; the server refuses a return
   that pays money while the invoice still owes, or that puts more or less than the right amount on
-  the account. On a cash sale nothing goes to the account (store credit is `M16-10`).
+  the account. Putting more on the account than the invoice owes is store credit
+  (see "Store credit" below).
 - The return receipt says **Credited to account** for that part. It is not money paid back: the
   sales report counts it in refunds but not in **Paid back**.
+
+**Store credit (M16-10).** When the invoice has a customer, any part of a refund can be put on
+their account instead of being paid out, whether the sale was cash, UPI or credit. The return
+dialog lists **Store credit (on account)** as a way to refund. What the invoice still owes always
+comes off first; anything above that is credit held for the customer, a negative balance (the
+**Owes** column and the account screen show it as credit held). No till money moves, the receipt
+says "Credited to account", and the sales report counts it in refunds but not in **Paid back**.
+An invoice with no customer can't be refunded this way. The next sale on account uses the credit up
+before adding to what they owe. Spending store credit by paying **On account** still needs the
+customer to be allowed credit; letting someone who is not allowed credit spend it is not done yet.
 
 ## 15. The customer account screen (M17-13)
 
