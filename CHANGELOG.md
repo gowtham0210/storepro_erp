@@ -112,6 +112,10 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
   catalogue price, and the bill says where each price came from. Typing a different price still
   needs the price override permission. Each sale remembers the list and where each line's price
   came from, and the sales list and invoice show it. Prices can never go above the MRP.
+- Quantity prices (`M10-12`): on **Price lists**, set "10 or more at a lower price" for a product.
+  The bill tells the cashier which quantity price applied.
+- Scheduled price changes (`M10-13`): start a new price on a later day, see every price a product
+  has had, and keep the old price in the history. Bills already made keep their prices.
 
 ### Changed
 

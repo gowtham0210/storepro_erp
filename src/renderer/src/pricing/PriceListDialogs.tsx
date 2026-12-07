@@ -35,6 +35,7 @@ export async function refreshPriceLists(
 ): Promise<void> {
   await queryClient.invalidateQueries({ queryKey: ['price-lists:list'] })
   await queryClient.invalidateQueries({ queryKey: ['price-lists:items'] })
+  await queryClient.invalidateQueries({ queryKey: ['price-lists:history'] })
 }
 
 /** When a price applies, in words: "Any quantity", "From 10", "25 Dec 2026 to 31 Dec 2026". */

@@ -326,6 +326,10 @@ export function describeAuditEntry(entry: AuditLogEntry): string {
       return `${text(d['item'])} in ${text(d['list'])} at ${text(d['price'])}`
     case 'price_list.item_updated':
       return `${text(d['item'])} in ${text(d['list'])}: ${changes(d['changes'], { price: 'price' })}`
+    case 'price_list.quantity_prices_set':
+      return `${text(d['item'])} in ${text(d['list'])}: ${changes(d['changes'], { quantityPrices: 'quantity prices' })}`
+    case 'price_list.price_scheduled':
+      return `${text(d['item'])} in ${text(d['list'])}: ${text(d['price'])}${d['ended'] ? ` (replaces ${text(d['ended'])})` : ''}`
     case 'price_list.bulk_set':
       return `${text(d['list'])}: ${text(d['change'])}, rounded to ${text(d['rounding'])} · ${text(d['added'])} added, ${text(d['updated'])} changed`
     case 'price_list.imported':

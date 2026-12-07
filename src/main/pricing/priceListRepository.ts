@@ -231,6 +231,38 @@ export class PriceListRepository extends Repository {
     )
   }
 
+  /** Every active price of this product in this list, for one quantity. */
+  activeRules(priceListId: number, variantId: number): PriceListItem[] {
+    return this.db
+      .all<ItemRow>(
+        `${ITEM_SELECT}
+         WHERE i.price_list_id = ? AND i.variant_id = ? AND i.archived_at IS NULL
+         ORDER BY i.min_quantity_milli, COALESCE(i.valid_from, ''), i.price_list_item_id`,
+        [priceListId, variantId]
+      )
+      .map(toItem)
+  }
+
+  /** Every price this product has had in any list, removed ones included. */
+  historyRows(variantId: number): (PriceListItem & { listName: string })[] {
+    return this.db
+      .all<ItemRow & { list_name: string }>(
+        `SELECT i.price_list_item_id, i.price_list_id, i.variant_id,
+                p.name AS product_name, v.variant_name, v.sku, v.selling_price_minor AS catalogue_minor,
+                i.price_minor, i.min_quantity_milli, i.valid_from, i.valid_to, i.archived_at,
+                l.name AS list_name
+           FROM price_list_items i
+           JOIN price_lists l ON l.price_list_id = i.price_list_id
+           JOIN product_variants v ON v.variant_id = i.variant_id
+           JOIN products p ON p.product_id = v.product_id
+          WHERE i.variant_id = ?
+          ORDER BY l.is_standard DESC, l.name COLLATE NOCASE, i.min_quantity_milli,
+                   COALESCE(i.valid_from, ''), i.price_list_item_id`,
+        [variantId]
+      )
+      .map((row) => ({ ...toItem(row), listName: row.list_name }))
+  }
+
   archiveItem(priceListItemId: number): void {
     this.db.run(
       'UPDATE price_list_items SET archived_at = ?, updated_at = ? WHERE price_list_item_id = ?',

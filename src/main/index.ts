@@ -489,7 +489,8 @@ function createServices(
     lists: priceListRepository,
     customers: customerRepository,
     audit,
-    currency: priceListCurrency
+    currency: priceListCurrency,
+    today: () => priceResolver.today()
   })
   const priceListImports = new PriceListImportService({
     db,

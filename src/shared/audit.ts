@@ -77,6 +77,8 @@ export const AUDIT_CATEGORIES = [
       { code: 'price_list.item_added', label: 'Added a price to a list' },
       { code: 'price_list.item_updated', label: 'Changed a price in a list' },
       { code: 'price_list.item_removed', label: 'Removed a price from a list' },
+      { code: 'price_list.quantity_prices_set', label: 'Changed the quantity prices of a product' },
+      { code: 'price_list.price_scheduled', label: 'Scheduled a price change' },
       { code: 'price_list.bulk_set', label: 'Set many prices from the catalogue price' },
       { code: 'price_list.imported', label: 'Imported prices into a list' },
       { code: 'return_reason.created', label: 'Added a return reason' },

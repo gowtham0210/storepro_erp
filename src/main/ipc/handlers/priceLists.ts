@@ -7,9 +7,12 @@ import {
   priceListItemInputSchema,
   priceListItemRemoveSchema,
   priceListItemUpdateSchema,
+  priceHistorySchema,
   priceListNameSchema,
   priceListRenameSchema,
-  resolvePricesSchema
+  quantityPricesSchema,
+  resolvePricesSchema,
+  schedulePriceSchema
 } from '@shared/schemas/pricing'
 import { z } from 'zod'
 import type { PriceListImportService } from '../../pricing/priceListImportService'
@@ -26,6 +29,9 @@ type Channel =
   | 'price-lists:set-archived'
   | 'price-lists:items'
   | 'price-lists:add-item'
+  | 'price-lists:set-quantity-prices'
+  | 'price-lists:schedule'
+  | 'price-lists:history'
   | 'price-lists:update-item'
   | 'price-lists:remove-item'
   | 'price-lists:bulk-set'
@@ -79,6 +85,21 @@ export function createPriceListHandlers(
       access: 'price.manage',
       input: priceListItemInputSchema,
       handle: (input, { actor }) => lists.addItem(actor, input)
+    },
+    'price-lists:set-quantity-prices': {
+      access: 'price.manage',
+      input: quantityPricesSchema,
+      handle: (input, { actor }) => lists.setQuantityPrices(actor, input)
+    },
+    'price-lists:schedule': {
+      access: 'price.manage',
+      input: schedulePriceSchema,
+      handle: (input, { actor }) => lists.schedulePrice(actor, input)
+    },
+    'price-lists:history': {
+      access: 'price.manage',
+      input: priceHistorySchema,
+      handle: (input, { actor }) => lists.history(actor, input)
     },
     'price-lists:update-item': {
       access: 'price.manage',

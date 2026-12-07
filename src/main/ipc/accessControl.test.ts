@@ -353,6 +353,13 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
       validTo: null
     }
   ],
+  'price-lists:set-quantity-prices': [
+    { priceListId: 1, variantId: 1, slabs: [{ minQuantityMilli: 10_000, priceMinor: 90 }] }
+  ],
+  'price-lists:schedule': [
+    { priceListId: 1, variantId: 1, priceMinor: 100, minQuantityMilli: 0, from: '2030-01-01' }
+  ],
+  'price-lists:history': [{ variantId: 1 }],
   'price-lists:update-item': [
     { priceListItemId: 1, priceMinor: 100, minQuantityMilli: 0, validFrom: null, validTo: null }
   ],

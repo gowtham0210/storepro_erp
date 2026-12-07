@@ -2559,6 +2559,36 @@ export interface PriceListItemFilter {
   offset?: number | undefined
 }
 
+/** One "from this quantity, this price" step of a product's quantity prices (M10-12). */
+export interface QuantitySlab {
+  minQuantityMilli: number
+  priceMinor: number
+}
+
+export interface QuantityPricesInput {
+  priceListId: number
+  variantId: number
+  slabs: QuantitySlab[]
+}
+
+/** A price that starts on a later day (M10-13). The price it replaces ends the day before. */
+export interface SchedulePriceInput {
+  priceListId: number
+  variantId: number
+  priceMinor: number
+  minQuantityMilli: number
+  /** Store day, today or later. */
+  from: string
+}
+
+export type PriceHistoryState = 'removed' | 'ended' | 'current' | 'upcoming'
+
+/** One price a product has had in any list, with where it stands today (M10-13). */
+export interface PriceHistoryEntry extends PriceListItem {
+  listName: string
+  state: PriceHistoryState
+}
+
 export interface PriceListItemPage {
   items: PriceListItem[]
   total: number
@@ -2891,6 +2921,9 @@ export interface IpcContract {
   }
   'price-lists:items': { input: PriceListItemFilter; output: PriceListItemPage }
   'price-lists:add-item': { input: PriceListItemInput; output: PriceListItem }
+  'price-lists:set-quantity-prices': { input: QuantityPricesInput; output: PriceListItem[] }
+  'price-lists:schedule': { input: SchedulePriceInput; output: PriceListItem }
+  'price-lists:history': { input: { variantId: number }; output: PriceHistoryEntry[] }
   'price-lists:update-item': { input: PriceListItemUpdate; output: PriceListItem }
   'price-lists:remove-item': { input: { priceListItemId: number }; output: void }
   'price-lists:bulk-set': { input: PriceListBulkInput; output: PriceListBulkResult }
@@ -3104,6 +3137,9 @@ const channelRegistry: Record<IpcChannel, true> = {
   'price-lists:set-archived': true,
   'price-lists:items': true,
   'price-lists:add-item': true,
+  'price-lists:set-quantity-prices': true,
+  'price-lists:schedule': true,
+  'price-lists:history': true,
   'price-lists:update-item': true,
   'price-lists:remove-item': true,
   'price-lists:bulk-set': true,

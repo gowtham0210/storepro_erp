@@ -151,3 +151,16 @@ The result is used as the line's unit price in `calculateBill`, so tax, rounding
 - **What the sale keeps.** `sales.price_list_id` is the customer's list at the time; each `sale_items` row keeps `price_source` (catalogue, standard list, customer list or manual) and the list. The invoice shows "Priced from the X list" and the source of each line. Changing a list later never changes a sale already made.
 - **Held bills.** A held bill keeps the prices it was held with (lines are locked). If the list price has changed since, checkout asks for a price override. Clear the line and add it again to get the new price.
 - **Exchanges.** The exchange screen takes the customer from the original invoice, so the new items are priced from the same list.
+
+### Quantity prices (M10-12)
+
+- On the **Price lists** screen, **Quantity prices** (the toolbar button, or the button on a product's row) opens a small table of "from quantity" and "price for each" for one product in the chosen list. Saving replaces that product's plain quantity prices in the list. Prices with days, and the price for any quantity, are not touched. Taking a step out of the table archives it, so it stays in the history. Channel `price-lists:set-quantity-prices`; audit `price_list.quantity_prices_set` (before and after in words).
+- **Rules.** A quantity is more than zero and used once. A bigger quantity must not cost more for each unit than a smaller one, and the first step must not cost more than the list's own plain price (or the catalogue price if the list has none). No price can be over the MRP.
+- **At the counter.** The line gets the step with the biggest "from quantity" that the quantity reaches, and the note under the price says which: "Quantity price, 10 or more" (Standard list) or "Wholesale price, 50 or more" (a customer's list). The price follows the quantity as it is changed.
+
+### Scheduled price changes and the history (M10-13)
+
+- **Schedule price change** (toolbar) takes a product, a new price, the day it starts (today or later) and, if wanted, a quantity. The price now in force for that quantity ends the day before, so it stays in the list as history. If a price was already set to start later, the new price ends the day before that one. Two prices cannot start on the same day. Channel `price-lists:schedule`; audit `price_list.price_scheduled` (says what it replaced).
+- **The catalogue price is the starting point.** To change a price for everyone from a day, schedule it in the **Standard** list. The catalogue price itself does not change, so goods with no list price still use it.
+- **History.** **History** on a row shows every price the product has had in any list, with where it stands today: In force, Starts later, Ended or Removed. Channel `price-lists:history`.
+- **Sales keep their price.** A sale line stores the price it was sold at (`sale_items` cannot be changed), so a later change never changes a bill, invoice or reprint.

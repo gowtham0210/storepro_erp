@@ -387,6 +387,25 @@ describe('audit descriptions for purchases, expenses, customers and returns (M15
       'Ponni Rice 5 kg in Wholesale: price from ₹300.00 to ₹295.00'
     ],
     [
+      'price_list.quantity_prices_set',
+      {
+        list: 'Wholesale',
+        item: 'Ponni Rice 5 kg',
+        changes: { quantityPrices: { from: 'none', to: '10+ ₹290.00' } }
+      },
+      'Ponni Rice 5 kg in Wholesale: quantity prices from none to 10+ ₹290.00'
+    ],
+    [
+      'price_list.price_scheduled',
+      {
+        list: 'Standard',
+        item: 'Ponni Rice 5 kg',
+        price: '₹335.00, from 2026-12-20',
+        ended: '₹320.00'
+      },
+      'Ponni Rice 5 kg in Standard: ₹335.00, from 2026-12-20 (replaces ₹320.00)'
+    ],
+    [
       'price_list.bulk_set',
       {
         list: 'Wholesale',

@@ -134,6 +134,33 @@ export const priceListBulkSchema = z.object({
     .refine((value) => (ROUNDING_STEPS as readonly number[]).includes(value), 'Choose how to round')
 })
 
+export const quantityPricesSchema = z.object({
+  priceListId: id,
+  variantId: id,
+  slabs: z
+    .array(
+      z.object({
+        minQuantityMilli: z
+          .number()
+          .int()
+          .min(1, 'The smallest quantity must be more than zero')
+          .max(MAX_QUANTITY_MILLI, 'The quantity is too large'),
+        priceMinor: priceFields.priceMinor
+      })
+    )
+    .max(20, 'Twenty quantity prices is the most for one product')
+})
+
+export const schedulePriceSchema = z.object({
+  priceListId: id,
+  variantId: id,
+  priceMinor: priceFields.priceMinor,
+  minQuantityMilli: priceFields.minQuantityMilli,
+  from: businessDate
+})
+
+export const priceHistorySchema = z.object({ variantId: id })
+
 export const priceListAssignSchema = z.object({ customerId: id, priceListId: id.nullable() })
 
 export const resolvePricesSchema = z.object({

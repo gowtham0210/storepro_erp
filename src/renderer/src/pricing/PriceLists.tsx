@@ -1,4 +1,4 @@
-import { Pencil, Plus, Percent, Trash2, Upload } from 'lucide-react'
+import { CalendarClock, History, Layers, Pencil, Plus, Percent, Trash2, Upload } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import type { ItemLookup, PriceList, PriceListItem } from '@shared/ipc/contract'
@@ -28,11 +28,17 @@ import {
   describeApplies,
   refreshPriceLists
 } from './PriceListDialogs'
+import { PriceHistoryDialog, QuantityPricesDialog, SchedulePriceDialog } from './PriceStepsDialogs'
+
+type Product = { variantId: number; name: string; catalogueMinor: number }
 
 type DialogState =
   | { kind: 'new-list' }
   | { kind: 'rename-list' }
-  | { kind: 'pick-product' }
+  | { kind: 'pick-product'; then: 'price' | 'schedule' | 'quantity' }
+  | { kind: 'schedule'; product: Product }
+  | { kind: 'quantity'; product: Product }
+  | { kind: 'history'; product: { variantId: number; name: string } }
   | {
       kind: 'price'
       product: { variantId: number; name: string; catalogueMinor: number }
@@ -113,6 +119,12 @@ export function PriceLists(): React.JSX.Element {
     }
   }
 
+  const productOf = (item: PriceListItem): Product => ({
+    variantId: item.variantId,
+    name: item.variantName ? `${item.productName} · ${item.variantName}` : item.productName,
+    catalogueMinor: item.catalogueMinor
+  })
+
   const columns: Column<PriceListItem>[] = [
     {
       id: 'item',
@@ -168,6 +180,22 @@ export function PriceLists(): React.JSX.Element {
               }
             >
               Change
+            </Button>
+            <Button
+              size="sm"
+              icon={<Layers />}
+              aria-label={`Quantity prices of ${item.productName}`}
+              onClick={() => setDialog({ kind: 'quantity', product: productOf(item) })}
+            >
+              Quantity prices
+            </Button>
+            <Button
+              size="sm"
+              icon={<History />}
+              aria-label={`Price history of ${item.productName}`}
+              onClick={() => setDialog({ kind: 'history', product: productOf(item) })}
+            >
+              History
             </Button>
             <Button
               size="sm"
@@ -256,9 +284,21 @@ export function PriceLists(): React.JSX.Element {
             <Button
               variant="primary"
               icon={<Plus />}
-              onClick={() => setDialog({ kind: 'pick-product' })}
+              onClick={() => setDialog({ kind: 'pick-product', then: 'price' })}
             >
               Add price
+            </Button>
+            <Button
+              icon={<CalendarClock />}
+              onClick={() => setDialog({ kind: 'pick-product', then: 'schedule' })}
+            >
+              Schedule price change
+            </Button>
+            <Button
+              icon={<Layers />}
+              onClick={() => setDialog({ kind: 'pick-product', then: 'quantity' })}
+            >
+              Quantity prices
             </Button>
             <Button icon={<Percent />} onClick={() => setDialog({ kind: 'bulk' })}>
               Set from catalogue price
@@ -349,18 +389,41 @@ export function PriceLists(): React.JSX.Element {
         <ProductSearchDialog
           // The dialog selects, then closes itself: keep whatever the selection opened.
           onClose={() => setDialog((now) => (now?.kind === 'pick-product' ? null : now))}
-          onSelect={(found: ItemLookup) =>
-            setDialog({
-              kind: 'price',
-              product: {
-                variantId: found.variantId,
-                name: found.name,
-                catalogueMinor: found.sellingPriceMinor
-              },
-              item: null
-            })
-          }
+          onSelect={(found: ItemLookup) => {
+            const product = {
+              variantId: found.variantId,
+              name: found.name,
+              catalogueMinor: found.sellingPriceMinor
+            }
+            const then = dialog.then
+            setDialog(
+              then === 'schedule'
+                ? { kind: 'schedule', product }
+                : then === 'quantity'
+                  ? { kind: 'quantity', product }
+                  : { kind: 'price', product, item: null }
+            )
+          }}
         />
+      )}
+      {dialog?.kind === 'schedule' && (
+        <SchedulePriceDialog
+          priceListId={selected.priceListId}
+          listName={selected.name}
+          product={dialog.product}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === 'quantity' && (
+        <QuantityPricesDialog
+          priceListId={selected.priceListId}
+          listName={selected.name}
+          product={dialog.product}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === 'history' && (
+        <PriceHistoryDialog product={dialog.product} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === 'price' && (
         <PriceDialog

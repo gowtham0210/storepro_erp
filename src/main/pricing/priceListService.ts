@@ -7,12 +7,16 @@ import type {
   PriceListItemInput,
   PriceListItemPage,
   PriceListItemUpdate,
+  PriceHistoryEntry,
+  QuantityPricesInput,
+  SchedulePriceInput,
   CustomerSummary
 } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
 import { applyRate, formatMoney, type CurrencyFormat } from '@shared/money'
 import { roundToStep } from '@shared/pricing'
 import { formatQuantity } from '@shared/quantity'
+import { addDays } from '@shared/storeTime'
 import type { AuditLog } from '../audit/auditLog'
 import { assertCan, type Actor } from '../auth/access'
 import { conflict } from '../catalog/catalogService'
@@ -27,6 +31,8 @@ export interface PriceListServiceDeps {
   customers: CustomerRepository
   audit: AuditLog
   currency: () => CurrencyFormat
+  /** The store's day today, for scheduled prices. */
+  today: () => string
 }
 
 /** What a price rule says in words, for the audit log. */
@@ -154,6 +160,170 @@ export class PriceListService {
       return created
     })
     return this.requireItem(id)
+  }
+
+  /**
+   * M10-12: set a product's quantity prices in one list ("10 or more at ₹90"). They replace the
+   * product's plain quantity prices in this list; prices with days, and the price for any
+   * quantity, are not touched. A bigger quantity never costs more per unit.
+   */
+  setQuantityPrices(actor: Actor, input: QuantityPricesInput): PriceListItem[] {
+    assertCan(actor, 'price.manage')
+    const { db, lists, audit } = this.deps
+    db.transaction(() => {
+      const list = this.requireOpen(input.priceListId)
+      const variant = this.requireVariant(input.variantId)
+      const slabs = [...input.slabs].sort((a, b) => a.minQuantityMilli - b.minQuantityMilli)
+      if (new Set(slabs.map((slab) => slab.minQuantityMilli)).size !== slabs.length) {
+        throw conflict('slabs', 'Two quantity prices start at the same quantity.')
+      }
+      const currency = this.deps.currency()
+      const current = lists.activeRules(list.priceListId, variant.variantId)
+      const plain = (rule: PriceListItem): boolean =>
+        rule.validFrom === null && rule.validTo === null
+      const base = current.find((rule) => plain(rule) && rule.minQuantityMilli === 0)
+      let ceiling = base ? base.priceMinor : variant.catalogueMinor
+      for (const slab of slabs) {
+        this.assertWithinMrp(variant, slab.priceMinor)
+        if (slab.priceMinor > ceiling) {
+          throw conflict(
+            'slabs',
+            `${formatQuantity(slab.minQuantityMilli)} or more costs ${formatMoney(slab.priceMinor, currency)}, which is more than a smaller quantity (${formatMoney(ceiling, currency)}). A bigger quantity must not cost more.`
+          )
+        }
+        ceiling = slab.priceMinor
+      }
+      const existing = current.filter((rule) => plain(rule) && rule.minQuantityMilli > 0)
+      const describe = (rows: { minQuantityMilli: number; priceMinor: number }[]): string =>
+        rows.length === 0
+          ? 'none'
+          : rows
+              .map((r) => `${formatQuantity(r.minQuantityMilli)}+ ${formatMoney(r.priceMinor, currency)}`)
+              .join(', ')
+      const was = describe(existing)
+      const now = describe(slabs)
+      if (was === now) return
+      for (const slab of slabs) {
+        const match = existing.find((rule) => rule.minQuantityMilli === slab.minQuantityMilli)
+        if (!match) {
+          lists.insertItem({
+            priceListId: list.priceListId,
+            variantId: variant.variantId,
+            priceMinor: slab.priceMinor,
+            minQuantityMilli: slab.minQuantityMilli,
+            validFrom: null,
+            validTo: null
+          })
+        } else if (match.priceMinor !== slab.priceMinor) {
+          lists.updateItem(match.priceListItemId, {
+            priceMinor: slab.priceMinor,
+            minQuantityMilli: match.minQuantityMilli,
+            validFrom: null,
+            validTo: null
+          })
+        }
+      }
+      for (const rule of existing) {
+        if (!slabs.some((slab) => slab.minQuantityMilli === rule.minQuantityMilli)) {
+          lists.archiveItem(rule.priceListItemId)
+        }
+      }
+      audit.change({
+        action: 'price_list.quantity_prices_set',
+        actor,
+        entity: { type: 'price_list', id: list.priceListId },
+        details: {
+          list: list.name,
+          item: itemName(variant.productName, variant.variantName),
+          changes: { quantityPrices: { from: was, to: now } }
+        }
+      })
+    })
+    return this.deps.lists
+      .activeRules(input.priceListId, input.variantId)
+      .filter((rule) => rule.validFrom === null && rule.validTo === null && rule.minQuantityMilli > 0)
+  }
+
+  /**
+   * M10-13: a new price that starts on a later day. The price now in force for the same
+   * quantity ends the day before, so it stays in the history; a price that was set to start even
+   * later ends the new one the day before it starts. Sales already made keep the price they had.
+   */
+  schedulePrice(actor: Actor, input: SchedulePriceInput): PriceListItem {
+    assertCan(actor, 'price.manage')
+    const { db, lists, audit } = this.deps
+    const id = db.transaction(() => {
+      const list = this.requireOpen(input.priceListId)
+      const variant = this.requireVariant(input.variantId)
+      const today = this.deps.today()
+      if (input.from < today) {
+        throw conflict('from', 'A price change cannot start on a day that has passed.')
+      }
+      this.assertWithinMrp(variant, input.priceMinor)
+      const same = lists
+        .activeRules(list.priceListId, variant.variantId)
+        .filter((rule) => rule.minQuantityMilli === input.minQuantityMilli)
+      if (same.some((rule) => rule.validFrom === input.from)) {
+        throw conflict('from', 'A price already starts on that day. Change it instead.')
+      }
+      const currency = this.deps.currency()
+      const ended: string[] = []
+      for (const rule of same) {
+        const startsBefore = rule.validFrom === null || rule.validFrom < input.from
+        const stillOn = rule.validTo === null || rule.validTo >= input.from
+        if (startsBefore && stillOn) {
+          lists.updateItem(rule.priceListItemId, {
+            priceMinor: rule.priceMinor,
+            minQuantityMilli: rule.minQuantityMilli,
+            validFrom: rule.validFrom,
+            validTo: addDays(input.from, -1)
+          })
+          ended.push(describeRule(rule, currency, rule.priceMinor))
+        }
+      }
+      const next = same
+        .filter((rule) => rule.validFrom !== null && rule.validFrom > input.from)
+        .map((rule) => rule.validFrom as string)
+        .sort()[0]
+      const rule = {
+        priceListId: list.priceListId,
+        variantId: variant.variantId,
+        priceMinor: input.priceMinor,
+        minQuantityMilli: input.minQuantityMilli,
+        validFrom: input.from,
+        validTo: next ? addDays(next, -1) : null
+      }
+      const created = lists.insertItem(rule)
+      audit.change({
+        action: 'price_list.price_scheduled',
+        actor,
+        entity: { type: 'price_list', id: list.priceListId },
+        details: {
+          list: list.name,
+          item: itemName(variant.productName, variant.variantName),
+          price: describeRule(rule, currency, input.priceMinor),
+          ...(ended.length > 0 ? { ended: ended.join('; ') } : {})
+        }
+      })
+      return created
+    })
+    return this.requireItem(id)
+  }
+
+  /** M10-13: every price a product has had, in every list, and where each stands today. */
+  history(actor: Actor, { variantId }: { variantId: number }): PriceHistoryEntry[] {
+    assertCan(actor, 'price.manage')
+    const today = this.deps.today()
+    return this.deps.lists.historyRows(variantId).map((row) => ({
+      ...row,
+      state: row.archived
+        ? 'removed'
+        : row.validTo !== null && row.validTo < today
+          ? 'ended'
+          : row.validFrom !== null && row.validFrom > today
+            ? 'upcoming'
+            : 'current'
+    }))
   }
 
   updateItem(actor: Actor, input: PriceListItemUpdate): PriceListItem {

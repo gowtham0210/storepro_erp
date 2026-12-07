@@ -278,7 +278,8 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
       lists: priceListRepository,
       customers: customerRepository,
       audit,
-      currency: priceListCurrency
+      currency: priceListCurrency,
+      today: () => priceResolver.today()
     }),
     priceListImportService: new PriceListImportService({
       db,
