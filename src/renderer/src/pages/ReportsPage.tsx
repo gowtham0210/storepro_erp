@@ -12,6 +12,7 @@ import { ReceivablesTab } from '../reports/ReceivablesTab'
 import { RemindersTab } from '../reports/RemindersTab'
 import { ReturnsTab } from '../reports/ReturnsTab'
 import { ReportRange } from '../reports/ReportRange'
+import { SalesByTab } from '../reports/SalesByTab'
 import { SalesTab } from '../reports/SalesTab'
 import { StockTab } from '../reports/StockTab'
 import { useReportRange } from '../reports/useReportRange'
@@ -19,6 +20,7 @@ import { useReportRange } from '../reports/useReportRange'
 const TABS = [
   ['overview', 'Overview'],
   ['sales', 'Sales'],
+  ['salesBy', 'Sales by'],
   ['products', 'Top items'],
   ['stock', 'Stock'],
   ['movements', 'Stock movements'],
@@ -82,6 +84,7 @@ export default function ReportsPage(): React.JSX.Element {
       {usesPeriod && <ReportRange range={range} />}
       {tab === 'overview' && <OverviewTab range={range} />}
       {tab === 'sales' && <SalesTab range={range} />}
+      {tab === 'salesBy' && <SalesByTab range={range} />}
       {tab === 'products' && <ProductsTab range={range} />}
       {tab === 'stock' && <StockTab />}
       {tab === 'movements' && <MovementsTab range={range} />}

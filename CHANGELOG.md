@@ -83,6 +83,8 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
 - Credit and collections on the dashboard (`M19-13`): **Reports → Overview** shows money collected
   in the period (payments on bills plus customer repayments, by payment method, kept apart from
   sales), and what customers owe and what the store owes today.
+- Sales by cashier, category and customer (`M19-14`): **Reports → Sales by** splits the period's
+  sales three ways; each split adds up to the sales report, and saves as CSV.
 - Import customers from CSV (`M17-17`): **Customers → Import CSV** adds customers with their
   opening balances and credit settings, checking every row first and saving all or nothing.
 - Whole-account tests for customer credit (`M17-18`): the balance, statement, list and reports are

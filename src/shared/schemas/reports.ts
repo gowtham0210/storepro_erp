@@ -35,6 +35,16 @@ function checkRange(value: { from: string; to: string }, ctx: z.RefinementCtx): 
   }
 }
 
+const SALES_BREAKDOWNS = ['cashier', 'category', 'customer'] as const
+
+export const salesBreakdownSchema = z
+  .object({
+    by: z.enum(SALES_BREAKDOWNS, { message: 'Choose cashier, category or customer' }),
+    from: businessDate,
+    to: businessDate
+  })
+  .superRefine(checkRange)
+
 export const reportRangeSchema = z
   .object({ from: businessDate, to: businessDate })
   .superRefine(checkRange)
@@ -119,6 +129,14 @@ export const reportExportSchema = z.discriminatedUnion('report', [
     .superRefine(checkRange),
   z
     .object({ report: z.literal('profit'), from: businessDate, to: businessDate })
+    .superRefine(checkRange),
+  z
+    .object({
+      report: z.literal('sales-by'),
+      by: z.enum(SALES_BREAKDOWNS, { message: 'Choose cashier, category or customer' }),
+      from: businessDate,
+      to: businessDate
+    })
     .superRefine(checkRange),
   z.object({ report: z.literal('receivables') }),
   z.object({ report: z.literal('payables') })

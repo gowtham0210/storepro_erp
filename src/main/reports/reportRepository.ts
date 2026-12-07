@@ -60,6 +60,25 @@ export interface MethodMoney {
   amountMinor: number
 }
 
+/** One group of sales for the by-cashier, by-category and by-customer reports (M19-14). */
+export interface BreakdownSales {
+  key: number
+  label: string
+  billCount: number
+  grossMinor: number
+  discountMinor: number
+  taxMinor: number
+  billedMinor: number
+  roundOffMinor: number
+  soldOnCreditMinor: number
+}
+
+export interface BreakdownRefunds {
+  key: number
+  label: string
+  amountMinor: number
+}
+
 /** One sold or returned line for the profit report (M19-12). Returns are negative. */
 export interface ProfitLine {
   at: number
@@ -866,6 +885,128 @@ export class ReportRepository extends Repository {
       this.db.get<{ total: number }>(
         'SELECT coalesce(sum(balance_minor), 0) AS total FROM v_supplier_balances WHERE balance_minor > 0'
       )?.total ?? 0
+    )
+  }
+
+  /**
+   * M19-14: finalised, non-voided sales in the period, grouped by cashier,
+   * category or customer. For a category the groups are made from the bill
+   * lines, so a bill with items from two categories counts in both and
+   * round-off (which belongs to the whole bill) is left out of `billedMinor`.
+   */
+  salesBreakdown(
+    by: 'cashier' | 'category' | 'customer',
+    from: number,
+    to: number
+  ): BreakdownSales[] {
+    if (by === 'category') {
+      return this.db.all<BreakdownSales>(
+        `SELECT coalesce(p.category_id, 0) AS key,
+                coalesce(c.name, 'No category') AS label,
+                count(DISTINCT s.sale_id) AS billCount,
+                sum(a.gross_minor) AS grossMinor, sum(a.discount_minor) AS discountMinor,
+                sum(a.tax_minor) AS taxMinor, sum(a.total_minor) AS billedMinor,
+                0 AS roundOffMinor, 0 AS soldOnCreditMinor
+         FROM sale_items si
+         JOIN sales s ON s.sale_id = si.sale_id
+         JOIN v_sale_item_amounts a ON a.sale_item_id = si.sale_item_id
+         JOIN product_variants v ON v.variant_id = si.variant_id
+         JOIN products p ON p.product_id = v.product_id
+         LEFT JOIN categories c ON c.category_id = p.category_id
+         WHERE s.completed_at >= ? AND s.completed_at < ?
+           AND NOT EXISTS (SELECT 1 FROM sale_voids x WHERE x.sale_id = s.sale_id)
+         GROUP BY key, label`,
+        [from, to]
+      )
+    }
+    const [key, label, join] =
+      by === 'cashier'
+        ? ['t.cashier_user_id', 'u.display_name', 'JOIN users u ON u.user_id = t.cashier_user_id']
+        : [
+            'coalesce(t.customer_id, 0)',
+            `coalesce(c.name, 'Walk-in customers')`,
+            'LEFT JOIN customers c ON c.customer_id = t.customer_id'
+          ]
+    return this.db.all<BreakdownSales>(
+      `SELECT ${key} AS key, ${label} AS label, count(*) AS billCount,
+              sum(t.gross_minor) AS grossMinor, sum(t.discount_minor) AS discountMinor,
+              sum(t.tax_minor) AS taxMinor, sum(t.grand_total_minor) AS billedMinor,
+              sum(t.round_off_minor) AS roundOffMinor,
+              sum((SELECT coalesce(sum(p.amount_minor), 0) FROM sale_payments p
+                   JOIN payment_methods m ON m.payment_method_id = p.payment_method_id
+                   WHERE p.sale_id = t.sale_id AND m.kind = 'credit')) AS soldOnCreditMinor
+       FROM v_sale_totals t
+       ${join}
+       WHERE t.completed_at >= ? AND t.completed_at < ? AND t.is_voided = 0
+       GROUP BY key, label`,
+      [from, to]
+    )
+  }
+
+  /**
+   * M19-14: what was refunded in the period, for the same groups. A refund counts for the cashier
+   * who processed the return, the customer of the bill it came off (or the customer named on a
+   * return without a bill), and the category of the goods that came back.
+   */
+  refundsBreakdown(
+    by: 'cashier' | 'category' | 'customer',
+    from: number,
+    to: number
+  ): BreakdownRefunds[] {
+    if (by === 'category') {
+      return this.db.all<BreakdownRefunds>(
+        `SELECT g.key, coalesce(c.name, 'No category') AS label, g.amountMinor FROM (
+          SELECT key, sum(amount) AS amountMinor FROM (
+           SELECT coalesce(p.category_id, 0) AS key,
+                  CASE WHEN a.prices_include_tax = 1 THEN a.credit_amount_minor
+                       ELSE a.credit_amount_minor + a.tax_minor END AS amount
+           FROM v_sale_return_item_amounts a
+           JOIN sale_returns r ON r.sale_return_id = a.sale_return_id
+           JOIN product_variants v ON v.variant_id = a.variant_id
+           JOIN products p ON p.product_id = v.product_id
+           WHERE r.returned_at >= ?1 AND r.returned_at < ?2
+           UNION ALL
+           SELECT coalesce(p.category_id, 0), i.credit_amount_minor
+           FROM no_invoice_return_items i
+           JOIN no_invoice_returns r ON r.no_invoice_return_id = i.no_invoice_return_id
+           JOIN product_variants v ON v.variant_id = i.variant_id
+           JOIN products p ON p.product_id = v.product_id
+           WHERE r.returned_at >= ?1 AND r.returned_at < ?2
+          ) GROUP BY key
+         ) g LEFT JOIN categories c ON c.category_id = g.key`,
+        [from, to]
+      )
+    }
+    const [invoiceKey, noInvoiceKey, label, join] =
+      by === 'cashier'
+        ? [
+            'r.processed_by_user_id',
+            'r.processed_by_user_id',
+            'u.display_name',
+            'JOIN users u ON u.user_id = g.key'
+          ]
+        : [
+            'coalesce(s.customer_id, 0)',
+            'coalesce(r.customer_id, 0)',
+            `coalesce(c.name, 'Walk-in customers')`,
+            'LEFT JOIN customers c ON c.customer_id = g.key'
+          ]
+    return this.db.all<BreakdownRefunds>(
+      `SELECT g.key, ${label} AS label, g.amountMinor FROM (
+       SELECT key, sum(amount) AS amountMinor FROM (
+         SELECT ${invoiceKey} AS key, t.refund_due_minor AS amount
+         FROM v_sale_return_totals t
+         JOIN sale_returns r ON r.sale_return_id = t.sale_return_id
+         JOIN sales s ON s.sale_id = r.sale_id
+         WHERE r.returned_at >= ?1 AND r.returned_at < ?2
+         UNION ALL
+         SELECT ${noInvoiceKey}, t.refund_due_minor
+         FROM v_no_invoice_return_totals t
+         JOIN no_invoice_returns r ON r.no_invoice_return_id = t.no_invoice_return_id
+         WHERE r.returned_at >= ?1 AND r.returned_at < ?2
+       ) GROUP BY key
+       ) g ${join}`,
+      [from, to]
     )
   }
 }

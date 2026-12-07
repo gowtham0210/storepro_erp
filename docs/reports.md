@@ -91,6 +91,26 @@ ago, with phone numbers, for calling them; nothing is sent. Repayments settle th
 first, so the part owed for longer is what they owe less what was added in those last days. It has
 no period: it is as of today. See [`customers.md`](customers.md) §18.
 
+## 3e. Sales by cashier, category and customer (M19-14)
+
+The **Sales by** tab splits the period's sales three ways. Each split adds up to the sales report for
+the same dates (billed total, discounts, tax, refunds and net sales), and the Total row of each CSV is
+that same figure.
+
+- **Cashier:** bills rung up by each cashier. A refund counts for the cashier who **processed the
+  return**, like the Returns tab. Also shows how much of each cashier's bills was put on account.
+- **Category:** made from the bill lines, so a bill with items from two categories counts in both
+  (the bill count in the Total row is the real number of bills). Round-off belongs to a whole bill, not
+  to a category, so it is shown on its own line and is in the totals. Items with no category are
+  "No category". A refund counts for the category of the goods that came back.
+- **Customer:** bills by who bought; bills with no customer are "Walk-in customers". A refund counts for
+  the customer of the bill it came off, or the customer named on a return without a bill. A customer
+  with only a refund shows a negative net. Needs `customer.view`, because it shows customer names.
+
+Voided bills are left out. The screen shows the 200 rows with the most sales; the CSV
+(`sales-by-cashier_…`, `sales-by-category_…`, `sales-by-customer_…`) has them all. Tests:
+`src/main/reports/salesBreakdown.test.ts`.
+
 ## 3d. Credit and collections on the dashboard (M19-13)
 
 Below the sales figures, the **Overview** has a **Collected** block for the chosen period (today until
@@ -174,7 +194,7 @@ closing the dialog writes nothing and isn't an error).
   a carriage return (a product named `=HYPERLINK(...)`) is written with a leading apostrophe so it stays
   text. Real numbers, including negative amounts, are left as they are.
 - **Files:** `sales_2026-10-19_to_2026-10-20.csv` (a single day: `sales_2026-10-19.csv`),
-  `top-items_…`, `stock_<today>.csv`, `stock-movements_…`, `purchases_…`, `expenses_…`, `returns_…`, `profit_…`, `receivables_…`, `payables_…`. The sales,
+  `top-items_…`, `stock_<today>.csv`, `stock-movements_…`, `purchases_…`, `expenses_…`, `returns_…`, `profit_…`, `sales-by-…`, `receivables_…`, `payables_…`. The sales,
   purchases and expenses files hold more than one table, each with its own header and Total row,
   separated by a blank row.
 - **Large exports.** Stock and movements include every row; an export of more than 500,000 rows is

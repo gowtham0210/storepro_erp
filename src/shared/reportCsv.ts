@@ -16,6 +16,7 @@ import type {
   PurchasesReport,
   ReceivablesReport,
   ReturnsReport,
+  SalesBreakdownReport,
   SalesReport,
   StockMovementsReport,
   StockReportRow,
@@ -399,4 +400,53 @@ export function profitCsvRows(report: ProfitReport, ctx: CsvContext): Table {
     [head('Category'), ...report.byCategory.map((g) => row(g.label, g))],
     [head('Item'), ...report.byProduct.map((g) => row(g.label, g))]
   )
+}
+
+const BREAKDOWN_FIRST = { cashier: 'Cashier', category: 'Category', customer: 'Customer' } as const
+
+/** M19-14: the period's sales by cashier, category or customer, with a Total row equal to the sales report. */
+export function salesBreakdownCsvRows(report: SalesBreakdownReport, ctx: CsvContext): Table {
+  const m = (minor: number) => money(minor, ctx)
+  const byCategory = report.by === 'category'
+  const row = (label: string, r: SalesBreakdownReport['totals']) => [
+    label,
+    r.billCount,
+    m(r.grossMinor),
+    m(r.discountMinor),
+    m(r.taxMinor),
+    m(r.billedMinor),
+    m(r.refundsMinor),
+    m(r.netSalesMinor),
+    r.soldOnCreditMinor === null ? '' : m(r.soldOnCreditMinor)
+  ]
+  return [
+    [
+      BREAKDOWN_FIRST[report.by],
+      REPORT_METRICS.bills.label,
+      REPORT_METRICS.grossSales.label,
+      REPORT_METRICS.discounts.label,
+      REPORT_METRICS.tax.label,
+      REPORT_METRICS.billed.label,
+      REPORT_METRICS.refunds.label,
+      REPORT_METRICS.netSales.label,
+      REPORT_METRICS.soldOnCredit.label
+    ],
+    ...report.rows.map((r) => row(r.label, r)),
+    ...(byCategory
+      ? [
+          [
+            'Round-off (belongs to whole bills)',
+            '',
+            '',
+            '',
+            '',
+            m(report.unallocatedRoundOffMinor),
+            '',
+            m(report.unallocatedRoundOffMinor),
+            ''
+          ]
+        ]
+      : []),
+    row('Total', report.totals)
+  ]
 }

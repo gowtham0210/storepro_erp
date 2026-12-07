@@ -9,6 +9,9 @@ import type {
   ProfitGroup,
   ProfitReport,
   ReceivablesReport,
+  SalesBreakdownDimension,
+  SalesBreakdownReport,
+  SalesBreakdownRow,
   ReportExportRequest,
   ReportExportResult,
   ReturnsReport,
@@ -36,6 +39,7 @@ import {
   payablesCsvRows,
   profitCsvRows,
   purchasesCsvRows,
+  salesBreakdownCsvRows,
   receivablesCsvRows,
   returnsCsvRows,
   salesCsvRows,
@@ -81,6 +85,7 @@ const EXPORT_LABELS: Record<ReportExportRequest['report'], string> = {
   returns: 'Returns',
   receivables: 'Receivables',
   profit: 'Profit and margin',
+  'sales-by': 'Sales breakdown',
   payables: 'Payables'
 }
 
@@ -421,6 +426,91 @@ export class ReportService {
       items,
       totalOwedMinor: items.reduce((sum, r) => sum + r.balanceMinor, 0),
       totalOlderMinor: items.reduce((sum, r) => sum + r.olderMinor, 0)
+    }
+  }
+
+  /**
+   * M19-14: the period's sales split by cashier, category or customer, so each split adds up to
+   * the sales report. Refunds are counted for the cashier who processed the return, the customer
+   * of the bill it came off, and the category of the goods that came back.
+   */
+  salesBy(
+    actor: Actor,
+    filter: { by: SalesBreakdownDimension; from: string; to: string }
+  ): SalesBreakdownReport {
+    assertCan(actor, 'report.view')
+    // Customer names are customer records.
+    if (filter.by === 'customer') assertCan(actor, 'customer.view')
+    const timeZone = this.timeZone()
+    const { from, to } = businessDayRange(filter.from, filter.to, timeZone)
+    const { reports } = this.deps
+    const rows = new Map<number, SalesBreakdownRow>()
+    const row = (key: number, label: string): SalesBreakdownRow => {
+      let entry = rows.get(key)
+      if (!entry) {
+        entry = {
+          key,
+          label,
+          billCount: 0,
+          grossMinor: 0,
+          discountMinor: 0,
+          taxMinor: 0,
+          billedMinor: 0,
+          refundsMinor: 0,
+          netSalesMinor: 0,
+          soldOnCreditMinor: filter.by === 'category' ? null : 0
+        }
+        rows.set(key, entry)
+      }
+      return entry
+    }
+    for (const sale of reports.salesBreakdown(filter.by, from, to)) {
+      const entry = row(sale.key, sale.label)
+      entry.billCount = sale.billCount
+      entry.grossMinor = sale.grossMinor
+      entry.discountMinor = sale.discountMinor
+      entry.taxMinor = sale.taxMinor
+      entry.billedMinor = sale.billedMinor
+      if (entry.soldOnCreditMinor !== null) entry.soldOnCreditMinor = sale.soldOnCreditMinor
+    }
+    for (const refund of reports.refundsBreakdown(filter.by, from, to)) {
+      row(refund.key, refund.label).refundsMinor = refund.amountMinor
+    }
+    const sorted = [...rows.values()]
+      .map((entry) => ({ ...entry, netSalesMinor: entry.billedMinor - entry.refundsMinor }))
+      .sort(
+        (a, b) =>
+          b.netSalesMinor - a.netSalesMinor ||
+          b.billedMinor - a.billedMinor ||
+          a.label.localeCompare(b.label)
+      )
+    const sum = (pick: (r: SalesBreakdownRow) => number) =>
+      sorted.reduce((total, r) => total + pick(r), 0)
+    // Round-off belongs to a whole bill, so a category report shows it on its own.
+    const unallocatedRoundOffMinor =
+      filter.by === 'category' ? reports.salesTotals(from, to).roundOffMinor : 0
+    const billedMinor = sum((r) => r.billedMinor) + unallocatedRoundOffMinor
+    const refundsMinor = sum((r) => r.refundsMinor)
+    return {
+      from: filter.from,
+      to: filter.to,
+      by: filter.by,
+      rows: sorted,
+      totals: {
+        // A bill with two categories is one bill, so the true count comes from the sales report.
+        billCount:
+          filter.by === 'category'
+            ? reports.salesTotals(from, to).billCount
+            : sum((r) => r.billCount),
+        grossMinor: sum((r) => r.grossMinor),
+        discountMinor: sum((r) => r.discountMinor),
+        taxMinor: sum((r) => r.taxMinor),
+        billedMinor,
+        refundsMinor,
+        netSalesMinor: billedMinor - refundsMinor,
+        soldOnCreditMinor: filter.by === 'category' ? null : sum((r) => r.soldOnCreditMinor ?? 0)
+      },
+      unallocatedRoundOffMinor
     }
   }
 
@@ -833,6 +923,15 @@ export class ReportService {
           fileName: `profit_${span(request.from, request.to)}.csv`,
           rows: profitCsvRows(report, ctx),
           dataRows: report.byProduct.length,
+          period: `${request.from} to ${request.to}`
+        }
+      }
+      case 'sales-by': {
+        const report = this.salesBy(actor, request)
+        return {
+          fileName: `sales-by-${request.by}_${span(request.from, request.to)}.csv`,
+          rows: salesBreakdownCsvRows(report, ctx),
+          dataRows: report.rows.length,
           period: `${request.from} to ${request.to}`
         }
       }

@@ -2221,6 +2221,38 @@ export interface CreditRemindersReport {
   totalOlderMinor: number
 }
 
+/** M19-14: how sales are split: by who rang them up, by what was sold, or by who bought. */
+export type SalesBreakdownDimension = 'cashier' | 'category' | 'customer'
+
+export interface SalesBreakdownRow {
+  /** The cashier, category or customer id; 0 for walk-in customers and for items with no category. */
+  key: number
+  label: string
+  /** Bills (for a category: bills that include it). */
+  billCount: number
+  grossMinor: number
+  discountMinor: number
+  taxMinor: number
+  /** What was billed. For a category it is the lines' totals, before round-off. */
+  billedMinor: number
+  /** Refunds: for a cashier, those they processed; for a customer, on their bills. */
+  refundsMinor: number
+  netSalesMinor: number
+  /** The part of the bills put on account; not worked out by category. */
+  soldOnCreditMinor: number | null
+}
+
+export interface SalesBreakdownReport {
+  from: string
+  to: string
+  by: SalesBreakdownDimension
+  rows: SalesBreakdownRow[]
+  /** The same totals as the sales report for the period. */
+  totals: Omit<SalesBreakdownRow, 'key' | 'label'>
+  /** Round-off belongs to a whole bill, not to a category, so it is shown here for category reports (0 otherwise). */
+  unallocatedRoundOffMinor: number
+}
+
 /** M19-13: money collected in a period for one payment method, with sales and repayments apart. */
 export interface CollectionRow {
   paymentMethodId: number
@@ -2414,6 +2446,7 @@ export type ReportExportRequest =
   | { report: 'returns'; from: string; to: string }
   | { report: 'receivables' }
   | { report: 'profit'; from: string; to: string }
+  | { report: 'sales-by'; by: SalesBreakdownDimension; from: string; to: string }
   | { report: 'payables' }
 
 export type ReportExportResult =
@@ -3117,6 +3150,10 @@ export interface IpcContract {
     input: { olderThanDays: number }
     output: CreditRemindersReport
   }
+  'reports:sales-by': {
+    input: { by: SalesBreakdownDimension; from: string; to: string }
+    output: SalesBreakdownReport
+  }
   'reports:collections': { input: { from: string; to: string }; output: CollectionsReport }
   'reports:profit': { input: { from: string; to: string }; output: ProfitReport }
   'reports:receivables': { input: void; output: ReceivablesReport }
@@ -3332,6 +3369,7 @@ const channelRegistry: Record<IpcChannel, true> = {
   'reports:expenses': true,
   'reports:returns': true,
   'reports:credit-reminders': true,
+  'reports:sales-by': true,
   'reports:collections': true,
   'reports:profit': true,
   'reports:receivables': true,
