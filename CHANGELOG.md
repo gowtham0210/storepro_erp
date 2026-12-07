@@ -171,6 +171,11 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
 ### Changed
 
 - The app version is 1.1.0.
+- Customers list: the row actions no longer crowd the table with icons. **Collect payment** and
+  **Account** are labelled buttons, and the rest (edit, credit, price list, delete and so on) are in
+  a **More** menu that works with the keyboard.
+- Only the main content area scrolls. Before, hidden helper text could stretch the whole page and
+  show a second scrollbar that also moved the sidebar.
 
 ## 0.1.0
 

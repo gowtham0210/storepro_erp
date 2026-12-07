@@ -9,6 +9,7 @@ import type {
   PriceList
 } from '@shared/ipc/contract'
 import { fakeBackend, userWithRole } from '../test/fakeBackend'
+import { chooseMore, openMore } from '../test/menu'
 import { renderApp } from '../test/renderApp'
 
 const RICE: ItemLookup = {
@@ -199,7 +200,7 @@ describe('Assigning a price list to a customer (M10-11)', () => {
       (input) => ({ customerId: input.customerId }) as CustomerSummary
     )
     renderApp('/customers')
-    await user.click(await screen.findByRole('button', { name: 'Price list for Ravi Kumar' }))
+    await chooseMore(user, 'Ravi Kumar', 'Price list')
     const dialog = await screen.findByRole('dialog', { name: 'Price list for Ravi Kumar' })
     const select = await within(dialog).findByLabelText('Price list')
     expect(within(select).queryByRole('option', { name: 'Standard' })).toBeNull()
@@ -223,8 +224,7 @@ describe('Assigning a price list to a customer (M10-11)', () => {
     fakeBackend.on('customers:list', () => ({ items: [MEENA], total: 1 }))
     fakeBackend.authState = { status: 'signed-in', user: userWithRole('cashier') }
     renderApp('/customers')
-    await screen.findByRole('button', { name: 'Credit for Meena Stores' }).catch(() => null)
     await screen.findByText('Meena Stores')
-    expect(screen.queryByRole('button', { name: 'Price list for Meena Stores' })).toBeNull()
+    expect(await openMore(userEvent.setup(), 'Meena Stores')).not.toContain('Price list')
   })
 })

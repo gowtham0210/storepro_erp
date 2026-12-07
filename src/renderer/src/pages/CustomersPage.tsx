@@ -34,13 +34,15 @@ import {
   DataTable,
   EmptyState,
   Field,
+  MenuButton,
   Money,
   PageHeader,
   Select,
   TextInput,
   useConfirm,
   useToast,
-  type Column
+  type Column,
+  type MenuItem
 } from '../components/ui'
 import { CollectPaymentDialog } from '../credit/CollectPaymentDialog'
 import { CustomerAccountDialog } from '../credit/CustomerAccountDialog'
@@ -269,96 +271,93 @@ export default function CustomersPage(): React.JSX.Element {
       id: 'actions',
       header: 'Actions',
       align: 'right',
-      cell: (c) => (
-        <span className="inline-flex gap-1">
-          {canSeeSales && (
-            <Button
-              size="sm"
-              variant="ghost"
-              icon={<History />}
-              aria-label={`Purchases by ${c.name}`}
-              onClick={() => setDialog({ kind: 'history', customerId: c.customerId })}
-            >
-              Purchases
-            </Button>
-          )}
-          {canCollect && c.active && (
-            <Button
-              size="sm"
-              variant="ghost"
-              icon={<HandCoins />}
-              aria-label={`Collect payment from ${c.name}`}
-              onClick={() => setDialog({ kind: 'collect', customer: c })}
-            >
-              Collect payment
-            </Button>
-          )}
-          <Button
-            size="sm"
-            variant="ghost"
-            icon={<Landmark />}
-            aria-label={`Account for ${c.name}`}
-            onClick={() => setDialog({ kind: 'account', customer: c })}
-          >
-            Account
-          </Button>
-          {canOverrideCredit && c.active && (
-            <Button
-              size="sm"
-              variant="ghost"
-              icon={<BookOpen />}
-              aria-label={`Opening balance for ${c.name}`}
-              onClick={() => setDialog({ kind: 'opening', customer: c })}
-            >
-              Opening balance
-            </Button>
-          )}
-          {canManagePrices && c.active && (
-            <Button
-              size="sm"
-              variant="ghost"
-              icon={<Tags />}
-              aria-label={`Price list for ${c.name}`}
-              onClick={() => setDialog({ kind: 'price-list', customer: c })}
-            >
-              Price list
-            </Button>
-          )}
-          {canManage && (
-            <>
-              {c.active && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  icon={<Wallet />}
-                  aria-label={`Credit for ${c.name}`}
-                  onClick={() => setDialog({ kind: 'credit', customer: c })}
-                >
-                  Credit
-                </Button>
-              )}
+      cell: (c) => {
+        // The two jobs done most on a credit customer stay on the row, in words. The rest
+        // are in the More list, where each one is named in full.
+        const more: MenuItem[] = [
+          ...(canSeeSales
+            ? [
+                {
+                  id: 'purchases',
+                  label: 'Purchases',
+                  icon: <History />,
+                  onSelect: () => setDialog({ kind: 'history', customerId: c.customerId })
+                }
+              ]
+            : []),
+          ...(canOverrideCredit && c.active
+            ? [
+                {
+                  id: 'opening',
+                  label: 'Opening balance',
+                  icon: <BookOpen />,
+                  onSelect: () => setDialog({ kind: 'opening', customer: c })
+                }
+              ]
+            : []),
+          ...(canManagePrices && c.active
+            ? [
+                {
+                  id: 'price-list',
+                  label: 'Price list',
+                  icon: <Tags />,
+                  onSelect: () => setDialog({ kind: 'price-list', customer: c })
+                }
+              ]
+            : []),
+          ...(canManage && c.active
+            ? [
+                {
+                  id: 'credit',
+                  label: 'Credit',
+                  icon: <Wallet />,
+                  onSelect: () => setDialog({ kind: 'credit', customer: c })
+                }
+              ]
+            : []),
+          ...(canManage
+            ? [
+                {
+                  id: 'edit',
+                  label: 'Edit',
+                  icon: <Pencil />,
+                  onSelect: () => setDialog({ kind: 'edit', customer: c })
+                },
+                {
+                  id: 'archive',
+                  label: c.active ? 'Archive' : 'Restore',
+                  icon: c.active ? <Archive /> : <ArchiveRestore />,
+                  onSelect: () => void toggleActive(c)
+                }
+              ]
+            : [])
+        ]
+        return (
+          <span className="inline-flex gap-1">
+            {canCollect && c.active && (
               <Button
                 size="sm"
                 variant="ghost"
-                icon={<Pencil />}
-                aria-label={`Edit ${c.name}`}
-                onClick={() => setDialog({ kind: 'edit', customer: c })}
+                icon={<HandCoins />}
+                aria-label={`Collect payment from ${c.name}`}
+                onClick={() => setDialog({ kind: 'collect', customer: c })}
               >
-                Edit
+                Collect payment
               </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                icon={c.active ? <Archive /> : <ArchiveRestore />}
-                aria-label={`${c.active ? 'Archive' : 'Restore'} ${c.name}`}
-                onClick={() => void toggleActive(c)}
-              >
-                {c.active ? 'Archive' : 'Restore'}
-              </Button>
-            </>
-          )}
-        </span>
-      )
+            )}
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<Landmark />}
+              aria-label={`Account for ${c.name}`}
+              onClick={() => setDialog({ kind: 'account', customer: c })}
+            >
+              Account
+            </Button>
+            {more.length > 0 && <MenuButton label={`More actions for ${c.name}`} items={more} />}
+          </span>
+        )
+      }
     }
   ]
 

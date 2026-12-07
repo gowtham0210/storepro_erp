@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import type { CustomerListItem, CustomerPurchasePage, ItemLookup } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
 import { fakeBackend, userWithRole } from '../test/fakeBackend'
+import { chooseMore } from '../test/menu'
 import { renderApp } from '../test/renderApp'
 
 const MEENA: CustomerListItem = {
@@ -157,7 +158,7 @@ describe('Customers screen (M17-01)', () => {
     renderApp('/customers')
     await screen.findByText('Meena Sundar')
 
-    await user.click(screen.getByRole('button', { name: 'Purchases by Meena Sundar' }))
+    await chooseMore(user, 'Meena Sundar', 'Purchases')
     const dialog = await screen.findByRole('dialog', { name: 'Meena Sundar: purchases' })
     expect(await within(dialog).findByText('INV000001')).toBeTruthy()
     expect(within(dialog).getByText('INV000002')).toBeTruthy()
@@ -175,7 +176,7 @@ describe('Customers screen (M17-01)', () => {
     renderApp('/customers')
     await screen.findByText('Meena Sundar')
 
-    await user.click(screen.getByRole('button', { name: 'Archive Meena Sundar' }))
+    await chooseMore(user, 'Meena Sundar', 'Archive')
     const confirm = await screen.findByRole('dialog', { name: 'Archive Meena Sundar?' })
     await user.click(within(confirm).getByRole('button', { name: 'Archive customer' }))
     await waitFor(() =>
@@ -194,8 +195,8 @@ describe('Customers screen (M17-01)', () => {
     renderApp('/customers')
     await screen.findByText('Meena Sundar')
     expect(screen.queryByRole('button', { name: 'Add customer' })).toBeNull()
-    expect(screen.queryByRole('button', { name: /^Edit / })).toBeNull()
-    expect(screen.queryByRole('button', { name: /^Purchases by / })).toBeNull()
+    // Nothing to do beyond collecting and viewing the account, so there is no More list.
+    expect(screen.queryByRole('button', { name: /^More actions for / })).toBeNull()
   })
 
   it('has no axe violations, with or without the form open', async () => {

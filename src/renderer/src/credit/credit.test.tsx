@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import type { CreditSettings, CustomerListItem } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
 import { fakeBackend, userWithRole } from '../test/fakeBackend'
+import { chooseMore, openMore } from '../test/menu'
 import { renderApp } from '../test/renderApp'
 
 const customer = (overrides: Partial<CustomerListItem>): CustomerListItem => ({
@@ -59,7 +60,7 @@ describe('Customer credit (M17-05)', () => {
     fakeBackend.on('customers:set-credit', (input) => ({ ...MEENA, ...input }))
     renderApp('/customers')
 
-    await user.click(await screen.findByRole('button', { name: 'Credit for Meena Stores' }))
+    await chooseMore(user, 'Meena Stores', 'Credit')
     const dialog = await screen.findByRole('dialog', { name: 'Credit for Meena Stores' })
     await user.click(await within(dialog).findByLabelText(/Allow Meena Stores to buy on credit/))
     await user.click(within(dialog).getByRole('radio', { name: /A limit of their own/ }))
@@ -80,7 +81,7 @@ describe('Customer credit (M17-05)', () => {
     expect(await screen.findByText('Meena Stores can now buy on credit.')).toBeTruthy()
 
     // With the store default chosen, no limit of their own is sent.
-    await user.click(await screen.findByRole('button', { name: 'Credit for Meena Stores' }))
+    await chooseMore(user, 'Meena Stores', 'Credit')
     const again = await screen.findByRole('dialog', { name: 'Credit for Meena Stores' })
     await user.click(await within(again).findByLabelText(/Allow Meena Stores to buy on credit/))
     await user.click(within(again).getByRole('radio', { name: /The store default: ₹2,000.00/ }))
@@ -99,7 +100,7 @@ describe('Customer credit (M17-05)', () => {
     const user = userEvent.setup()
     serve({ defaultLimitMinor: null, overdueDays: 30 })
     renderApp('/customers')
-    await user.click(await screen.findByRole('button', { name: 'Credit for Meena Stores' }))
+    await chooseMore(user, 'Meena Stores', 'Credit')
     const dialog = await screen.findByRole('dialog', { name: 'Credit for Meena Stores' })
     await user.click(await within(dialog).findByLabelText(/Allow Meena Stores to buy on credit/))
     expect(within(dialog).queryByRole('radio')).toBeNull()
@@ -111,7 +112,7 @@ describe('Customer credit (M17-05)', () => {
     serve()
     fakeBackend.on('customers:set-credit', (input) => ({ ...RAVI, ...input }))
     renderApp('/customers')
-    await user.click(await screen.findByRole('button', { name: 'Credit for Ravi Kumar' }))
+    await chooseMore(user, 'Ravi Kumar', 'Credit')
     const dialog = await screen.findByRole('dialog', { name: 'Credit for Ravi Kumar' })
     await user.click(await within(dialog).findByLabelText(/Allow Ravi Kumar to buy on credit/))
     await user.click(within(dialog).getByRole('button', { name: 'Save credit' }))
@@ -143,7 +144,7 @@ describe('Customer credit (M17-05)', () => {
     }))
     renderApp('/customers')
 
-    await user.click(await screen.findByRole('button', { name: 'Credit for Meena Stores' }))
+    await chooseMore(user, 'Meena Stores', 'Credit')
     const dialog = await screen.findByRole('dialog', { name: 'Credit for Meena Stores' })
     expect(
       await within(dialog).findByText('A manager will be asked to approve this change.')
@@ -208,9 +209,7 @@ describe('Customer opening balance (M17-06)', () => {
     fakeBackend.on('customers:set-opening-balance', (input) => ({ ...OPENING, ...input }))
     renderApp('/customers')
 
-    await user.click(
-      await screen.findByRole('button', { name: 'Opening balance for Meena Stores' })
-    )
+    await chooseMore(user, 'Meena Stores', 'Opening balance')
     const dialog = await screen.findByRole('dialog', { name: 'Opening balance for Meena Stores' })
     await within(dialog).findByLabelText(/Amount/)
     await user.click(within(dialog).getByRole('button', { name: 'Save opening balance' }))
@@ -242,9 +241,7 @@ describe('Customer opening balance (M17-06)', () => {
     })
     renderApp('/customers')
 
-    await user.click(
-      await screen.findByRole('button', { name: 'Opening balance for Meena Stores' })
-    )
+    await chooseMore(user, 'Meena Stores', 'Opening balance')
     const dialog = await screen.findByRole('dialog', { name: 'Opening balance for Meena Stores' })
     expect(await within(dialog).findByText(/Meena Stores owed us/)).toBeTruthy()
     expect(within(dialog).getByText('₹1,250.00')).toBeTruthy()
@@ -266,8 +263,7 @@ describe('Customer opening balance (M17-06)', () => {
     serve()
     fakeBackend.authState = { status: 'signed-in', user: userWithRole('cashier') }
     renderApp('/customers')
-    await screen.findByRole('button', { name: 'Credit for Meena Stores' })
-    expect(screen.queryByRole('button', { name: /Opening balance/ })).toBeNull()
+    expect(await openMore(userEvent.setup(), 'Meena Stores')).not.toContain('Opening balance')
   })
 })
 
