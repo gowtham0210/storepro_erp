@@ -184,7 +184,13 @@ export function SupplierStatementDialog({
     { id: 'bills', label: 'Bills', minor: data.totals.billedMinor },
     { id: 'payments', label: 'Payments', minor: data.totals.paidMinor },
     ...(data.totals.creditedMinor !== 0
-      ? [{ id: 'credit-notes', label: 'Credit notes', minor: data.totals.creditedMinor }]
+      ? [
+          {
+            id: 'credit-notes',
+            label: 'Returns and credit notes',
+            minor: data.totals.creditedMinor
+          }
+        ]
       : []),
     ...(data.totals.otherMinor !== 0
       ? [{ id: 'other', label: 'Opening balance and adjustments', minor: data.totals.otherMinor }]

@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   FileText,
+  PackageMinus,
   Pencil,
   Wallet,
   Plus,
@@ -29,13 +30,15 @@ import {
   DataTable,
   EmptyState,
   Field,
+  MenuButton,
   Money,
   PageHeader,
   Select,
   TextInput,
   useConfirm,
   useToast,
-  type Column
+  type Column,
+  type MenuItem
 } from '../components/ui'
 import { invoke } from '../ipc/client'
 import { describeError } from '../lib/describeError'
@@ -43,6 +46,7 @@ import { useSettled } from '../lib/useSettled'
 import { refreshSuppliers, SupplierDialog } from '../purchasing/SupplierDialog'
 import { SupplierOpeningBalanceDialog } from '../purchasing/SupplierOpeningBalanceDialog'
 import { SupplierPaymentDialog } from '../purchasing/SupplierPaymentDialog'
+import { SupplierReturnsDialog } from '../purchasing/SupplierReturnsDialog'
 import { SupplierStatementDialog } from '../purchasing/SupplierStatementDialog'
 
 const PAGE_SIZE = 50
@@ -72,6 +76,7 @@ export default function SuppliersPage(): React.JSX.Element {
   const [openingFor, setOpeningFor] = useState<SupplierSummary | null>(null)
   const [statementFor, setStatementFor] = useState<SupplierSummary | null>(null)
   const [payFor, setPayFor] = useState<SupplierSummary | null>(null)
+  const [returnsFor, setReturnsFor] = useState<SupplierSummary | null>(null)
 
   const statusParam = params.get('status')
   const status: SupplierStatusFilter = SUPPLIER_STATUS_FILTERS.includes(
@@ -228,63 +233,70 @@ export default function SuppliersPage(): React.JSX.Element {
       id: 'actions',
       header: 'Actions',
       align: 'right',
-      cell: (s) => (
-        <span className="inline-flex gap-1" onClick={(event) => event.stopPropagation()}>
-          {canPay && s.active && (
+      cell: (s) => {
+        const more: MenuItem[] = [
+          ...(canPay && s.active
+            ? [
+                {
+                  id: 'opening',
+                  label: 'Opening balance',
+                  icon: <Wallet />,
+                  onSelect: () => setOpeningFor(s)
+                }
+              ]
+            : []),
+          ...(canManage
+            ? [
+                {
+                  id: 'edit',
+                  label: 'Edit',
+                  icon: <Pencil />,
+                  onSelect: () => setDialog({ supplier: s })
+                },
+                {
+                  id: 'archive',
+                  label: s.active ? 'Archive' : 'Restore',
+                  icon: s.active ? <Archive /> : <ArchiveRestore />,
+                  onSelect: () => void toggleActive(s)
+                }
+              ]
+            : [])
+        ]
+        return (
+          <span className="inline-flex gap-1" onClick={(event) => event.stopPropagation()}>
+            {canPay && s.active && (
+              <Button
+                size="sm"
+                variant="ghost"
+                icon={<Banknote />}
+                aria-label={`Pay ${s.name}`}
+                onClick={() => setPayFor(s)}
+              >
+                Pay
+              </Button>
+            )}
             <Button
               size="sm"
               variant="ghost"
-              icon={<Banknote />}
-              aria-label={`Pay ${s.name}`}
-              onClick={() => setPayFor(s)}
+              icon={<FileText />}
+              aria-label={`Statement for ${s.name}`}
+              onClick={() => setStatementFor(s)}
             >
-              Pay
+              Statement
             </Button>
-          )}
-          <Button
-            size="sm"
-            variant="ghost"
-            icon={<FileText />}
-            aria-label={`Statement for ${s.name}`}
-            onClick={() => setStatementFor(s)}
-          >
-            Statement
-          </Button>
-          {canPay && s.active && (
             <Button
               size="sm"
               variant="ghost"
-              icon={<Wallet />}
-              aria-label={`Opening balance for ${s.name}`}
-              onClick={() => setOpeningFor(s)}
+              icon={<PackageMinus />}
+              aria-label={`Returns and credit notes for ${s.name}`}
+              onClick={() => setReturnsFor(s)}
             >
-              Opening balance
+              Returns
             </Button>
-          )}
-          {canManage && (
-            <Button
-              size="sm"
-              variant="ghost"
-              icon={<Pencil />}
-              aria-label={`Edit ${s.name}`}
-              onClick={() => setDialog({ supplier: s })}
-            >
-              Edit
-            </Button>
-          )}
-          {canManage && (
-            <Button
-              size="sm"
-              variant="ghost"
-              icon={s.active ? <Archive /> : <ArchiveRestore />}
-              aria-label={`${s.active ? 'Archive' : 'Restore'} ${s.name}`}
-              onClick={() => void toggleActive(s)}
-            >
-              {s.active ? 'Archive' : 'Restore'}
-            </Button>
-          )}
-        </span>
-      )
+            {more.length > 0 && <MenuButton label={`More actions for ${s.name}`} items={more} />}
+          </span>
+        )
+      }
     }
   ]
 
@@ -395,6 +407,9 @@ export default function SuppliersPage(): React.JSX.Element {
 
       {dialog && <SupplierDialog supplier={dialog.supplier} onClose={() => setDialog(null)} />}
       {payFor && <SupplierPaymentDialog supplier={payFor} onClose={() => setPayFor(null)} />}
+      {returnsFor && (
+        <SupplierReturnsDialog supplier={returnsFor} onClose={() => setReturnsFor(null)} />
+      )}
       {statementFor && (
         <SupplierStatementDialog supplier={statementFor} onClose={() => setStatementFor(null)} />
       )}

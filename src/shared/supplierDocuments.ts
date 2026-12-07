@@ -61,7 +61,11 @@ export function describeStatementEntry(entry: SupplierStatementEntry): {
   title: string
   detail: string | null
 } {
-  const label = KIND_LABELS[entry.of]
+  // A return of goods has its own number (PRT); any other credit is a credit note.
+  const label =
+    entry.of === 'credit_note' && entry.documentNumber?.startsWith('PRT')
+      ? 'Purchase return'
+      : KIND_LABELS[entry.of]
   const name = entry.documentNumber ? `${label} ${entry.documentNumber}` : label
   if (entry.kind === 'reversal') return { title: `${name} reversed`, detail: entry.note }
   const details: string[] = []

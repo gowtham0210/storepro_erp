@@ -17,6 +17,7 @@ import type {
 } from '@shared/ipc/contract'
 import { fakeBackend, userWithRole } from '../test/fakeBackend'
 import { renderApp } from '../test/renderApp'
+import { chooseMore, openMore } from '../test/menu'
 
 const SUPPLIER: SupplierListItem = {
   supplierId: 1,
@@ -147,7 +148,7 @@ describe('Suppliers screen (M15-01)', () => {
     renderApp('/suppliers')
     expect(await screen.findByText('15 days')).toBeTruthy()
 
-    await user.click(screen.getByRole('button', { name: 'Edit Anand Wholesale' }))
+    await chooseMore(user, 'Anand Wholesale', 'Edit')
     const dialog = await screen.findByRole('dialog', { name: 'Edit supplier' })
     const terms = within(dialog).getByLabelText(/Payment terms/)
     expect((terms as HTMLInputElement).value).toBe('15')
@@ -178,7 +179,7 @@ describe('Suppliers screen (M15-01)', () => {
     renderApp('/suppliers')
     await screen.findByText('Anand Wholesale')
 
-    await user.click(screen.getByRole('button', { name: 'Archive Anand Wholesale' }))
+    await chooseMore(user, 'Anand Wholesale', 'Archive')
     const confirm = await screen.findByRole('dialog', { name: 'Archive Anand Wholesale?' })
     await user.click(within(confirm).getByRole('button', { name: 'Archive supplier' }))
 
@@ -200,7 +201,7 @@ describe('Suppliers screen (M15-01)', () => {
     renderApp('/suppliers')
     await screen.findByText('Anand Wholesale')
     expect(screen.queryByRole('button', { name: 'Add supplier' })).toBeNull()
-    expect(screen.queryByRole('button', { name: /Edit Anand/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /More actions for Anand/ })).toBeNull()
   })
 })
 
@@ -221,9 +222,8 @@ describe('Supplier opening balance (M15-09)', () => {
     fakeBackend.on('suppliers:set-opening-balance', (input) => ({ ...OPENING, ...input }))
     renderApp('/suppliers')
 
-    await user.click(
-      await screen.findByRole('button', { name: 'Opening balance for Anand Wholesale' })
-    )
+    await screen.findByText('Anand Wholesale')
+    await chooseMore(user, 'Anand Wholesale', 'Opening balance')
     const dialog = await screen.findByRole('dialog', {
       name: 'Opening balance for Anand Wholesale'
     })
@@ -261,9 +261,8 @@ describe('Supplier opening balance (M15-09)', () => {
     })
     renderApp('/suppliers')
 
-    await user.click(
-      await screen.findByRole('button', { name: 'Opening balance for Anand Wholesale' })
-    )
+    await screen.findByText('Anand Wholesale')
+    await chooseMore(user, 'Anand Wholesale', 'Opening balance')
     const dialog = await screen.findByRole('dialog', {
       name: 'Opening balance for Anand Wholesale'
     })
@@ -318,7 +317,7 @@ describe('Supplier opening balance (M15-09)', () => {
     await user.keyboard('{Escape}')
     const loads = fakeBackend.callsTo('suppliers:get-statement').length
 
-    await user.click(screen.getByRole('button', { name: 'Opening balance for Anand Wholesale' }))
+    await chooseMore(user, 'Anand Wholesale', 'Opening balance')
     const dialog = await screen.findByRole('dialog', {
       name: 'Opening balance for Anand Wholesale'
     })
@@ -337,11 +336,11 @@ describe('Supplier opening balance (M15-09)', () => {
   })
 
   it('is not offered to someone who cannot pay suppliers', async () => {
+    const user = userEvent.setup()
     serveSuppliers()
     fakeBackend.authState = { status: 'signed-in', user: userWithRole('inventory_operator') }
     renderApp('/suppliers')
-    await screen.findByRole('button', { name: 'Edit Anand Wholesale' })
-    expect(screen.queryByRole('button', { name: /Opening balance/ })).toBeNull()
+    expect(await openMore(user, 'Anand Wholesale')).not.toContain('Opening balance')
   })
 })
 

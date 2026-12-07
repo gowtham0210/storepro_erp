@@ -36,3 +36,24 @@ export async function refreshSupplierDues(
     ].map((key) => queryClient.invalidateQueries({ queryKey: [key] }))
   )
 }
+
+/**
+ * M15-13, M15-14: everything a supplier return or credit note, its reversal or setting it
+ * against bills can change: the supplier's account and bills, and (for goods) stock.
+ */
+export async function refreshSupplierReturns(
+  queryClient: ReturnType<typeof useQueryClient>
+): Promise<void> {
+  await refreshSupplierDues(queryClient)
+  await Promise.all(
+    [
+      'suppliers:list-credit-notes',
+      'suppliers:get-credit-note',
+      'suppliers:list-returnable',
+      'inventory:list',
+      'inventory:movements',
+      'products:list',
+      'products:get'
+    ].map((key) => queryClient.invalidateQueries({ queryKey: [key] }))
+  )
+}
