@@ -45,6 +45,22 @@ export const returnInputSchema = z.object({
   overrideId
 })
 
+export const MAX_RETURN_WINDOW_DAYS = 3650
+export const DEFAULT_RETURN_WINDOW_DAYS = 7
+
+/** M16-08: the store's return policy. */
+export const returnPolicySchema = z.object({
+  /** Days after the sale a return is accepted; null for no time limit. */
+  windowDays: z
+    .number()
+    .int('Enter a whole number of days')
+    .min(1, 'Enter at least 1 day, or leave it empty for no limit')
+    .max(MAX_RETURN_WINDOW_DAYS, `Enter at most ${MAX_RETURN_WINDOW_DAYS} days`)
+    .nullable(),
+  /** Whether a manager may approve a return after the window has passed. */
+  managerCanOverride: z.boolean()
+})
+
 export const findReturnSaleSchema = z.object({
   invoiceNumber: z.string().trim().min(1, 'Enter an invoice number').max(40)
 })

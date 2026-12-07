@@ -41,6 +41,11 @@ const CREDIT_SETTINGS_FIELDS: Record<string, string> = {
   overdueDays: 'overdue after'
 }
 
+const RETURN_POLICY_FIELDS: Record<string, string> = {
+  returnWindow: 'return window',
+  managerCanOverride: 'a manager can approve late returns'
+}
+
 /** M17-05: "credit up to ₹5,000.00", "credit up to the store default", "no credit". */
 function describeCredit(value: unknown): string {
   if (typeof value !== 'object' || value === null) return 'unknown'
@@ -288,6 +293,8 @@ export function describeAuditEntry(entry: AuditLogEntry): string {
       return `${text(d['name'] ?? subject)}: ${describeCredit(d['before'])} → ${describeCredit(d['after'])}`
     case 'credit.settings_updated':
       return changes(d['changes'], CREDIT_SETTINGS_FIELDS)
+    case 'returns.policy_updated':
+      return changes(d['changes'], RETURN_POLICY_FIELDS)
     case 'return.created': {
       const refunds = Array.isArray(d['refunds'])
         ? (d['refunds'] as { method?: unknown; amount?: unknown }[])

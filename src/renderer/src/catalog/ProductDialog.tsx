@@ -1,5 +1,14 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Archive, ArchiveRestore, History, PackagePlus, Pencil, Plus, Save, Tag } from 'lucide-react'
+import {
+  Archive,
+  ArchiveRestore,
+  History,
+  PackagePlus,
+  Pencil,
+  Plus,
+  Save,
+  Tag
+} from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { z } from 'zod'
@@ -114,7 +123,8 @@ function NewProductForm({
     initialValues: { ...emptyProductForm(defaultTax), ...emptyVariantForm() },
     onSubmit: async (values) => {
       setError(null)
-      const { name, categoryId, taxClassId, hsnCode, tracksInventory, ...variant } = values
+      const { name, categoryId, taxClassId, hsnCode, tracksInventory, returnable, ...variant } =
+        values
       try {
         const product = await invoke('products:create', {
           name,
@@ -122,6 +132,7 @@ function NewProductForm({
           taxClassId,
           hsnCode,
           tracksInventory,
+          returnable,
           variants: [variant]
         })
         toast.success(`${product.name} was added.`)

@@ -30,6 +30,7 @@ function detailOf(input: NewProduct, productId = 7): ProductDetail {
     taxClassId: input.taxClassId,
     hsnCode: input.hsnCode,
     tracksInventory: input.tracksInventory,
+    returnable: input.returnable ?? true,
     active: true,
     createdAt: 0,
     updatedAt: 0,
@@ -102,6 +103,7 @@ describe('products screen (M09-05, M09-06)', () => {
       taxClassId: 3,
       hsnCode: null,
       tracksInventory: true,
+      returnable: true,
       variants: [
         {
           variantName: null,

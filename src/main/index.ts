@@ -41,6 +41,7 @@ import { ExpenseService } from './expenses/expenseService'
 import { ReportRepository } from './reports/reportRepository'
 import { createElectronFileSaver } from './reports/electronFileSaver'
 import { ReportService } from './reports/reportService'
+import { ReturnPolicyRepository } from './returns/returnPolicyRepository'
 import { ReturnRepository } from './returns/returnRepository'
 import { ReturnService } from './returns/returnService'
 import { InventoryRepository } from './inventory/inventoryRepository'
@@ -440,6 +441,7 @@ function createServices(
   const returns = new ReturnService({
     db,
     returns: new ReturnRepository(db, clock, paymentsRepository),
+    policy: new ReturnPolicyRepository(db, clock),
     payments: paymentsRepository,
     store: storeRepository,
     audit,

@@ -87,6 +87,18 @@ export function ProductFields({
           { value: 'no', label: "Don't track", description: 'Services, carry bags' }
         ]}
       />
+      <RadioGroup
+        legend="Returns"
+        name="returnable"
+        inline
+        value={String(form.values['returnable'] ?? 'yes')}
+        onChange={(answer) => form.setValue('returnable', answer)}
+        error={form.errors['returnable']}
+        options={[
+          { value: 'yes', label: 'Can be returned' },
+          { value: 'no', label: 'Cannot be returned', description: 'Cut, made to order or opened' }
+        ]}
+      />
     </div>
   )
 }

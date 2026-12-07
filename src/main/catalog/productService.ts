@@ -71,8 +71,7 @@ export class ProductService {
     const exact = this.deps.products.findByCode(code)
     if (exact) return exact
 
-    const weighConfig =
-      this.deps.weighBarcodeConfig?.() ?? DEFAULT_WEIGH_BARCODE_CONFIG
+    const weighConfig = this.deps.weighBarcodeConfig?.() ?? DEFAULT_WEIGH_BARCODE_CONFIG
     const parsedWeigh = parseWeighBarcode(code, weighConfig)
     if (!parsedWeigh) return null
 
@@ -136,7 +135,10 @@ export class ProductService {
     db.transaction(() => {
       const before = this.require(input.productId)
       this.checkProduct(input, before)
-      const changes = changesBetween(this.readableProduct(before), this.readableProduct(input))
+      const changes = changesBetween(
+        this.readableProduct(before),
+        this.readableProduct({ ...input, returnable: input.returnable ?? before.returnable })
+      )
       if (!changes) return
       products.updateProduct(input.productId, input)
       audit.change({
@@ -369,7 +371,8 @@ export class ProductService {
           : (this.deps.catalog.findCategory(product.categoryId)?.name ?? null),
       taxClass: this.deps.taxClasses.find(product.taxClassId)?.name ?? null,
       hsnCode: product.hsnCode,
-      tracksInventory: product.tracksInventory ? 'yes' : 'no'
+      tracksInventory: product.tracksInventory ? 'yes' : 'no',
+      returnable: product.returnable === false ? 'no' : 'yes'
     }
   }
 

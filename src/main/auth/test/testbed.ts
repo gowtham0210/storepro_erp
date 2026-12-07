@@ -34,6 +34,7 @@ import { SupplierLedgerRepository } from '../../purchasing/supplierLedgerReposit
 import { SupplierService } from '../../purchasing/supplierService'
 import { ReportRepository } from '../../reports/reportRepository'
 import { ReportService } from '../../reports/reportService'
+import { ReturnPolicyRepository } from '../../returns/returnPolicyRepository'
 import { ReturnRepository } from '../../returns/returnRepository'
 import { ReturnService } from '../../returns/returnService'
 import { SalesRepository } from '../../sales/salesRepository'
@@ -225,6 +226,7 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
     returnService: new ReturnService({
       db,
       returns: returnRepository,
+      policy: new ReturnPolicyRepository(db, clock),
       payments,
       store: stores,
       audit,

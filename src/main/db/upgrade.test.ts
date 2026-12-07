@@ -367,7 +367,7 @@ describe('Clean install, version upgrade, and Windows packaging (M30-09, M01-09)
 
     try {
       expect(migration.fromVersion).toBe(9)
-      expect(migration.applied).toEqual([10])
+      expect(migration.applied).toEqual(migrations.slice(9).map((m) => m.version))
       expect(existsSync(migration.backupPath!)).toBe(true)
 
       // Every existing method keeps its id; the new one takes a free name.

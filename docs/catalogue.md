@@ -6,7 +6,7 @@ What the store sells, at what price, under which barcodes (PRD FR-020 to FR-026;
 
 | Thing     | What it is                                                                      | Table              |
 | --------- | ------------------------------------------------------------------------------- | ------------------ |
-| Product   | What every pack size shares: name, category, tax rate, HSN code, tracks stock   | `products`         |
+| Product   | What every pack size shares: name, category, tax rate, HSN code, tracks stock, can be returned | `products`         |
 | Pack size | What is priced, scanned, sold and counted (a _variant_, the SKU): unit, prices  | `product_variants` |
 | Barcode   | A code that identifies one pack size. A pack size may have several (FR-022)     | `barcodes`         |
 | Category  | A group for searching and reports                                               | `categories`       |

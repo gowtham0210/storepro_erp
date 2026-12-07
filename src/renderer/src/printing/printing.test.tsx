@@ -313,6 +313,7 @@ describe('Printing, hardware & grocery UI workflows (M13, M21, M24)', () => {
       taxClassId: 2,
       hsnCode: '1006',
       tracksInventory: true,
+      returnable: true,
       active: true,
       createdAt: 0,
       updatedAt: 0,

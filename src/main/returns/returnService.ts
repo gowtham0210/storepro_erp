@@ -1,4 +1,5 @@
 import type {
+  ReturnPolicy,
   ReturnableSale,
   ReturnDetail,
   ReturnInput,
@@ -20,7 +21,7 @@ import {
   type ReturnLineRequest
 } from '@shared/returns'
 import { buildReturnReceiptDocument } from '@shared/returnReceipt'
-import { summariseLines, type AuditLog } from '../audit/auditLog'
+import { changesBetween, summariseLines, type AuditLog } from '../audit/auditLog'
 import { assertCan, forbidden, type Actor } from '../auth/access'
 import { conflict, invalid } from '../catalog/catalogService'
 import type { Database } from '../db/database'
@@ -28,6 +29,7 @@ import type { Clock } from '../lib/clock'
 import type { PaymentRepository } from '../payments/paymentRepository'
 import type { PrintingService } from '../printing/printingService'
 import type { StoreRepository } from '../store/storeRepository'
+import type { ReturnPolicyRepository } from './returnPolicyRepository'
 import type { ReturnRepository } from './returnRepository'
 
 /**
@@ -40,6 +42,8 @@ export const ORIGINAL_RECEIPT_WINDOW_MS = 15 * 60_000
 export interface ReturnServiceDeps {
   db: Database
   returns: ReturnRepository
+  /** M16-08: the return window and who may override it. */
+  policy: ReturnPolicyRepository
   payments: PaymentRepository
   store: StoreRepository
   audit: AuditLog
@@ -63,6 +67,32 @@ export interface ReturnServiceDeps {
  */
 export class ReturnService {
   constructor(private readonly deps: ReturnServiceDeps) {}
+
+  /** M16-08: the store's return policy. Anyone signed in who can see sales may read it. */
+  getPolicy(actor: Actor): ReturnPolicy {
+    assertCan(actor, 'sale.view')
+    return this.deps.policy.get()
+  }
+
+  /** M16-08: change the return window or who may override it. Audited with what it was before. */
+  setPolicy(actor: Actor, input: ReturnPolicy): ReturnPolicy {
+    assertCan(actor, 'settings.edit')
+    const { db, policy, audit } = this.deps
+    return db.transaction(() => {
+      const before = policy.get()
+      const saved = policy.set(input)
+      const changes = changesBetween(this.readablePolicy(before), this.readablePolicy(saved))
+      if (changes) {
+        audit.change({
+          action: 'returns.policy_updated',
+          actor,
+          entity: { type: 'business', id: 1 },
+          details: { changes }
+        })
+      }
+      return saved
+    })
+  }
 
   /** M16-01: find an invoice to return against, with what can still come back. */
   findSale(actor: Actor, { invoiceNumber }: { invoiceNumber: string }): ReturnableSale | null {
@@ -288,6 +318,13 @@ export class ReturnService {
       isReprint
     })
     return { ret, doc, config }
+  }
+
+  private readablePolicy(policy: ReturnPolicy): Record<string, string> {
+    return {
+      returnWindow: policy.windowDays === null ? 'no limit' : `${policy.windowDays} days`,
+      managerCanOverride: policy.managerCanOverride ? 'yes' : 'no'
+    }
   }
 
   private currency() {

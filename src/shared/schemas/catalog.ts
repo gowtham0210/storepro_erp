@@ -106,7 +106,8 @@ export const productFields = {
   categoryId: id.nullable(),
   taxClassId: id,
   hsnCode,
-  tracksInventory: z.boolean()
+  tracksInventory: z.boolean(),
+  returnable: z.boolean().optional()
 }
 
 export const newProductSchema = z.object({
@@ -155,6 +156,7 @@ export const PRODUCT_FIELD_LABELS: Record<string, string> = {
   taxClass: 'tax rate',
   hsnCode: 'HSN code',
   tracksInventory: 'tracks stock',
+  returnable: 'can be returned',
   variantName: 'pack size',
   sku: 'SKU',
   unit: 'unit',

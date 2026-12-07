@@ -25,6 +25,7 @@ export interface ProductFormValues {
   taxClassId: string
   hsnCode: string
   tracksInventory: 'yes' | 'no'
+  returnable: 'yes' | 'no'
 }
 
 export interface VariantFormValues {
@@ -43,7 +44,8 @@ export const productFormSchema = z.object({
   categoryId: z.string().transform((value) => (value === '' ? null : Number(value))),
   taxClassId: z.string().min(1, 'Choose a tax rate').transform(Number),
   hsnCode,
-  tracksInventory: z.enum(['yes', 'no']).transform((value) => value === 'yes')
+  tracksInventory: z.enum(['yes', 'no']).transform((value) => value === 'yes'),
+  returnable: z.enum(['yes', 'no']).transform((value) => value === 'yes')
 })
 
 export function variantFormSchema(minorUnits: number, units: readonly UnitInfo[]) {
@@ -88,7 +90,8 @@ export function emptyProductForm(defaultTaxClassId: number | undefined): Product
     categoryId: '',
     taxClassId: defaultTaxClassId === undefined ? '' : String(defaultTaxClassId),
     hsnCode: '',
-    tracksInventory: 'yes'
+    tracksInventory: 'yes',
+    returnable: 'yes'
   }
 }
 
@@ -111,7 +114,8 @@ export function productFormFrom(product: ProductDetail): ProductFormValues {
     categoryId: product.categoryId === null ? '' : String(product.categoryId),
     taxClassId: String(product.taxClassId),
     hsnCode: product.hsnCode ?? '',
-    tracksInventory: product.tracksInventory ? 'yes' : 'no'
+    tracksInventory: product.tracksInventory ? 'yes' : 'no',
+    returnable: product.returnable ? 'yes' : 'no'
   }
 }
 

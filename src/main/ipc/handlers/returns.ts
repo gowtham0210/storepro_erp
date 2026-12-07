@@ -3,13 +3,17 @@ import {
   returnIdSchema,
   returnInputSchema,
   returnListFilterSchema,
+  returnPolicySchema,
   returnReceiptPrintSchema,
   returnReceiptSchema
 } from '@shared/schemas/returns'
+import { z } from 'zod'
 import type { ReturnService } from '../../returns/returnService'
 import type { HandlerDefinition } from '../serviceHost'
 
 type Channel =
+  | 'returns:get-policy'
+  | 'returns:set-policy'
   | 'returns:find-sale'
   | 'returns:create'
   | 'returns:list'
@@ -21,6 +25,16 @@ export function createReturnHandlers(returns: ReturnService): {
   [C in Channel]: HandlerDefinition<C>
 } {
   return {
+    'returns:get-policy': {
+      access: 'sale.view',
+      input: z.void(),
+      handle: (_input, { actor }) => returns.getPolicy(actor)
+    },
+    'returns:set-policy': {
+      access: 'settings.edit',
+      input: returnPolicySchema,
+      handle: (input, { actor }) => returns.setPolicy(actor, input)
+    },
     'returns:find-sale': {
       access: 'sale.view',
       input: findReturnSaleSchema,

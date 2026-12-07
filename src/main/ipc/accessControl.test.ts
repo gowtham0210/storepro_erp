@@ -306,6 +306,8 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
   'customers:reverse-opening-balance': [{ customerId: 1, reason: 'Wrong amount' }],
   'credit:get-settings': [],
   'credit:set-settings': [{ defaultLimitMinor: 500000, overdueDays: 30 }],
+  'returns:get-policy': [],
+  'returns:set-policy': [{ windowDays: 7, managerCanOverride: true }],
   'returns:find-sale': [{ invoiceNumber: 'INV000001' }],
   'returns:create': [
     {

@@ -80,6 +80,9 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
   random actions.
 - Customer opening balance (`M17-06`): enter what a customer already owed at go-live, once, from
   **Customers**. Remove it with a reason to correct it.
+- Return policy settings (`M16-08`): **Settings → Returns** holds the return window (7 days to
+  start) and whether a manager can approve a return after it. A product can be marked **Cannot be
+  returned**. The rules are applied to returns in the next task.
 
 ### Changed
 

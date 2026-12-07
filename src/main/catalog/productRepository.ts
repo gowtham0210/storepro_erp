@@ -20,6 +20,7 @@ interface ProductRow {
   tax_class_id: number
   hsn_code: string | null
   tracks_inventory: number
+  returnable: number
   archived_at: number | null
   created_at: number
   updated_at: number
@@ -161,6 +162,7 @@ export class ProductRepository extends Repository {
       taxClassId: product.tax_class_id,
       hsnCode: product.hsn_code,
       tracksInventory: product.tracks_inventory === 1,
+      returnable: product.returnable === 1,
       active: product.archived_at === null,
       createdAt: product.created_at,
       updatedAt: product.updated_at,
@@ -399,7 +401,9 @@ export class ProductRepository extends Repository {
       category_id: input.categoryId,
       tax_class_id: input.taxClassId,
       hsn_code: input.hsnCode,
-      tracks_inventory: input.tracksInventory ? 1 : 0
+      tracks_inventory: input.tracksInventory ? 1 : 0,
+      // The column defaults to returnable, so only the exception is written.
+      ...(input.returnable === false ? { returnable: 0 } : {})
     })
   }
 
@@ -409,7 +413,9 @@ export class ProductRepository extends Repository {
       category_id: input.categoryId,
       tax_class_id: input.taxClassId,
       hsn_code: input.hsnCode,
-      tracks_inventory: input.tracksInventory ? 1 : 0
+      tracks_inventory: input.tracksInventory ? 1 : 0,
+      // Left out, an edit keeps what the product had.
+      ...(input.returnable === undefined ? {} : { returnable: input.returnable ? 1 : 0 })
     })
   }
 

@@ -55,6 +55,7 @@ export const AUDIT_CATEGORIES = [
       { code: 'weigh_barcode.updated', label: 'Changed scale barcode settings' },
       { code: 'backup.settings_updated', label: 'Changed backup settings' },
       { code: 'credit.settings_updated', label: 'Changed credit settings' },
+      { code: 'returns.policy_updated', label: 'Changed the return policy' },
       { code: 'backup.created', label: 'Backed up store data' },
       { code: 'backup.restored', label: 'Restored store data from a backup' },
       { code: 'data.products_imported', label: 'Imported products from CSV' },

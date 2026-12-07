@@ -336,6 +336,8 @@ export interface ProductDetail {
   taxClassId: number
   hsnCode: string | null
   tracksInventory: boolean
+  /** M16-08: false for a product that can't be taken back from a customer. */
+  returnable: boolean
   active: boolean
   createdAt: number
   updatedAt: number
@@ -350,6 +352,8 @@ export interface ProductInput {
   /** HSN code for GST invoices: 4 to 8 digits. */
   hsnCode: string | null
   tracksInventory: boolean
+  /** M16-08: false for a product that can't be returned. Left out: a new product is returnable, an edit keeps what it had. */
+  returnable?: boolean | undefined
 }
 
 /** One pack size: what is priced, scanned, sold and counted. */
@@ -1395,6 +1399,14 @@ export interface CreditSettings {
   defaultLimitMinor: number | null
   /** Money older than this many days counts as overdue. */
   overdueDays: number
+}
+
+/** M16-08: the store's return policy (docs/returns.md §9). */
+export interface ReturnPolicy {
+  /** Days after the sale a return is accepted; null for no time limit. */
+  windowDays: number | null
+  /** Whether a manager may approve a return after the window has passed. */
+  managerCanOverride: boolean
 }
 
 /** M17-06: what a customer already owed when the store started recording credit here. */
@@ -2471,6 +2483,8 @@ export interface IpcContract {
     input: { customerId: number; offset?: number | undefined; limit?: number | undefined }
     output: CustomerPurchasePage
   }
+  'returns:get-policy': { input: void; output: ReturnPolicy }
+  'returns:set-policy': { input: ReturnPolicy; output: ReturnPolicy }
   'returns:find-sale': { input: { invoiceNumber: string }; output: ReturnableSale | null }
   'returns:create': { input: ReturnInput; output: ReturnDetail }
   'returns:list': { input: ReturnListFilter; output: ReturnListPage }
@@ -2654,6 +2668,8 @@ const channelRegistry: Record<IpcChannel, true> = {
   'customers:reverse-opening-balance': true,
   'credit:get-settings': true,
   'credit:set-settings': true,
+  'returns:get-policy': true,
+  'returns:set-policy': true,
   'returns:find-sale': true,
   'returns:create': true,
   'returns:list': true,

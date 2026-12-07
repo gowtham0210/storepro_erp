@@ -40,6 +40,7 @@ import { PricingPolicySection, TaxRatesSection } from '../pricing/PricingSetting
 import { ReceiptPrinterSection, WeighBarcodeSection } from '../printing/PrintingSettings'
 import { BackupSection } from '../backup/BackupSettings'
 import { CreditSettingsSection } from '../credit/CreditSettings'
+import { ReturnPolicySection } from '../returns/ReturnPolicySettings'
 import { useStore } from '../store/storeContext'
 
 /**
@@ -122,6 +123,7 @@ export default function SettingsPage(): React.JSX.Element {
         </Section>
         <ModulesSection canEdit={canEdit} />
         <CreditSettingsSection canEdit={canEdit} />
+        <ReturnPolicySection canEdit={canEdit} />
         <BackupSection canEdit={canEdit} />
       </div>
     </>

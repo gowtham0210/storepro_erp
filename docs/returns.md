@@ -120,7 +120,8 @@ and the credit, the refund due, how it was refunded, the reason), `return.printe
 
 ## 9. Release 1.1 decision: returns policy (R11-03)
 
-Decided 2026-10-22 for Release 1.1. Not built yet (tasks `M16-08` to `M16-16`).
+Decided 2026-10-22 for Release 1.1. Built task by task (`M16-08` to `M16-16`); §10 says what is in
+the app so far.
 
 - **Return window:** 7 days from the sale (a store setting). A later return needs a manager's
   approval, which is recorded. Products can be marked as not returnable.
@@ -133,3 +134,22 @@ Decided 2026-10-22 for Release 1.1. Not built yet (tasks `M16-08` to `M16-16`).
 - **Exchanges:** a return and a new bill on one screen, with one payment or refund for the
   difference.
 - No restocking fee.
+
+## 10. Return policy settings (M16-08)
+
+**Settings → Returns** (needs `settings.edit`; anyone who can see sales can read it):
+
+- **Return window:** days after the sale that goods are taken back. Starts at **7**. Empty means no
+  time limit. Whole days from 1 to 3650.
+- **After the window:** *A manager can approve* (the default) or *Never accept*.
+
+Both are kept in `app_settings` (`returnpolicy`). A change is audited as `returns.policy_updated`
+with what it was before. Channels: `returns:get-policy`, `returns:set-policy`.
+
+**A product that cannot be returned.** The product form has a **Returns** choice, *Can be returned*
+(the default) or *Cannot be returned*, for things that are cut, made to order or opened. It is kept
+on the product (`products.returnable`, migration `0011`); every existing product stays returnable. A
+change is audited with the product's other changes ("can be returned").
+
+These settings only record the policy. The return screen and `ReturnService` start to enforce them
+in `M16-09`.

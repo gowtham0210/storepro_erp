@@ -555,3 +555,47 @@ describe('Returns (M16)', () => {
     ).toEqual([])
   })
 })
+
+describe('Return policy settings (M16-08)', () => {
+  it('saves the return window and whether a manager can approve late returns', async () => {
+    const user = userEvent.setup()
+    fakeBackend.on('returns:get-policy', () => ({ windowDays: 7, managerCanOverride: true }))
+    fakeBackend.on('returns:set-policy', (input) => input)
+    renderApp('/settings')
+
+    const days = await screen.findByLabelText(/Return window/)
+    expect((days as HTMLInputElement).value).toBe('7')
+    await user.clear(days)
+    await user.type(days, '4000')
+    await user.click(screen.getByRole('button', { name: 'Save return settings' }))
+    expect(await screen.findByText(/Enter a whole number of days from 1 to 3650/)).toBeTruthy()
+    expect(fakeBackend.callsTo('returns:set-policy')).toHaveLength(0)
+
+    await user.clear(days)
+    await user.type(days, '14')
+    await user.click(screen.getByRole('radio', { name: /Never accept/ }))
+    await user.click(screen.getByRole('button', { name: 'Save return settings' }))
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('returns:set-policy')).toEqual([
+        { windowDays: 14, managerCanOverride: false }
+      ])
+    )
+    expect(await screen.findByText('Return settings saved.')).toBeTruthy()
+  })
+
+  it('treats an empty window as no time limit', async () => {
+    const user = userEvent.setup()
+    fakeBackend.on('returns:get-policy', () => ({ windowDays: 7, managerCanOverride: true }))
+    fakeBackend.on('returns:set-policy', (input) => input)
+    renderApp('/settings')
+
+    const days = await screen.findByLabelText(/Return window/)
+    await user.clear(days)
+    await user.click(screen.getByRole('button', { name: 'Save return settings' }))
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('returns:set-policy')).toEqual([
+        { windowDays: null, managerCanOverride: true }
+      ])
+    )
+  })
+})
