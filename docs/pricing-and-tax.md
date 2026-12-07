@@ -130,3 +130,14 @@ Changing a price needs `price.manage`; a price below cost shows a warning.
 Inside one list, only rules that fit this line count: the smallest quantity is reached and the sale day is inside the rule's days (both ends included). Of those, the one with the biggest smallest quantity wins (a quantity price beats a plain price). Then the one that started latest wins (a new scheduled price replaces an older one). If two are still equal, the newest entry wins. The order the rules are given in never changes the answer.
 
 The result is used as the line's unit price in `calculateBill`, so tax, rounding and the discount limits are unchanged.
+
+### The price list screen (M10-10)
+
+**Price lists** in the Stock group of the menu; it needs `price.manage` (administrator and manager). Lists are on the left and the chosen list's prices are on the right, each beside the catalogue price.
+
+- **New list, rename, archive.** Names are unique (capitals ignored). Standard cannot be renamed or archived. A list that customers use cannot be archived until they are given another list.
+- **Add price.** Choose a product, then enter the price, an optional **from quantity** and an optional **first and last day**. The same quantity and days for the same product is one price, so adding it twice is refused; change the first one instead.
+- **Change or remove.** Changing a price edits it in place and the audit log keeps the old and new text. Removing archives it (shown under "Show removed prices").
+- **Set from catalogue price.** One plain price (no quantity, no days) for every active product, or one category, at a percentage under or over the catalogue price, rounded to the step you pick (no rounding, or ₹0.05 up to ₹10.00). A plain price already in the list is changed. Quantity and dated prices are not touched. One audit entry covers the whole change.
+- **Import CSV.** Columns `sku`, `price`, `min_quantity`, `from`, `to`. Every row is checked and shown first, and a file with any bad row is refused. A row that matches a price already in the list (same product, quantity and days) changes it.
+- Channels `price-lists:*`; audit actions `price_list.*`. The cashier's bill does not use the lists yet: that is `M10-11` and `M10-16`.

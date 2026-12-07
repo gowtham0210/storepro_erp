@@ -19,6 +19,8 @@ import type { SupplierAccountService } from '../../purchasing/supplierAccountSer
 import type { SupplierService } from '../../purchasing/supplierService'
 import type { ReportService } from '../../reports/reportService'
 import type { ExchangeService } from '../../returns/exchangeService'
+import type { PriceListImportService } from '../../pricing/priceListImportService'
+import type { PriceListService } from '../../pricing/priceListService'
 import type { ReturnReasonService } from '../../returns/returnReasonService'
 import type { ReturnService } from '../../returns/returnService'
 import type { SalesService } from '../../sales/salesService'
@@ -75,6 +77,8 @@ function setup() {
     returns: {} as ReturnService,
     exchanges: {} as ExchangeService,
     returnReasons: {} as ReturnReasonService,
+    priceLists: {} as PriceListService,
+    priceListImports: {} as PriceListImportService,
     reports: {} as ReportService
   })
   const { invoke } = createIpcHarness(handlers)

@@ -8,7 +8,7 @@ const everything = { modules: ['grocery'] as const, permissions: PERMISSION_CODE
 describe('visibleNavigation', () => {
   it('shows everything when the user has every permission', () => {
     const groups = visibleNavigation(NAVIGATION, everything)
-    expect(groups.flatMap((g) => g.items).length).toBe(12)
+    expect(groups.flatMap((g) => g.items).length).toBe(13)
   })
 
   it('hides items without permission and drops empty groups', () => {

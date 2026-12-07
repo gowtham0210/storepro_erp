@@ -361,6 +361,42 @@ describe('audit descriptions for purchases, expenses, customers and returns (M15
       { returnNumber: 'CN000001', invoiceNumber: 'INV000001' },
       'CN000001 · invoice INV000001'
     ],
+    ['price_list.created', { name: 'Wholesale' }, 'Wholesale'],
+    [
+      'price_list.renamed',
+      { changes: { name: { from: 'Wholesale', to: 'Trade' } } },
+      'name from Wholesale to Trade'
+    ],
+    [
+      'price_list.item_added',
+      { list: 'Wholesale', item: 'Ponni Rice 5 kg', price: '₹290.00, from 10' },
+      'Ponni Rice 5 kg in Wholesale at ₹290.00, from 10'
+    ],
+    [
+      'price_list.item_updated',
+      {
+        list: 'Wholesale',
+        item: 'Ponni Rice 5 kg',
+        changes: { price: { from: '₹300.00', to: '₹295.00' } }
+      },
+      'Ponni Rice 5 kg in Wholesale: price from ₹300.00 to ₹295.00'
+    ],
+    [
+      'price_list.bulk_set',
+      {
+        list: 'Wholesale',
+        change: '-10% of the catalogue price',
+        rounding: '₹1.00',
+        added: 4,
+        updated: 1
+      },
+      'Wholesale: -10% of the catalogue price, rounded to ₹1.00 · 4 added, 1 changed'
+    ],
+    [
+      'price_list.imported',
+      { list: 'Wholesale', added: 3, updated: 2 },
+      'Wholesale: 3 added, 2 changed'
+    ],
     [
       'expense_category.updated',
       { changes: { name: { from: 'Packaging', to: 'Packing material' } } },

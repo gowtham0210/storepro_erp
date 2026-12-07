@@ -336,6 +336,29 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
   'returns:create-reason': [{ name: 'Wrong colour' }],
   'returns:update-reason': [{ returnReasonCode: 'damaged', name: 'Damaged in transit' }],
   'returns:set-reason-active': [{ returnReasonCode: 'damaged', active: false }],
+  'price-lists:list': [],
+  'price-lists:create': [{ name: 'Wholesale' }],
+  'price-lists:rename': [{ priceListId: 2, name: 'Trade' }],
+  'price-lists:set-archived': [{ priceListId: 2, archived: true }],
+  'price-lists:items': [{ priceListId: 1 }],
+  'price-lists:add-item': [
+    {
+      priceListId: 1,
+      variantId: 1,
+      priceMinor: 100,
+      minQuantityMilli: 0,
+      validFrom: null,
+      validTo: null
+    }
+  ],
+  'price-lists:update-item': [
+    { priceListItemId: 1, priceMinor: 100, minQuantityMilli: 0, validFrom: null, validTo: null }
+  ],
+  'price-lists:remove-item': [{ priceListItemId: 1 }],
+  'price-lists:bulk-set': [{ priceListId: 1, percentBp: -500, categoryId: null, roundingMinor: 1 }],
+  'price-lists:import-template': [],
+  'price-lists:import-preview': [{ priceListId: 1, csvText: 'sku,price' }],
+  'price-lists:import-commit': [{ priceListId: 1, csvText: 'sku,price' }],
   'exchanges:create': [
     {
       checkoutKey: 'exchange-1',

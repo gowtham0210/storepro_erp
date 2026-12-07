@@ -104,6 +104,9 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
   a smallest quantity or a date range, and a list for each customer. Nothing uses them yet.
 - Price rule (`M10-09`): one shared function chooses a line's price from the customer's list, the
   Standard list or the catalogue, by quantity and by date. Billing does not use it yet.
+- Price lists screen (`M10-10`): **Price lists** in the Stock menu. Add lists, set prices (with a
+  smallest quantity or a date range), set many prices a percentage over or under the catalogue
+  price, and import prices from CSV. For administrators and managers.
 
 ### Changed
 

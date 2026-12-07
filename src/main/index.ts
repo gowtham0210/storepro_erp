@@ -10,7 +10,7 @@ import {
   type BrowserWindow
 } from 'electron'
 import type { AppInfo, StartupStatus } from '@shared/ipc/contract'
-import { DEFAULT_CURRENCY } from '@shared/money'
+import { DEFAULT_CURRENCY, type CurrencyFormat } from '@shared/money'
 import { AuditLog } from './audit/auditLog'
 import { AuditLogReader } from './audit/auditLogReader'
 import { AuditLogService } from './audit/auditLogService'
@@ -45,6 +45,9 @@ import { ExchangeRepository } from './returns/exchangeRepository'
 import { ExchangeService } from './returns/exchangeService'
 import { NoInvoiceReturnRepository } from './returns/noInvoiceReturnRepository'
 import { ReturnPolicyRepository } from './returns/returnPolicyRepository'
+import { PriceListImportService } from './pricing/priceListImportService'
+import { PriceListRepository } from './pricing/priceListRepository'
+import { PriceListService } from './pricing/priceListService'
 import { ReturnReasonRepository } from './returns/returnReasonRepository'
 import { ReturnReasonService } from './returns/returnReasonService'
 import { ReturnRepository } from './returns/returnRepository'
@@ -285,6 +288,8 @@ function createServices(
   returns: ReturnService
   exchanges: ExchangeService
   returnReasons: ReturnReasonService
+  priceLists: PriceListService
+  priceListImports: PriceListImportService
   reports: ReportService
 } {
   const clock = systemClock
@@ -468,6 +473,21 @@ function createServices(
     audit
   })
   const returnReasons = new ReturnReasonService({ db, reasons: returnReasonRepository, audit })
+  const priceListRepository = new PriceListRepository(db, clock)
+  const priceListCurrency = (): CurrencyFormat =>
+    storeRepository.get()?.currency ?? DEFAULT_CURRENCY
+  const priceLists = new PriceListService({
+    db,
+    lists: priceListRepository,
+    audit,
+    currency: priceListCurrency
+  })
+  const priceListImports = new PriceListImportService({
+    db,
+    lists: priceListRepository,
+    audit,
+    currency: priceListCurrency
+  })
   const reports = new ReportService({
     reports: new ReportRepository(db, clock),
     store: storeRepository,
@@ -501,6 +521,8 @@ function createServices(
     returns,
     exchanges,
     returnReasons,
+    priceLists,
+    priceListImports,
     reports
   }
 }

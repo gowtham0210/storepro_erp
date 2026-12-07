@@ -4,6 +4,7 @@
  */
 import { z } from 'zod'
 import { ROUNDING_STEPS } from '../pricing'
+import { isBusinessDate } from '../storeTime'
 import { requiredText } from '../validation'
 
 /** A percentage as typed ("18", "2.5") or as basis points over IPC (1800). */
@@ -62,3 +63,78 @@ export const PRICING_FIELD_LABELS: Record<string, string> = {
   rate: 'rate',
   cess: 'cess'
 }
+
+/* ------------------------------------------------------------------------- *
+ * Price lists (M10-10)
+ * ------------------------------------------------------------------------- */
+
+const id = z.number().int().positive()
+const MAX_PRICE_MINOR = 1_000_000_000
+const MAX_QUANTITY_MILLI = 1_000_000_000
+
+const businessDate = z
+  .string()
+  .refine((value) => isBusinessDate(value), 'Enter a real date as YYYY-MM-DD')
+
+export const priceListNameSchema = z.object({ name: requiredText('a name for the list', 60) })
+
+export const priceListRenameSchema = priceListNameSchema.extend({ priceListId: id })
+
+export const priceListArchiveSchema = z.object({ priceListId: id, archived: z.boolean() })
+
+const priceFields = {
+  priceMinor: z
+    .number()
+    .int('Enter the price in whole minor units')
+    .min(0, 'The price cannot be below zero')
+    .max(MAX_PRICE_MINOR, 'The price is too large'),
+  minQuantityMilli: z
+    .number()
+    .int()
+    .min(0, 'The smallest quantity cannot be below zero')
+    .max(MAX_QUANTITY_MILLI, 'The quantity is too large'),
+  validFrom: businessDate.nullable(),
+  validTo: businessDate.nullable()
+}
+
+/** The last day cannot come before the first. */
+const daysInOrder = (value: { validFrom: string | null; validTo: string | null }): boolean =>
+  value.validFrom === null || value.validTo === null || value.validFrom <= value.validTo
+
+const DAYS_MESSAGE = { message: 'The last day cannot be before the first day', path: ['validTo'] }
+
+export const priceListItemInputSchema = z
+  .object({ priceListId: id, variantId: id, ...priceFields })
+  .refine(daysInOrder, DAYS_MESSAGE)
+
+export const priceListItemUpdateSchema = z
+  .object({ priceListItemId: id, ...priceFields })
+  .refine(daysInOrder, DAYS_MESSAGE)
+
+export const priceListItemRemoveSchema = z.object({ priceListItemId: id })
+
+export const priceListItemFilterSchema = z.object({
+  priceListId: id,
+  search: z.string().max(100).optional(),
+  includeArchived: z.boolean().optional(),
+  limit: z.number().int().min(1).max(500).optional(),
+  offset: z.number().int().min(0).optional()
+})
+
+export const priceListBulkSchema = z.object({
+  priceListId: id,
+  percentBp: z
+    .number()
+    .int()
+    .min(-9_999, 'A price cannot go down by 100% or more')
+    .max(100_000, 'The change is too large'),
+  categoryId: id.nullable(),
+  roundingMinor: z
+    .number()
+    .refine((value) => (ROUNDING_STEPS as readonly number[]).includes(value), 'Choose how to round')
+})
+
+export const priceListImportSchema = z.object({
+  priceListId: id,
+  csvText: z.string().max(5_000_000, 'The file is too large')
+})

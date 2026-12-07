@@ -2489,6 +2489,111 @@ export interface ProductImportTemplate {
   columns: { header: string; required: boolean; description: string; example: string }[]
 }
 
+/** A price list (M10-08). Standard applies to every customer and cannot be archived. */
+export interface PriceList {
+  priceListId: number
+  name: string
+  isStandard: boolean
+  archived: boolean
+  /** Prices in force today (not archived). */
+  itemCount: number
+  /** Customers using this list as their own. */
+  customerCount: number
+}
+
+/** One price for one product in a list, with the catalogue price beside it. */
+export interface PriceListItem {
+  priceListItemId: number
+  priceListId: number
+  variantId: number
+  productName: string
+  variantName: string | null
+  sku: string
+  catalogueMinor: number
+  priceMinor: number
+  /** 0 means no smallest quantity. */
+  minQuantityMilli: number
+  /** Store days, both included; `null` means no limit. */
+  validFrom: string | null
+  validTo: string | null
+  archived: boolean
+}
+
+export interface PriceListItemFilter {
+  priceListId: number
+  search?: string | undefined
+  includeArchived?: boolean | undefined
+  limit?: number | undefined
+  offset?: number | undefined
+}
+
+export interface PriceListItemPage {
+  items: PriceListItem[]
+  total: number
+}
+
+export interface PriceListItemInput {
+  priceListId: number
+  variantId: number
+  priceMinor: number
+  minQuantityMilli: number
+  validFrom: string | null
+  validTo: string | null
+}
+
+export interface PriceListItemUpdate {
+  priceListItemId: number
+  priceMinor: number
+  minQuantityMilli: number
+  validFrom: string | null
+  validTo: string | null
+}
+
+/** Set a plain price for many products at a percentage over or under the catalogue price. */
+export interface PriceListBulkInput {
+  priceListId: number
+  /** Basis points, minus for under: -1000 is 10% under the catalogue price. */
+  percentBp: number
+  /** Only products in this category; `null` for all. */
+  categoryId: number | null
+  /** Round each price to this step, in minor units (1, 100 and so on). */
+  roundingMinor: number
+}
+
+export interface PriceListBulkResult {
+  added: number
+  updated: number
+}
+
+export interface PriceListImportInput {
+  priceListId: number
+  csvText: string
+}
+
+export interface PriceListImportRowPreview {
+  rowNumber: number
+  sku: string
+  productName: string | null
+  priceMinor: number | null
+  minQuantityMilli: number
+  validFrom: string | null
+  validTo: string | null
+  valid: boolean
+  issues: ProductImportRowIssue[]
+}
+
+export interface PriceListImportPreview {
+  totalRows: number
+  validRowCount: number
+  errorRowCount: number
+  rows: PriceListImportRowPreview[]
+}
+
+export interface PriceListImportCommitResult {
+  added: number
+  updated: number
+}
+
 export interface IpcContract {
   'app:get-info': { input: void; output: AppInfo }
   'app:get-startup-status': { input: void; output: StartupStatus }
@@ -2738,6 +2843,24 @@ export interface IpcContract {
     input: { saleReturnId?: number | undefined; saleId?: number | undefined }
     output: ExchangeLink | null
   }
+  'price-lists:list': { input: void; output: PriceList[] }
+  'price-lists:create': { input: { name: string }; output: PriceList }
+  'price-lists:rename': { input: { priceListId: number; name: string }; output: PriceList }
+  'price-lists:set-archived': {
+    input: { priceListId: number; archived: boolean }
+    output: PriceList
+  }
+  'price-lists:items': { input: PriceListItemFilter; output: PriceListItemPage }
+  'price-lists:add-item': { input: PriceListItemInput; output: PriceListItem }
+  'price-lists:update-item': { input: PriceListItemUpdate; output: PriceListItem }
+  'price-lists:remove-item': { input: { priceListItemId: number }; output: void }
+  'price-lists:bulk-set': { input: PriceListBulkInput; output: PriceListBulkResult }
+  'price-lists:import-template': { input: void; output: ProductImportTemplate }
+  'price-lists:import-preview': { input: PriceListImportInput; output: PriceListImportPreview }
+  'price-lists:import-commit': {
+    input: PriceListImportInput
+    output: PriceListImportCommitResult
+  }
   'reports:sales': { input: { from: string; to: string }; output: SalesReport }
   'reports:top-products': {
     input: { from: string; to: string; rankBy: TopProductRank; limit?: number | undefined }
@@ -2934,6 +3057,18 @@ const channelRegistry: Record<IpcChannel, true> = {
   'returns:set-reason-active': true,
   'exchanges:create': true,
   'exchanges:find': true,
+  'price-lists:list': true,
+  'price-lists:create': true,
+  'price-lists:rename': true,
+  'price-lists:set-archived': true,
+  'price-lists:items': true,
+  'price-lists:add-item': true,
+  'price-lists:update-item': true,
+  'price-lists:remove-item': true,
+  'price-lists:bulk-set': true,
+  'price-lists:import-template': true,
+  'price-lists:import-preview': true,
+  'price-lists:import-commit': true,
   'reports:sales': true,
   'reports:top-products': true,
   'reports:stock': true,

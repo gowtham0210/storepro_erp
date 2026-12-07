@@ -313,6 +313,21 @@ export function describeAuditEntry(entry: AuditLogEntry): string {
         : ''
       return `${text(d['returnNumber'])} · no invoice${d['customer'] ? ` · ${text(d['customer'])}` : ''} · ${itemCount(d)} · refunded ${refunds || text(d['refundDue'])}${d['reason'] ? ` — ${text(d['reason'])}` : ''}`
     }
+    case 'price_list.created':
+    case 'price_list.archived':
+    case 'price_list.restored':
+      return text(d['name'])
+    case 'price_list.renamed':
+      return changes(d['changes'], { name: 'name' })
+    case 'price_list.item_added':
+    case 'price_list.item_removed':
+      return `${text(d['item'])} in ${text(d['list'])} at ${text(d['price'])}`
+    case 'price_list.item_updated':
+      return `${text(d['item'])} in ${text(d['list'])}: ${changes(d['changes'], { price: 'price' })}`
+    case 'price_list.bulk_set':
+      return `${text(d['list'])}: ${text(d['change'])}, rounded to ${text(d['rounding'])} · ${text(d['added'])} added, ${text(d['updated'])} changed`
+    case 'price_list.imported':
+      return `${text(d['list'])}: ${text(d['added'])} added, ${text(d['updated'])} changed`
     case 'return_reason.created':
     case 'return_reason.archived':
     case 'return_reason.restored':

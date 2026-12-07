@@ -9,6 +9,7 @@ import {
   ScanBarcode,
   ScrollText,
   Settings,
+  Tags,
   ShoppingCart,
   UserCog,
   Truck,
@@ -95,6 +96,15 @@ const CORE_NAVIGATION: readonly NavGroup[] = [
         permission: 'product.view',
         plannedIn: 'M09 · Product Catalogue',
         description: 'Items, prices, barcodes and categories.'
+      },
+      {
+        id: 'price-lists',
+        label: 'Price lists',
+        path: '/price-lists',
+        icon: <Tags />,
+        permission: 'price.manage',
+        plannedIn: 'M10 · Pricing',
+        description: 'Prices for customer groups, larger quantities and dates.'
       },
       {
         id: 'inventory',

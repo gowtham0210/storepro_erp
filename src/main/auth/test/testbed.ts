@@ -1,6 +1,6 @@
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { DEFAULT_CURRENCY } from '@shared/money'
+import { DEFAULT_CURRENCY, type CurrencyFormat } from '@shared/money'
 import { BackupRepository } from '../../backup/backupRepository'
 import { BackupService } from '../../backup/backupService'
 import { CatalogRepository } from '../../catalog/catalogRepository'
@@ -39,6 +39,9 @@ import { ReturnPolicyRepository } from '../../returns/returnPolicyRepository'
 import { ReturnRepository } from '../../returns/returnRepository'
 import { ExchangeRepository } from '../../returns/exchangeRepository'
 import { ExchangeService } from '../../returns/exchangeService'
+import { PriceListImportService } from '../../pricing/priceListImportService'
+import { PriceListRepository } from '../../pricing/priceListRepository'
+import { PriceListService } from '../../pricing/priceListService'
 import { ReturnReasonRepository } from '../../returns/returnReasonRepository'
 import { ReturnReasonService } from '../../returns/returnReasonService'
 import { ReturnService } from '../../returns/returnService'
@@ -110,6 +113,9 @@ export interface Testbed {
   returnService: ReturnService
   exchangeService: ExchangeService
   returnReasonService: ReturnReasonService
+  priceListRepository: PriceListRepository
+  priceListService: PriceListService
+  priceListImportService: PriceListImportService
   reportService: ReportService
   /** Files an export "saved", in order. Set `cancelNextSave` to close the save dialog. */
   savedFiles: { suggestedName: string; fileName: string; content: string }[]
@@ -189,6 +195,8 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
   const expenseRepository = new ExpenseRepository(db, clock)
   const returnRepository = new ReturnRepository(db, clock, payments)
   const returnReasons = new ReturnReasonRepository(db, clock)
+  const priceListRepository = new PriceListRepository(db, clock)
+  const priceListCurrency = (): CurrencyFormat => stores.get()?.currency ?? DEFAULT_CURRENCY
   const returnService = new ReturnService({
     db,
     reasons: returnReasons,
@@ -255,6 +263,19 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
     returnService,
     exchangeService,
     returnReasonService: new ReturnReasonService({ db, reasons: returnReasons, audit }),
+    priceListRepository,
+    priceListService: new PriceListService({
+      db,
+      lists: priceListRepository,
+      audit,
+      currency: priceListCurrency
+    }),
+    priceListImportService: new PriceListImportService({
+      db,
+      lists: priceListRepository,
+      audit,
+      currency: priceListCurrency
+    }),
     customerRepository,
     customerService: new CustomerService({
       db,
