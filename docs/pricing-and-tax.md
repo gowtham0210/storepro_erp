@@ -181,3 +181,7 @@ The result is used as the line's unit price in `calculateBill`, so tax, rounding
 - **A warning, not a ban.** The server refuses the first request with a plain message ("Ponni Rice 5 kg would sell at ₹250.00, which is below its cost of ₹260.00.") and the screen offers **Save anyway**. Setting prices needs `price.manage`, so that permission is the override: only people who may set prices can accept the warning. Nothing is saved from a many-price change (bulk or import) until it is accepted, and it is accepted for the whole change.
 - **Audit.** An accepted warning is noted on the audit entry (`lowPriceAccepted`), shown as "saved although it is under the cost or minimum margin".
 - **Not checked.** A cashier's typed price at the counter is the price override rule (`price.override`), not this warning.
+
+### The line calculation does not change (M10-16)
+
+Prices are chosen first (`PriceResolver`: list, quantity price, scheduled price, then offers) and the result goes into `calculateBill` as each line's unit price. `calculateBill`, the rounding and the database views were not changed by any of the pricing work in release 1.1. `src/main/pricing/resolvedBills.test.ts` checks this over 60 random bills priced from a customer list, quantity prices, scheduled prices and offers (some that combine, some that do not), with random line and bill discounts and two rounding settings: the saved sale and the `v_sale_totals` view match `calculateBill` to the minor unit, and none of the lines is recorded as a typed-in price.

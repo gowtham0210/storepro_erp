@@ -123,6 +123,8 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
   scheduled price, bulk change, CSV import or offer that sells under the cost, or leaves less than
   the new **Minimum margin** setting, is warned about first. People who may set prices can choose
   **Save anyway**; it is noted in the audit log.
+- Bill calculation check (`M10-16`): a test over 60 random bills priced from lists, quantity
+  prices, scheduled prices and offers shows the bill totals still match the calculation exactly.
 
 ### Changed
 
