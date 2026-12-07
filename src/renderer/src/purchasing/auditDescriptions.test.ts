@@ -361,6 +361,11 @@ describe('audit descriptions for purchases, expenses, customers and returns (M15
       { returnNumber: 'CN000001', invoiceNumber: 'INV000001' },
       'CN000001 · invoice INV000001'
     ],
+    [
+      'customer.price_list_changed',
+      { name: 'Meena Stores', changes: { priceList: { from: null, to: 'Wholesale' } } },
+      'Meena Stores: price list from nothing to Wholesale'
+    ],
     ['price_list.created', { name: 'Wholesale' }, 'Wholesale'],
     [
       'price_list.renamed',

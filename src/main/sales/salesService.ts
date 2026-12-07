@@ -17,6 +17,7 @@ import { invalid } from '../catalog/catalogService'
 import type { Database } from '../db/database'
 import type { InventoryService } from '../inventory/inventoryService'
 import type { PaymentService } from '../payments/paymentService'
+import type { PriceResolver } from '../pricing/priceResolver'
 import type { PricingService } from '../pricing/pricingService'
 import type { StoreRepository } from '../store/storeRepository'
 import type { CreditLimits } from '../credit/creditLimits'
@@ -27,6 +28,8 @@ export interface SalesServiceDeps {
   sales: SalesRepository
   payments: PaymentService
   pricing: PricingService
+  /** M10-11: the price a line should have for this customer today. */
+  prices: PriceResolver
   inventory: InventoryService
   store: StoreRepository
   audit: AuditLog
@@ -60,7 +63,7 @@ export class SalesService {
    */
   checkout(actor: Actor, input: CheckoutInput): SaleDetail {
     assertCan(actor, 'sale.create')
-    const { db, sales, payments, pricing, inventory, store, audit } = this.deps
+    const { db, sales, payments, pricing, prices, inventory, store, audit } = this.deps
 
     const existingId = sales.findSaleIdByCheckoutKey(input.checkoutKey)
     if (existingId !== null) return this.requireSale(existingId)
@@ -70,20 +73,33 @@ export class SalesService {
       if (alreadySaved !== null) return alreadySaved
 
       const customerId = input.customerId ?? null
+      let customerListId: number | null = null
       if (customerId !== null) {
         const customer = sales.findCustomer(customerId)
         if (!customer || !customer.active) {
           throw invalid('customerId', 'Choose an active customer')
         }
+        customerListId = customer.priceListId
       }
 
       const { resolvedLines, rules, calculated } = this.priceBill(input)
 
+      // M10-11: the price each line should have is the customer's list price, a quantity
+      // price or the catalogue price. Anything else typed in is a price override.
+      const expected = resolvedLines.map(({ reqLine, snapshot }) =>
+        prices.forLine({
+          variantId: snapshot.variantId,
+          quantityMilli: reqLine.quantityMilli,
+          catalogueMinor: snapshot.sellingPriceMinor,
+          customerListId
+        })
+      )
+
       pricing.authorizeBill(
         actor,
-        resolvedLines.map(({ reqLine, snapshot }) => ({
+        resolvedLines.map(({ reqLine }, index) => ({
           unitPriceMinor: reqLine.unitPriceMinor,
-          catalogPriceMinor: snapshot.sellingPriceMinor
+          catalogPriceMinor: expected[index]?.unitPriceMinor ?? reqLine.unitPriceMinor
         })),
         calculated
       )
@@ -140,6 +156,7 @@ export class SalesService {
         checkoutKey: input.checkoutKey,
         cashierUserId: actor.userId,
         customerId,
+        priceListId: customerListId,
         pricesIncludeTax: rules.pricesIncludeTax,
         roundOffMinor: calculated.roundOffMinor,
         lines: calculated.lines.map((calcLine, index) => {
@@ -148,6 +165,8 @@ export class SalesService {
             throw new Error(`Missing resolved line at index ${index}`)
           }
           const { reqLine, snapshot } = pair
+          const price = expected[index]
+          const typedIn = price === undefined || reqLine.unitPriceMinor !== price.unitPriceMinor
           return {
             variantId: snapshot.variantId,
             description: snapshot.name,
@@ -157,7 +176,9 @@ export class SalesService {
             unitPriceMinor: reqLine.unitPriceMinor,
             discountMinor: calcLine.discountMinor,
             unitCostMinor: snapshot.costPriceMinor,
-            taxes: calcLine.taxes
+            taxes: calcLine.taxes,
+            priceSource: typedIn ? ('manual' as const) : price.source,
+            priceListId: typedIn ? null : price.priceListId
           }
         }),
         payments: validatedPayments,

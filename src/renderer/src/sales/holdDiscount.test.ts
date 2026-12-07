@@ -78,7 +78,7 @@ describe('a held bill keeps every discount (found by the keyboard-only billing t
       let cart = createEmptyCart()
       cart = addItemToCart(cart, item(10, 15_000, 2), 2000)
       cart = addItemToCart(cart, item(11, 25_000, 3), 1000)
-      cart = updateLinePriceAndDiscount(cart, 10, 15_000, { kind: 'amount', minor: 1000 })
+      cart = updateLinePriceAndDiscount(cart, 10, 15_000, { kind: 'amount', minor: 1000 }, 15_000)
       cart = setBillDiscount(cart, { kind: 'amount', minor: 3001 }) // does not divide evenly
       const before = priceCart(cart, rules, GST)
 
@@ -94,7 +94,7 @@ describe('a held bill keeps every discount (found by the keyboard-only billing t
   it('is unchanged when there is no bill discount', () => {
     let cart = createEmptyCart()
     cart = addItemToCart(cart, item(10, 15_000, 2), 2000)
-    cart = updateLinePriceAndDiscount(cart, 10, 15_000, { kind: 'percent', bp: 1000 })
+    cart = updateLinePriceAndDiscount(cart, 10, 15_000, { kind: 'percent', bp: 1000 }, 15_000)
     const before = priceCart(cart, RULES_INCLUSIVE, GST)
     const after = priceCart(holdAndResume(cart, RULES_INCLUSIVE), RULES_INCLUSIVE, GST)
     expect(after.payableMinor).toBe(before.payableMinor)

@@ -11,6 +11,7 @@ import type {
   SaleListPage,
   SaleVoidInfo
 } from '@shared/ipc/contract'
+import type { PriceSource } from '@shared/ipc/contract'
 import type { CalculatedPayment } from '@shared/payments'
 import type { TaxAmount, TaxComponentCode, TaxSummaryRow } from '@shared/pricing'
 import type { SQLInputValue } from 'node:sqlite'
@@ -70,12 +71,17 @@ export interface CreateSaleLineRecord {
   discountMinor: number
   unitCostMinor: number | null
   taxes: TaxAmount[]
+  /** M10-11: where the unit price came from. */
+  priceSource: PriceSource
+  priceListId: number | null
 }
 
 export interface CreateSaleRecord {
   checkoutKey: string
   cashierUserId: number
   customerId: number | null
+  /** M10-11: the customer's own price list now. */
+  priceListId: number | null
   pricesIncludeTax: boolean
   roundOffMinor: number
   lines: CreateSaleLineRecord[]
@@ -92,6 +98,7 @@ interface SaleHeaderRow {
   cashier_name: string
   customer_id: number | null
   customer_name: string | null
+  price_list_name: string | null
   prices_include_tax: number
   gross_minor: number
   discount_minor: number
@@ -113,6 +120,8 @@ interface SaleLineRow {
   allows_fraction: number
   quantity_milli: number
   unit_price_minor: number
+  price_source: PriceSource | null
+  price_list_name: string | null
   gross_minor: number
   discount_minor: number
   net_minor: number
@@ -143,6 +152,7 @@ interface SaleListRow {
   completed_at: number
   cashier_name: string
   customer_name: string | null
+  price_list_name: string | null
   line_count: number
   grand_total_minor: number
   payment_summary: string | null
@@ -230,23 +240,30 @@ export class SalesRepository extends Repository {
     }
   }
 
-  findCustomer(
+  findCustomer(customerId: number): {
     customerId: number
-  ): { customerId: number; name: string; active: boolean; allowCredit: boolean } | null {
+    name: string
+    active: boolean
+    allowCredit: boolean
+    priceListId: number | null
+  } | null {
     const row = this.db.get<{
       customer_id: number
       name: string
       archived_at: number | null
       allow_credit: number
-    }>('SELECT customer_id, name, archived_at, allow_credit FROM customers WHERE customer_id = ?', [
-      customerId
-    ])
+      price_list_id: number | null
+    }>(
+      'SELECT customer_id, name, archived_at, allow_credit, price_list_id FROM customers WHERE customer_id = ?',
+      [customerId]
+    )
     if (!row) return null
     return {
       customerId: row.customer_id,
       name: row.name,
       active: row.archived_at === null,
-      allowCredit: row.allow_credit === 1
+      allowCredit: row.allow_credit === 1,
+      priceListId: row.price_list_id
     }
   }
 
@@ -272,6 +289,7 @@ export class SalesRepository extends Repository {
       completed_at: this.now(),
       cashier_user_id: input.cashierUserId,
       customer_id: input.customerId,
+      price_list_id: input.priceListId,
       prices_include_tax: input.pricesIncludeTax ? 1 : 0,
       round_off_minor: input.roundOffMinor
     })
@@ -287,7 +305,9 @@ export class SalesRepository extends Repository {
         quantity_milli: line.quantityMilli,
         unit_price_minor: line.unitPriceMinor,
         discount_minor: line.discountMinor,
-        unit_cost_minor: line.unitCostMinor
+        unit_cost_minor: line.unitCostMinor,
+        price_source: line.priceSource,
+        price_list_id: line.priceListId
       })
       for (const tax of line.taxes) {
         this.insert('sale_item_taxes', {
@@ -312,6 +332,7 @@ export class SalesRepository extends Repository {
     const header = this.db.get<SaleHeaderRow>(
       `SELECT t.sale_id, t.invoice_number, s.checkout_key, t.completed_at, t.cashier_user_id,
               u.display_name AS cashier_name, t.customer_id, c.name AS customer_name,
+              (SELECT l.name FROM price_lists l WHERE l.price_list_id = s.price_list_id) AS price_list_name,
               s.prices_include_tax, t.gross_minor, t.discount_minor, t.taxable_minor,
               t.tax_minor, t.round_off_minor, t.grand_total_minor, t.paid_minor
        FROM v_sale_totals t
@@ -346,7 +367,9 @@ export class SalesRepository extends Repository {
       .all<SaleLineRow>(
         `SELECT si.sale_item_id, si.line_number, si.variant_id, si.description, v.sku,
                 si.hsn_code, si.unit_code, un.allows_fraction, si.quantity_milli,
-                si.unit_price_minor, a.gross_minor, a.discount_minor, a.net_minor,
+                si.unit_price_minor, si.price_source,
+                (SELECT l.name FROM price_lists l WHERE l.price_list_id = si.price_list_id) AS price_list_name,
+                a.gross_minor, a.discount_minor, a.net_minor,
                 a.taxable_minor, a.tax_minor, a.total_minor
          FROM sale_items si
          JOIN v_sale_item_amounts a ON a.sale_item_id = si.sale_item_id
@@ -367,6 +390,8 @@ export class SalesRepository extends Repository {
         allowsFraction: row.allows_fraction === 1,
         quantityMilli: row.quantity_milli,
         unitPriceMinor: row.unit_price_minor,
+        priceSource: row.price_source,
+        priceListName: row.price_list_name,
         grossMinor: row.gross_minor,
         discountMinor: row.discount_minor,
         netMinor: row.net_minor,
@@ -421,6 +446,7 @@ export class SalesRepository extends Repository {
       cashierName: header.cashier_name,
       customerId: header.customer_id,
       customerName: header.customer_name,
+      priceListName: header.price_list_name,
       pricesIncludeTax: header.prices_include_tax === 1,
       grossMinor: header.gross_minor,
       discountMinor: header.discount_minor,
@@ -492,7 +518,11 @@ export class SalesRepository extends Repository {
     const items = this.db
       .all<SaleListRow>(
         `SELECT t.sale_id, t.invoice_number, t.completed_at, u.display_name AS cashier_name,
-                c.name AS customer_name, t.line_count, t.grand_total_minor, t.is_voided,
+                c.name AS customer_name,
+                (SELECT l.name FROM price_lists l
+                 JOIN sales sl ON sl.price_list_id = l.price_list_id
+                 WHERE sl.sale_id = t.sale_id) AS price_list_name,
+                t.line_count, t.grand_total_minor, t.is_voided,
                 (SELECT group_concat(m.name, ', ')
                  FROM (SELECT DISTINCT pm.name, pm.sort_order
                        FROM sale_payments sp
@@ -513,6 +543,7 @@ export class SalesRepository extends Repository {
         completedAt: row.completed_at,
         cashierName: row.cashier_name,
         customerName: row.customer_name,
+        priceListName: row.price_list_name,
         lineCount: row.line_count,
         grandTotalMinor: row.grand_total_minor,
         paymentSummary: row.payment_summary ?? '—',

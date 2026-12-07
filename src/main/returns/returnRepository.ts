@@ -128,10 +128,11 @@ export class ReturnRepository extends Repository {
       completed_at: number
       prices_include_tax: number
       customer_name: string | null
+      customer_id: number | null
       is_voided: number
     }>(
       `SELECT s.sale_id, s.invoice_number, s.completed_at, s.prices_include_tax,
-              c.name AS customer_name,
+              c.name AS customer_name, s.customer_id,
               EXISTS (SELECT 1 FROM sale_voids v WHERE v.sale_id = s.sale_id) AS is_voided
        FROM sales s LEFT JOIN customers c ON c.customer_id = s.customer_id
        WHERE s.sale_id = ?`,
@@ -160,6 +161,7 @@ export class ReturnRepository extends Repository {
       saleId: sale.sale_id,
       invoiceNumber: sale.invoice_number,
       completedAt: sale.completed_at,
+      customerId: sale.customer_id,
       customerName: sale.customer_name,
       pricesIncludeTax: sale.prices_include_tax === 1,
       isVoided: sale.is_voided === 1,

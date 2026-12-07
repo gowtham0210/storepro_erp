@@ -183,7 +183,7 @@ describe('price lists screen (M10-10)', () => {
   it('sets many prices a percentage under the catalogue price', async () => {
     const user = userEvent.setup()
     setUp()
-    fakeBackend.on('price-lists:bulk-set', () => ({ added: 3, updated: 1 }))
+    fakeBackend.on('price-lists:bulk-set', () => ({ added: 3, updated: 1, capped: 0 }))
     renderApp('/price-lists')
     const lists = await screen.findByRole('list', { name: 'Price lists' }, { timeout: 5000 })
     await user.click(within(lists).getByRole('button', { name: /Wholesale/ }))

@@ -170,11 +170,12 @@ FR-082: credit transactions and repayments are recorded as such, never treated a
 
 Scope depends on `R11-04`. The items below are the usual set; cut what the pilot stores do not need.
 
-**Status (2026-12-07):** `M10-08` to `M10-10` are done.
+**Status (2026-12-07):** `M10-08` to `M10-11` are done.
 
 - **M10-08:** migration `0015` adds `price_lists` (with one undeletable **Standard** list that applies to everyone), `price_list_items` and `customers.price_list_id`. Design in `docs/pricing-and-tax.md` ("Price list tables"). Tests: `src/main/db/priceLists.test.ts`.
 - **M10-09:** `resolveUnitPrice` and `PriceRule` in `src/shared/pricing.ts`: customer list, then Standard, then catalogue; inside a list a quantity price, then a started date window. Not yet used by billing (that comes with `M10-11` and `M10-16`). Rules in `docs/pricing-and-tax.md`.
 - **M10-10:** **Price lists** screen (Stock group, `price.manage`): lists, prices with a smallest quantity and days, set many prices a percentage from the catalogue price with rounding, CSV import with a check before saving, audit entries. Backend `PriceListService`, `PriceListImportService`; channels `price-lists:*`. Tests: `src/main/pricing/priceList.test.ts`, `src/renderer/src/pricing/priceLists.test.tsx`.
+- **M10-11:** migration `0016` adds `sales.price_list_id`, `sale_items.price_source` and `sale_items.price_list_id`. `PriceResolver` (`src/main/pricing/priceResolver.ts`) is used by checkout and by the new channel `prices:resolve`, so the screen and the server give the same price. **Customers → Price list** (`price.manage`) assigns a list (`price-lists:assign`, audit `customer.price_list_changed`). The bill, the sales list and the invoice show the list. Tests: `src/main/pricing/pricedSales.test.ts`, `src/renderer/src/pricing/customerPrices.test.tsx`.
 
 | ID | Task | Depends on | Size |
 |---|---|---|---|

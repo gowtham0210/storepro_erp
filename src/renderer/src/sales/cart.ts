@@ -3,6 +3,7 @@ import type {
   HeldBillDetail,
   HoldBillInput,
   ItemLookup,
+  ResolvedLinePrice,
   TaxClassSummary
 } from '@shared/ipc/contract'
 import {
@@ -12,14 +13,22 @@ import {
   type Discount,
   type PricingRules
 } from '@shared/pricing'
-import { QUANTITY_SCALE } from '@shared/quantity'
+import { formatQuantity, QUANTITY_SCALE } from '@shared/quantity'
 
 export interface CartLine {
   variantId: number
   item: ItemLookup
   quantityMilli: number
+  /** The unit price used. For a line that is not locked it follows the price lists. */
   unitPriceMinor: number
   discount: Discount | null
+  /**
+   * M10-11: the cashier typed this price, or a held bill kept it. It stays as it is when the
+   * customer or the quantity changes, instead of following the price lists.
+   */
+  priceLocked: boolean
+  /** What the price lists said for this line (null until they have answered). */
+  price: ResolvedLinePrice | null
 }
 
 export interface CartState {
@@ -30,6 +39,8 @@ export interface CartState {
   customerId: number | null
   /** The chosen customer's name, for showing on the bill. Not sent to checkout. */
   customerName: string | null
+  /** M10-11: the customer's own price list, for showing beside their name. */
+  customerPriceListName: string | null
   /** M17-07: whether that customer may buy on credit, so "On account" is offered. */
   customerAllowsCredit: boolean
   heldBillId: number | null
@@ -49,6 +60,7 @@ export function createEmptyCart(): CartState {
     billDiscount: null,
     customerId: null,
     customerName: null,
+    customerPriceListName: null,
     customerAllowsCredit: false,
     heldBillId: null
   }
@@ -70,7 +82,9 @@ export function addItemToCart(
           item,
           quantityMilli: addQuantityMilli,
           unitPriceMinor: item.sellingPriceMinor,
-          discount: null
+          discount: null,
+          priceLocked: false,
+          price: null
         }
       ]
     }
@@ -101,18 +115,62 @@ export function updateLineQuantity(
   }
 }
 
+/** The price the lists give a line: what it costs unless the cashier changes it. */
+export function autoPriceMinor(line: CartLine): number {
+  return line.price?.unitPriceMinor ?? line.item.sellingPriceMinor
+}
+
 export function updateLinePriceAndDiscount(
   cart: CartState,
   variantId: number,
   unitPriceMinor: number,
-  discount: Discount | null
+  discount: Discount | null,
+  /** The price the lists give this line now; typing that price again hands control back to them. */
+  autoMinor: number
 ): CartState {
   return {
     ...cart,
     lines: cart.lines.map((line) =>
-      line.variantId === variantId ? { ...line, unitPriceMinor, discount } : line
+      line.variantId === variantId
+        ? { ...line, unitPriceMinor, discount, priceLocked: unitPriceMinor !== autoMinor }
+        : line
     )
   }
+}
+
+/**
+ * M10-11: put the prices the lists chose onto the bill. A line whose price was typed in (or kept
+ * from a held bill) is not touched, but still gets the answer so the screen can say what the
+ * price would have been.
+ */
+export function applyResolvedPrices(
+  cart: CartState,
+  resolved: readonly ResolvedLinePrice[]
+): CartState {
+  if (resolved.length === 0) return cart
+  const byVariant = new Map(resolved.map((price) => [price.variantId, price]))
+  return {
+    ...cart,
+    lines: cart.lines.map((line) => {
+      const price = byVariant.get(line.variantId)
+      if (!price) return line
+      return line.priceLocked
+        ? { ...line, price }
+        : { ...line, price, unitPriceMinor: price.unitPriceMinor }
+    })
+  }
+}
+
+/** The note under a line's price: which list or quantity price applied. Null for the catalogue price. */
+export function describePriceSource(price: ResolvedLinePrice | null): string | null {
+  if (!price || price.source === 'catalogue') return null
+  const quantity =
+    price.minQuantityMilli > 0 ? `${formatQuantity(price.minQuantityMilli)} or more` : null
+  if (price.source === 'customer_list') {
+    return `${price.priceListName ?? 'List'} price${quantity ? `, ${quantity}` : ''}`
+  }
+  if (quantity) return `Quantity price, ${quantity}`
+  return price.validFrom || price.validTo ? 'Special price' : 'Standard list price'
 }
 
 export function removeLineFromCart(cart: CartState, variantId: number): CartState {
@@ -132,12 +190,18 @@ export function setBillDiscount(cart: CartState, billDiscount: Discount | null):
 /** M17-02: attach a customer to the bill, or null for a walk-in. */
 export function setCartCustomer(
   cart: CartState,
-  customer: { customerId: number; name: string; allowCredit?: boolean | undefined } | null
+  customer: {
+    customerId: number
+    name: string
+    allowCredit?: boolean | undefined
+    priceListName?: string | null | undefined
+  } | null
 ): CartState {
   return {
     ...cart,
     customerId: customer?.customerId ?? null,
     customerName: customer?.name ?? null,
+    customerPriceListName: customer?.priceListName ?? null,
     customerAllowsCredit: customer?.allowCredit ?? false
   }
 }
@@ -147,6 +211,7 @@ export function resumeHeldBillToCart(held: HeldBillDetail): CartState {
     checkoutKey: nextCheckoutKey(),
     customerId: held.customerId,
     customerName: held.customerName,
+    customerPriceListName: null,
     customerAllowsCredit: held.customerAllowsCredit,
     heldBillId: held.heldBillId,
     billDiscount: null,
@@ -155,7 +220,10 @@ export function resumeHeldBillToCart(held: HeldBillDetail): CartState {
       item: row.item,
       quantityMilli: row.quantityMilli,
       unitPriceMinor: row.unitPriceOverrideMinor ?? row.item.sellingPriceMinor,
-      discount: row.discountMinor > 0 ? { kind: 'amount', minor: row.discountMinor } : null
+      discount: row.discountMinor > 0 ? { kind: 'amount', minor: row.discountMinor } : null,
+      // A held bill keeps the price it was held at.
+      priceLocked: row.unitPriceOverrideMinor !== null,
+      price: null
     }))
   }
 }

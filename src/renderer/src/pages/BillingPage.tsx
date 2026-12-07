@@ -49,7 +49,9 @@ import {
 } from '../sales/BillingDialogs'
 import {
   addItemToCart,
+  autoPriceMinor,
   createEmptyCart,
+  describePriceSource,
   priceCart,
   removeLineFromCart,
   resumeHeldBillToCart,
@@ -60,6 +62,7 @@ import {
   type CartLine,
   type CartState
 } from '../sales/cart'
+import { useResolvedCart } from '../sales/useResolvedCart'
 
 type BillingModal =
   | { kind: 'search' }
@@ -81,7 +84,9 @@ export default function BillingPage(): React.JSX.Element {
   const toast = useToast()
   const confirm = useConfirm()
   const barcodeInputRef = useRef<HTMLInputElement | null>(null)
-  const [cart, setCart] = useState<CartState>(() => createEmptyCart())
+  const [typedCart, setCart] = useState<CartState>(() => createEmptyCart())
+  // M10-11: the bill as the price lists price it for this customer. Edits go to `typedCart`.
+  const { cart, resolving } = useResolvedCart(typedCart)
   const [barcodeText, setBarcodeText] = useState('')
   const [scanError, setScanError] = useState<string | null>(null)
   const [scanning, setScanning] = useState(false)
@@ -272,7 +277,8 @@ export default function BillingPage(): React.JSX.Element {
                 : {
                     customerId: cart.customerId,
                     name: cart.customerName ?? 'Customer',
-                    allowCredit: cart.customerAllowsCredit
+                    allowCredit: cart.customerAllowsCredit,
+                    priceListName: cart.customerPriceListName
                   }
             }
             onChoose={() => setModal({ kind: 'customer' })}
@@ -350,7 +356,8 @@ export default function BillingPage(): React.JSX.Element {
                   {cart.lines.map((line, index) => {
                     const calc = calculated.lines[index]
                     const step = line.item.allowsFraction ? QUANTITY_SCALE : QUANTITY_SCALE
-                    const priceOverridden = line.unitPriceMinor !== line.item.sellingPriceMinor
+                    // Typed over the price the lists give (a price list price is not an override).
+                    const priceOverridden = line.unitPriceMinor !== autoPriceMinor(line)
                     return (
                       <CartLineRow
                         key={line.variantId}
@@ -398,7 +405,7 @@ export default function BillingPage(): React.JSX.Element {
                 variant="primary"
                 className="w-full justify-center py-3 text-lg"
                 icon={<Wallet />}
-                disabled={cart.lines.length === 0}
+                disabled={cart.lines.length === 0 || resolving}
                 onClick={() => setModal({ kind: 'payment' })}
               >
                 Take payment <Kbd>F12</Kbd>
@@ -455,7 +462,8 @@ export default function BillingPage(): React.JSX.Element {
                 prev,
                 modal.line.variantId,
                 unitPriceMinor,
-                discount
+                discount,
+                autoPriceMinor(modal.line)
               )
             )
           }
@@ -590,6 +598,7 @@ function CartLineRow({
 }): React.JSX.Element {
   const [draftQty, setDraftQty] = useState<string | null>(null)
   const qtyText = draftQty ?? formatQuantity(line.quantityMilli)
+  const priceNote = describePriceSource(line.price)
 
   const commitQty = (raw: string): void => {
     setDraftQty(null)
@@ -652,8 +661,10 @@ function CartLineRow({
         <div className="font-medium text-fg">
           <Money minor={line.unitPriceMinor} />
         </div>
-        {priceOverridden && (
+        {priceOverridden ? (
           <div className="text-xs text-warning">Overridden</div>
+        ) : (
+          priceNote && <div className="text-xs text-fg-muted">{priceNote}</div>
         )}
       </td>
 

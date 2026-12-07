@@ -134,6 +134,20 @@ export const priceListBulkSchema = z.object({
     .refine((value) => (ROUNDING_STEPS as readonly number[]).includes(value), 'Choose how to round')
 })
 
+export const priceListAssignSchema = z.object({ customerId: id, priceListId: id.nullable() })
+
+export const resolvePricesSchema = z.object({
+  customerId: id.nullable(),
+  lines: z
+    .array(
+      z.object({
+        variantId: id,
+        quantityMilli: z.number().int().min(1).max(MAX_QUANTITY_MILLI)
+      })
+    )
+    .max(500)
+})
+
 export const priceListImportSchema = z.object({
   priceListId: id,
   csvText: z.string().max(5_000_000, 'The file is too large')

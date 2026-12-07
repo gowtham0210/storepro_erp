@@ -37,6 +37,7 @@ export interface VariantForPricing {
   variantName: string | null
   sku: string
   catalogueMinor: number
+  mrpMinor: number | null
 }
 
 const LIST_SELECT = `SELECT l.price_list_id, l.name, l.is_standard, l.archived_at,
@@ -237,6 +238,33 @@ export class PriceListRepository extends Repository {
     )
   }
 
+  /** The customer's own list, or null. */
+  customerListId(customerId: number): number | null {
+    return (
+      this.db.get<{ price_list_id: number | null }>(
+        'SELECT price_list_id FROM customers WHERE customer_id = ?',
+        [customerId]
+      )?.price_list_id ?? null
+    )
+  }
+
+  setCustomerList(customerId: number, priceListId: number | null): void {
+    this.db.run('UPDATE customers SET price_list_id = ?, updated_at = ? WHERE customer_id = ?', [
+      priceListId,
+      this.now(),
+      customerId
+    ])
+  }
+
+  /** The catalogue price and MRP of any variant, archived or not: what a bill line is measured against. */
+  catalogueOf(variantId: number): { catalogueMinor: number; mrpMinor: number | null } | null {
+    const row = this.db.get<{ selling_price_minor: number; mrp_minor: number | null }>(
+      'SELECT selling_price_minor, mrp_minor FROM product_variants WHERE variant_id = ?',
+      [variantId]
+    )
+    return row ? { catalogueMinor: row.selling_price_minor, mrpMinor: row.mrp_minor } : null
+  }
+
   /** An active product variant by SKU, for imports. */
   variantBySku(sku: string): VariantForPricing | null {
     return this.variantRow('v.sku = ? COLLATE NOCASE', [sku])
@@ -255,9 +283,10 @@ export class PriceListRepository extends Repository {
         variant_name: string | null
         sku: string
         catalogue_minor: number
+        mrp_minor: number | null
       }>(
         `SELECT v.variant_id, p.name AS product_name, v.variant_name, v.sku,
-                v.selling_price_minor AS catalogue_minor
+                v.selling_price_minor AS catalogue_minor, v.mrp_minor
            FROM product_variants v JOIN products p ON p.product_id = v.product_id
           WHERE v.archived_at IS NULL AND p.archived_at IS NULL
             AND (? IS NULL OR p.category_id = ?)
@@ -269,7 +298,8 @@ export class PriceListRepository extends Repository {
         productName: row.product_name,
         variantName: row.variant_name,
         sku: row.sku,
-        catalogueMinor: row.catalogue_minor
+        catalogueMinor: row.catalogue_minor,
+        mrpMinor: row.mrp_minor
       }))
   }
 
@@ -308,9 +338,10 @@ export class PriceListRepository extends Repository {
       variant_name: string | null
       sku: string
       catalogue_minor: number
+      mrp_minor: number | null
     }>(
       `SELECT v.variant_id, p.name AS product_name, v.variant_name, v.sku,
-              v.selling_price_minor AS catalogue_minor
+              v.selling_price_minor AS catalogue_minor, v.mrp_minor
          FROM product_variants v JOIN products p ON p.product_id = v.product_id
         WHERE ${condition} AND v.archived_at IS NULL AND p.archived_at IS NULL`,
       params
@@ -321,7 +352,8 @@ export class PriceListRepository extends Repository {
           productName: row.product_name,
           variantName: row.variant_name,
           sku: row.sku,
-          catalogueMinor: row.catalogue_minor
+          catalogueMinor: row.catalogue_minor,
+          mrpMinor: row.mrp_minor
         }
       : null
   }

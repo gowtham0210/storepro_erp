@@ -620,6 +620,9 @@ export interface SaleLineDetail {
   allowsFraction: boolean
   quantityMilli: number
   unitPriceMinor: number
+  /** M10-11: where the unit price came from; null for sales made before price lists. */
+  priceSource: PriceSource | null
+  priceListName: string | null
   grossMinor: number
   discountMinor: number
   netMinor: number
@@ -676,6 +679,8 @@ export interface SaleDetail {
   cashierName: string
   customerId: number | null
   customerName: string | null
+  /** M10-11: the customer's own price list when the sale was made. */
+  priceListName: string | null
   pricesIncludeTax: boolean
   grossMinor: number
   discountMinor: number
@@ -710,6 +715,8 @@ export interface SaleListItem {
   completedAt: number
   cashierName: string
   customerName: string | null
+  /** M10-11: the customer's own price list when the sale was made. */
+  priceListName: string | null
   lineCount: number
   grandTotalMinor: number
   paymentSummary: string
@@ -1391,6 +1398,9 @@ export interface CustomerSummary extends CustomerInput {
   /** Completed sales that were not voided. */
   saleCount: number
   lastPurchaseAt: number | null
+  /** M10-11: the customer's own price list; null means Standard prices only. */
+  priceListId: number | null
+  priceListName: string | null
 }
 
 /** M17-05: the store-wide credit settings. */
@@ -1702,6 +1712,7 @@ export interface ReturnableSale {
   saleId: number
   invoiceNumber: string
   completedAt: number
+  customerId: number | null
   customerName: string | null
   pricesIncludeTax: boolean
   /** A voided invoice can't be returned. */
@@ -2489,6 +2500,27 @@ export interface ProductImportTemplate {
   columns: { header: string; required: boolean; description: string; example: string }[]
 }
 
+/** Where a line's unit price came from (M10-09); `manual` is a price the cashier typed. */
+export type PriceSource = 'catalogue' | 'standard_list' | 'customer_list' | 'manual'
+
+/** What a line costs per unit for this customer, and why (M10-11). */
+export interface ResolvedLinePrice {
+  variantId: number
+  unitPriceMinor: number
+  source: Exclude<PriceSource, 'manual'>
+  priceListId: number | null
+  priceListName: string | null
+  /** For a quantity price, the quantity it starts at. */
+  minQuantityMilli: number
+  validFrom: string | null
+  validTo: string | null
+}
+
+export interface ResolvePricesInput {
+  customerId: number | null
+  lines: { variantId: number; quantityMilli: number }[]
+}
+
 /** A price list (M10-08). Standard applies to every customer and cannot be archived. */
 export interface PriceList {
   priceListId: number
@@ -2563,6 +2595,8 @@ export interface PriceListBulkInput {
 export interface PriceListBulkResult {
   added: number
   updated: number
+  /** Prices held down to the product's MRP, which a price cannot go over. */
+  capped: number
 }
 
 export interface PriceListImportInput {
@@ -2843,6 +2877,11 @@ export interface IpcContract {
     input: { saleReturnId?: number | undefined; saleId?: number | undefined }
     output: ExchangeLink | null
   }
+  'prices:resolve': { input: ResolvePricesInput; output: ResolvedLinePrice[] }
+  'price-lists:assign': {
+    input: { customerId: number; priceListId: number | null }
+    output: CustomerSummary
+  }
   'price-lists:list': { input: void; output: PriceList[] }
   'price-lists:create': { input: { name: string }; output: PriceList }
   'price-lists:rename': { input: { priceListId: number; name: string }; output: PriceList }
@@ -3057,6 +3096,8 @@ const channelRegistry: Record<IpcChannel, true> = {
   'returns:set-reason-active': true,
   'exchanges:create': true,
   'exchanges:find': true,
+  'prices:resolve': true,
+  'price-lists:assign': true,
   'price-lists:list': true,
   'price-lists:create': true,
   'price-lists:rename': true,

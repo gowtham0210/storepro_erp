@@ -42,6 +42,7 @@ import { ExchangeService } from '../../returns/exchangeService'
 import { PriceListImportService } from '../../pricing/priceListImportService'
 import { PriceListRepository } from '../../pricing/priceListRepository'
 import { PriceListService } from '../../pricing/priceListService'
+import { PriceResolver } from '../../pricing/priceResolver'
 import { ReturnReasonRepository } from '../../returns/returnReasonRepository'
 import { ReturnReasonService } from '../../returns/returnReasonService'
 import { ReturnService } from '../../returns/returnService'
@@ -114,6 +115,7 @@ export interface Testbed {
   exchangeService: ExchangeService
   returnReasonService: ReturnReasonService
   priceListRepository: PriceListRepository
+  priceResolver: PriceResolver
   priceListService: PriceListService
   priceListImportService: PriceListImportService
   reportService: ReportService
@@ -171,11 +173,19 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
     settings: creditSettingsRepository,
     ledger: customerLedgerRepository
   })
+  const priceListRepository = new PriceListRepository(db, clock)
+  const priceListCurrency = (): CurrencyFormat => stores.get()?.currency ?? DEFAULT_CURRENCY
+  const priceResolver = new PriceResolver({
+    lists: priceListRepository,
+    clock,
+    timeZone: () => stores.get()?.timeZone ?? 'Asia/Kolkata'
+  })
   const salesService = new SalesService({
     db,
     sales,
     payments: paymentService,
     pricing: pricingService,
+    prices: priceResolver,
     inventory: inventoryService,
     store: stores,
     audit,
@@ -195,8 +205,6 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
   const expenseRepository = new ExpenseRepository(db, clock)
   const returnRepository = new ReturnRepository(db, clock, payments)
   const returnReasons = new ReturnReasonRepository(db, clock)
-  const priceListRepository = new PriceListRepository(db, clock)
-  const priceListCurrency = (): CurrencyFormat => stores.get()?.currency ?? DEFAULT_CURRENCY
   const returnService = new ReturnService({
     db,
     reasons: returnReasons,
@@ -264,9 +272,11 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
     exchangeService,
     returnReasonService: new ReturnReasonService({ db, reasons: returnReasons, audit }),
     priceListRepository,
+    priceResolver,
     priceListService: new PriceListService({
       db,
       lists: priceListRepository,
+      customers: customerRepository,
       audit,
       currency: priceListCurrency
     }),

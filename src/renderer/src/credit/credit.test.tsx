@@ -19,6 +19,8 @@ const customer = (overrides: Partial<CustomerListItem>): CustomerListItem => ({
   creditLimitMinor: null,
   saleCount: 0,
   lastPurchaseAt: null,
+  priceListId: null,
+  priceListName: null,
   balanceMinor: 0,
   overdueMinor: 0,
   ...overrides

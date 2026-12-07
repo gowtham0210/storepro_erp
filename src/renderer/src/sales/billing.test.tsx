@@ -70,6 +70,7 @@ function makeSaleDetail(input: CheckoutInput): SaleDetail {
     cashierName: 'Ravi Kumar',
     customerId: null,
     customerName: null,
+    priceListName: null,
     pricesIncludeTax: true,
     grossMinor,
     discountMinor: grossMinor - paidMinor,
@@ -93,6 +94,8 @@ function makeSaleDetail(input: CheckoutInput): SaleDetail {
       allowsFraction: false,
       quantityMilli: line.quantityMilli,
       unitPriceMinor: line.unitPriceMinor,
+      priceSource: null,
+      priceListName: null,
       grossMinor: line.unitPriceMinor,
       discountMinor: 0,
       netMinor: line.unitPriceMinor,
@@ -131,10 +134,13 @@ describe('Cart state model (M11-01)', () => {
     expect(cart.lines[0]!.quantityMilli).toBe(2000)
 
     cart = updateLineQuantity(cart, RICE_ITEM.variantId, 1000)
-    cart = updateLinePriceAndDiscount(cart, RICE_ITEM.variantId, 30_000, {
-      kind: 'amount',
-      minor: 2000
-    })
+    cart = updateLinePriceAndDiscount(
+      cart,
+      RICE_ITEM.variantId,
+      30_000,
+      { kind: 'amount', minor: 2000 },
+      RICE_ITEM.sellingPriceMinor
+    )
     cart = setBillDiscount(cart, { kind: 'percent', bp: 1000 }) // 10%
 
     const priced = priceCart(
@@ -368,6 +374,7 @@ describe('Sales history and Void sale workflow (M11-10, M11-12)', () => {
     completedAt: Date.UTC(2026, 9, 19, 6, 0),
     cashierName: 'Meena Sundar',
     customerName: null,
+    priceListName: null,
     lineCount: 1,
     grandTotalMinor: 32_000,
     paymentSummary: 'Cash',

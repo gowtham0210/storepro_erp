@@ -48,6 +48,7 @@ import { ReturnPolicyRepository } from './returns/returnPolicyRepository'
 import { PriceListImportService } from './pricing/priceListImportService'
 import { PriceListRepository } from './pricing/priceListRepository'
 import { PriceListService } from './pricing/priceListService'
+import { PriceResolver } from './pricing/priceResolver'
 import { ReturnReasonRepository } from './returns/returnReasonRepository'
 import { ReturnReasonService } from './returns/returnReasonService'
 import { ReturnRepository } from './returns/returnRepository'
@@ -290,6 +291,7 @@ function createServices(
   returnReasons: ReturnReasonService
   priceLists: PriceListService
   priceListImports: PriceListImportService
+  priceResolver: PriceResolver
   reports: ReportService
 } {
   const clock = systemClock
@@ -367,11 +369,20 @@ function createServices(
     settings: creditSettingsRepository,
     ledger: customerLedgerRepository
   })
+  const priceListRepository = new PriceListRepository(db, clock)
+  const priceListCurrency = (): CurrencyFormat =>
+    storeRepository.get()?.currency ?? DEFAULT_CURRENCY
+  const priceResolver = new PriceResolver({
+    lists: priceListRepository,
+    clock,
+    timeZone: () => storeRepository.get()?.timeZone ?? 'Asia/Kolkata'
+  })
   const sales = new SalesService({
     db,
     sales: salesRepository,
     payments,
     pricing,
+    prices: priceResolver,
     inventory,
     store: storeRepository,
     audit,
@@ -473,12 +484,10 @@ function createServices(
     audit
   })
   const returnReasons = new ReturnReasonService({ db, reasons: returnReasonRepository, audit })
-  const priceListRepository = new PriceListRepository(db, clock)
-  const priceListCurrency = (): CurrencyFormat =>
-    storeRepository.get()?.currency ?? DEFAULT_CURRENCY
   const priceLists = new PriceListService({
     db,
     lists: priceListRepository,
+    customers: customerRepository,
     audit,
     currency: priceListCurrency
   })
@@ -523,6 +532,7 @@ function createServices(
     returnReasons,
     priceLists,
     priceListImports,
+    priceResolver,
     reports
   }
 }

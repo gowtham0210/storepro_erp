@@ -313,6 +313,8 @@ export function describeAuditEntry(entry: AuditLogEntry): string {
         : ''
       return `${text(d['returnNumber'])} · no invoice${d['customer'] ? ` · ${text(d['customer'])}` : ''} · ${itemCount(d)} · refunded ${refunds || text(d['refundDue'])}${d['reason'] ? ` — ${text(d['reason'])}` : ''}`
     }
+    case 'customer.price_list_changed':
+      return `${text(d['name'])}: ${changes(d['changes'], { priceList: 'price list' })}`
     case 'price_list.created':
     case 'price_list.archived':
     case 'price_list.restored':

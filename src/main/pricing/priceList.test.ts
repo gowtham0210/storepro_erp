@@ -242,7 +242,7 @@ describe('price lists (M10-10)', () => {
         categoryId: null,
         roundingMinor: 100
       })
-      expect(result).toEqual({ added: 2, updated: 0 })
+      expect(result).toEqual({ added: 2, updated: 0, capped: 0 })
       // 10% under ₹320.00 is ₹288.00; under ₹199.99 is ₹179.99 (rounded to ₹180.00).
       expect(priceOf(wholesale, riceId)[0]?.priceMinor).toBe(288_00)
       expect(priceOf(wholesale, sugarId)[0]?.priceMinor).toBe(180_00)
@@ -258,7 +258,7 @@ describe('price lists (M10-10)', () => {
         categoryId: null,
         roundingMinor: 1
       })
-      expect(result).toEqual({ added: 1, updated: 1 })
+      expect(result).toEqual({ added: 1, updated: 1, capped: 0 })
       expect(priceOf(retail, riceId)[0]?.priceMinor).toBe(336_00)
       expect(priceOf(retail, sugarId)[0]?.priceMinor).toBe(209_99)
     })

@@ -25,11 +25,14 @@ interface CustomerRow {
   credit_limit_minor: number | null
   sale_count: number
   last_purchase_at: number | null
+  price_list_id: number | null
+  price_list_name: string | null
 }
 
 const NOT_VOIDED = `NOT EXISTS (SELECT 1 FROM sale_voids v WHERE v.sale_id = s.sale_id)`
 
 const CUSTOMER_SELECT = `SELECT c.*,
+  (SELECT l.name FROM price_lists l WHERE l.price_list_id = c.price_list_id) AS price_list_name,
   (SELECT count(*) FROM sales s WHERE s.customer_id = c.customer_id AND ${NOT_VOIDED}) AS sale_count,
   (SELECT max(s.completed_at) FROM sales s
    WHERE s.customer_id = c.customer_id AND ${NOT_VOIDED}) AS last_purchase_at
@@ -47,7 +50,9 @@ function toCustomer(row: CustomerRow): CustomerSummary {
     allowCredit: row.allow_credit === 1,
     creditLimitMinor: row.credit_limit_minor,
     saleCount: row.sale_count,
-    lastPurchaseAt: row.last_purchase_at
+    lastPurchaseAt: row.last_purchase_at,
+    priceListId: row.price_list_id,
+    priceListName: row.price_list_name
   }
 }
 
@@ -211,6 +216,11 @@ export class CustomerRepository extends Repository {
       allow_credit: credit.allowCredit ? 1 : 0,
       credit_limit_minor: credit.creditLimitMinor
     })
+  }
+
+  /** M10-11: the customer's own price list, or null for Standard prices only. */
+  setPriceList(customerId: number, priceListId: number | null): void {
+    this.update('customers', 'customer_id', customerId, { price_list_id: priceListId })
   }
 
   /** M17-05: customers allowed credit who rely on the store-wide default limit. */

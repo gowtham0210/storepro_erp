@@ -35,10 +35,12 @@ import {
   addItemToCart,
   createEmptyCart,
   priceCart,
+  setCartCustomer,
   removeLineFromCart,
   updateLineQuantity,
   type CartState
 } from '../sales/cart'
+import { useResolvedCart } from '../sales/useResolvedCart'
 import { ProductSearchDialog } from '../sales/BillingDialogs'
 import { ReasonSelect, REASON_REQUIRED } from './ReasonSelect'
 import { refreshReturns } from './refresh'
@@ -85,7 +87,9 @@ export function ExchangeDialog({
   const [lookupError, setLookupError] = useState<string | null>(null)
   const [sale, setSale] = useState<ReturnableSale | null>(null)
   const [back, setBack] = useState<Record<number, BackRow>>({})
-  const [cart, setCart] = useState<CartState>(() => createEmptyCart())
+  const [typedCart, setCart] = useState<CartState>(() => createEmptyCart())
+  // M10-11: replacement goods are priced for the invoice's customer, like any other bill.
+  const { cart } = useResolvedCart(typedCart)
   const [searching, setSearching] = useState(false)
   // What was typed for each replacement quantity, and what is wrong with it.
   const [billTexts, setBillTexts] = useState<Record<number, string>>({})
@@ -114,6 +118,14 @@ export function ExchangeDialog({
         return
       }
       setSale(found)
+      setCart((c) =>
+        setCartCustomer(
+          c,
+          found.customerId === null
+            ? null
+            : { customerId: found.customerId, name: found.customerName ?? 'Customer' }
+        )
+      )
       setBack({})
       setAcceptLate(false)
       setError(null)

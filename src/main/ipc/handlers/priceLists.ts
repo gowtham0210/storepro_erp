@@ -1,5 +1,6 @@
 import {
   priceListArchiveSchema,
+  priceListAssignSchema,
   priceListBulkSchema,
   priceListImportSchema,
   priceListItemFilterSchema,
@@ -7,14 +8,18 @@ import {
   priceListItemRemoveSchema,
   priceListItemUpdateSchema,
   priceListNameSchema,
-  priceListRenameSchema
+  priceListRenameSchema,
+  resolvePricesSchema
 } from '@shared/schemas/pricing'
 import { z } from 'zod'
 import type { PriceListImportService } from '../../pricing/priceListImportService'
 import type { PriceListService } from '../../pricing/priceListService'
+import type { PriceResolver } from '../../pricing/priceResolver'
 import type { HandlerDefinition } from '../serviceHost'
 
 type Channel =
+  | 'prices:resolve'
+  | 'price-lists:assign'
   | 'price-lists:list'
   | 'price-lists:create'
   | 'price-lists:rename'
@@ -30,9 +35,21 @@ type Channel =
 
 export function createPriceListHandlers(
   lists: PriceListService,
-  imports: PriceListImportService
+  imports: PriceListImportService,
+  resolver: PriceResolver
 ): { [C in Channel]: HandlerDefinition<C> } {
   return {
+    // The cashier's screen asks for each line's price as the bill is built.
+    'prices:resolve': {
+      access: 'sale.create',
+      input: resolvePricesSchema,
+      handle: (input) => resolver.forLines(input.customerId, input.lines)
+    },
+    'price-lists:assign': {
+      access: 'price.manage',
+      input: priceListAssignSchema,
+      handle: (input, { actor }) => lists.assign(actor, input)
+    },
     'price-lists:list': {
       access: 'sale.view',
       input: z.void(),

@@ -164,6 +164,10 @@ reminder list (`M17-16`, §18) and importing customers from CSV (`M17-17`,
 - **Channel:** `customers:get-credit-status` (balance, limit, whether it is the default, and how
   much more is allowed; never below zero).
 
+## 10b. Price lists (M10-11)
+
+A customer can have one price list. See `docs/pricing-and-tax.md` ("Pricing a customer's bill"). It is shown in the customer table and on the bill, and set by people with `price.manage`.
+
 ## 11. Repayments (M17-09)
 
 - **What it is:** money a customer pays back against what they owe. It is numbered from its own

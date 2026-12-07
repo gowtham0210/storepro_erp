@@ -10,6 +10,7 @@ import {
   Landmark,
   Pencil,
   Plus,
+  Tags,
   Upload,
   Users,
   Wallet
@@ -44,6 +45,7 @@ import {
 import { CollectPaymentDialog } from '../credit/CollectPaymentDialog'
 import { CustomerAccountDialog } from '../credit/CustomerAccountDialog'
 import { CustomerCreditDialog } from '../credit/CustomerCreditDialog'
+import { CustomerPriceListDialog } from '../pricing/CustomerPriceListDialog'
 import { CustomerOpeningBalanceDialog } from '../credit/CustomerOpeningBalanceDialog'
 import { CustomerDialog, refreshCustomers } from '../customers/CustomerDialog'
 import { CustomerHistoryDialog } from '../customers/CustomerHistoryDialog'
@@ -60,6 +62,7 @@ type DialogState =
   | { kind: 'edit'; customer?: CustomerSummary | undefined }
   | { kind: 'history'; customerId: number }
   | { kind: 'credit'; customer: CustomerSummary }
+  | { kind: 'price-list'; customer: CustomerSummary }
   | { kind: 'opening'; customer: CustomerSummary }
   | { kind: 'account'; customer: CustomerSummary }
   | { kind: 'collect'; customer: CustomerSummary }
@@ -76,6 +79,7 @@ export default function CustomersPage(): React.JSX.Element {
   const canManage = can('customer.manage')
   const canSeeSales = can('sale.view')
   const canOverrideCredit = can('credit.override')
+  const canManagePrices = can('price.manage')
   const canCollect = can('credit.collect')
   const canImport = can('data.import') && can('credit.override')
   const creditSettings = useIpcQuery('credit:get-settings')
@@ -218,6 +222,11 @@ export default function CustomersPage(): React.JSX.Element {
         )
     },
     {
+      id: 'price-list',
+      header: 'Price list',
+      cell: (c) => c.priceListName ?? <span className="text-fg-muted">Standard</span>
+    },
+    {
       id: 'owes',
       header: 'Owes',
       align: 'right',
@@ -302,6 +311,17 @@ export default function CustomersPage(): React.JSX.Element {
               onClick={() => setDialog({ kind: 'opening', customer: c })}
             >
               Opening balance
+            </Button>
+          )}
+          {canManagePrices && c.active && (
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<Tags />}
+              aria-label={`Price list for ${c.name}`}
+              onClick={() => setDialog({ kind: 'price-list', customer: c })}
+            >
+              Price list
             </Button>
           )}
           {canManage && (
@@ -468,6 +488,9 @@ export default function CustomersPage(): React.JSX.Element {
       )}
       {dialog?.kind === 'credit' && (
         <CustomerCreditDialog customer={dialog.customer} onClose={() => setDialog(null)} />
+      )}
+      {dialog?.kind === 'price-list' && (
+        <CustomerPriceListDialog customer={dialog.customer} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === 'history' && (
         <CustomerHistoryDialog customerId={dialog.customerId} onClose={() => setDialog(null)} />

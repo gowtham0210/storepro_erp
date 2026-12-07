@@ -6,7 +6,8 @@ import type {
   PriceListItemFilter,
   PriceListItemInput,
   PriceListItemPage,
-  PriceListItemUpdate
+  PriceListItemUpdate,
+  CustomerSummary
 } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
 import { applyRate, formatMoney, type CurrencyFormat } from '@shared/money'
@@ -17,11 +18,13 @@ import { assertCan, type Actor } from '../auth/access'
 import { conflict } from '../catalog/catalogService'
 import { itemName } from '../catalog/productRepository'
 import type { Database } from '../db/database'
+import type { CustomerRepository } from '../customers/customerRepository'
 import type { PriceListRepository } from './priceListRepository'
 
 export interface PriceListServiceDeps {
   db: Database
   lists: PriceListRepository
+  customers: CustomerRepository
   audit: AuditLog
   currency: () => CurrencyFormat
 }
@@ -135,6 +138,7 @@ export class PriceListService {
     const id = db.transaction(() => {
       const list = this.requireOpen(input.priceListId)
       const variant = this.requireVariant(input.variantId)
+      this.assertWithinMrp(variant, input.priceMinor)
       this.assertRuleFree(input)
       const created = lists.insertItem(input)
       audit.change({
@@ -163,6 +167,7 @@ export class PriceListService {
         { ...input, priceListId: before.priceListId, variantId: before.variantId },
         before.priceListItemId
       )
+      this.assertWithinMrp(this.requireVariant(before.variantId), input.priceMinor)
       const currency = this.deps.currency()
       const was = describeRule(before, currency, before.priceMinor)
       const now = describeRule(input, currency, input.priceMinor)
@@ -216,6 +221,7 @@ export class PriceListService {
       const list = this.requireOpen(input.priceListId)
       let added = 0
       let updated = 0
+      let capped = 0
       const variants = lists.variantsForBulk(input.categoryId)
       if (variants.length === 0) {
         throw new AppError('VALIDATION_FAILED', 'There are no products to set prices for.')
@@ -223,7 +229,10 @@ export class PriceListService {
       for (const variant of variants) {
         const change = applyRate(variant.catalogueMinor, Math.abs(input.percentBp))
         const raw = variant.catalogueMinor + (input.percentBp < 0 ? -change : change)
-        const priceMinor = Math.max(0, roundToStep(raw, input.roundingMinor))
+        const wanted = Math.max(0, roundToStep(raw, input.roundingMinor))
+        // A price can never be over the MRP printed on the goods.
+        const priceMinor = variant.mrpMinor === null ? wanted : Math.min(wanted, variant.mrpMinor)
+        if (priceMinor !== wanted) capped++
         const plain = {
           priceListId: list.priceListId,
           variantId: variant.variantId,
@@ -251,11 +260,61 @@ export class PriceListService {
           change: `${input.percentBp / 100}% of the catalogue price`,
           rounding: formatMoney(input.roundingMinor, this.deps.currency()),
           added,
-          updated
+          updated,
+          ...(capped > 0 ? { heldDownToMrp: capped } : {})
         }
       })
-      return { added, updated }
+      return { added, updated, capped }
     })
+  }
+
+  /**
+   * Give a customer a price list, or take theirs away (M10-11). Their next bill is
+   * priced from it; bills already made keep the prices they were made at.
+   */
+  assign(
+    actor: Actor,
+    { customerId, priceListId }: { customerId: number; priceListId: number | null }
+  ): CustomerSummary {
+    assertCan(actor, 'price.manage')
+    const { db, lists, customers, audit } = this.deps
+    db.transaction(() => {
+      const customer = customers.find(customerId)
+      if (!customer) throw new AppError('NOT_FOUND', 'That customer no longer exists.')
+      if (!customer.active) {
+        throw new AppError('CONFLICT', `${customer.name} is archived. Restore them first.`)
+      }
+      const list = priceListId === null ? null : this.requireOpen(priceListId)
+      if (list?.isStandard) {
+        throw new AppError('CONFLICT', 'Standard applies to everyone already. Choose another list.')
+      }
+      if (customer.priceListId === (list?.priceListId ?? null)) return
+      lists.setCustomerList(customerId, list?.priceListId ?? null)
+      audit.change({
+        action: 'customer.price_list_changed',
+        actor,
+        entity: { type: 'customer', id: customerId },
+        details: {
+          name: customer.name,
+          changes: { priceList: { from: customer.priceListName, to: list?.name ?? null } }
+        }
+      })
+    })
+    const saved = customers.find(customerId)
+    if (!saved) throw new AppError('NOT_FOUND', 'That customer no longer exists.')
+    return saved
+  }
+
+  private assertWithinMrp(
+    variant: { mrpMinor: number | null; productName: string },
+    priceMinor: number
+  ): void {
+    if (variant.mrpMinor !== null && priceMinor > variant.mrpMinor) {
+      throw conflict(
+        'priceMinor',
+        `The price cannot be over the MRP of ${formatMoney(variant.mrpMinor, this.deps.currency())}`
+      )
+    }
   }
 
   private assertNameFree(name: string, exceptId: number | null): void {

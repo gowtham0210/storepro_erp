@@ -107,6 +107,11 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
 - Price lists screen (`M10-10`): **Price lists** in the Stock menu. Add lists, set prices (with a
   smallest quantity or a date range), set many prices a percentage over or under the catalogue
   price, and import prices from CSV. For administrators and managers.
+- Customer price lists on the bill (`M10-11`, migration `0016`): give a customer a price list from
+  **Customers → Price list**. Their bills are priced from it, then from the Standard list, then the
+  catalogue price, and the bill says where each price came from. Typing a different price still
+  needs the price override permission. Each sale remembers the list and where each line's price
+  came from, and the sales list and invoice show it. Prices can never go above the MRP.
 
 ### Changed
 

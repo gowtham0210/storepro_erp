@@ -140,4 +140,14 @@ The result is used as the line's unit price in `calculateBill`, so tax, rounding
 - **Change or remove.** Changing a price edits it in place and the audit log keeps the old and new text. Removing archives it (shown under "Show removed prices").
 - **Set from catalogue price.** One plain price (no quantity, no days) for every active product, or one category, at a percentage under or over the catalogue price, rounded to the step you pick (no rounding, or ₹0.05 up to ₹10.00). A plain price already in the list is changed. Quantity and dated prices are not touched. One audit entry covers the whole change.
 - **Import CSV.** Columns `sku`, `price`, `min_quantity`, `from`, `to`. Every row is checked and shown first, and a file with any bad row is refused. A row that matches a price already in the list (same product, quantity and days) changes it.
-- Channels `price-lists:*`; audit actions `price_list.*`. The cashier's bill does not use the lists yet: that is `M10-11` and `M10-16`.
+- Channels `price-lists:*`; audit actions `price_list.*`.
+
+### Pricing a customer's bill (M10-11, migration `0016`)
+
+- **Assigning a list.** **Customers → Price list** (needs `price.manage`) gives a customer one list, or none. Standard cannot be assigned because it already applies to everyone. The change is in the audit log (`customer.price_list_changed`). The customer table shows each customer's list.
+- **At the counter.** When a customer is chosen, or the quantity changes, the screen asks the main process for each line's price (`prices:resolve`). The answer uses the same rule as checkout (`PriceResolver`, which calls `resolveUnitPrice`). A note under the price says where it came from, for example "Wholesale price", "Quantity price, 10 or more" or "Special price". Take payment waits while the prices are being worked out.
+- **Overrides.** Checkout compares the typed price with the price the rule gives. A list price is not an override. A different typed price still needs `price.override` and a reason, and is stored as source `manual`.
+- **MRP.** A price in a list can never be above the MRP. Adding a price above it is refused; "Set from catalogue price" holds the price at the MRP and reports how many it held; a CSV row above it is a bad row.
+- **What the sale keeps.** `sales.price_list_id` is the customer's list at the time; each `sale_items` row keeps `price_source` (catalogue, standard list, customer list or manual) and the list. The invoice shows "Priced from the X list" and the source of each line. Changing a list later never changes a sale already made.
+- **Held bills.** A held bill keeps the prices it was held with (lines are locked). If the list price has changed since, checkout asks for a price override. Clear the line and add it again to get the new price.
+- **Exchanges.** The exchange screen takes the customer from the original invoice, so the new items are priced from the same list.

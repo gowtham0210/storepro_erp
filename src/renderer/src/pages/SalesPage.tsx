@@ -134,6 +134,18 @@ export default function SalesPage(): React.JSX.Element {
       cell: (item) => item.cashierName
     },
     {
+      id: 'customer',
+      header: 'Customer',
+      cell: (item) => (
+        <div>
+          {item.customerName ?? <span className="text-fg-muted">Walk-in</span>}
+          {item.priceListName && (
+            <div className="text-xs text-fg-muted">{item.priceListName} prices</div>
+          )}
+        </div>
+      )
+    },
+    {
       id: 'items',
       header: 'Items',
       align: 'right',
@@ -459,6 +471,14 @@ function SaleDetailDialog({
             </Alert>
           )}
 
+          {(sale.customerName || sale.priceListName) && (
+            <p className="text-sm text-fg-muted">
+              {sale.customerName ? `Customer: ${sale.customerName}` : ''}
+              {sale.customerName && sale.priceListName ? ' · ' : ''}
+              {sale.priceListName ? `Priced from the ${sale.priceListName} list` : ''}
+            </p>
+          )}
+
           <div className="overflow-x-auto rounded-md border border-border">
             <table className="w-full border-collapse text-left text-sm">
               <thead className="border-b border-border bg-surface-subtle font-medium text-fg-muted">
@@ -480,6 +500,17 @@ function SaleDetailDialog({
                         SKU: {line.sku}
                         {line.hsnCode ? ` · HSN: ${line.hsnCode}` : ''}
                       </div>
+                      {line.priceSource === 'customer_list' && (
+                        <div className="text-xs text-fg-muted">
+                          {line.priceListName ?? 'List'} price
+                        </div>
+                      )}
+                      {line.priceSource === 'standard_list' && (
+                        <div className="text-xs text-fg-muted">Standard list price</div>
+                      )}
+                      {line.priceSource === 'manual' && (
+                        <div className="text-xs text-warning">Price changed at the counter</div>
+                      )}
                     </td>
                     <td className="px-3 py-2 text-right">
                       <Quantity milli={line.quantityMilli} unit={line.unitCode} />

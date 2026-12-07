@@ -16,6 +16,7 @@ import type { ReportService } from '../../reports/reportService'
 import type { ExchangeService } from '../../returns/exchangeService'
 import type { PriceListImportService } from '../../pricing/priceListImportService'
 import type { PriceListService } from '../../pricing/priceListService'
+import type { PriceResolver } from '../../pricing/priceResolver'
 import type { ReturnReasonService } from '../../returns/returnReasonService'
 import type { ReturnService } from '../../returns/returnService'
 import type { SalesService } from '../../sales/salesService'
@@ -82,6 +83,7 @@ export interface HandlerDeps extends AppHandlerDeps {
   returnReasons: ReturnReasonService
   priceLists: PriceListService
   priceListImports: PriceListImportService
+  priceResolver: PriceResolver
   reports: ReportService
 }
 
@@ -109,7 +111,7 @@ export function createHandlers(deps: HandlerDeps): HandlerMap {
     ...createReturnHandlers(deps.returns),
     ...createExchangeHandlers(deps.exchanges),
     ...createReturnReasonHandlers(deps.returnReasons),
-    ...createPriceListHandlers(deps.priceLists, deps.priceListImports),
+    ...createPriceListHandlers(deps.priceLists, deps.priceListImports, deps.priceResolver),
     ...createReportHandlers(deps.reports)
   }
 }

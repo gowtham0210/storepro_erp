@@ -19,6 +19,8 @@ const MEENA: CustomerListItem = {
   creditLimitMinor: null,
   saleCount: 2,
   lastPurchaseAt: Date.UTC(2026, 9, 12, 5, 0),
+  priceListId: null,
+  priceListName: null,
   balanceMinor: 0,
   overdueMinor: 0
 }
@@ -35,6 +37,8 @@ const ARJUN: CustomerListItem = {
   creditLimitMinor: null,
   saleCount: 0,
   lastPurchaseAt: null,
+  priceListId: null,
+  priceListName: null,
   balanceMinor: 0,
   overdueMinor: 0
 }

@@ -8,7 +8,7 @@ import type {
   ProductImportTemplate
 } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
-import { parseMoney, type CurrencyFormat } from '@shared/money'
+import { formatMoney, parseMoney, type CurrencyFormat } from '@shared/money'
 import { itemName } from '../catalog/productRepository'
 import { isBusinessDate } from '@shared/storeTime'
 import type { AuditLog } from '../audit/auditLog'
@@ -214,6 +214,19 @@ export class PriceListImportService {
         } catch {
           problem('price', 'Enter a price, like 305.00')
         }
+      }
+
+      if (
+        variant &&
+        priceMinor !== null &&
+        variant.mrpMinor !== null &&
+        priceMinor > variant.mrpMinor
+      ) {
+        problem(
+          'price',
+          `The price cannot be over the MRP of ${formatMoney(variant.mrpMinor, currency())}`
+        )
+        priceMinor = null
       }
 
       let minQuantityMilli = 0

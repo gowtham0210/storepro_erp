@@ -14,6 +14,7 @@ import noInvoiceReturns from './0012_no_invoice_returns.sql?raw'
 import exchanges from './0013_exchanges.sql?raw'
 import returnReasons from './0014_return_reasons.sql?raw'
 import priceLists from './0015_price_lists.sql?raw'
+import salePrices from './0016_sale_prices.sql?raw'
 
 /**
  * Every schema change, in order. Rules:
@@ -39,5 +40,6 @@ export const migrations: readonly Migration[] = [
   { version: 12, name: 'no_invoice_returns', sql: noInvoiceReturns },
   { version: 13, name: 'exchanges', sql: exchanges },
   { version: 14, name: 'return_reasons', sql: returnReasons },
-  { version: 15, name: 'price_lists', sql: priceLists }
+  { version: 15, name: 'price_lists', sql: priceLists },
+  { version: 16, name: 'sale_prices', sql: salePrices }
 ]

@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { UserPlus, UserRound, X } from 'lucide-react'
 import { useState } from 'react'
 import type { CustomerListItem } from '@shared/ipc/contract'
-import { Alert, Button, Dialog, Field, Money, TextInput } from '../components/ui'
+import { Alert, Badge, Button, Dialog, Field, Money, TextInput } from '../components/ui'
 import { invoke } from '../ipc/client'
 import { describeError } from '../lib/describeError'
 import { useSettled } from '../lib/useSettled'
@@ -14,6 +14,8 @@ export interface PickedCustomer {
   name: string
   /** M17-07: may buy on credit, so "On account" is offered at payment. */
   allowCredit?: boolean
+  /** M10-11: their own price list, shown beside their name on the bill. */
+  priceListName?: string | null
 }
 
 /** M17-02: the customer on the bill, with a way to choose or clear one. Billing works without one. */
@@ -35,6 +37,7 @@ export function CustomerBar({
       <UserRound aria-hidden className="size-5 text-fg-muted" />
       <span className="text-fg-muted">Customer:</span>
       <span className="font-medium">{customer ? customer.name : 'Walk-in customer'}</span>
+      {customer?.priceListName && <Badge>{`${customer.priceListName} prices`}</Badge>}
       <Button size="sm" onClick={onChoose}>
         {customer ? 'Change customer' : 'Add customer'}
       </Button>
@@ -142,7 +145,8 @@ export function CustomerPickerDialog({
                   onPick({
                     customerId: first.customerId,
                     name: first.name,
-                    allowCredit: first.allowCredit
+                    allowCredit: first.allowCredit,
+                    priceListName: first.priceListName
                   })
                 }
               }}
@@ -173,7 +177,8 @@ export function CustomerPickerDialog({
                         onPick({
                           customerId: c.customerId,
                           name: c.name,
-                          allowCredit: c.allowCredit
+                          allowCredit: c.allowCredit,
+                          priceListName: c.priceListName
                         })
                       }
                     >
@@ -202,7 +207,8 @@ export function CustomerPickerDialog({
             onPick({
               customerId: saved.customerId,
               name: saved.name,
-              allowCredit: saved.allowCredit
+              allowCredit: saved.allowCredit,
+              priceListName: saved.priceListName
             })
           }
         />

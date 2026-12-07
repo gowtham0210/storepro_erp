@@ -336,6 +336,8 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
   'returns:create-reason': [{ name: 'Wrong colour' }],
   'returns:update-reason': [{ returnReasonCode: 'damaged', name: 'Damaged in transit' }],
   'returns:set-reason-active': [{ returnReasonCode: 'damaged', active: false }],
+  'prices:resolve': [{ customerId: null, lines: [{ variantId: 1, quantityMilli: 1000 }] }],
+  'price-lists:assign': [{ customerId: 1, priceListId: 2 }],
   'price-lists:list': [],
   'price-lists:create': [{ name: 'Wholesale' }],
   'price-lists:rename': [{ priceListId: 2, name: 'Trade' }],
