@@ -294,6 +294,8 @@ Core code never reads the new tables. For a product that tracks serials, with th
 | **Supplier return** (credit note)   | **Refused** for a tracked product in 1.2, with a clear message ("Devices go back to the supplier in a later release"). This keeps four statuses and matches the postponed scope. The reversal of a note is not affected. |
 | Exchange                            | The return half and the sale half each follow their own row above.                                                                                                                                                       |
 
+_Built in `M25-10`:_ until `M25-13` builds returns by serial number, a return on an invoice, an exchange and a return without an invoice are all refused for a tracked product, as are supplier returns and the reversal of an older supplier note that would put a tracked product back in stock (`TrackedGoodsGuard`).
+
 A request that breaks any of these is refused and nothing is saved. A store whose module is off is
 not affected (§9).
 

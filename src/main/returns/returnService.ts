@@ -37,6 +37,7 @@ import type { StoreRepository } from '../store/storeRepository'
 import type { NoInvoiceReturnRepository } from './noInvoiceReturnRepository'
 import type { ReturnPolicyRepository } from './returnPolicyRepository'
 import type { ReturnReasonRepository } from './returnReasonRepository'
+import type { TrackedGoodsGuard } from '../inventory/trackedGoodsGuard'
 import type { ReturnRepository } from './returnRepository'
 
 /**
@@ -59,6 +60,8 @@ export interface ReturnServiceDeps {
   audit: AuditLog
   printing: PrintingService
   clock: Clock
+  /** M25-10: devices with serial numbers cannot be returned here yet. */
+  serials?: TrackedGoodsGuard
 }
 
 /**
@@ -118,6 +121,20 @@ export class ReturnService {
   }
 
   /** The checks and the money part of a return: the window, returnable products and the quote. */
+  /** M25-10: a tracked device comes back only with its serial number, which is not built yet. */
+  private refuseTracked(input: Omit<ReturnInput, 'refunds'>): void {
+    const guard = this.deps.serials
+    if (!guard) return
+    const chosen = new Set(input.lines.map((line) => line.saleItemId))
+    guard.refuse(
+      this.deps.returns
+        .loadFacts(input.saleId)
+        .filter((facts) => chosen.has(facts.saleItemId))
+        .map((facts) => facts.line.variantId),
+      'sale_return'
+    )
+  }
+
   private prepare(input: Omit<ReturnInput, 'refunds'>) {
     const sale = this.deps.returns.getReturnableSale(input.saleId)
     if (!sale) throw new AppError('NOT_FOUND', 'That invoice no longer exists.')
@@ -245,6 +262,7 @@ export class ReturnService {
     assertCan(actor, 'return.create')
     const { db, returns, payments, audit } = this.deps
     const saleReturnId = db.transaction(() => {
+      this.refuseTracked(input)
       const { sale, window, quote } = this.prepare(input)
 
       // M17-12: on a credit sale, the refund goes back on the customer's account
@@ -372,6 +390,10 @@ export class ReturnService {
     assertCan(actor, 'return.noinvoice')
     const { db, noInvoice, payments, audit } = this.deps
     const id = db.transaction(() => {
+      this.deps.serials?.refuse(
+        input.lines.map((line) => line.variantId),
+        'no_invoice_return'
+      )
       const limit = this.deps.policy.get().noInvoiceLimitMinor
       const money = (minor: number): string => formatMoney(minor, this.currency())
       if (limit === null) {

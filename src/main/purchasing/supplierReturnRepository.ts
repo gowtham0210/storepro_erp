@@ -269,6 +269,19 @@ export class SupplierReturnRepository extends Repository {
     })
   }
 
+  /** The items whose goods are on a credit note (none for a note that has no goods). */
+  goodsVariantIds(supplierCreditNoteId: number): number[] {
+    return this.db
+      .all<{ variant_id: number }>(
+        `SELECT DISTINCT gi.variant_id
+         FROM supplier_credit_note_items i
+         JOIN goods_receipt_items gi ON gi.goods_receipt_item_id = i.goods_receipt_item_id
+         WHERE i.supplier_credit_note_id = ?`,
+        [supplierCreditNoteId]
+      )
+      .map((r) => r.variant_id)
+  }
+
   listLines(supplierCreditNoteId: number): SupplierCreditNoteLine[] {
     const rows = this.db.all<{
       lineNumber: number

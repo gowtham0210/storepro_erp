@@ -64,6 +64,15 @@ warranty and device-return screens come in the next phases.
   clash with another device, the IMEI check digit asks for a confirmation). Giving a device with a
   `PENDING-SERIAL-` number its real serial is the same step, recorded as a `backfill` and needing no
   reason. Audited as `serial.corrected`. The screen for it comes with the warranty lookup (`M25-11`).
+- Stock and devices stay together (`M25-10`): a tracked device can no longer be taken back, sent to a
+  supplier or put back in stock by reversing a supplier note without its serial number being named, so
+  stock always equals the devices in stock. Until the device return screen is built (`M25-13`), a
+  return on an invoice, an exchange or a return without an invoice of a tracked product is refused
+  with a clear message and nothing is saved; a supplier return of a tracked product is refused for
+  Release 1.2, and so is reversing an older supplier note that would put such a product back in stock.
+  Products with no serial numbers, and stores with Electronics off, are not affected. New tests cover
+  receive, sell, void, adjust, count, enable tracking and CSV import, double sales, failed saves,
+  permissions and the module off.
 - The Electronics module is now available (`R12-06`): an administrator can switch it on in
   **Settings → Modules**. Switching it off hides it and never deletes data.
 

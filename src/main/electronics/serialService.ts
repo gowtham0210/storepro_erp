@@ -20,6 +20,7 @@ import { changesBetween, type AuditLog } from '../audit/auditLog'
 import { assertCan, can, forbidden, type Actor } from '../auth/access'
 import { invalid } from '../catalog/catalogService'
 import type { Database } from '../db/database'
+import type { TrackedGoodsAction, TrackedGoodsGuard } from '../inventory/trackedGoodsGuard'
 import type { ModuleService } from '../modules/moduleService'
 import type {
   SerialDevice,
@@ -124,7 +125,7 @@ export function statusWords(status: SerialHolder['status']): string {
  * the audit entry are saved together or not at all. A store with the module off is
  * not affected: every method refuses while it is switched off.
  */
-export class SerialService {
+export class SerialService implements TrackedGoodsGuard {
   constructor(private readonly deps: SerialServiceDeps) {}
 
   /** M25-03: whether a product tracks serial numbers, and its warranty. */
@@ -202,6 +203,34 @@ export class SerialService {
       })
     })
     return this.getSettings(actor, input.productId)
+  }
+
+  /**
+   * M25-10: refuse a flow that would change the stock of a tracked item without naming its
+   * devices. Nothing happens for items that do not track serials, or with the module off.
+   */
+  refuse(variantIds: readonly number[], action: TrackedGoodsAction): void {
+    if (!this.deps.modules.isEnabled('electronics')) return
+    const tracked = [...new Set(variantIds)]
+      .map((id) => this.deps.serials.variantInfo(id))
+      .filter((v): v is SerialVariantInfo => v?.tracksSerials === true)
+    const first = tracked[0]
+    if (!first) return
+    const what: Record<TrackedGoodsAction, string> = {
+      sale_return: `Taking a device back needs its serial number, and that screen is not ready yet`,
+      no_invoice_return: `A device cannot be returned without an invoice. Find the invoice it was sold on`,
+      supplier_return: `Devices go back to the supplier in a later release`,
+      supplier_return_reversal: `This note cannot be reversed here, because it would put devices back in stock without their serial numbers`
+    }
+    const names = tracked.map((v) => v.name).join(', ')
+    throw new AppError(
+      'CONFLICT',
+      `${names} ${tracked.length === 1 ? 'is' : 'are'} tracked by serial number. ${what[action]}.`,
+      {
+        field: 'lines',
+        tracked: tracked.map((v) => v.variantId)
+      }
+    )
   }
 
   /** M25-04: which of these items carry serial numbers (so the receipt screen asks for them). */

@@ -261,7 +261,8 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
     store: stores,
     audit,
     printing: printingService,
-    clock
+    clock,
+    serials: serialService
   })
   const exchangeService = new ExchangeService({
     db,
@@ -406,7 +407,8 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
       returns: new SupplierReturnRepository(db, clock),
       store: stores,
       audit,
-      clock
+      clock,
+      serials: serialService
     }),
     purchaseRepository,
     purchaseService: new PurchaseService({

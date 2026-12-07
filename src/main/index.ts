@@ -464,7 +464,8 @@ function createServices(
     returns: new SupplierReturnRepository(db, clock),
     store: storeRepository,
     audit,
-    clock
+    clock,
+    serials
   })
   const expenses = new ExpenseService({
     db,
@@ -514,7 +515,8 @@ function createServices(
     store: storeRepository,
     audit,
     printing,
-    clock
+    clock,
+    serials
   })
   const exchanges = new ExchangeService({
     db,

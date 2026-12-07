@@ -21,6 +21,7 @@ import type { AuditLog } from '../audit/auditLog'
 import { assertCan, type Actor } from '../auth/access'
 import { conflict, invalid } from '../catalog/catalogService'
 import type { Database } from '../db/database'
+import type { TrackedGoodsGuard } from '../inventory/trackedGoodsGuard'
 import type { Clock } from '../lib/clock'
 import type { StoreRepository } from '../store/storeRepository'
 import type { SupplierLedgerRepository } from './supplierLedgerRepository'
@@ -35,6 +36,8 @@ export interface SupplierReturnServiceDeps {
   store: StoreRepository
   audit: AuditLog
   clock: Clock
+  /** M25-10: devices with serial numbers do not go back to a supplier in 1.2. */
+  serials?: TrackedGoodsGuard
 }
 
 const DEFAULT_PAGE_SIZE = 50
@@ -119,6 +122,11 @@ export class SupplierReturnService {
         }
         return { row, quantityMilli: item.quantityMilli }
       })
+
+      this.deps.serials?.refuse(
+        lines.map((l) => l.row.variantId),
+        'supplier_return'
+      )
 
       const id = returns.insertNote({
         requestKey: input.requestKey,
@@ -309,6 +317,10 @@ export class SupplierReturnService {
       if (note.reversed) {
         throw new AppError('CONFLICT', `${note.creditNoteNumber} has already been reversed.`)
       }
+      this.deps.serials?.refuse(
+        returns.goodsVariantIds(note.supplierCreditNoteId),
+        'supplier_return_reversal'
+      )
       const lines = returns.listLines(note.supplierCreditNoteId)
       returns.insertReversal({
         supplierId: note.supplierId,
