@@ -2,9 +2,11 @@ import { TEST_STORE } from '@shared/test/stores'
 import { describe, expect, it, vi } from 'vitest'
 import type { ReturnInput, ReturnInputLine, SaleDetail } from '@shared/ipc/contract'
 import { quoteReturn } from '@shared/returns'
+import { OWNER } from '../auth/test/testbed'
 import { insertSale } from '../db/dev/builders'
 import { checkIntegrity } from '../db/integrity'
 import { useMigratedDb } from '../db/test/testDb'
+import { createRealIpc } from '../ipc/test/realHandlers'
 import { rejection, setUpStore, taxClassId, variant } from '../test/store'
 
 type Bed = Awaited<ReturnType<typeof setUpStore>>
@@ -361,6 +363,8 @@ describe('ReturnService (M16)', () => {
     it('adds the tax back when prices exclude tax', async () => {
       const bed = await setUpStore(getDb(), { ...TEST_STORE, pricesIncludeTax: false })
       const actor = bed.actor()
+      // This invoice is dated long before the test clock: leave the return window out of it.
+      bed.returnService.setPolicy(actor, { windowDays: null, managerCanOverride: true })
       const riceId = bed.productService.create(actor, {
         name: 'Ponni Rice 5 kg',
         categoryId: null,
@@ -592,6 +596,8 @@ describe('ReturnService (M16)', () => {
     it('takes back 60 lines at once, and the audit entry stays small', async () => {
       const w = await world()
       const actor = w.bed.actor()
+      // The invoice below is dated before the test clock: leave the return window out of it.
+      w.bed.returnService.setPolicy(actor, { windowDays: null, managerCanOverride: true })
       const variantIds = Array.from(
         { length: 60 },
         (_, n) =>
@@ -696,6 +702,173 @@ describe('ReturnService (M16)', () => {
       await w.bed.returnService.printReceipt(w.bed.actor(), { saleReturnId: made.saleReturnId })
       expect(w.bed.audit().filter((e) => e.action === 'return.reprinted')).toHaveLength(1)
       expect(w.bed.audit().some((e) => e.action === 'return.printed')).toBe(false)
+    })
+  })
+
+  describe('return policy: the window and products that cannot come back (M16-09)', () => {
+    const DAY = 86_400_000
+    const lastCreated = (w: World) => w.bed.audit().findLast((e) => e.action === 'return.created')
+    const detailsOf = (w: World) => JSON.parse(lastCreated(w)?.details ?? '{}')
+    const policy = (w: World, windowDays: number | null, managerCanOverride = true) =>
+      w.bed.returnService.setPolicy(w.bed.actor(), { windowDays, managerCanOverride })
+
+    it('counts store days from the sale: day 7 is inside a 7 day window, day 8 is not', async () => {
+      const w = await world()
+      const window = () =>
+        w.bed.returnService.findSale(w.bed.actor(), { invoiceNumber: 'INV000001' })!.window
+      expect(window()).toEqual({
+        windowDays: 7,
+        daysSinceSale: 0,
+        expired: false,
+        canOverride: true
+      })
+      w.bed.clock.time += 7 * DAY
+      expect(window()).toMatchObject({ daysSinceSale: 7, expired: false })
+      w.bed.clock.time += DAY
+      expect(window()).toMatchObject({ daysSinceSale: 8, expired: true })
+
+      // Counted on the store's calendar, not in blocks of 24 hours: a sale at 10 am
+      // is one day old at 9 am the next morning.
+      const nextMorning = w.bed.clock.time - 7 * DAY - 1 * 3_600_000
+      w.bed.clock.time = nextMorning
+      expect(window()).toMatchObject({ daysSinceSale: 1 })
+
+      policy(w, null)
+      w.bed.clock.time += 400 * DAY
+      expect(window()).toMatchObject({ windowDays: null, expired: false })
+    })
+
+    it('refuses a late return until a manager accepts it, and records that in the audit entry', async () => {
+      const w = await world()
+      w.bed.clock.time += 10 * DAY
+      const lines = [take(w, w.riceId, 1000)]
+
+      const refused = await rejection(() => refundInCash(w, lines))
+      expect(refused.code).toBe('CONFLICT')
+      expect(refused.details).toEqual([
+        {
+          path: 'acceptLate',
+          message:
+            'Invoice INV000001 was sold 10 days ago, past the 7 day return window. A manager must accept this return.'
+        }
+      ])
+      expect(w.bed.returnService.list(w.bed.actor()).total).toBe(0)
+      expect(onHand(w, w.riceId)).toBe(18_000)
+
+      const made = refundInCash(w, lines, { acceptLate: true })
+      expect(made.returnNumber).toBe('CN000001')
+      expect(detailsOf(w).lateReturn).toEqual({
+        daysSinceSale: 10,
+        windowDays: 7,
+        acceptedBy: w.bed.actor().displayName
+      })
+    })
+
+    it('leaves a return inside the window alone, even if it is marked as accepted late', async () => {
+      const w = await world()
+      refundInCash(w, [take(w, w.riceId, 1000)], { acceptLate: true })
+      expect(detailsOf(w)).not.toHaveProperty('lateReturn')
+    })
+
+    it('takes any return when there is no time limit, and none when the store says never', async () => {
+      const w = await world()
+      w.bed.clock.time += 100 * DAY
+      policy(w, null)
+      refundInCash(w, [take(w, w.riceId, 1000)])
+      expect(detailsOf(w)).not.toHaveProperty('lateReturn')
+
+      policy(w, 30, false)
+      const refused = await rejection(() =>
+        refundInCash(w, [take(w, w.riceId, 1000)], { acceptLate: true })
+      )
+      expect(refused.code).toBe('CONFLICT')
+      expect(refused.details).toEqual([
+        {
+          path: 'saleId',
+          message:
+            "Invoice INV000001 was sold 100 days ago. This store takes returns for 30 days after a sale, and doesn't accept later ones."
+        }
+      ])
+      expect(w.bed.returnService.list(w.bed.actor()).total).toBe(1)
+    })
+
+    it('has a cashier ask a manager, who then accepts the late return and is recorded', async () => {
+      const w = await world()
+      const owner = w.bed.actor()
+      w.bed.clock.time += 9 * DAY
+      const ipc = createRealIpc(w.bed)
+      await w.bed.signInAs('cashier')
+      const request = input(
+        w,
+        [take(w, w.riceId, 1000)],
+        [{ paymentMethodId: w.cashId, amountMinor: dueFor(w, [take(w, w.riceId, 1000)]) }],
+        { acceptLate: true }
+      )
+      expect(await ipc.send('returns:create', request)).toMatchObject({
+        ok: false,
+        error: { code: 'FORBIDDEN', details: { permission: 'return.create', overridable: true } }
+      })
+      const approval = await ipc.invoke('auth:approve-override', {
+        permission: 'return.create',
+        username: OWNER.username,
+        password: OWNER.password
+      })
+      expect(
+        await ipc.invoke('returns:create', { ...request, overrideId: approval.overrideId })
+      ).toMatchObject({ returnNumber: 'CN000001' })
+      expect(lastCreated(w)?.approved_by_user_id).toBe(owner.userId)
+      expect(detailsOf(w).lateReturn).toMatchObject({
+        daysSinceSale: 9,
+        acceptedBy: owner.displayName
+      })
+    })
+
+    it('never takes back a product marked as not returnable, whatever the window says', async () => {
+      const w = await world()
+      const rice = w.bed.productService.list(w.bed.actor(), {}).items.find((i) => i.sku === 'RICE')!
+      const detail = w.bed.productService.get(w.bed.actor(), { productId: rice.productId })
+      w.bed.productService.update(w.bed.actor(), {
+        productId: detail.productId,
+        name: detail.name,
+        categoryId: detail.categoryId,
+        taxClassId: detail.taxClassId,
+        hsnCode: detail.hsnCode,
+        tracksInventory: detail.tracksInventory,
+        returnable: false
+      })
+
+      const found = w.bed.returnService.findSale(w.bed.actor(), { invoiceNumber: 'INV000001' })!
+      expect(found.lines.map((l) => [l.description, l.returnable])).toEqual([
+        ['Ponni Rice 5 kg', false],
+        ['Gingelly Oil 1 L', true]
+      ])
+
+      // The rice is refused, and the oil in the same request is not taken either.
+      const lines = [take(w, w.oilId, 1000), take(w, w.riceId, 1000)]
+      const refused = await rejection(() => refundInCash(w, lines, { acceptLate: true }))
+      expect(refused.code).toBe('VALIDATION_FAILED')
+      expect(refused.details).toEqual([
+        { path: 'lines.1.saleItemId', message: 'Ponni Rice 5 kg is marked as not returnable.' }
+      ])
+      expect(w.bed.returnService.list(w.bed.actor()).total).toBe(0)
+      expect(onHand(w, w.oilId)).toBe(14_000)
+
+      // The other product on the invoice can still come back.
+      refundInCash(w, [take(w, w.oilId, 1000)])
+      expect(w.bed.returnService.list(w.bed.actor()).total).toBe(1)
+    })
+
+    it('saves nothing when the audit entry cannot be written for a late return', async () => {
+      const w = await world()
+      w.bed.clock.time += 10 * DAY
+      vi.spyOn(w.bed.auditLog, 'change').mockImplementationOnce(() => {
+        throw new Error('disk full')
+      })
+      expect(() => refundInCash(w, [take(w, w.riceId, 1000)], { acceptLate: true })).toThrow(
+        'disk full'
+      )
+      expect(w.bed.returnService.list(w.bed.actor()).total).toBe(0)
+      expect(onHand(w, w.riceId)).toBe(18_000)
     })
   })
 })

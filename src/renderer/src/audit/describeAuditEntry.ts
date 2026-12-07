@@ -301,7 +301,8 @@ export function describeAuditEntry(entry: AuditLogEntry): string {
             .map((r) => `${text(r.method)} ${text(r.amount)}`)
             .join(', ')
         : ''
-      return `${text(d['returnNumber'])} · invoice ${text(d['invoiceNumber'])} · ${itemCount(d)} · refunded ${refunds || text(d['refundDue'])}${d['reason'] ? ` — ${text(d['reason'])}` : ''}`
+      const late = d['lateReturn'] as { daysSinceSale?: unknown; acceptedBy?: unknown } | undefined
+      return `${text(d['returnNumber'])} · invoice ${text(d['invoiceNumber'])} · ${itemCount(d)} · refunded ${refunds || text(d['refundDue'])}${late ? ` · late (${text(late.daysSinceSale)} days), accepted by ${text(late.acceptedBy)}` : ''}${d['reason'] ? ` — ${text(d['reason'])}` : ''}`
     }
     case 'return.printed':
     case 'return.reprinted':

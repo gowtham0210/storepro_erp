@@ -27,6 +27,7 @@ interface LineRow {
   sku: string
   unit_code: string
   allows_fraction: number
+  returnable: number
   quantity_milli: number
   unit_price_minor: number
   net_minor: number
@@ -72,12 +73,13 @@ export class ReturnRepository extends Repository {
   loadFacts(saleId: number): (ReturnableItemFacts & { line: ReturnableLine })[] {
     const lines = this.db.all<LineRow>(
       `SELECT si.sale_item_id, si.line_number, si.variant_id, si.description, v.sku, si.unit_code,
-              u.allows_fraction, si.quantity_milli, si.unit_price_minor, a.net_minor,
+              u.allows_fraction, p.returnable, si.quantity_milli, si.unit_price_minor, a.net_minor,
               (SELECT coalesce(sum(ri.quantity_milli), 0) FROM sale_return_items ri
                WHERE ri.sale_item_id = si.sale_item_id) AS returned_milli
        FROM sale_items si
        JOIN v_sale_item_amounts a ON a.sale_item_id = si.sale_item_id
        JOIN product_variants v ON v.variant_id = si.variant_id
+       JOIN products p ON p.product_id = v.product_id
        JOIN units u ON u.unit_code = si.unit_code
        WHERE si.sale_id = ?
        ORDER BY si.line_number`,
@@ -106,6 +108,7 @@ export class ReturnRepository extends Repository {
           sku: row.sku,
           unitCode: row.unit_code,
           allowsFraction: row.allows_fraction === 1,
+          returnable: row.returnable === 1,
           soldMilli: row.quantity_milli,
           returnedMilli: row.returned_milli,
           returnableMilli: Math.max(0, row.quantity_milli - row.returned_milli),
@@ -117,7 +120,8 @@ export class ReturnRepository extends Repository {
     })
   }
 
-  getReturnableSale(saleId: number): ReturnableSale | null {
+  /** The invoice and what can still come back. The return window is added by the service. */
+  getReturnableSale(saleId: number): Omit<ReturnableSale, 'window'> | null {
     const sale = this.db.get<{
       sale_id: number
       invoice_number: string

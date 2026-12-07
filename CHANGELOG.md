@@ -82,7 +82,10 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
   **Customers**. Remove it with a reason to correct it.
 - Return policy settings (`M16-08`): **Settings → Returns** holds the return window (7 days to
   start) and whether a manager can approve a return after it. A product can be marked **Cannot be
-  returned**. The rules are applied to returns in the next task.
+  returned**.
+- Return policy enforced (`M16-09`): a return after the window needs a manager to accept it (or is
+  refused if the store never takes late returns), and the audit entry says so. A product marked
+  **Cannot be returned** is never taken back. The return screen shows both.
 
 ### Changed
 

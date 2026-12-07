@@ -20,6 +20,7 @@ const INVOICE: ReturnableSale = {
   customerName: 'Meena Sundar',
   pricesIncludeTax: true,
   isVoided: false,
+  window: { windowDays: 7, daysSinceSale: 1, expired: false, canOverride: true },
   onAccountOwedMinor: 0,
   lines: [
     {
@@ -30,6 +31,7 @@ const INVOICE: ReturnableSale = {
       sku: 'RICE-5KG',
       unitCode: 'pcs',
       allowsFraction: false,
+      returnable: true,
       soldMilli: 2000,
       returnedMilli: 0,
       returnableMilli: 2000,
@@ -45,6 +47,7 @@ const INVOICE: ReturnableSale = {
       sku: 'SUGAR',
       unitCode: 'kg',
       allowsFraction: true,
+      returnable: true,
       soldMilli: 2500,
       returnedMilli: 500,
       returnableMilli: 2000,
@@ -597,5 +600,86 @@ describe('Return policy settings (M16-08)', () => {
         { windowDays: null, managerCanOverride: true }
       ])
     )
+  })
+})
+
+describe('Return policy on the return screen (M16-09)', () => {
+  const LATE: ReturnableSale = {
+    ...INVOICE,
+    window: { windowDays: 7, daysSinceSale: 12, expired: true, canOverride: true }
+  }
+
+  it('asks for a manager to accept a return after the window, and sends that with it', async () => {
+    const user = userEvent.setup()
+    serveInvoice(LATE)
+    fakeBackend.on('returns:create', (input) => detailOf(input))
+    fakeBackend.on('returns:get', () =>
+      detailOf({
+        saleId: 101,
+        reason: null,
+        lines: [{ saleItemId: 1, quantityMilli: 1000, disposition: 'restock' }],
+        refunds: [{ paymentMethodId: 1, amountMinor: 32_000 }]
+      })
+    )
+    renderApp('/sales')
+
+    const dialog = await openNewReturn(user)
+    await findInvoice(user, dialog)
+    expect(await within(dialog).findByText('This invoice is past the return window')).toBeTruthy()
+    expect(
+      within(dialog).getByText(/sold 12 days ago and returns are taken for 7 days/)
+    ).toBeTruthy()
+    expect((await axe.run(dialog)).violations).toEqual([])
+
+    await user.type(within(dialog).getByLabelText('Quantity of Ponni Rice 5 kg to return'), '1')
+    await user.click(within(dialog).getByRole('button', { name: 'Record return and refund' }))
+    expect(
+      await within(dialog).findByText(/Tick “Accept this return after the return window”/)
+    ).toBeTruthy()
+    expect(fakeBackend.callsTo('returns:create')).toHaveLength(0)
+
+    await user.click(within(dialog).getByLabelText('Accept this return after the return window'))
+    await user.click(within(dialog).getByRole('button', { name: 'Record return and refund' }))
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('returns:create')).toEqual([
+        expect.objectContaining({ saleId: 101, acceptLate: true })
+      ])
+    )
+  })
+
+  it('does not offer a late return at all when the store never accepts one', async () => {
+    const user = userEvent.setup()
+    serveInvoice({ ...LATE, window: { ...LATE.window, canOverride: false } })
+    renderApp('/sales')
+
+    const dialog = await openNewReturn(user)
+    await findInvoice(user, dialog)
+    expect(await within(dialog).findByText(/does not accept later ones/)).toBeTruthy()
+    expect(within(dialog).queryByLabelText('Accept this return after the return window')).toBeNull()
+    expect(within(dialog).queryByRole('button', { name: 'Record return and refund' })).toBeNull()
+  })
+
+  it('shows a product that cannot be returned and does not let it be entered', async () => {
+    const user = userEvent.setup()
+    serveInvoice({
+      ...INVOICE,
+      lines: INVOICE.lines.map((line) =>
+        line.saleItemId === 1 ? { ...line, returnable: false } : line
+      )
+    })
+    renderApp('/sales')
+
+    const dialog = await openNewReturn(user)
+    await findInvoice(user, dialog)
+    expect(await within(dialog).findByText('Cannot be returned')).toBeTruthy()
+    expect(
+      (within(dialog).getByLabelText('Quantity of Ponni Rice 5 kg to return') as HTMLInputElement)
+        .disabled
+    ).toBe(true)
+    expect(
+      (within(dialog).getByLabelText('Quantity of Loose Sugar to return') as HTMLInputElement)
+        .disabled
+    ).toBe(false)
+    expect(within(dialog).queryByText('This invoice is past the return window')).toBeNull()
   })
 })

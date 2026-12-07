@@ -17,6 +17,7 @@ import { renderReceiptHtml } from '@shared/receipt'
 import {
   quoteReturn,
   RETURN_DISPOSITION_LABELS,
+  returnWindowStatus,
   ReturnError,
   type ReturnLineRequest
 } from '@shared/returns'
@@ -98,7 +99,9 @@ export class ReturnService {
   findSale(actor: Actor, { invoiceNumber }: { invoiceNumber: string }): ReturnableSale | null {
     assertCan(actor, 'sale.view')
     const saleId = this.deps.returns.findSaleId(invoiceNumber)
-    return saleId === null ? null : this.deps.returns.getReturnableSale(saleId)
+    if (saleId === null) return null
+    const sale = this.deps.returns.getReturnableSale(saleId)
+    return sale ? { ...sale, window: this.windowOf(sale.completedAt) } : null
   }
 
   list(actor: Actor, filter: ReturnListFilter = {}): ReturnListPage {
@@ -125,6 +128,24 @@ export class ReturnService {
         )
       }
 
+      // M16-09: the return window. Past it, a manager must accept the return, if the store allows that.
+      const window = this.windowOf(sale.completedAt)
+      if (window.expired) {
+        const ago = `${window.daysSinceSale} days ago`
+        if (!window.canOverride) {
+          throw conflict(
+            'saleId',
+            `Invoice ${sale.invoiceNumber} was sold ${ago}. This store takes returns for ${window.windowDays} days after a sale, and doesn't accept later ones.`
+          )
+        }
+        if (!input.acceptLate) {
+          throw conflict(
+            'acceptLate',
+            `Invoice ${sale.invoiceNumber} was sold ${ago}, past the ${window.windowDays} day return window. A manager must accept this return.`
+          )
+        }
+      }
+
       // One line per item and disposition: the same choice made twice is added together.
       const merged = new Map<string, ReturnLineRequest>()
       for (const line of input.lines) {
@@ -140,6 +161,13 @@ export class ReturnService {
       const facts = returns.loadFacts(input.saleId)
       requested.forEach((line, index) => {
         const item = facts.find((f) => f.saleItemId === line.saleItemId)
+        // M16-08/09: a product marked as not returnable is never taken back, whatever the window.
+        if (item && !item.line.returnable) {
+          throw invalid(
+            `lines.${index}.saleItemId`,
+            `${item.line.description} is marked as not returnable.`
+          )
+        }
         if (item && !item.line.allowsFraction && line.quantityMilli % QUANTITY_SCALE !== 0) {
           throw invalid(
             `lines.${index}.quantityMilli`,
@@ -239,7 +267,16 @@ export class ReturnService {
             amount: money(refund.amountMinor),
             ...(refund.reference ? { reference: refund.reference } : {})
           })),
-          ...(saved.reason ? { reason: saved.reason } : {})
+          ...(saved.reason ? { reason: saved.reason } : {}),
+          ...(window.expired
+            ? {
+                lateReturn: {
+                  daysSinceSale: window.daysSinceSale,
+                  windowDays: window.windowDays,
+                  acceptedBy: actor.override?.approvedBy.displayName ?? actor.displayName
+                }
+              }
+            : {})
         }
       })
       return created
@@ -318,6 +355,17 @@ export class ReturnService {
       isReprint
     })
     return { ret, doc, config }
+  }
+
+  private windowOf(soldAt: number) {
+    const policy = this.deps.policy.get()
+    return returnWindowStatus({
+      soldAt,
+      now: this.deps.clock.now(),
+      timeZone: this.deps.store.get()?.timeZone ?? 'Asia/Kolkata',
+      windowDays: policy.windowDays,
+      managerCanOverride: policy.managerCanOverride
+    })
   }
 
   private readablePolicy(policy: ReturnPolicy): Record<string, string> {

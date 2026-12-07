@@ -15,7 +15,7 @@
 import type { ModuleCode } from '../modules'
 import type { PaymentKind } from '../payments'
 import type { Discount, TaxAmount, TaxRegime, TaxSummaryRow } from '../pricing'
-import type { ReturnDisposition, ReturnTaxShare } from '../returns'
+import type { ReturnDisposition, ReturnTaxShare, ReturnWindowStatus } from '../returns'
 import type { PermissionCode } from '../permissions'
 import type { IpcResult } from './errors'
 
@@ -1673,6 +1673,8 @@ export interface ReturnableLine {
   sku: string
   unitCode: string
   allowsFraction: boolean
+  /** M16-08: false when the product is marked as one that can't be returned. */
+  returnable: boolean
   soldMilli: number
   returnedMilli: number
   returnableMilli: number
@@ -1699,6 +1701,8 @@ export interface ReturnableSale {
   pricesIncludeTax: boolean
   /** A voided invoice can't be returned. */
   isVoided: boolean
+  /** M16-09: how old the invoice is against the store's return window. */
+  window: ReturnWindowStatus
   lines: ReturnableLine[]
   /**
    * M17-12: what is still owed on this invoice's account part. A return
@@ -1735,6 +1739,12 @@ export interface ReturnInput {
   lines: ReturnInputLine[]
   /** How the refund is paid. Must add up to exactly what is due. */
   refunds: ReturnRefundInput[]
+  /**
+   * M16-09: set to take a return after the return window. Needed when the
+   * invoice is past it; a manager must be the one accepting (their own sign-in
+   * or approval of a cashier's request).
+   */
+  acceptLate?: boolean | undefined
   /** A manager's approval, when the cashier's role can't take returns. */
   overrideId?: string | undefined
 }

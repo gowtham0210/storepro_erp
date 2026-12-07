@@ -290,6 +290,28 @@ describe('audit descriptions for purchases, expenses, customers and returns (M15
       'CN000001 · invoice INV000001 · 2 items · refunded Cash ₹200.00, UPI ₹120.00 — Torn bag'
     ],
     [
+      'return.created',
+      {
+        returnNumber: 'CN000002',
+        invoiceNumber: 'INV000001',
+        items: [{}],
+        refundDue: '₹320.00',
+        refunds: [{ method: 'Cash', amount: '₹320.00' }],
+        lateReturn: { daysSinceSale: 12, windowDays: 7, acceptedBy: 'Ravi Kumar' }
+      },
+      'CN000002 · invoice INV000001 · 1 item · refunded Cash ₹320.00 · late (12 days), accepted by Ravi Kumar'
+    ],
+    [
+      'returns.policy_updated',
+      {
+        changes: {
+          returnWindow: { from: '7 days', to: 'no limit' },
+          managerCanOverride: { from: 'yes', to: 'no' }
+        }
+      },
+      'return window from 7 days to no limit; a manager can approve late returns from yes to no'
+    ],
+    [
       'goods_receipt.posted',
       {
         receiptNumber: 'GRN000006',

@@ -91,6 +91,8 @@ export function NewReturnDialog({
   const [error, setError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
+  // M16-09: ticked to take a return after the return window.
+  const [acceptLate, setAcceptLate] = useState(false)
 
   const find = async (text: string): Promise<void> => {
     const invoiceNumber = text.trim()
@@ -116,6 +118,7 @@ export function NewReturnDialog({
         }))
       )
       setRefunds(null)
+      setAcceptLate(false)
       setError(null)
     } catch (failure) {
       setLookupError(describeError(failure).message)
@@ -246,6 +249,12 @@ export function NewReturnDialog({
       )
       return
     }
+    if (sale.window.expired && !acceptLate) {
+      setError(
+        'This invoice is past the return window. Tick “Accept this return after the return window” to go on.'
+      )
+      return
+    }
     if (parsedRefunds.some((r) => 'invalid' in r)) {
       setFieldErrors({ refunds: 'Enter each refund as an amount, like 120.50' })
       return
@@ -276,6 +285,7 @@ export function NewReturnDialog({
               reference: row.reference.trim() === '' ? null : row.reference.trim()
             }))
           ],
+          ...(sale.window.expired && acceptLate ? { acceptLate: true } : {}),
           ...(overrideId === undefined ? {} : { overrideId })
         })
       )
@@ -291,6 +301,9 @@ export function NewReturnDialog({
       setSaving(false)
     }
   }
+
+  // M16-09: past the window and the store doesn't take late returns at all.
+  const neverAcceptsLate = Boolean(sale && sale.window.expired && !sale.window.canOverride)
 
   const creditFor = (row: ReturnRow): number | null => {
     const index = analysis.requestRows.findIndex((r) => r.key === row.key)
@@ -308,7 +321,7 @@ export function NewReturnDialog({
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
-          {sale && !sale.isVoided && (
+          {sale && !sale.isVoided && !neverAcceptsLate && (
             <Button
               variant="primary"
               loading={saving}
@@ -370,6 +383,30 @@ export function NewReturnDialog({
               <Alert tone="info" title="Everything on this invoice has already been returned" />
             ) : (
               <>
+                {sale.window.expired &&
+                  (sale.window.canOverride ? (
+                    <Alert tone="warning" title="This invoice is past the return window">
+                      <p>
+                        It was sold {sale.window.daysSinceSale} days ago and returns are taken for{' '}
+                        {sale.window.windowDays} days. A manager must accept a late return; a
+                        cashier is asked for a manager’s approval when saving.
+                      </p>
+                      <label className="mt-2 flex items-center gap-2 font-medium">
+                        <input
+                          type="checkbox"
+                          className="size-4"
+                          checked={acceptLate}
+                          onChange={(event) => setAcceptLate(event.target.checked)}
+                        />
+                        Accept this return after the return window
+                      </label>
+                    </Alert>
+                  ) : (
+                    <Alert tone="danger" title="This invoice is past the return window">
+                      It was sold {sale.window.daysSinceSale} days ago. This store takes returns for{' '}
+                      {sale.window.windowDays} days after a sale and does not accept later ones.
+                    </Alert>
+                  ))}
                 {error && <Alert tone="danger">{error}</Alert>}
                 <div className="space-y-3">
                   {rows.map((row, index) => {
@@ -385,7 +422,10 @@ export function NewReturnDialog({
                       >
                         <div className="flex flex-wrap items-start justify-between gap-2">
                           <div>
-                            <div className="font-medium">{line.description}</div>
+                            <div className="flex items-center gap-2 font-medium">
+                              {line.description}
+                              {!line.returnable && <Badge tone="danger">Cannot be returned</Badge>}
+                            </div>
                             <div className="text-sm text-fg-muted">
                               Sold {formatQuantity(line.soldMilli)} {line.unitCode}
                               {line.returnedMilli > 0 &&
@@ -437,7 +477,7 @@ export function NewReturnDialog({
                           <Field label={`Quantity returned (${line.unitCode})`} error={message}>
                             <NumberInput
                               value={row.quantityText}
-                              disabled={line.returnableMilli === 0}
+                              disabled={line.returnableMilli === 0 || !line.returnable}
                               onValueChange={(value) => updateRow(row.key, { quantityText: value })}
                               decimals={line.allowsFraction ? 3 : 0}
                               inputMode="decimal"

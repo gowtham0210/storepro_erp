@@ -42,6 +42,7 @@ export const returnInputSchema = z.object({
     .min(1, 'Choose at least one item to return')
     .max(200, 'At most 200 lines fit on one return'),
   refunds: z.array(returnRefundSchema).max(6, 'At most 6 refund methods'),
+  acceptLate: z.boolean().optional(),
   overrideId
 })
 

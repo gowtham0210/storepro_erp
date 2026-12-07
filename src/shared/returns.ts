@@ -19,6 +19,7 @@
  * The sale's bill-level round-off is not refunded.
  */
 import { divideRounded } from './money'
+import { businessDateOf } from './storeTime'
 
 export const RETURN_DISPOSITIONS = ['restock', 'quarantine', 'write_off'] as const
 export type ReturnDisposition = (typeof RETURN_DISPOSITIONS)[number]
@@ -149,4 +150,43 @@ export function checkRefunds(
 ): { allocatedMinor: number; remainingMinor: number } {
   const allocatedMinor = refunds.reduce((sum, refund) => sum + refund.amountMinor, 0)
   return { allocatedMinor, remainingMinor: refundDueMinor - allocatedMinor }
+}
+
+/** Where an invoice stands against the store's return window (M16-09). */
+export interface ReturnWindowStatus {
+  /** Days the store accepts returns after a sale; null for no time limit. */
+  windowDays: number | null
+  /** Whole days from the sale's date to today, by the store's calendar. 0 on the day of sale. */
+  daysSinceSale: number
+  /** More days have passed than the window allows. */
+  expired: boolean
+  /** Whether a manager may still accept a return after the window. */
+  canOverride: boolean
+}
+
+const MS_PER_DAY = 86_400_000
+
+/**
+ * Whether an invoice is still inside the return window. Days are counted on
+ * the store's calendar, not in 24 hour blocks: a sale at 11 pm is one day old
+ * at midnight. A return on the Nth day after the sale is still inside an
+ * N day window. The same function drives the return screen and the service,
+ * so they cannot disagree.
+ */
+export function returnWindowStatus(args: {
+  soldAt: number
+  now: number
+  timeZone: string
+  windowDays: number | null
+  managerCanOverride: boolean
+}): ReturnWindowStatus {
+  const sold = Date.parse(`${businessDateOf(args.soldAt, args.timeZone)}T00:00:00Z`)
+  const today = Date.parse(`${businessDateOf(args.now, args.timeZone)}T00:00:00Z`)
+  const daysSinceSale = Math.max(0, Math.round((today - sold) / MS_PER_DAY))
+  return {
+    windowDays: args.windowDays,
+    daysSinceSale,
+    expired: args.windowDays !== null && daysSinceSale > args.windowDays,
+    canOverride: args.managerCanOverride
+  }
 }

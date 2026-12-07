@@ -113,7 +113,7 @@ and the credit, the refund due, how it was refunded, the reason), `return.printe
 ## 8. Not done yet
 
 - **Exchanges** (a return and a new sale in one step): take the return, then bill the new item.
-- **A return window or policy** (for example, no returns after 30 days).
+- **Return policy settings beyond the window** (no-invoice limits are `M16-12`).
 - **Returns without an invoice.**
 - **Refund to store credit** (customer credit is P1).
 - **Returns reports** (M19).
@@ -151,5 +151,28 @@ with what it was before. Channels: `returns:get-policy`, `returns:set-policy`.
 on the product (`products.returnable`, migration `0011`); every existing product stays returnable. A
 change is audited with the product's other changes ("can be returned").
 
-These settings only record the policy. The return screen and `ReturnService` start to enforce them
-in `M16-09`.
+## 11. The policy is enforced (M16-09)
+
+`ReturnService.create` checks the policy inside the same transaction that saves the return, and the
+return screen shows the same facts, so they cannot disagree. The window is worked out by one pure
+function, `returnWindowStatus` in `src/shared/returns.ts`.
+
+- **Days are counted on the store's calendar.** A sale on the 1st is 0 days old on the 1st and 7
+  days old on the 8th. With a 7 day window, a return on the 8th is inside it and one on the 9th is
+  late. The time of day doesn't matter.
+- **Inside the window:** nothing changes.
+- **Past the window, when a manager may approve:** the return screen warns, with the invoice's age,
+  and has a box **Accept this return after the return window** (the request carries
+  `acceptLate`). Without it the service refuses with `acceptLate` as the field. Taking a return
+  already needs `return.create`, which only managers and administrators hold, so a cashier asks a
+  manager to approve as for every return, and the manager's approval covers the late return too.
+  The audit entry `return.created` gains `lateReturn` (days since the sale, the window, and who
+  accepted it), and its approver is recorded as before.
+- **Past the window, when the store never accepts late returns:** refused, with no way round it
+  (`saleId` is the field named in the error). The screen hides **Record return and refund**.
+- **A product marked "Cannot be returned"** is never taken back, inside the window or not, and
+  accepting a late return doesn't change that. The return screen shows it with a **Cannot be
+  returned** badge and doesn't let a quantity be entered. The service refuses the whole request, so
+  nothing from it is saved. The flag read is the product's current one, not the one on the day of
+  sale.
+- A return already saved is never re-checked: changing the policy affects only new returns.
