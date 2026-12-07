@@ -308,6 +308,7 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
   'serials:tracked-variants': [{ variantIds: [1] }],
   'serials:enable-tracking': [{ productId: 1, warrantyMonths: 0, lines: [] }],
   'serials:find-for-sale': [{ text: 'SN-1' }],
+  'serials:correct': [{ serialUnitId: 1, serialPrimary: 'SN-1', reason: 'Typing mistake' }],
   'serials:import-preview': [{ csv: 'sku,serial_primary' }],
   'serials:import-commit': [{ csv: 'sku,serial_primary' }],
   'serials:set-tracking': [{ productId: 1, tracksSerials: true, warrantyMonths: 12 }],

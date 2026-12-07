@@ -1,4 +1,6 @@
 import type {
+  CorrectedSerial,
+  CorrectSerialInput,
   HeldBillSerial,
   ReceiptSerialsInput,
   SaleSerialMatch,
@@ -593,6 +595,101 @@ export class SerialService {
       })
     }
     return { count: sold.length }
+  }
+
+  /**
+   * M25-09: fix a mistyped serial number, or give a placeholder device its real one. The
+   * device keeps its id, history and sale link. A `SERIAL_CORRECTED` entry is added with both
+   * new values, and the old values stay in the history. Needs `serial.edit` (a cashier asks a
+   * manager) and a reason, except for a placeholder, which is recorded as a `backfill`.
+   * The new values are checked as when a device comes in: spelling, uniqueness, and the IMEI
+   * check digit as a warning that needs a confirmation.
+   */
+  correctSerial(actor: Actor, input: CorrectSerialInput): CorrectedSerial {
+    const { db, serials, modules, audit } = this.deps
+    if (!can(actor, 'serial.edit')) throw forbidden('serial.edit', true)
+    modules.assertEnabled('electronics')
+    return db.transaction(() => {
+      const device = this.require(input.serialUnitId)
+      const typedReason = input.reason?.trim() ?? ''
+      if (!device.isPlaceholder && typedReason === '') {
+        throw invalid('reason', 'Give a reason for the correction')
+      }
+      const reason = device.isPlaceholder
+        ? typedReason === ''
+          ? 'backfill'
+          : `backfill: ${typedReason}`
+        : typedReason
+
+      const checked = checkIdentifiers(input.serialPrimary, input.serialSecondary ?? null)
+      if (!checked.ok) throw invalid(checked.field, checked.message)
+      if (
+        checked.serialPrimary === device.serialPrimary &&
+        checked.serialSecondary === device.serialSecondary
+      ) {
+        throw invalid('serialPrimary', 'The serial number is the same as it is now')
+      }
+      for (const [field, value] of [
+        ['serialPrimary', checked.serialPrimary],
+        ['serialSecondary', checked.serialSecondary]
+      ] as const) {
+        if (value === null) continue
+        const holder = serials.findHolder(
+          value,
+          isImeiShaped(value) ? { imei: true } : { imei: false, productId: device.productId },
+          device.serialUnitId
+        )
+        if (holder) {
+          throw invalid(field, `${value} is already in StorePro: ${describeHolder(holder)}`)
+        }
+      }
+      if (checked.warnings.length > 0 && !input.confirmImeiWarnings) {
+        const details: SerialWarningDetails = {
+          requiresConfirmation: true,
+          warnings: checked.warnings
+        }
+        throw new AppError(
+          'CONFLICT',
+          `${checked.warnings.join('. ')}. Check the number, or confirm to keep it.`,
+          details
+        )
+      }
+
+      serials.insertEvent({
+        serialUnitId: device.serialUnitId,
+        eventType: 'SERIAL_CORRECTED',
+        byUserId: actor.userId,
+        approvedByUserId: actor.override?.approvedBy.userId ?? null,
+        newSerialPrimary: checked.serialPrimary,
+        newSerialSecondary: checked.serialSecondary,
+        reason
+      })
+      if (checked.warnings.length > 0) {
+        audit.change({
+          action: 'serial.imei_warning_confirmed',
+          actor,
+          details: { product: device.productName, warnings: checked.warnings }
+        })
+      }
+      audit.change({
+        action: 'serial.corrected',
+        actor,
+        entity: { type: 'serial_unit', id: device.serialUnitId },
+        details: {
+          product: device.productName,
+          from: { serialPrimary: device.serialPrimary, serialSecondary: device.serialSecondary },
+          to: { serialPrimary: checked.serialPrimary, serialSecondary: checked.serialSecondary },
+          reason,
+          backfill: device.isPlaceholder
+        }
+      })
+      return {
+        serialUnitId: device.serialUnitId,
+        serialPrimary: checked.serialPrimary,
+        serialSecondary: checked.serialSecondary,
+        wasPlaceholder: device.isPlaceholder
+      }
+    })
   }
 
   /**

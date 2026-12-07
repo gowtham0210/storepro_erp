@@ -57,6 +57,13 @@ warranty and device-return screens come in the next phases.
   never changes a device already sold. A voided sale still prints its devices, with the voided
   banner. Nothing changes for plain goods or when Electronics is off. There is no separate A4
   invoice in StorePro yet; when one is added it must read the same `serials` on each sale line.
+- Correcting a serial number (`M25-09`): a mistyped serial or IMEI is corrected with a reason, by
+  someone with `serial.edit` (a cashier asks a manager, and the approver is saved). The device keeps
+  its id, history and sale link; the correction is a new history entry, the old values stay, and the
+  invoice and lookups show the new number. The new number is checked as when a device comes in (no
+  clash with another device, the IMEI check digit asks for a confirmation). Giving a device with a
+  `PENDING-SERIAL-` number its real serial is the same step, recorded as a `backfill` and needing no
+  reason. Audited as `serial.corrected`. The screen for it comes with the warranty lookup (`M25-11`).
 - The Electronics module is now available (`R12-06`): an administrator can switch it on in
   **Settings → Modules**. Switching it off hides it and never deletes data.
 

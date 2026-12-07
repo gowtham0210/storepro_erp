@@ -71,3 +71,12 @@ export const serialImportSchema = z.object({
 
 /** M25-06: a serial or IMEI typed or scanned on the bill. */
 export const findForSaleSchema = z.object({ text: z.string().min(1).max(200) })
+
+/** M25-09: correct a serial number. */
+export const correctSerialSchema = z.object({
+  serialUnitId: id,
+  serialPrimary: z.string().min(1).max(100),
+  serialSecondary: z.string().max(100).nullish(),
+  reason: z.string().max(300).optional(),
+  confirmImeiWarnings: z.boolean().optional()
+})

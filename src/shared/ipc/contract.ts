@@ -1483,6 +1483,26 @@ export interface EnableSerialTrackingInput {
   confirmImeiWarnings?: boolean | undefined
 }
 
+/** M25-09: fix a mistyped serial number, or give a placeholder device its real one. */
+export interface CorrectSerialInput {
+  serialUnitId: number
+  serialPrimary: string
+  /** The second IMEI. Leave out or null to have none: it replaces the old one. */
+  serialSecondary?: string | null | undefined
+  /** Why. Not needed to fill in a placeholder (it is recorded as a backfill). */
+  reason?: string | undefined
+  /** The person has seen the IMEI check-digit warning and wants to keep the number. */
+  confirmImeiWarnings?: boolean | undefined
+}
+
+export interface CorrectedSerial {
+  serialUnitId: number
+  serialPrimary: string
+  serialSecondary: string | null
+  /** True when the device had a PENDING-SERIAL number and now has its real one. */
+  wasPlaceholder: boolean
+}
+
 export interface SerialImportInput {
   /** The text of the CSV file. */
   csv: string
@@ -3494,6 +3514,7 @@ export interface IpcContract {
   'serials:tracked-variants': { input: { variantIds: number[] }; output: number[] }
   'serials:enable-tracking': { input: EnableSerialTrackingInput; output: SerialSettings }
   'serials:find-for-sale': { input: { text: string }; output: SaleSerialMatch[] }
+  'serials:correct': { input: CorrectSerialInput; output: CorrectedSerial }
   'serials:import-preview': { input: SerialImportInput; output: SerialImportPreview }
   'serials:import-commit': { input: SerialImportInput; output: SerialImportResult }
 }
@@ -3721,6 +3742,7 @@ const channelRegistry: Record<IpcChannel, true> = {
   'serials:tracked-variants': true,
   'serials:enable-tracking': true,
   'serials:find-for-sale': true,
+  'serials:correct': true,
   'serials:import-preview': true,
   'serials:import-commit': true
 }

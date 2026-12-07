@@ -525,6 +525,20 @@ describe('Selling devices (M25-06, M25-07)', () => {
       ).toHaveLength(2)
     })
 
+    it('shows a corrected serial number on the invoice, and finds the device by the new one', () => {
+      const sale = sell([{ variantId: phone, quantity: 1, serials: ['SN-001'] }])
+      bed.serialService.correctSerial(bed.actor(), {
+        serialUnitId: unitId('SN-001'),
+        serialPrimary: 'SN-0010',
+        reason: 'Typing mistake'
+      })
+      const line = bed.salesService.get(bed.actor(), sale.saleId).lines[0]!
+      expect(line.serials?.[0]?.serialPrimary).toBe('SN-0010')
+      expect(statusOf('SN-0010')).toBe('SOLD')
+      expect(statusOf('SN-001')).toBeUndefined()
+      expect(parity()).toEqual([])
+    })
+
     it('keeps the months of the sale when the product warranty changes later', () => {
       const sale = sell([{ variantId: phone, quantity: 1, serials: ['SN-001'] }])
       const productId = bed.serialService.find(bed.actor(), 'SN-001')[0]!.productId

@@ -6,7 +6,7 @@ Release 1.2). It records the decisions of tasks `R12-01`, `R12-02` and `R12-04`.
 returning a device (`R12-03`) are in [`returns.md`](returns.md) §16.
 
 **Status (2026-12-07): the tables, views and triggers are built (`M25-01`, migration
-`0022_electronics_serials.sql`); the serial service, the product switch, receiving, stock adjustments and counts, the Enable serial tracking flow and the CSV import use them (`M25-02` to `M25-05`). Billing, selling and voiding use them too (`M25-06`, `M25-07`), and the receipt and invoice screen print them (`M25-08`). Returns do not yet.** The definitions below are the
+`0022_electronics_serials.sql`); the serial service, the product switch, receiving, stock adjustments and counts, the Enable serial tracking flow and the CSV import use them (`M25-02` to `M25-05`). Billing, selling and voiding use them too (`M25-06`, `M25-07`), the receipt and invoice screen print them (`M25-08`), and a serial can be corrected (`M25-09`, service only). Returns do not yet.** The definitions below are the
 agreed design, written as sketches. The migration is the final word on exact column types and trigger
 text. It differs from the sketches in three ways: `v_serial_current` is written as two branches
 (`UNION ALL`) so a lookup by serial uses the indexes; the triggers also check that a history entry
@@ -321,6 +321,8 @@ void is refused and nothing is saved.
 A mistyped serial is corrected with a `SERIAL_CORRECTED` event: the reason, and both new values. The
 old values stay in the history. It needs `serial.edit` and is audited. Uniqueness is checked as in §3.1.
 **Backfilling a placeholder** (§7) is the same event with the reason `backfill`.
+
+_Built in `M25-09`_: `SerialService.correctSerial` (channel `serials:correct`). A typed note on a backfill is kept as `backfill: <note>`, so reports can find every backfill. The IMEI check digit is a warning that needs a confirmation, as when a device comes in. The screen for it comes with the lookup screen (`M25-11`).
 
 ## 7. Devices with no serial: placeholders
 

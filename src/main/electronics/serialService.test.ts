@@ -629,6 +629,168 @@ describe('SerialService (M25-02)', () => {
     })
   })
 
+  describe('correcting a serial number (M25-09)', () => {
+    const correct = (
+      serialUnitId: number,
+      serialPrimary: string,
+      extra: { serialSecondary?: string | null; reason?: string; confirmImeiWarnings?: boolean } = {
+        reason: 'Typing mistake'
+      }
+    ) => bed.serialService.correctSerial(bed.actor(), { serialUnitId, serialPrimary, ...extra })
+
+    it('adds a history entry with the new values, keeps the old ones, and audits it', () => {
+      const [device] = receive(phone.variantId, [{ serialPrimary: 'SN-0O1' }])
+      const result = correct(device!.serialUnitId, 'sn-001')
+      expect(result).toMatchObject({ serialPrimary: 'SN-001', wasPlaceholder: false })
+
+      const now = bed.serialService.get(bed.actor(), device!.serialUnitId)
+      expect(now.serialPrimary).toBe('SN-001')
+      expect(bed.serialService.find(bed.actor(), 'SN-001')).toHaveLength(1)
+      expect(bed.serialService.find(bed.actor(), 'SN-0O1')).toEqual([])
+
+      const history = bed.serialService.history(bed.actor(), device!.serialUnitId)
+      expect(history.map((h) => h.eventType)).toEqual(['RECEIVED', 'SERIAL_CORRECTED'])
+      expect(history[1]).toMatchObject({
+        newSerialPrimary: 'SN-001',
+        reason: 'Typing mistake'
+      })
+      // The value first entered is still on the device record.
+      expect(
+        getDb().get<{ serial_primary: string }>('SELECT serial_primary FROM serial_units')
+      ).toEqual({ serial_primary: 'SN-0O1' })
+      expect(bed.serialService.get(bed.actor(), device!.serialUnitId).status).toBe('IN_STOCK')
+
+      const entry = bed.audit().find((e) => e.action === 'serial.corrected')!
+      expect(JSON.parse(entry.details as string)).toMatchObject({
+        product: 'Phone X',
+        from: { serialPrimary: 'SN-0O1' },
+        to: { serialPrimary: 'SN-001' },
+        reason: 'Typing mistake',
+        backfill: false
+      })
+      expect(getDb().all('SELECT * FROM v_serial_stock_parity')).toEqual([])
+    })
+
+    it('can correct, add or remove the second IMEI, and a later correction wins', () => {
+      const [device] = receive(phone.variantId, [{ serialPrimary: IMEI_A }])
+      correct(device!.serialUnitId, IMEI_A, { serialSecondary: IMEI_B, reason: 'Dual SIM' })
+      expect(bed.serialService.get(bed.actor(), device!.serialUnitId).serialSecondary).toBe(IMEI_B)
+      expect(bed.serialService.find(bed.actor(), IMEI_B)).toHaveLength(1)
+      correct(device!.serialUnitId, IMEI_A, { reason: 'Only one IMEI' })
+      expect(bed.serialService.get(bed.actor(), device!.serialUnitId).serialSecondary).toBeNull()
+      expect(bed.serialService.find(bed.actor(), IMEI_B)).toEqual([])
+    })
+
+    it('needs a reason, and refuses a value that did not change', async () => {
+      const [device] = receive(phone.variantId, [{ serialPrimary: 'SN-001' }])
+      const noReason = await rejection(() =>
+        correct(device!.serialUnitId, 'SN-002', { reason: '  ' })
+      )
+      expect(noReason.code).toBe('VALIDATION_FAILED')
+      expect(noReason.message).toMatch(/reason/)
+      const same = await rejection(() => correct(device!.serialUnitId, 'sn-001'))
+      expect(same.code).toBe('VALIDATION_FAILED')
+      expect(count('serial_events')).toBe(1)
+    })
+
+    it('refuses a serial another device of the product already has, but not its own', async () => {
+      const [a, b] = receive(phone.variantId, [
+        { serialPrimary: 'SN-001' },
+        { serialPrimary: 'SN-002' }
+      ])
+      const clash = await rejection(() => correct(b!.serialUnitId, 'SN-001'))
+      expect(clash.code).toBe('VALIDATION_FAILED')
+      expect(clash.message).toMatch(/already in StorePro/)
+      // The same serial on another product is allowed (docs/electronics.md §2.1).
+      expect(() => correct(a!.serialUnitId, 'SN-009')).not.toThrow()
+      const [other] = receive(tablet.variantId, [{ serialPrimary: 'TAB-1' }])
+      expect(() => correct(other!.serialUnitId, 'SN-002')).not.toThrow()
+    })
+
+    it('keeps an IMEI unique across the store and asks before keeping a failed check digit', async () => {
+      const [a] = receive(phone.variantId, [{ serialPrimary: IMEI_A }])
+      const [t] = receive(tablet.variantId, [{ serialPrimary: 'TAB-1' }])
+      const clash = await rejection(() => correct(t!.serialUnitId, IMEI_A))
+      expect(clash.code).toBe('VALIDATION_FAILED')
+
+      const warned = await rejection(() => correct(a!.serialUnitId, IMEI_BAD))
+      expect(warned.code).toBe('CONFLICT')
+      expect(bed.serialService.get(bed.actor(), a!.serialUnitId).serialPrimary).toBe(IMEI_A)
+      correct(a!.serialUnitId, IMEI_BAD, {
+        reason: 'As printed on the box',
+        confirmImeiWarnings: true
+      })
+      expect(bed.serialService.get(bed.actor(), a!.serialUnitId).serialPrimary).toBe(IMEI_BAD)
+      expect(auditActions()).toContain('serial.imei_warning_confirmed')
+    })
+
+    it('refuses a value that looks like a placeholder, and a bad value', async () => {
+      const [device] = receive(phone.variantId, [{ serialPrimary: 'SN-001' }])
+      expect((await rejection(() => correct(device!.serialUnitId, 'PENDING-SERIAL-9'))).code).toBe(
+        'VALIDATION_FAILED'
+      )
+      expect((await rejection(() => correct(device!.serialUnitId, 'has space'))).code).toBe(
+        'VALIDATION_FAILED'
+      )
+    })
+
+    it('gives a placeholder its real serial, as a backfill, keeping its history and sale link', () => {
+      const [placeholder] = receive(phone.variantId, [{ serialPrimary: null }], {
+        placeholderReason: 'No serial list'
+      })
+      const result = correct(placeholder!.serialUnitId, 'SN-777', {})
+      expect(result.wasPlaceholder).toBe(true)
+      const device = bed.serialService.get(bed.actor(), placeholder!.serialUnitId)
+      expect(device).toMatchObject({ serialPrimary: 'SN-777', isPlaceholder: false })
+      const history = bed.serialService.history(bed.actor(), placeholder!.serialUnitId)
+      expect(history.map((h) => h.eventType)).toEqual(['RECEIVED', 'SERIAL_CORRECTED'])
+      expect(history[0]!.reason).toBe('No serial list')
+      expect(history[1]!.reason).toBe('backfill')
+      const entry = bed.audit().find((e) => e.action === 'serial.corrected')!
+      expect(JSON.parse(entry.details as string)).toMatchObject({ backfill: true })
+    })
+
+    it('needs serial.edit, and records the manager who approved a cashier’s request', async () => {
+      const [device] = receive(phone.variantId, [{ serialPrimary: 'SN-001' }])
+      await bed.signInAs('cashier')
+      const denied = await rejection(() => correct(device!.serialUnitId, 'SN-002'))
+      expect(denied.code).toBe('FORBIDDEN')
+      expect(denied.details).toMatchObject({ permission: 'serial.edit', overridable: true })
+      expect(count('serial_events')).toBe(1)
+
+      const approver = { userId: insertUser(getDb(), 'mgr2', 'manager'), displayName: 'Mgr' }
+      bed.serialService.correctSerial(
+        {
+          ...bed.actor(),
+          permissions: new Set([...bed.actor().permissions, 'serial.edit' as const]),
+          override: { permission: 'serial.edit' as const, approvedBy: approver }
+        },
+        { serialUnitId: device!.serialUnitId, serialPrimary: 'SN-002', reason: 'Typo' }
+      )
+      expect(
+        getDb().get<{ approved_by_user_id: number }>(
+          `SELECT approved_by_user_id FROM serial_events WHERE event_type = 'SERIAL_CORRECTED'`
+        )
+      ).toEqual({ approved_by_user_id: approver.userId })
+    })
+
+    it('needs the Electronics module and an existing device', async () => {
+      expect((await rejection(() => correct(999, 'SN-5'))).code).toBe('NOT_FOUND')
+      bed.moduleService.setEnabled(bed.actor(), { code: 'electronics', enabled: false })
+      expect((await rejection(() => correct(1, 'SN-5'))).code).toBe('MODULE_DISABLED')
+    })
+
+    it('saves nothing when the audit entry cannot be written', () => {
+      const [device] = receive(phone.variantId, [{ serialPrimary: 'SN-001' }])
+      getDb().run(
+        `CREATE TRIGGER fail_audit BEFORE INSERT ON audit_logs BEGIN SELECT RAISE(ABORT, 'audit down'); END`
+      )
+      expect(() => correct(device!.serialUnitId, 'SN-002')).toThrow('audit down')
+      expect(count('serial_events')).toBe(1)
+      expect(bed.serialService.get(bed.actor(), device!.serialUnitId).serialPrimary).toBe('SN-001')
+    })
+  })
+
   describe('audit summary', () => {
     it('lists the first serials and the count', () => {
       const entries = Array.from({ length: AUDIT_SERIAL_LIMIT + 5 }, (_, i) => ({

@@ -1,4 +1,5 @@
 import {
+  correctSerialSchema,
   enableSerialTrackingSchema,
   findForSaleSchema,
   serialImportSchema,
@@ -16,6 +17,7 @@ type Channel =
   | 'serials:tracked-variants'
   | 'serials:enable-tracking'
   | 'serials:find-for-sale'
+  | 'serials:correct'
   | 'serials:import-preview'
   | 'serials:import-commit'
 
@@ -56,6 +58,14 @@ export function createElectronicsHandlers(
       module: 'electronics',
       input: findForSaleSchema,
       handle: ({ text }, { actor }) => serials.findForSale(actor, text)
+    },
+    // A cashier can ask a manager to approve it; the approver is saved on the history entry.
+    'serials:correct': {
+      access: 'serial.edit',
+      overridable: true,
+      module: 'electronics',
+      input: correctSerialSchema,
+      handle: (input, { actor }) => serials.correctSerial(actor, input)
     },
     'serials:import-preview': {
       access: 'data.import',
