@@ -170,9 +170,10 @@ FR-082: credit transactions and repayments are recorded as such, never treated a
 
 Scope depends on `R11-04`. The items below are the usual set; cut what the pilot stores do not need.
 
-**Status (2026-12-07):** `M10-08` is done.
+**Status (2026-12-07):** `M10-08` and `M10-09` are done.
 
 - **M10-08:** migration `0015` adds `price_lists` (with one undeletable **Standard** list that applies to everyone), `price_list_items` and `customers.price_list_id`. Design in `docs/pricing-and-tax.md` ("Price list tables"). Tests: `src/main/db/priceLists.test.ts`.
+- **M10-09:** `resolveUnitPrice` and `PriceRule` in `src/shared/pricing.ts`: customer list, then Standard, then catalogue; inside a list a quantity price, then a started date window. Not yet used by billing (that comes with `M10-11` and `M10-16`). Rules in `docs/pricing-and-tax.md`.
 
 | ID | Task | Depends on | Size |
 |---|---|---|---|

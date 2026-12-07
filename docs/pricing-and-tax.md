@@ -118,3 +118,15 @@ Changing a price needs `price.manage`; a price below cost shows a warning.
 - **`customers.price_list_id`**: the customer's own list. Empty means Standard only.
 - **Standard applies to everyone.** A quantity price or a scheduled price that is not tied to one customer group is put on Standard. A customer with their own list is priced from that list first, then from Standard, then from the catalogue selling price. Goods with no price row keep the catalogue price, so nothing changes until a store adds prices.
 - Offers on a product or category (`M10-14`) get their own table in a later migration.
+
+### Which price a line gets (M10-09)
+
+`resolveUnitPrice` in `src/shared/pricing.ts` is a pure function. Billing, the cashier's screen and the tests all call this same one.
+
+1. The **customer's own list**, if they have one.
+2. The **Standard list**.
+3. The **catalogue selling price**.
+
+Inside one list, only rules that fit this line count: the smallest quantity is reached and the sale day is inside the rule's days (both ends included). Of those, the one with the biggest smallest quantity wins (a quantity price beats a plain price). Then the one that started latest wins (a new scheduled price replaces an older one). If two are still equal, the newest entry wins. The order the rules are given in never changes the answer.
+
+The result is used as the line's unit price in `calculateBill`, so tax, rounding and the discount limits are unchanged.

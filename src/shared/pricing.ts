@@ -310,3 +310,113 @@ export function discountExceedsLimit(
 ): boolean {
   return BigInt(bill.discountMinor) * 10_000n > BigInt(maxDiscountBp) * BigInt(bill.grossMinor)
 }
+
+/* ------------------------------------------------------------------------- *
+ * Which unit price a line gets (M10-09)
+ * ------------------------------------------------------------------------- */
+
+/** One row of a price list, for one product variant. */
+export interface PriceRule {
+  /** Row id. Between equally good rules, the newest (highest id) wins. */
+  id: number
+  priceListId: number
+  priceMinor: number
+  /** 0 means no smallest quantity; otherwise the price applies from this quantity up. */
+  minQuantityMilli: number
+  /** First and last store day the price applies, both included. `null` means no limit. */
+  validFrom: string | null
+  validTo: string | null
+}
+
+export type PriceSource = 'customer_list' | 'standard_list' | 'catalogue'
+
+export interface ResolvedPrice {
+  unitPriceMinor: number
+  source: PriceSource
+  /** The list the price came from; `null` for the catalogue price. */
+  priceListId: number | null
+  /** The rule that was used; `null` for the catalogue price. */
+  rule: PriceRule | null
+}
+
+export interface PriceQuery {
+  /** The product's catalogue selling price: the last choice. */
+  catalogueMinor: number
+  quantityMilli: number
+  /** The store day of the sale. */
+  onDate: string
+  /** The customer's own list, or `null` for none. */
+  customerListId: number | null
+  /** The Standard list, which applies to every customer. */
+  standardListId: number
+  /** Every active rule for this variant, in any order. */
+  rules: readonly PriceRule[]
+}
+
+/** Whether a rule can apply to a line of this size on this day. */
+function ruleApplies(rule: PriceRule, quantityMilli: number, onDate: string): boolean {
+  return (
+    rule.minQuantityMilli <= quantityMilli &&
+    (rule.validFrom === null || rule.validFrom <= onDate) &&
+    (rule.validTo === null || onDate <= rule.validTo)
+  )
+}
+
+/**
+ * The best rule of one list, or `null`: of the rules that apply today and at
+ * this quantity, the one with the biggest smallest quantity (the quantity
+ * price), then the latest start day (a scheduled price over an older one),
+ * then the newest entry.
+ */
+function bestRule(
+  rules: readonly PriceRule[],
+  listId: number,
+  quantityMilli: number,
+  onDate: string
+): PriceRule | null {
+  let best: PriceRule | null = null
+  for (const rule of rules) {
+    if (rule.priceListId !== listId || !ruleApplies(rule, quantityMilli, onDate)) continue
+    if (best === null || beats(rule, best)) best = rule
+  }
+  return best
+}
+
+function beats(a: PriceRule, b: PriceRule): boolean {
+  if (a.minQuantityMilli !== b.minQuantityMilli) return a.minQuantityMilli > b.minQuantityMilli
+  const aFrom = a.validFrom ?? ''
+  const bFrom = b.validFrom ?? ''
+  if (aFrom !== bFrom) return aFrom > bFrom
+  return a.id > b.id
+}
+
+/**
+ * The unit price for a line, before any discount (the same function is used
+ * by billing, the screen and the tests):
+ *
+ *   1. the customer's own price list,
+ *   2. the Standard list,
+ *   3. the catalogue selling price.
+ *
+ * Inside a list, a quantity price beats a plain price and a price that has
+ * started beats an older one (see `bestRule`); a rule outside its dates is
+ * ignored. The result goes into `calculateBill` as the line's unit price, so
+ * tax, rounding and discount limits work exactly as before.
+ */
+export function resolveUnitPrice(query: PriceQuery): ResolvedPrice {
+  const lists: [number | null, PriceSource][] = [
+    [query.customerListId, 'customer_list'],
+    [query.standardListId, 'standard_list']
+  ]
+  for (const [listId, source] of lists) {
+    if (listId === null) continue
+    const rule = bestRule(query.rules, listId, query.quantityMilli, query.onDate)
+    if (rule) return { unitPriceMinor: rule.priceMinor, source, priceListId: listId, rule }
+  }
+  return {
+    unitPriceMinor: query.catalogueMinor,
+    source: 'catalogue',
+    priceListId: null,
+    rule: null
+  }
+}

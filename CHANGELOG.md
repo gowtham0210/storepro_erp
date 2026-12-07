@@ -102,6 +102,8 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
   item and day, with the value refunded and the goods written off, and exports it as CSV.
 - Price list tables (`M10-08`, migration `0015`): the database can now hold price lists, prices with
   a smallest quantity or a date range, and a list for each customer. Nothing uses them yet.
+- Price rule (`M10-09`): one shared function chooses a line's price from the customer's list, the
+  Standard list or the catalogue, by quantity and by date. Billing does not use it yet.
 
 ### Changed
 

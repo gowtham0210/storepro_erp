@@ -3,10 +3,13 @@ import {
   calculateBill,
   discountExceedsLimit,
   PricingError,
+  resolveUnitPrice,
   roundToStep,
   taxComponents,
   taxRegimeOf,
   type BillInput,
+  type PriceQuery,
+  type PriceRule,
   type PricingRules
 } from './pricing'
 
@@ -278,5 +281,117 @@ describe('discount limit (M10-05)', () => {
     expect(discountExceedsLimit({ grossMinor: 10_000, discountMinor: 1000 }, 1000)).toBe(false)
     expect(discountExceedsLimit({ grossMinor: 10_000, discountMinor: 1001 }, 1000)).toBe(true)
     expect(discountExceedsLimit({ grossMinor: 0, discountMinor: 0 }, 0)).toBe(false)
+  })
+})
+
+describe('which unit price a line gets (M10-09)', () => {
+  const STANDARD = 1
+  const WHOLESALE = 2
+  let nextId = 1
+  const rule = (
+    priceListId: number,
+    priceMinor: number,
+    extra: Partial<PriceRule> = {}
+  ): PriceRule => ({
+    id: nextId++,
+    priceListId,
+    priceMinor,
+    minQuantityMilli: 0,
+    validFrom: null,
+    validTo: null,
+    ...extra
+  })
+  const price = (rules: PriceRule[], over: Partial<PriceQuery> = {}) =>
+    resolveUnitPrice({
+      catalogueMinor: 320_00,
+      quantityMilli: 1000,
+      onDate: '2026-12-10',
+      customerListId: null,
+      standardListId: STANDARD,
+      rules,
+      ...over
+    })
+
+  it('uses the catalogue price when there is no rule', () => {
+    expect(price([])).toEqual({
+      unitPriceMinor: 320_00,
+      source: 'catalogue',
+      priceListId: null,
+      rule: null
+    })
+  })
+
+  it('uses the customer list before Standard, and Standard before the catalogue', () => {
+    const rules = [rule(STANDARD, 310_00), rule(WHOLESALE, 290_00)]
+    expect(price(rules, { customerListId: WHOLESALE })).toMatchObject({
+      unitPriceMinor: 290_00,
+      source: 'customer_list',
+      priceListId: WHOLESALE
+    })
+    expect(price(rules)).toMatchObject({ unitPriceMinor: 310_00, source: 'standard_list' })
+    // A customer's list that has nothing for these goods falls back to Standard.
+    expect(price([rule(STANDARD, 310_00)], { customerListId: WHOLESALE })).toMatchObject({
+      unitPriceMinor: 310_00,
+      source: 'standard_list'
+    })
+  })
+
+  it('ignores another customer’s list', () => {
+    expect(price([rule(WHOLESALE, 290_00)])).toMatchObject({ source: 'catalogue' })
+  })
+
+  it('picks the quantity price from its smallest quantity upward', () => {
+    const rules = [
+      rule(STANDARD, 310_00),
+      rule(STANDARD, 300_00, { minQuantityMilli: 10_000 }),
+      rule(STANDARD, 290_00, { minQuantityMilli: 50_000 })
+    ]
+    expect(price(rules, { quantityMilli: 9_999 }).unitPriceMinor).toBe(310_00)
+    expect(price(rules, { quantityMilli: 10_000 }).unitPriceMinor).toBe(300_00)
+    expect(price(rules, { quantityMilli: 49_000 }).unitPriceMinor).toBe(300_00)
+    expect(price(rules, { quantityMilli: 50_000 }).unitPriceMinor).toBe(290_00)
+  })
+
+  it('applies a dated price only inside its days, both ends included', () => {
+    const rules = [rule(STANDARD, 280_00, { validFrom: '2026-12-10', validTo: '2026-12-12' })]
+    expect(price(rules, { onDate: '2026-12-09' }).source).toBe('catalogue')
+    expect(price(rules, { onDate: '2026-12-10' }).unitPriceMinor).toBe(280_00)
+    expect(price(rules, { onDate: '2026-12-12' }).unitPriceMinor).toBe(280_00)
+    expect(price(rules, { onDate: '2026-12-13' }).source).toBe('catalogue')
+  })
+
+  it('lets a scheduled price that has started replace an older one', () => {
+    const rules = [
+      rule(STANDARD, 320_00),
+      rule(STANDARD, 340_00, { validFrom: '2026-11-01' }),
+      rule(STANDARD, 360_00, { validFrom: '2027-01-01' })
+    ]
+    expect(price(rules, { onDate: '2026-10-31' }).unitPriceMinor).toBe(320_00)
+    expect(price(rules, { onDate: '2026-12-10' }).unitPriceMinor).toBe(340_00)
+    expect(price(rules, { onDate: '2027-01-01' }).unitPriceMinor).toBe(360_00)
+  })
+
+  it('puts a quantity price ahead of a dated price, and dates ahead of a plain price', () => {
+    const rules = [
+      rule(STANDARD, 310_00),
+      rule(STANDARD, 300_00, { validFrom: '2026-12-01', validTo: '2026-12-31' }),
+      rule(STANDARD, 290_00, { minQuantityMilli: 10_000 })
+    ]
+    expect(price(rules, { quantityMilli: 1000 }).unitPriceMinor).toBe(300_00)
+    expect(price(rules, { quantityMilli: 10_000 }).unitPriceMinor).toBe(290_00)
+    expect(price(rules, { quantityMilli: 1000, onDate: '2027-02-01' }).unitPriceMinor).toBe(310_00)
+  })
+
+  it('is not changed by the order the rules come in, and the newest entry settles a tie', () => {
+    const older = rule(STANDARD, 300_00, { validFrom: '2026-12-01' })
+    const newer = rule(STANDARD, 295_00, { validFrom: '2026-12-01', validTo: '2026-12-31' })
+    expect(price([older, newer]).unitPriceMinor).toBe(295_00)
+    expect(price([newer, older]).unitPriceMinor).toBe(295_00)
+  })
+
+  it('works with no Standard list given a customer list only', () => {
+    expect(price([rule(WHOLESALE, 290_00)], { customerListId: WHOLESALE }).unitPriceMinor).toBe(
+      290_00
+    )
   })
 })
