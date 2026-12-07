@@ -38,6 +38,7 @@ import {
 import { invoke } from '../ipc/client'
 import { describeError } from '../lib/describeError'
 import { refreshSalesAndInventory } from '../sales/BillingDialogs'
+import { SaleLineSerials } from '../electronics/SaleLineSerials'
 import { useStoreTimeZone } from '../store/storeContext'
 
 const PAGE_SIZE = 50
@@ -500,6 +501,7 @@ function SaleDetailDialog({
                         SKU: {line.sku}
                         {line.hsnCode ? ` · HSN: ${line.hsnCode}` : ''}
                       </div>
+                      <SaleLineSerials serials={line.serials} />
                       {line.priceSource === 'customer_list' && (
                         <div className="text-xs text-fg-muted">
                           {line.priceListName ?? 'List'} price

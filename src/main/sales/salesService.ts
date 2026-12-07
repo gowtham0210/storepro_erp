@@ -11,6 +11,7 @@ import type {
 } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
 import { DEFAULT_CURRENCY, formatMoney } from '@shared/money'
+import { withSaleSerials } from '@shared/serials'
 import { calculateBill, PricingError, type BillCalculation, type BillInput } from '@shared/pricing'
 import type { AuditLog } from '../audit/auditLog'
 import { assertCan, forbidden, type Actor } from '../auth/access'
@@ -43,6 +44,13 @@ export interface SaleSerialHooks {
   voidSale(actor: Actor, saleId: number): { count: number }
   keepOnHeldBill(heldBillId: number, items: HoldBillInput['items']): void
   forHeldBill(heldBillId: number): Map<number, HeldBillSerial[]>
+  /** M25-08: the devices sold on a sale, with the warranty months of each line. */
+  forSale(saleId: number): {
+    saleItemId: number
+    serialPrimary: string
+    serialSecondary: string | null
+    warrantyMonths: number
+  }[]
 }
 
 export interface SalesServiceDeps {
@@ -379,7 +387,8 @@ export class SalesService {
 
   findByInvoice(actor: Actor, invoiceNumber: string): SaleDetail | null {
     assertCan(actor, 'sale.view')
-    return this.deps.sales.findByInvoice(invoiceNumber)
+    const found = this.deps.sales.findByInvoice(invoiceNumber)
+    return found ? this.withSerials(found) : null
   }
 
   /**
@@ -537,6 +546,13 @@ export class SalesService {
   private requireSale(saleId: number): SaleDetail {
     const sale = this.deps.sales.get(saleId)
     if (!sale) throw new AppError('NOT_FOUND', 'That sale was not found.')
-    return sale
+    return this.withSerials(sale)
+  }
+
+  /** M25-08: add the devices sold on each line and the warranty end date of each. */
+  private withSerials(sale: SaleDetail): SaleDetail {
+    const devices = this.deps.serials?.forSale(sale.saleId)
+    if (!devices || devices.length === 0) return sale
+    return withSaleSerials(sale, devices, this.deps.store.get()?.timeZone ?? 'UTC')
   }
 }

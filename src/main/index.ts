@@ -423,6 +423,7 @@ function createServices(
     db,
     printers: printerRepository,
     sales: salesRepository,
+    serials,
     products: productRepository,
     store: storeRepository,
     modules,

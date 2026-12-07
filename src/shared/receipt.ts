@@ -6,10 +6,11 @@
  * previews and ESC/POS printing, and print-ready HTML for Windows printer
  * drivers.
  */
-import type { ReceiptPaperWidthMm, SaleDetail, StoreProfile } from './ipc/contract'
+import type { ReceiptPaperWidthMm, SaleDetail, SaleLineDetail, StoreProfile } from './ipc/contract'
 import { formatMoney, type CurrencyFormat } from './money'
 import { formatQuantity } from './quantity'
-import { formatStoreTime } from './storeTime'
+import { isImeiShaped } from './serials'
+import { formatStoreTime, startOfBusinessDay } from './storeTime'
 
 export const RECEIPT_WIDTH_COLS: Record<ReceiptPaperWidthMm, number> = {
   58: 32,
@@ -115,6 +116,38 @@ function formatRatePercent(rateBp: number): string {
   return `${(rateBp / 100).toFixed(rateBp % 100 === 0 ? 0 : 2)}%`
 }
 
+/** Wraps text two columns in from the left, so it sits under the item above it. */
+function indented(text: string, columns: number): string[] {
+  return wrapText(text, columns - 2).map((line) => `  ${line}`)
+}
+
+/**
+ * M25-08: the serial or IMEI number of each device on a line, and the warranty end date.
+ * Nothing for a line that sold no device.
+ */
+function serialLines(item: SaleLineDetail, timeZone: string, columns: number): string[] {
+  const devices = item.serials
+  if (!devices || devices.length === 0) return []
+  const out: string[] = []
+  for (const d of devices) {
+    const numbers = d.serialSecondary
+      ? `${d.serialPrimary} / ${d.serialSecondary}`
+      : d.serialPrimary
+    out.push(...indented(`${isImeiShaped(d.serialPrimary) ? 'IMEI' : 'S/N'}: ${numbers}`, columns))
+  }
+  const months = devices[0]?.warrantyMonths ?? 0
+  const ends = devices[0]?.warrantyEndsOn ?? null
+  if (ends) {
+    const till = formatStoreTime(startOfBusinessDay(ends, timeZone), timeZone, 'date')
+    out.push(
+      ...indented(`Warranty: ${months} ${months === 1 ? 'month' : 'months'}, till ${till}`, columns)
+    )
+  } else {
+    out.push('  No warranty')
+  }
+  return out
+}
+
 /**
  * Builds a complete `ReceiptDocument` for 58 mm or 80 mm thermal paper from
  * the store profile and a saved `SaleDetail` (M13-02, M13-03, M13-05).
@@ -197,6 +230,7 @@ export function buildReceiptDocument(
     lines.push(
       ...leftRight(`${qtyRate}${discNote}`, formatMoney(item.totalMinor, currency), columns)
     )
+    lines.push(...serialLines(item, store.timeZone, columns))
   }
 
   lines.push(ruleDash)

@@ -237,6 +237,38 @@ export class SerialRepository extends Repository {
       }))
   }
 
+  /** M25-08: the serial numbers sold on a sale, with the warranty months of each line. */
+  soldIdentifiers(saleId: number): {
+    saleItemId: number
+    serialPrimary: string
+    serialSecondary: string | null
+    warrantyMonths: number
+  }[] {
+    return this.db
+      .all<{
+        sale_item_id: number
+        serial_primary: string
+        serial_secondary: string | null
+        warranty_months: number
+      }>(
+        `SELECT e.sale_item_id, c.serial_primary, c.serial_secondary,
+                coalesce(w.warranty_months, 0) AS warranty_months
+         FROM serial_events e
+         JOIN sale_items si ON si.sale_item_id = e.sale_item_id
+         JOIN v_serial_current c ON c.serial_unit_id = e.serial_unit_id
+         LEFT JOIN sale_item_warranties w ON w.sale_item_id = e.sale_item_id
+         WHERE si.sale_id = ? AND e.event_type = 'SOLD'
+         ORDER BY e.serial_event_id`,
+        [saleId]
+      )
+      .map((r) => ({
+        saleItemId: r.sale_item_id,
+        serialPrimary: r.serial_primary,
+        serialSecondary: r.serial_secondary,
+        warrantyMonths: r.warranty_months
+      }))
+  }
+
   /** The warranty months copied onto a sale line at checkout. */
   insertWarranty(saleItemId: number, warrantyMonths: number): void {
     this.db.run('INSERT INTO sale_item_warranties (sale_item_id, warranty_months) VALUES (?, ?)', [

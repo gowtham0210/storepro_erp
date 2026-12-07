@@ -4,7 +4,8 @@ import {
   cleanIdentifier,
   isImeiShaped,
   luhnValid,
-  placeholderSerial
+  placeholderSerial,
+  warrantyEndDate
 } from './serials'
 
 describe('cleanIdentifier', () => {
@@ -97,4 +98,28 @@ describe('checkIdentifiers', () => {
 
 it('makes the placeholder text for a device id', () => {
   expect(placeholderSerial(42)).toBe('PENDING-SERIAL-42')
+})
+
+describe('warranty end date (M25-08)', () => {
+  const soldOn = (isoUtc: string): number => Date.parse(isoUtc)
+
+  it('is the same date, that many months later', () => {
+    expect(warrantyEndDate(soldOn('2026-12-07T06:00:00Z'), 12, 'Asia/Kolkata')).toBe('2027-12-07')
+    expect(warrantyEndDate(soldOn('2026-12-07T06:00:00Z'), 1, 'Asia/Kolkata')).toBe('2027-01-07')
+  })
+
+  it('uses the last day of a shorter month', () => {
+    expect(warrantyEndDate(soldOn('2026-01-31T06:00:00Z'), 1, 'Asia/Kolkata')).toBe('2026-02-28')
+    expect(warrantyEndDate(soldOn('2027-08-31T06:00:00Z'), 6, 'Asia/Kolkata')).toBe('2028-02-29')
+  })
+
+  it('reads the sale date on the store calendar, not in UTC', () => {
+    // 20:00 UTC on 6 Dec is already 7 Dec in Kolkata.
+    expect(warrantyEndDate(soldOn('2026-12-06T20:00:00Z'), 12, 'Asia/Kolkata')).toBe('2027-12-07')
+    expect(warrantyEndDate(soldOn('2026-12-06T20:00:00Z'), 12, 'UTC')).toBe('2027-12-06')
+  })
+
+  it('gives nothing when there is no warranty', () => {
+    expect(warrantyEndDate(soldOn('2026-12-07T06:00:00Z'), 0, 'Asia/Kolkata')).toBeNull()
+  })
 })

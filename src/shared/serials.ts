@@ -6,6 +6,9 @@
  * service all agree. Runtime-dependency free: used by both processes.
  */
 
+import type { SaleDetail } from './ipc/contract'
+import { businessDateOf, type BusinessDate } from './storeTime'
+
 /** Only StorePro makes a value starting like this, for a device with no serial (§7). */
 export const PLACEHOLDER_PREFIX = 'PENDING-SERIAL-'
 
@@ -122,4 +125,57 @@ export function checkIdentifiers(
 /** The text of a placeholder serial for a device id (§7). */
 export function placeholderSerial(serialUnitId: number): string {
   return `${PLACEHOLDER_PREFIX}${serialUnitId}`
+}
+
+/**
+ * The last day a warranty covers (docs/electronics.md §2.2): the sale date on the store's
+ * calendar, that many whole months later. If that month is shorter, its last day is used, so
+ * a sale on 31 January with 1 month ends on 28 February. 0 months gives no warranty: null.
+ */
+export function warrantyEndDate(
+  soldAt: number,
+  warrantyMonths: number,
+  timeZone: string
+): BusinessDate | null {
+  if (warrantyMonths <= 0) return null
+  const [year = 0, month = 1, day = 1] = businessDateOf(soldAt, timeZone).split('-').map(Number)
+  const index = year * 12 + (month - 1) + warrantyMonths
+  const endYear = Math.floor(index / 12)
+  const endMonth = (index % 12) + 1
+  const lastDay = new Date(Date.UTC(endYear, endMonth, 0)).getUTCDate()
+  const pad = (n: number, width = 2): string => String(n).padStart(width, '0')
+  return `${pad(endYear, 4)}-${pad(endMonth)}-${pad(Math.min(day, lastDay))}`
+}
+
+/** One device sold on a sale line, before its warranty end date is worked out. */
+export interface SoldDevice {
+  saleItemId: number
+  serialPrimary: string
+  serialSecondary: string | null
+  warrantyMonths: number
+}
+
+/** M25-08: put the devices sold on each line, and their warranty end dates, on a sale. */
+export function withSaleSerials(
+  sale: SaleDetail,
+  devices: readonly SoldDevice[],
+  timeZone: string
+): SaleDetail {
+  if (devices.length === 0) return sale
+  return {
+    ...sale,
+    lines: sale.lines.map((line) => {
+      const own = devices.filter((d) => d.saleItemId === line.saleItemId)
+      if (own.length === 0) return line
+      return {
+        ...line,
+        serials: own.map((d) => ({
+          serialPrimary: d.serialPrimary,
+          serialSecondary: d.serialSecondary,
+          warrantyMonths: d.warrantyMonths,
+          warrantyEndsOn: warrantyEndDate(sale.completedAt, d.warrantyMonths, timeZone)
+        }))
+      }
+    })
+  }
 }

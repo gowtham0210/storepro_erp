@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { CheckoutInput } from '@shared/ipc/contract'
+import { businessDateOf } from '@shared/storeTime'
 import { insertUser } from '../db/dev/builders'
 import { checkIntegrity } from '../db/integrity'
 import { useMigratedDb } from '../db/test/testDb'
@@ -507,6 +508,62 @@ describe('Selling devices (M25-06, M25-07)', () => {
       expect(statusOf('SN-001')).toBe('SOLD')
       expect(onHand(phone)).toBe(1000)
       expect(parity()).toEqual([])
+    })
+  })
+
+  describe('on the invoice and the receipt (M25-08)', () => {
+    it('shows the serial numbers and the warranty end date on the sale', () => {
+      const sale = sell([{ variantId: phone, quantity: 2, serials: ['SN-001', 'SN-003'] }])
+      const line = bed.salesService.get(bed.actor(), sale.saleId).lines[0]!
+      expect(line.serials?.map((d) => d.serialPrimary)).toEqual(['SN-001', 'SN-003'])
+      expect(line.serials?.every((d) => d.warrantyMonths === 12)).toBe(true)
+      const soldOn = businessDateOf(sale.completedAt, 'Asia/Kolkata')
+      const [y, m, d] = soldOn.split('-')
+      expect(line.serials?.[0]?.warrantyEndsOn).toBe(`${Number(y) + 1}-${m}-${d}`)
+      expect(
+        bed.salesService.findByInvoice(bed.actor(), sale.invoiceNumber)?.lines[0]?.serials
+      ).toHaveLength(2)
+    })
+
+    it('keeps the months of the sale when the product warranty changes later', () => {
+      const sale = sell([{ variantId: phone, quantity: 1, serials: ['SN-001'] }])
+      const productId = bed.serialService.find(bed.actor(), 'SN-001')[0]!.productId
+      bed.serialService.setTracking(bed.actor(), {
+        productId,
+        tracksSerials: true,
+        warrantyMonths: 3
+      })
+      const line = bed.salesService.get(bed.actor(), sale.saleId).lines[0]!
+      expect(line.serials?.[0]?.warrantyMonths).toBe(12)
+    })
+
+    it('prints the devices on the receipt, also for a voided sale', () => {
+      const sale = sell([
+        { variantId: phone, quantity: 1, serials: ['SN-002'] },
+        { variantId: cable, quantity: 1 }
+      ])
+      const lines = bed.printingService.previewReceipt(bed.actor(), { saleId: sale.saleId }).lines
+      expect(lines.some((l) => l.includes('S/N: SN-002'))).toBe(true)
+      expect(lines.some((l) => l.includes('Warranty: 12 months, till'))).toBe(true)
+      bed.salesService.voidSale(bed.actor(), { saleId: sale.saleId, reason: 'Test' })
+      const voided = bed.printingService.previewReceipt(bed.actor(), { saleId: sale.saleId }).lines
+      expect(voided.some((l) => l.includes('S/N: SN-002'))).toBe(true)
+      expect(voided.some((l) => l.includes('VOIDED INVOICE'))).toBe(true)
+    })
+
+    it('shows no serial lines for a sale of plain goods', () => {
+      const sale = sell([{ variantId: cable, quantity: 1 }])
+      expect(bed.salesService.get(bed.actor(), sale.saleId).lines[0]).not.toHaveProperty('serials')
+      const lines = bed.printingService.previewReceipt(bed.actor(), { saleId: sale.saleId }).lines
+      expect(lines.join('\n')).not.toMatch(/S\/N|IMEI|arranty/)
+    })
+
+    it('shows no serial lines when the module is off', () => {
+      const sale = sell([{ variantId: phone, quantity: 1, serials: ['SN-002'] }])
+      bed.moduleService.setEnabled(bed.actor(), { code: 'electronics', enabled: false })
+      expect(bed.salesService.get(bed.actor(), sale.saleId).lines[0]).not.toHaveProperty('serials')
+      const lines = bed.printingService.previewReceipt(bed.actor(), { saleId: sale.saleId }).lines
+      expect(lines.join('\n')).not.toMatch(/S\/N|IMEI|arranty/)
     })
   })
 

@@ -13,6 +13,7 @@ import type {
 import { AppError } from '@shared/ipc/errors'
 import { buildPriceLabel } from '@shared/label'
 import { DEFAULT_CURRENCY } from '@shared/money'
+import { withSaleSerials, type SoldDevice } from '@shared/serials'
 import {
   buildReceiptDocument,
   centerText,
@@ -73,6 +74,8 @@ export interface PrintingServiceDeps {
   db: Database
   printers: PrinterRepository
   sales: SalesRepository
+  /** M25-08: the devices sold on a sale, so the receipt can show them. */
+  serials?: { forSale(saleId: number): SoldDevice[] }
   products: ProductRepository
   store: StoreRepository
   modules: ModuleService
@@ -296,14 +299,15 @@ export class PrintingService {
   }
 
   private buildSaleReceipt(saleId: number, isReprint: boolean) {
-    const sale = this.deps.sales.get(saleId)
-    if (!sale) {
+    const found = this.deps.sales.get(saleId)
+    if (!found) {
       throw new AppError('NOT_FOUND', 'That sale invoice could not be found')
     }
     const store = this.deps.store.get()
     if (!store) {
       throw new AppError('SETUP_REQUIRED', 'Set up the store before printing receipts')
     }
+    const sale = withSaleSerials(found, this.deps.serials?.forSale(saleId) ?? [], store.timeZone)
     const config = this.deps.printers.getPrinterConfig()
     const doc = buildReceiptDocument(store, sale, {
       paperWidthMm: config.paperWidthMm,

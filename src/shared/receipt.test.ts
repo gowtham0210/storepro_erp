@@ -222,3 +222,71 @@ describe('Price & barcode label generator (M24-03)', () => {
     expect(label.html).toContain('Packed: 2026-10-20')
   })
 })
+
+describe('serial numbers and warranty on the receipt (M25-08)', () => {
+  const withDevices = (
+    serials: NonNullable<SaleDetail['lines'][number]['serials']>
+  ): SaleDetail => ({
+    ...SAMPLE_SALE,
+    lines: [{ ...SAMPLE_SALE.lines[0]!, serials }]
+  })
+
+  it('prints no serial lines for a sale without devices', () => {
+    const text = buildReceiptDocument(STORE, SAMPLE_SALE, { paperWidthMm: 80 }).lines.join('\n')
+    expect(text).not.toContain('S/N')
+    expect(text).not.toContain('IMEI')
+    expect(text).not.toContain('arranty')
+  })
+
+  it('prints each device and the warranty end date under its line', () => {
+    const doc = buildReceiptDocument(
+      STORE,
+      withDevices([
+        {
+          serialPrimary: '490154203237518',
+          serialSecondary: '490154203237526',
+          warrantyMonths: 12,
+          warrantyEndsOn: '2027-10-19'
+        },
+        {
+          serialPrimary: 'SN-2',
+          serialSecondary: null,
+          warrantyMonths: 12,
+          warrantyEndsOn: '2027-10-19'
+        }
+      ]),
+      { paperWidthMm: 80 }
+    )
+    expect(doc.lines).toContain('  IMEI: 490154203237518 / 490154203237526')
+    expect(doc.lines).toContain('  S/N: SN-2')
+    expect(doc.lines.filter((l) => l.startsWith('  Warranty: 12 months, till'))).toHaveLength(1)
+    expect(doc.lines.join('\n')).toContain('19 Oct 2027')
+  })
+
+  it('says so when a device has no warranty', () => {
+    const doc = buildReceiptDocument(
+      STORE,
+      withDevices([
+        { serialPrimary: 'SN-9', serialSecondary: null, warrantyMonths: 0, warrantyEndsOn: null }
+      ]),
+      { paperWidthMm: 58 }
+    )
+    expect(doc.lines).toContain('  No warranty')
+  })
+
+  it('keeps every line inside the paper width', () => {
+    const doc = buildReceiptDocument(
+      STORE,
+      withDevices([
+        {
+          serialPrimary: '490154203237518',
+          serialSecondary: '490154203237526',
+          warrantyMonths: 12,
+          warrantyEndsOn: '2027-10-19'
+        }
+      ]),
+      { paperWidthMm: 58 }
+    )
+    for (const line of doc.lines) expect(line.length).toBeLessThanOrEqual(32)
+  })
+})

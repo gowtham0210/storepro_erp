@@ -240,6 +240,7 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
     db,
     printers,
     sales,
+    serials: serialService,
     products,
     store: stores,
     modules: moduleService,

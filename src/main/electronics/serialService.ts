@@ -596,6 +596,20 @@ export class SerialService {
   }
 
   /**
+   * M25-08: the devices sold on a sale, for the invoice and the receipt. Nothing when the
+   * Electronics module is off. The warranty months are the ones copied onto the sale line.
+   */
+  forSale(saleId: number): {
+    saleItemId: number
+    serialPrimary: string
+    serialSecondary: string | null
+    warrantyMonths: number
+  }[] {
+    if (!this.deps.modules.isEnabled('electronics')) return []
+    return this.deps.serials.soldIdentifiers(saleId)
+  }
+
+  /**
    * M25-06: keep the devices picked so far on a held bill that was just saved. Holding
    * reserves nothing: the devices are checked again when the bill is resumed and again at
    * checkout. Call it inside the hold transaction.

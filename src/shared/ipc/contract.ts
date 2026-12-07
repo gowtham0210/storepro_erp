@@ -681,6 +681,16 @@ export interface SaleSerialMatch {
   problem: string | null
 }
 
+/** M25-08: one device sold on a sale line, as the invoice shows it. */
+export interface SaleLineSerial {
+  serialPrimary: string
+  serialSecondary: string | null
+  /** The months recorded on the sale line when it was sold; 0 means no warranty. */
+  warrantyMonths: number
+  /** The last day the warranty covers (YYYY-MM-DD), or null when there is none. */
+  warrantyEndsOn: string | null
+}
+
 export interface SaleLineDetail {
   saleItemId: number
   lineNumber: number
@@ -705,6 +715,8 @@ export interface SaleLineDetail {
   taxMinor: number
   totalMinor: number
   taxes: TaxAmount[]
+  /** M25-08: the devices sold on this line, when the Electronics module is on. */
+  serials?: SaleLineSerial[]
 }
 
 export interface SalePaymentDetail {

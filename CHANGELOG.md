@@ -50,6 +50,13 @@ warranty and device-return screens come in the next phases.
   warranty months onto the line, in the same step as the sale: if anything fails, nothing is saved. A
   device sold in the meantime refuses the sale. Voiding a sale puts its devices back in stock. A
   device with no serial number is sold only with `serial.override` and a reason.
+- Serial numbers and warranty on the invoice (`M25-08`): the receipt (58 mm and 80 mm) and the
+  invoice screen show each device's serial number or IMEI under its line, with the warranty length
+  and the last day it covers, or "No warranty". The end date is the sale date on the store's
+  calendar plus the months saved on the sale line, so a later change to the product's warranty
+  never changes a device already sold. A voided sale still prints its devices, with the voided
+  banner. Nothing changes for plain goods or when Electronics is off. There is no separate A4
+  invoice in StorePro yet; when one is added it must read the same `serials` on each sale line.
 - The Electronics module is now available (`R12-06`): an administrator can switch it on in
   **Settings → Modules**. Switching it off hides it and never deletes data.
 
