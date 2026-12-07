@@ -91,6 +91,23 @@ ago, with phone numbers, for calling them; nothing is sent. Repayments settle th
 first, so the part owed for longer is what they owe less what was added in those last days. It has
 no period: it is as of today. See [`customers.md`](customers.md) §18.
 
+## 3f. Reconciliation of the Release 1.1 reports (M19-15)
+
+`src/main/reports/reportReconciliation.test.ts` runs two long random months (about 460 actions in
+all): credit sales, part-paid bills, repayments and their reversals, returns that restock or write off,
+voids, opening balances, supplier bills with and without payment dates, supplier payments and their
+reversals. Afterwards every new report is compared with a figure worked out in the test from the raw
+tables, without the ledger views the reports read:
+
+- **Owed to us / We owe:** each customer's and supplier's balance, the totals, the age groups (which add
+  up to the balance), money paid ahead, and overdue on each supplier.
+- **Collected:** money on bills equals the non-credit payments on bills that were not voided;
+  repayments equal the receipts that were not reversed. Credit ("on account") is never in what was
+  collected, and recording a repayment changes nothing in the sales report.
+- **Profit:** sales before tax and cost equal the bill and return lines worked out line by line, and tie
+  to the sales report (billed, less round-off, tax and the refunds before tax).
+- **Sales by cashier, category and customer:** each split's rows add up to the sales report.
+
 ## 3e. Sales by cashier, category and customer (M19-14)
 
 The **Sales by** tab splits the period's sales three ways. Each split adds up to the sales report for
