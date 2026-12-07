@@ -1,15 +1,18 @@
 import type { Offer, OfferInput } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
+import { offerSaving } from '@shared/offers'
 import { formatMoney, type CurrencyFormat } from '@shared/money'
 import type { AuditLog } from '../audit/auditLog'
 import { assertCan, type Actor } from '../auth/access'
 import { conflict } from '../catalog/catalogService'
 import type { Database } from '../db/database'
+import type { MarginGuard } from './marginGuard'
 import type { OfferRepository } from './offerRepository'
 
 export interface OfferServiceDeps {
   db: Database
   offers: OfferRepository
+  margins: MarginGuard
   audit: AuditLog
   currency: () => CurrencyFormat
   /** The store's day today. */
@@ -50,7 +53,7 @@ export class OfferService {
     assertCan(actor, 'price.manage')
     const { db, offers, audit } = this.deps
     const id = db.transaction(() => {
-      this.check(input, null)
+      const warned = this.check(input, null)
       if (input.validTo < this.deps.today()) {
         throw conflict('validTo', 'The last day has already passed.')
       }
@@ -60,7 +63,11 @@ export class OfferService {
         action: 'offer.created',
         actor,
         entity: { type: 'offer', id: created },
-        details: { name: offer.name, offer: summary(offer, this.deps.currency()) }
+        details: {
+          name: offer.name,
+          offer: summary(offer, this.deps.currency()),
+          ...(warned > 0 ? { lowPriceAccepted: true } : {})
+        }
       })
       return created
     })
@@ -74,7 +81,7 @@ export class OfferService {
       const before = this.require(input.offerId)
       if (before.archived)
         throw new AppError('CONFLICT', 'That offer is archived. Restore it first.')
-      this.check(input, input.offerId)
+      const warned = this.check(input, input.offerId)
       const was = summary(before, this.deps.currency())
       offers.change(input.offerId, input)
       const after = this.require(input.offerId)
@@ -90,7 +97,8 @@ export class OfferService {
           changes: {
             ...(renamed ? { name: { from: before.name, to: after.name } } : {}),
             ...(was === now ? {} : { offer: { from: was, to: now } })
-          }
+          },
+          ...(warned > 0 ? { lowPriceAccepted: true } : {})
         }
       })
     })
@@ -114,7 +122,8 @@ export class OfferService {
     return this.require(offerId)
   }
 
-  private check(input: OfferInput, exceptId: number | null): void {
+  /** Checks the offer; returns how many goods it would sell too low, once accepted. */
+  private check(input: OfferInput, exceptId: number | null): number {
     const { offers } = this.deps
     const same = offers.findByName(input.name)
     if (same && same.offerId !== exceptId) {
@@ -126,6 +135,12 @@ export class OfferService {
     if (input.categoryId !== null && !offers.categoryExists(input.categoryId)) {
       throw new AppError('NOT_FOUND', 'That category was not found, or it is archived.')
     }
+    // M10-15: the offer on top of the catalogue price must not sell under the cost.
+    const prices = offers.variantsFor(input.productId, input.categoryId).map((variant) => ({
+      variant,
+      priceMinor: variant.catalogueMinor - offerSaving(input, variant.catalogueMinor)
+    }))
+    return this.deps.margins.assert(prices, input.acknowledgeLowPrice).warned
   }
 
   private require(offerId: number): Offer {

@@ -323,7 +323,7 @@ describe('SalesService and PaymentService (M11, M12, M13-01)', () => {
     const { ipc, bed, riceVariantId, cash } = await setupStore()
 
     // Set store max cashier discount to 5% (500 bp)
-    await ipc.invoke('pricing:update-policy', { roundingMinor: 100, maxDiscountBp: 500 })
+    await ipc.invoke('pricing:update-policy', { roundingMinor: 100, maxDiscountBp: 500, minMarginBp: 0 })
 
     // Create a cashier account and sign in as cashier
     await ipc.invoke('users:create', {

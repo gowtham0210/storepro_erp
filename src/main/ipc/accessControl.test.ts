@@ -72,7 +72,7 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
   'tax:update-class': [{ taxClassId: 1, name: 'GST 0%', rateBp: 9000, cessRateBp: 0 }],
   'tax:set-class-active': [{ taxClassId: 1, active: false }],
   'pricing:get-settings': [],
-  'pricing:update-policy': [{ roundingMinor: 1, maxDiscountBp: 10_000 }],
+  'pricing:update-policy': [{ roundingMinor: 1, maxDiscountBp: 10_000, minMarginBp: 0 }],
   'products:list': [{}],
   'products:get': [{ productId: 1 }],
   'products:create': [

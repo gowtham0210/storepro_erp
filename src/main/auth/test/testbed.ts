@@ -39,6 +39,7 @@ import { ReturnPolicyRepository } from '../../returns/returnPolicyRepository'
 import { ReturnRepository } from '../../returns/returnRepository'
 import { ExchangeRepository } from '../../returns/exchangeRepository'
 import { ExchangeService } from '../../returns/exchangeService'
+import { MarginGuard } from '../../pricing/marginGuard'
 import { OfferRepository } from '../../pricing/offerRepository'
 import { OfferService } from '../../pricing/offerService'
 import { PriceListImportService } from '../../pricing/priceListImportService'
@@ -179,6 +180,16 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
   const priceListRepository = new PriceListRepository(db, clock)
   const priceListCurrency = (): CurrencyFormat => stores.get()?.currency ?? DEFAULT_CURRENCY
   const offerRepository = new OfferRepository(db, clock)
+  const margins = new MarginGuard({
+    policy: () => {
+      const settings = pricingService.getSettings()
+      return {
+        minMarginBp: settings.minMarginBp,
+        pricesIncludeTax: settings.pricesIncludeTax && settings.regime !== 'none'
+      }
+    },
+    currency: priceListCurrency
+  })
   const priceResolver = new PriceResolver({
     lists: priceListRepository,
     offers: offerRepository,
@@ -282,6 +293,7 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
       db,
       lists: priceListRepository,
       customers: customerRepository,
+      margins,
       audit,
       currency: priceListCurrency,
       today: () => priceResolver.today()
@@ -289,12 +301,14 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
     priceListImportService: new PriceListImportService({
       db,
       lists: priceListRepository,
+      margins,
       audit,
       currency: priceListCurrency
     }),
     offerService: new OfferService({
       db,
       offers: offerRepository,
+      margins,
       audit,
       currency: priceListCurrency,
       today: () => priceResolver.today()

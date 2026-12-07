@@ -119,6 +119,10 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
 - Offers (`M10-14`, migration `0017`): on **Price lists → Offers**, take a percentage or an amount
   off a product or a whole category for a few days. Offers do not stack unless marked "can
   combine". The bill names the offer and the invoice keeps it.
+- Warning for prices under the cost (`M10-15`, migration `0018`): a list price, quantity price,
+  scheduled price, bulk change, CSV import or offer that sells under the cost, or leaves less than
+  the new **Minimum margin** setting, is warned about first. People who may set prices can choose
+  **Save anyway**; it is noted in the audit log.
 
 ### Changed
 

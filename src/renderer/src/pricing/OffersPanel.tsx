@@ -23,6 +23,7 @@ import { invoke } from '../ipc/client'
 import { useIpcQuery } from '../ipc/hooks'
 import { describeError } from '../lib/describeError'
 import { ProductSearchDialog } from '../sales/BillingDialogs'
+import { LowPriceAlert, useLowPrice } from './lowPrice'
 
 const STATE_LABEL: Record<Offer['state'], string> = {
   active: 'On now',
@@ -207,6 +208,7 @@ function OfferDialog({
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const low = useLowPrice()
 
   const save = async (): Promise<void> => {
     const found: Record<string, string> = {}
@@ -246,8 +248,20 @@ function OfferDialog({
         validTo: to,
         canCombine
       }
-      if (offer) await invoke('offers:update', { offerId: offer.offerId, ...input })
-      else await invoke('offers:create', input)
+      const request = offer ? { offerId: offer.offerId, ...input } : input
+      try {
+        if (offer) {
+          await invoke('offers:update', {
+            ...(request as typeof input & { offerId: number }),
+            ...low.acknowledge(request)
+          })
+        } else {
+          await invoke('offers:create', { ...input, ...low.acknowledge(request) })
+        }
+      } catch (failure) {
+        if (low.handle(failure, request)) return
+        throw failure
+      }
       await refreshOffers(queryClient)
       toast.success(offer ? 'Offer changed.' : 'Offer added.')
       onClose()
@@ -269,7 +283,7 @@ function OfferDialog({
           <>
             <Button onClick={onClose}>Cancel</Button>
             <Button variant="primary" loading={busy} onClick={() => void save()}>
-              {offer ? 'Save offer' : 'Add offer'}
+              {low.warning ? 'Save anyway' : offer ? 'Save offer' : 'Add offer'}
             </Button>
           </>
         }
@@ -283,6 +297,7 @@ function OfferDialog({
           className="space-y-3"
         >
           {error && <Alert tone="danger">{error}</Alert>}
+          <LowPriceAlert warning={low.warning} />
           <Field label="Offer name" error={errors.name} required>
             <TextInput autoFocus value={name} onChange={(event) => setName(event.target.value)} />
           </Field>

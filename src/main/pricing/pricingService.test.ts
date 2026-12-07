@@ -13,6 +13,7 @@ describe('pricing settings (M10-04, M10-05)', () => {
     expect(bed.pricingService.getSettings()).toEqual({
       roundingMinor: 1,
       maxDiscountBp: 1000,
+      minMarginBp: 0,
       regime: 'gst',
       pricesIncludeTax: true
     })
@@ -22,7 +23,7 @@ describe('pricing settings (M10-04, M10-05)', () => {
 
   it('changes the policy, audited in words people read', async () => {
     const bed = await setUpStore(getDb())
-    bed.pricingService.updatePolicy(bed.actor(), { roundingMinor: 100, maxDiscountBp: 500 })
+    bed.pricingService.updatePolicy(bed.actor(), { roundingMinor: 100, maxDiscountBp: 500, minMarginBp: 0 })
     expect(bed.pricingService.rules()).toEqual({
       pricesIncludeTax: true,
       regime: 'gst',
@@ -43,7 +44,7 @@ describe('pricing settings (M10-04, M10-05)', () => {
     await bed.signInAs('manager')
     expect(
       await rejection(() =>
-        bed.pricingService.updatePolicy(bed.actor(), { roundingMinor: 100, maxDiscountBp: 500 })
+        bed.pricingService.updatePolicy(bed.actor(), { roundingMinor: 100, maxDiscountBp: 500, minMarginBp: 0 })
       )
     ).toMatchObject({ code: 'FORBIDDEN' })
   })

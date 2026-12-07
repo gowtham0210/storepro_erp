@@ -14,6 +14,7 @@ import { isBusinessDate } from '@shared/storeTime'
 import type { AuditLog } from '../audit/auditLog'
 import { assertCan, type Actor } from '../auth/access'
 import type { Database } from '../db/database'
+import type { MarginGuard } from './marginGuard'
 import type { PriceListRepository } from './priceListRepository'
 
 const MAX_PRICE_MINOR = 1_000_000_000
@@ -89,6 +90,7 @@ export class PriceListImportService {
     private readonly deps: {
       db: Database
       lists: PriceListRepository
+      margins: MarginGuard
       audit: AuditLog
       currency: () => CurrencyFormat
     }
@@ -126,6 +128,13 @@ export class PriceListImportService {
           `Cannot import: ${preview.errorRowCount} of ${preview.totalRows} row(s) have errors. Fix them and check the file again.`
         )
       }
+      const { warned } = this.deps.margins.assert(
+        valid.flatMap((row) => {
+          const variant = lists.variantById(row.variantId)
+          return variant ? [{ variant, priceMinor: row.priceMinor }] : []
+        }),
+        input.acknowledgeLowPrice
+      )
       let added = 0
       let updated = 0
       for (const row of valid) {
@@ -146,7 +155,12 @@ export class PriceListImportService {
         action: 'price_list.imported',
         actor,
         entity: { type: 'price_list', id: input.priceListId },
-        details: { list: list?.name ?? null, added, updated }
+        details: {
+          list: list?.name ?? null,
+          added,
+          updated,
+          ...(warned > 0 ? { lowPriceAccepted: warned } : {})
+        }
       })
       return { added, updated }
     })

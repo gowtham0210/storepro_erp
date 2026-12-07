@@ -22,6 +22,7 @@ import {
 import { invoke } from '../ipc/client'
 import { useIpcQuery } from '../ipc/hooks'
 import { describeError } from '../lib/describeError'
+import { LowPriceAlert, useLowPrice } from './lowPrice'
 import { describeApplies, refreshPriceLists } from './PriceListDialogs'
 
 interface Product {
@@ -76,6 +77,7 @@ export function QuantityPricesDialog({
   const [error, setError] = useState<string | null>(null)
   const [errors, setErrors] = useState<Record<number, string>>({})
   const [busy, setBusy] = useState(false)
+  const low = useLowPrice()
 
   // Start from what the list already has, once it has arrived.
   const current = history.data
@@ -116,17 +118,14 @@ export function QuantityPricesDialog({
     setError(null)
     if (Object.keys(found).length > 0) return
     setBusy(true)
+    const request = { priceListId, variantId: product.variantId, slabs }
     try {
-      await invoke('price-lists:set-quantity-prices', {
-        priceListId,
-        variantId: product.variantId,
-        slabs
-      })
+      await invoke('price-lists:set-quantity-prices', { ...request, ...low.acknowledge(request) })
       await refreshPriceLists(queryClient)
       toast.success('Quantity prices saved.')
       onClose()
     } catch (failure) {
-      setError(describeError(failure).message)
+      if (!low.handle(failure, request)) setError(describeError(failure).message)
     } finally {
       setBusy(false)
     }
@@ -146,7 +145,7 @@ export function QuantityPricesDialog({
         <>
           <Button onClick={onClose}>Cancel</Button>
           <Button variant="primary" loading={busy} onClick={() => void save()}>
-            Save quantity prices
+            {low.warning ? 'Save anyway' : 'Save quantity prices'}
           </Button>
         </>
       }
@@ -158,6 +157,7 @@ export function QuantityPricesDialog({
       ) : (
         <div className="space-y-3">
           {error && <Alert tone="danger">{error}</Alert>}
+          <LowPriceAlert warning={low.warning} />
           {shown.length === 0 && (
             <p className="text-sm text-fg-muted">
               No quantity prices yet. Add one, for example 10 or more at a lower price.
@@ -229,6 +229,7 @@ export function SchedulePriceDialog({
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const low = useLowPrice()
 
   const save = async (): Promise<void> => {
     const found: Record<string, string> = {}
@@ -250,20 +251,20 @@ export function SchedulePriceDialog({
     setError(null)
     if (Object.keys(found).length > 0) return
     setBusy(true)
+    const request = {
+      priceListId,
+      variantId: product.variantId,
+      priceMinor,
+      minQuantityMilli,
+      from
+    }
     try {
-      await invoke('price-lists:schedule', {
-        priceListId,
-        variantId: product.variantId,
-        priceMinor,
-        minQuantityMilli,
-        from
-      })
+      await invoke('price-lists:schedule', { ...request, ...low.acknowledge(request) })
       await refreshPriceLists(queryClient)
-      await queryClient.invalidateQueries({ queryKey: ['price-lists:history'] })
       toast.success('Price change scheduled.')
       onClose()
     } catch (failure) {
-      setError(describeError(failure).message)
+      if (!low.handle(failure, request)) setError(describeError(failure).message)
     } finally {
       setBusy(false)
     }
@@ -280,7 +281,7 @@ export function SchedulePriceDialog({
         <>
           <Button onClick={onClose}>Cancel</Button>
           <Button variant="primary" loading={busy} onClick={() => void save()}>
-            Schedule price
+            {low.warning ? 'Save anyway' : 'Schedule price'}
           </Button>
         </>
       }
@@ -294,6 +295,7 @@ export function SchedulePriceDialog({
         className="space-y-3"
       >
         {error && <Alert tone="danger">{error}</Alert>}
+        <LowPriceAlert warning={low.warning} />
         <Field label="New price" error={errors.price} required>
           <NumberInput autoFocus value={price} decimals={minorUnits} onValueChange={setPrice} />
         </Field>

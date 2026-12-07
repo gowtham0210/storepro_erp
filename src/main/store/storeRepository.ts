@@ -156,10 +156,15 @@ export class StoreRepository extends Repository {
   }
 
   /** Bill rounding and the discount limit (M10), kept on the store row. */
-  setPricingPolicy(policy: { roundingMinor: number; maxDiscountBp: number }): void {
+  setPricingPolicy(policy: {
+    roundingMinor: number
+    maxDiscountBp: number
+    minMarginBp: number
+  }): void {
     this.update('businesses', 'business_id', 1, {
       bill_rounding_minor: policy.roundingMinor,
-      max_discount_bp: policy.maxDiscountBp
+      max_discount_bp: policy.maxDiscountBp,
+      min_margin_bp: policy.minMarginBp
     })
   }
 

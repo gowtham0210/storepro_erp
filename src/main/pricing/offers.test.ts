@@ -246,7 +246,7 @@ describe('offers (M10-14)', () => {
     })
 
     it('still limits a cashier’s discount on top of the offer price', async () => {
-      bed.pricingService.updatePolicy(bed.actor(), { roundingMinor: 1, maxDiscountBp: 500 })
+      bed.pricingService.updatePolicy(bed.actor(), { roundingMinor: 1, maxDiscountBp: 500, minMarginBp: 0 })
       await bed.signInAs('cashier')
       const withinLimit = bed.salesService.checkout(bed.actor(), {
         checkoutKey: 'within',

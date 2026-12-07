@@ -23,12 +23,14 @@ import { conflict } from '../catalog/catalogService'
 import { itemName } from '../catalog/productRepository'
 import type { Database } from '../db/database'
 import type { CustomerRepository } from '../customers/customerRepository'
+import type { MarginGuard } from './marginGuard'
 import type { PriceListRepository } from './priceListRepository'
 
 export interface PriceListServiceDeps {
   db: Database
   lists: PriceListRepository
   customers: CustomerRepository
+  margins: MarginGuard
   audit: AuditLog
   currency: () => CurrencyFormat
   /** The store's day today, for scheduled prices. */
@@ -146,6 +148,10 @@ export class PriceListService {
       const variant = this.requireVariant(input.variantId)
       this.assertWithinMrp(variant, input.priceMinor)
       this.assertRuleFree(input)
+      const { warned } = this.deps.margins.assert(
+        [{ variant, priceMinor: input.priceMinor }],
+        input.acknowledgeLowPrice
+      )
       const created = lists.insertItem(input)
       audit.change({
         action: 'price_list.item_added',
@@ -154,7 +160,8 @@ export class PriceListService {
         details: {
           list: list.name,
           item: itemName(variant.productName, variant.variantName),
-          price: describeRule(input, this.deps.currency(), input.priceMinor)
+          price: describeRule(input, this.deps.currency(), input.priceMinor),
+          ...(warned > 0 ? { lowPriceAccepted: true } : {})
         }
       })
       return created
@@ -198,11 +205,18 @@ export class PriceListService {
         rows.length === 0
           ? 'none'
           : rows
-              .map((r) => `${formatQuantity(r.minQuantityMilli)}+ ${formatMoney(r.priceMinor, currency)}`)
+              .map(
+                (r) =>
+                  `${formatQuantity(r.minQuantityMilli)}+ ${formatMoney(r.priceMinor, currency)}`
+              )
               .join(', ')
       const was = describe(existing)
       const now = describe(slabs)
       if (was === now) return
+      const { warned } = this.deps.margins.assert(
+        slabs.map((slab) => ({ variant, priceMinor: slab.priceMinor })),
+        input.acknowledgeLowPrice
+      )
       for (const slab of slabs) {
         const match = existing.find((rule) => rule.minQuantityMilli === slab.minQuantityMilli)
         if (!match) {
@@ -235,13 +249,16 @@ export class PriceListService {
         details: {
           list: list.name,
           item: itemName(variant.productName, variant.variantName),
-          changes: { quantityPrices: { from: was, to: now } }
+          changes: { quantityPrices: { from: was, to: now } },
+          ...(warned > 0 ? { lowPriceAccepted: true } : {})
         }
       })
     })
     return this.deps.lists
       .activeRules(input.priceListId, input.variantId)
-      .filter((rule) => rule.validFrom === null && rule.validTo === null && rule.minQuantityMilli > 0)
+      .filter(
+        (rule) => rule.validFrom === null && rule.validTo === null && rule.minQuantityMilli > 0
+      )
   }
 
   /**
@@ -266,6 +283,10 @@ export class PriceListService {
       if (same.some((rule) => rule.validFrom === input.from)) {
         throw conflict('from', 'A price already starts on that day. Change it instead.')
       }
+      const { warned } = this.deps.margins.assert(
+        [{ variant, priceMinor: input.priceMinor }],
+        input.acknowledgeLowPrice
+      )
       const currency = this.deps.currency()
       const ended: string[] = []
       for (const rule of same) {
@@ -302,7 +323,8 @@ export class PriceListService {
           list: list.name,
           item: itemName(variant.productName, variant.variantName),
           price: describeRule(rule, currency, input.priceMinor),
-          ...(ended.length > 0 ? { ended: ended.join('; ') } : {})
+          ...(ended.length > 0 ? { ended: ended.join('; ') } : {}),
+          ...(warned > 0 ? { lowPriceAccepted: true } : {})
         }
       })
       return created
@@ -337,11 +359,16 @@ export class PriceListService {
         { ...input, priceListId: before.priceListId, variantId: before.variantId },
         before.priceListItemId
       )
-      this.assertWithinMrp(this.requireVariant(before.variantId), input.priceMinor)
+      const variant = this.requireVariant(before.variantId)
+      this.assertWithinMrp(variant, input.priceMinor)
       const currency = this.deps.currency()
       const was = describeRule(before, currency, before.priceMinor)
       const now = describeRule(input, currency, input.priceMinor)
       if (was === now) return
+      const { warned } = this.deps.margins.assert(
+        [{ variant, priceMinor: input.priceMinor }],
+        input.acknowledgeLowPrice
+      )
       lists.updateItem(before.priceListItemId, input)
       audit.change({
         action: 'price_list.item_updated',
@@ -350,7 +377,8 @@ export class PriceListService {
         details: {
           list: list.name,
           item: itemName(before.productName, before.variantName),
-          changes: { price: { from: was, to: now } }
+          changes: { price: { from: was, to: now } },
+          ...(warned > 0 ? { lowPriceAccepted: true } : {})
         }
       })
     })
@@ -396,6 +424,7 @@ export class PriceListService {
       if (variants.length === 0) {
         throw new AppError('VALIDATION_FAILED', 'There are no products to set prices for.')
       }
+      const checked: { variant: (typeof variants)[number]; priceMinor: number }[] = []
       for (const variant of variants) {
         const change = applyRate(variant.catalogueMinor, Math.abs(input.percentBp))
         const raw = variant.catalogueMinor + (input.percentBp < 0 ? -change : change)
@@ -403,6 +432,7 @@ export class PriceListService {
         // A price can never be over the MRP printed on the goods.
         const priceMinor = variant.mrpMinor === null ? wanted : Math.min(wanted, variant.mrpMinor)
         if (priceMinor !== wanted) capped++
+        checked.push({ variant, priceMinor })
         const plain = {
           priceListId: list.priceListId,
           variantId: variant.variantId,
@@ -421,6 +451,8 @@ export class PriceListService {
           added++
         }
       }
+      // Throwing here undoes every price written above: nothing is saved unless it is accepted.
+      const { warned: warnedCount } = this.deps.margins.assert(checked, input.acknowledgeLowPrice)
       audit.change({
         action: 'price_list.bulk_set',
         actor,
@@ -431,7 +463,8 @@ export class PriceListService {
           rounding: formatMoney(input.roundingMinor, this.deps.currency()),
           added,
           updated,
-          ...(capped > 0 ? { heldDownToMrp: capped } : {})
+          ...(capped > 0 ? { heldDownToMrp: capped } : {}),
+          ...(warnedCount > 0 ? { lowPriceAccepted: warnedCount } : {})
         }
       })
       return { added, updated, capped }

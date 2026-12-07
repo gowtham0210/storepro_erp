@@ -251,7 +251,7 @@ describe('price lists (M10-10)', () => {
     it('sets a price over the catalogue price, and changes a plain price already there', () => {
       const actor = bed.actor()
       const retail = lists().create(actor, { name: 'Retail plus' }).priceListId
-      lists().addItem(actor, rule(retail, { priceMinor: 1_00 }))
+      lists().addItem(actor, rule(retail, { priceMinor: 300_00 }))
       const result = lists().bulkSet(actor, {
         priceListId: retail,
         percentBp: 500,

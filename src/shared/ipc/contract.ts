@@ -407,6 +407,8 @@ export interface PricingPolicy {
   roundingMinor: number
   /** The most discount on a bill, as a share of its gross amount, without an override. */
   maxDiscountBp: number
+  /** M10-15: warn when a price leaves less than this share of itself over the cost. */
+  minMarginBp: number
 }
 
 /** What billing needs to price a bill: the policy plus how the store charges tax. */
@@ -2587,6 +2589,8 @@ export interface Offer {
 }
 
 export interface OfferInput {
+  /** M10-15: say yes to a warning that the price is under the cost or the minimum margin. */
+  acknowledgeLowPrice?: boolean | undefined
   name: string
   kind: OfferKind
   value: number
@@ -2604,6 +2608,8 @@ export interface QuantitySlab {
 }
 
 export interface QuantityPricesInput {
+  /** M10-15: say yes to a warning that the price is under the cost or the minimum margin. */
+  acknowledgeLowPrice?: boolean | undefined
   priceListId: number
   variantId: number
   slabs: QuantitySlab[]
@@ -2611,6 +2617,8 @@ export interface QuantityPricesInput {
 
 /** A price that starts on a later day (M10-13). The price it replaces ends the day before. */
 export interface SchedulePriceInput {
+  /** M10-15: say yes to a warning that the price is under the cost or the minimum margin. */
+  acknowledgeLowPrice?: boolean | undefined
   priceListId: number
   variantId: number
   priceMinor: number
@@ -2633,6 +2641,8 @@ export interface PriceListItemPage {
 }
 
 export interface PriceListItemInput {
+  /** M10-15: say yes to a warning that the price is under the cost or the minimum margin. */
+  acknowledgeLowPrice?: boolean | undefined
   priceListId: number
   variantId: number
   priceMinor: number
@@ -2642,6 +2652,8 @@ export interface PriceListItemInput {
 }
 
 export interface PriceListItemUpdate {
+  /** M10-15: say yes to a warning that the price is under the cost or the minimum margin. */
+  acknowledgeLowPrice?: boolean | undefined
   priceListItemId: number
   priceMinor: number
   minQuantityMilli: number
@@ -2651,6 +2663,8 @@ export interface PriceListItemUpdate {
 
 /** Set a plain price for many products at a percentage over or under the catalogue price. */
 export interface PriceListBulkInput {
+  /** M10-15: say yes to a warning that the price is under the cost or the minimum margin. */
+  acknowledgeLowPrice?: boolean | undefined
   priceListId: number
   /** Basis points, minus for under: -1000 is 10% under the catalogue price. */
   percentBp: number
@@ -2668,6 +2682,8 @@ export interface PriceListBulkResult {
 }
 
 export interface PriceListImportInput {
+  /** M10-15: say yes to a warning that the price is under the cost or the minimum margin. */
+  acknowledgeLowPrice?: boolean | undefined
   priceListId: number
   csvText: string
 }

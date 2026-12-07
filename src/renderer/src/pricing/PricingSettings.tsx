@@ -231,8 +231,8 @@ export function PricingPolicySection({ canEdit }: { canEdit: boolean }): React.J
   return (
     <Card title="Rounding and discounts">
       <p className="mb-4 text-fg-muted">
-        How bill totals are rounded, and the most a cashier can take off a bill without a manager’s
-        approval.
+        How bill totals are rounded, the most a cashier can take off a bill without a manager’s
+        approval, and the smallest margin a price list price or an offer may leave.
       </p>
       {settings.error ? (
         <Alert tone="danger">{describeError(settings.error).message}</Alert>
@@ -257,7 +257,8 @@ function PolicyForm({
   const currency = useCurrency()
   const initial = {
     roundingMinor: String(settings.roundingMinor),
-    maxDiscountBp: percentText(settings.maxDiscountBp)
+    maxDiscountBp: percentText(settings.maxDiscountBp),
+    minMarginBp: percentText(settings.minMarginBp)
   }
   const form = useForm({
     schema: pricingPolicySchema,
@@ -296,6 +297,13 @@ function PolicyForm({
           error={form.errors['maxDiscountBp']}
         >
           <NumberInput {...numberBinding(form.field('maxDiscountBp'))} decimals={2} suffix="%" />
+        </Field>
+        <Field
+          label="Minimum margin"
+          hint="Price lists and offers are warned when a price leaves less than this over the cost, before tax. 0% warns only for a price under the cost."
+          error={form.errors['minMarginBp']}
+        >
+          <NumberInput {...numberBinding(form.field('minMarginBp'))} decimals={2} suffix="%" />
         </Field>
       </fieldset>
       {canEdit && (

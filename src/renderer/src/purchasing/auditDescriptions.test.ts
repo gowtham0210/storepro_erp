@@ -366,6 +366,11 @@ describe('audit descriptions for purchases, expenses, customers and returns (M15
       { name: 'Meena Stores', changes: { priceList: { from: null, to: 'Wholesale' } } },
       'Meena Stores: price list from nothing to Wholesale'
     ],
+    [
+      'price_list.item_added',
+      { list: 'Standard', item: 'Ponni Rice 5 kg', price: '₹250.00', lowPriceAccepted: true },
+      'Ponni Rice 5 kg in Standard at ₹250.00 · saved although it is under the cost or minimum margin'
+    ],
     ['price_list.created', { name: 'Wholesale' }, 'Wholesale'],
     [
       'price_list.renamed',

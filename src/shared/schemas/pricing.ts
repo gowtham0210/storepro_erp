@@ -52,13 +52,15 @@ export const pricingPolicySchema = z.object({
       (value) => (ROUNDING_STEPS as readonly number[]).includes(value),
       'Choose how to round bills'
     ),
-  maxDiscountBp: rate('The discount limit')
+  maxDiscountBp: rate('The discount limit'),
+  minMarginBp: rate('The minimum margin', { max: 9_900 })
 })
 
 /** Field names as people read them: audit log changes. */
 export const PRICING_FIELD_LABELS: Record<string, string> = {
   rounding: 'bill rounding',
   discountLimit: 'discount limit',
+  minimumMargin: 'minimum margin',
   name: 'name',
   rate: 'rate',
   cess: 'cess'
@@ -82,6 +84,8 @@ export const priceListRenameSchema = priceListNameSchema.extend({ priceListId: i
 
 export const priceListArchiveSchema = z.object({ priceListId: id, archived: z.boolean() })
 
+const acknowledge = { acknowledgeLowPrice: z.boolean().optional() }
+
 const priceFields = {
   priceMinor: z
     .number()
@@ -104,11 +108,11 @@ const daysInOrder = (value: { validFrom: string | null; validTo: string | null }
 const DAYS_MESSAGE = { message: 'The last day cannot be before the first day', path: ['validTo'] }
 
 export const priceListItemInputSchema = z
-  .object({ priceListId: id, variantId: id, ...priceFields })
+  .object({ priceListId: id, variantId: id, ...priceFields, ...acknowledge })
   .refine(daysInOrder, DAYS_MESSAGE)
 
 export const priceListItemUpdateSchema = z
-  .object({ priceListItemId: id, ...priceFields })
+  .object({ priceListItemId: id, ...priceFields, ...acknowledge })
   .refine(daysInOrder, DAYS_MESSAGE)
 
 export const priceListItemRemoveSchema = z.object({ priceListItemId: id })
@@ -131,7 +135,8 @@ export const priceListBulkSchema = z.object({
   categoryId: id.nullable(),
   roundingMinor: z
     .number()
-    .refine((value) => (ROUNDING_STEPS as readonly number[]).includes(value), 'Choose how to round')
+    .refine((value) => (ROUNDING_STEPS as readonly number[]).includes(value), 'Choose how to round'),
+  ...acknowledge
 })
 
 export const quantityPricesSchema = z.object({
@@ -148,7 +153,8 @@ export const quantityPricesSchema = z.object({
         priceMinor: priceFields.priceMinor
       })
     )
-    .max(20, 'Twenty quantity prices is the most for one product')
+    .max(20, 'Twenty quantity prices is the most for one product'),
+  ...acknowledge
 })
 
 export const schedulePriceSchema = z.object({
@@ -156,7 +162,8 @@ export const schedulePriceSchema = z.object({
   variantId: id,
   priceMinor: priceFields.priceMinor,
   minQuantityMilli: priceFields.minQuantityMilli,
-  from: businessDate
+  from: businessDate,
+  ...acknowledge
 })
 
 export const priceHistorySchema = z.object({ variantId: id })
@@ -177,7 +184,8 @@ export const resolvePricesSchema = z.object({
 
 export const priceListImportSchema = z.object({
   priceListId: id,
-  csvText: z.string().max(5_000_000, 'The file is too large')
+  csvText: z.string().max(5_000_000, 'The file is too large'),
+  ...acknowledge
 })
 
 /* ------------------------------------------------------------------------- *
@@ -196,7 +204,8 @@ const offerFields = {
   categoryId: id.nullable(),
   validFrom: businessDate,
   validTo: businessDate,
-  canCombine: z.boolean()
+  canCombine: z.boolean(),
+  ...acknowledge
 }
 
 type OfferShape = {

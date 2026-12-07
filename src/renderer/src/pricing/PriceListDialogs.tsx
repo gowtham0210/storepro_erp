@@ -28,6 +28,7 @@ import {
 import { invoke } from '../ipc/client'
 import { useIpcQuery } from '../ipc/hooks'
 import { describeError } from '../lib/describeError'
+import { LowPriceAlert, useLowPrice } from './lowPrice'
 
 /** Everything about prices in lists changes together, so refresh them all. */
 export async function refreshPriceLists(
@@ -150,6 +151,7 @@ export function PriceDialog({
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const low = useLowPrice()
 
   const save = async (): Promise<void> => {
     const found: Record<string, string> = {}
@@ -181,10 +183,25 @@ export function PriceDialog({
         validFrom: from || null,
         validTo: to || null
       }
-      if (item)
-        await invoke('price-lists:update-item', { priceListItemId: item.priceListItemId, ...rule })
-      else
-        await invoke('price-lists:add-item', { priceListId, variantId: product.variantId, ...rule })
+      const request = item
+        ? { priceListItemId: item.priceListItemId, ...rule }
+        : { priceListId, variantId: product.variantId, ...rule }
+      try {
+        if (item) {
+          await invoke('price-lists:update-item', {
+            ...(request as { priceListItemId: number } & typeof rule),
+            ...low.acknowledge(request)
+          })
+        } else {
+          await invoke('price-lists:add-item', {
+            ...(request as { priceListId: number; variantId: number } & typeof rule),
+            ...low.acknowledge(request)
+          })
+        }
+      } catch (failure) {
+        if (low.handle(failure, request)) return
+        throw failure
+      }
       await refreshPriceLists(queryClient)
       toast.success(item ? 'Price changed.' : 'Price added.')
       onClose()
@@ -206,7 +223,7 @@ export function PriceDialog({
         <>
           <Button onClick={onClose}>Cancel</Button>
           <Button variant="primary" loading={busy} onClick={() => void save()}>
-            {item ? 'Save price' : 'Add price'}
+            {low.warning ? 'Save anyway' : item ? 'Save price' : 'Add price'}
           </Button>
         </>
       }
@@ -220,6 +237,7 @@ export function PriceDialog({
         className="space-y-3"
       >
         {error && <Alert tone="danger">{error}</Alert>}
+        <LowPriceAlert warning={low.warning} />
         <Field label="Price" error={errors.price} required>
           <NumberInput autoFocus value={price} decimals={minorUnits} onValueChange={setPrice} />
         </Field>
@@ -263,6 +281,7 @@ export function BulkDialog({
   const [rounding, setRounding] = useState('1')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const low = useLowPrice()
 
   const save = async (): Promise<void> => {
     setError(null)
@@ -277,18 +296,22 @@ export function BulkDialog({
       return
     }
     setBusy(true)
+    const request = {
+      priceListId,
+      percentBp: direction === 'under' ? -bp : bp,
+      categoryId: categoryId === '' ? null : Number(categoryId),
+      roundingMinor: Number(rounding)
+    }
     try {
       const result = await invoke('price-lists:bulk-set', {
-        priceListId,
-        percentBp: direction === 'under' ? -bp : bp,
-        categoryId: categoryId === '' ? null : Number(categoryId),
-        roundingMinor: Number(rounding)
+        ...request,
+        ...low.acknowledge(request)
       })
       await refreshPriceLists(queryClient)
       toast.success(`${result.added} added, ${result.updated} changed.`)
       onClose()
     } catch (failure) {
-      setError(describeError(failure).message)
+      if (!low.handle(failure, request)) setError(describeError(failure).message)
     } finally {
       setBusy(false)
     }
@@ -305,7 +328,7 @@ export function BulkDialog({
         <>
           <Button onClick={onClose}>Cancel</Button>
           <Button variant="primary" loading={busy} onClick={() => void save()}>
-            Set prices
+            {low.warning ? 'Save anyway' : 'Set prices'}
           </Button>
         </>
       }
@@ -319,6 +342,7 @@ export function BulkDialog({
         className="space-y-3"
       >
         {error && <Alert tone="danger">{error}</Alert>}
+        <LowPriceAlert warning={low.warning} />
         <div className="grid grid-cols-2 gap-3">
           <Field label="Percentage" required>
             <NumberInput
@@ -428,6 +452,7 @@ export function PriceImportDialog({
   const [error, setError] = useState<string | null>(null)
   const [checking, setChecking] = useState(false)
   const [importing, setImporting] = useState(false)
+  const low = useLowPrice()
 
   const check = async (text: string): Promise<void> => {
     setError(null)
@@ -445,13 +470,17 @@ export function PriceImportDialog({
 
   const importAll = async (): Promise<void> => {
     setImporting(true)
+    const request = { priceListId, csvText }
     try {
-      const result = await invoke('price-lists:import-commit', { priceListId, csvText })
+      const result = await invoke('price-lists:import-commit', {
+        ...request,
+        ...low.acknowledge(request)
+      })
       await refreshPriceLists(queryClient)
       toast.success(`${result.added} added, ${result.updated} changed.`)
       onClose()
     } catch (failure) {
-      setError(describeError(failure).message)
+      if (!low.handle(failure, request)) setError(describeError(failure).message)
     } finally {
       setImporting(false)
     }
@@ -475,7 +504,7 @@ export function PriceImportDialog({
             disabled={!preview || preview.totalRows === 0 || preview.errorRowCount > 0}
             onClick={() => void importAll()}
           >
-            Import prices
+            {low.warning ? 'Save anyway' : 'Import prices'}
           </Button>
         </>
       }
@@ -496,6 +525,7 @@ export function PriceImportDialog({
           </Button>
         </div>
         {error && <Alert tone="danger">{error}</Alert>}
+        {error && <LowPriceAlert warning={low.warning} />}
         <Field label="Choose CSV file (.csv)">
           <input
             type="file"

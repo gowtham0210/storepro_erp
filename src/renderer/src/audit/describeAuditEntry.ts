@@ -16,6 +16,11 @@ function text(value: unknown): string {
   return typeof value === 'string' ? value : JSON.stringify(value)
 }
 
+/** M10-15: a price saved although it was under the cost or the minimum margin. */
+function lowPriceNote(d: Record<string, unknown>): string {
+  return d['lowPriceAccepted'] ? ' · saved although it is under the cost or minimum margin' : ''
+}
+
 function permission(value: unknown): string {
   return typeof value === 'string' && isPermissionCode(value)
     ? permissionDescription(value)
@@ -323,24 +328,24 @@ export function describeAuditEntry(entry: AuditLogEntry): string {
       return changes(d['changes'], { name: 'name' })
     case 'price_list.item_added':
     case 'price_list.item_removed':
-      return `${text(d['item'])} in ${text(d['list'])} at ${text(d['price'])}`
+      return `${text(d['item'])} in ${text(d['list'])} at ${text(d['price'])}${lowPriceNote(d)}`
     case 'price_list.item_updated':
-      return `${text(d['item'])} in ${text(d['list'])}: ${changes(d['changes'], { price: 'price' })}`
+      return `${text(d['item'])} in ${text(d['list'])}: ${changes(d['changes'], { price: 'price' })}${lowPriceNote(d)}`
     case 'price_list.quantity_prices_set':
-      return `${text(d['item'])} in ${text(d['list'])}: ${changes(d['changes'], { quantityPrices: 'quantity prices' })}`
+      return `${text(d['item'])} in ${text(d['list'])}: ${changes(d['changes'], { quantityPrices: 'quantity prices' })}${lowPriceNote(d)}`
     case 'price_list.price_scheduled':
-      return `${text(d['item'])} in ${text(d['list'])}: ${text(d['price'])}${d['ended'] ? ` (replaces ${text(d['ended'])})` : ''}`
+      return `${text(d['item'])} in ${text(d['list'])}: ${text(d['price'])}${d['ended'] ? ` (replaces ${text(d['ended'])})` : ''}${lowPriceNote(d)}`
     case 'offer.created':
-      return `${text(d['name'])}: ${text(d['offer'])}`
+      return `${text(d['name'])}: ${text(d['offer'])}${lowPriceNote(d)}`
     case 'offer.updated':
-      return `${text(d['name'])}: ${changes(d['changes'], { name: 'name', offer: 'offer' })}`
+      return `${text(d['name'])}: ${changes(d['changes'], { name: 'name', offer: 'offer' })}${lowPriceNote(d)}`
     case 'offer.archived':
     case 'offer.restored':
       return text(d['name'])
     case 'price_list.bulk_set':
-      return `${text(d['list'])}: ${text(d['change'])}, rounded to ${text(d['rounding'])} · ${text(d['added'])} added, ${text(d['updated'])} changed`
+      return `${text(d['list'])}: ${text(d['change'])}, rounded to ${text(d['rounding'])} · ${text(d['added'])} added, ${text(d['updated'])} changed${lowPriceNote(d)}`
     case 'price_list.imported':
-      return `${text(d['list'])}: ${text(d['added'])} added, ${text(d['updated'])} changed`
+      return `${text(d['list'])}: ${text(d['added'])} added, ${text(d['updated'])} changed${lowPriceNote(d)}`
     case 'return_reason.created':
     case 'return_reason.archived':
     case 'return_reason.restored':

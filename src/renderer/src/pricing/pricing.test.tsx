@@ -108,8 +108,32 @@ describe('tax rates and pricing policy in Settings (M10-01, M10-04, M10-05)', ()
 
     expect(await screen.findByText('Rounding and discounts saved.')).toBeTruthy()
     expect(fakeBackend.callsTo('pricing:update-policy')).toEqual([
-      { roundingMinor: 100, maxDiscountBp: 500 }
+      { roundingMinor: 100, maxDiscountBp: 500, minMarginBp: 0 }
     ])
+  })
+
+  it('saves the minimum margin that prices are warned about', async () => {
+    const user = userEvent.setup()
+    fakeBackend.on('pricing:update-policy', (policy) => ({
+      ...policy,
+      regime: 'gst',
+      pricesIncludeTax: true
+    }))
+    renderApp('/settings')
+    const section = await screen.findByRole(
+      'region',
+      { name: 'Rounding and discounts' },
+      { timeout: 5000 }
+    )
+    const margin = await within(section).findByLabelText(/^Minimum margin/)
+    await user.clear(margin)
+    await user.type(margin, '12.5')
+    await user.click(within(section).getByRole('button', { name: 'Save rounding and discounts' }))
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('pricing:update-policy')).toEqual([
+        { roundingMinor: 1, maxDiscountBp: 1000, minMarginBp: 1250 }
+      ])
+    )
   })
 
   it('is read-only for managers', async () => {

@@ -45,6 +45,7 @@ import { ExchangeRepository } from './returns/exchangeRepository'
 import { ExchangeService } from './returns/exchangeService'
 import { NoInvoiceReturnRepository } from './returns/noInvoiceReturnRepository'
 import { ReturnPolicyRepository } from './returns/returnPolicyRepository'
+import { MarginGuard } from './pricing/marginGuard'
 import { OfferRepository } from './pricing/offerRepository'
 import { OfferService } from './pricing/offerService'
 import { PriceListImportService } from './pricing/priceListImportService'
@@ -489,10 +490,21 @@ function createServices(
     audit
   })
   const returnReasons = new ReturnReasonService({ db, reasons: returnReasonRepository, audit })
+  const margins = new MarginGuard({
+    policy: () => {
+      const settings = pricing.getSettings()
+      return {
+        minMarginBp: settings.minMarginBp,
+        pricesIncludeTax: settings.pricesIncludeTax && settings.regime !== 'none'
+      }
+    },
+    currency: priceListCurrency
+  })
   const priceLists = new PriceListService({
     db,
     lists: priceListRepository,
     customers: customerRepository,
+    margins,
     audit,
     currency: priceListCurrency,
     today: () => priceResolver.today()
@@ -500,12 +512,14 @@ function createServices(
   const priceListImports = new PriceListImportService({
     db,
     lists: priceListRepository,
+    margins,
     audit,
     currency: priceListCurrency
   })
   const offers = new OfferService({
     db,
     offers: offerRepository,
+    margins,
     audit,
     currency: priceListCurrency,
     today: () => priceResolver.today()

@@ -299,7 +299,13 @@ class FakeBackend {
       case 'exchanges:find':
         return null
       case 'pricing:get-settings':
-        return { roundingMinor: 1, maxDiscountBp: 1000, regime: 'gst', pricesIncludeTax: true }
+        return {
+          roundingMinor: 1,
+          maxDiscountBp: 1000,
+          minMarginBp: 0,
+          regime: 'gst',
+          pricesIncludeTax: true
+        }
       case 'products:list':
         return { items: [], total: 0 }
       case 'products:search':

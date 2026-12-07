@@ -38,6 +38,10 @@ export interface VariantForPricing {
   sku: string
   catalogueMinor: number
   mrpMinor: number | null
+  /** M10-15: what the goods cost; null when it was never entered. */
+  costMinor: number | null
+  /** Tax rate plus cess, in basis points. */
+  taxRateBp: number
 }
 
 const LIST_SELECT = `SELECT l.price_list_id, l.name, l.is_standard, l.archived_at,
@@ -316,10 +320,14 @@ export class PriceListRepository extends Repository {
         sku: string
         catalogue_minor: number
         mrp_minor: number | null
+        cost_minor: number | null
+        tax_rate_bp: number
       }>(
         `SELECT v.variant_id, p.name AS product_name, v.variant_name, v.sku,
-                v.selling_price_minor AS catalogue_minor, v.mrp_minor
+                v.selling_price_minor AS catalogue_minor, v.mrp_minor,
+                v.cost_price_minor AS cost_minor, t.rate_bp + t.cess_rate_bp AS tax_rate_bp
            FROM product_variants v JOIN products p ON p.product_id = v.product_id
+           JOIN tax_classes t ON t.tax_class_id = p.tax_class_id
           WHERE v.archived_at IS NULL AND p.archived_at IS NULL
             AND (? IS NULL OR p.category_id = ?)
           ORDER BY p.name COLLATE NOCASE, v.sku`,
@@ -331,7 +339,9 @@ export class PriceListRepository extends Repository {
         variantName: row.variant_name,
         sku: row.sku,
         catalogueMinor: row.catalogue_minor,
-        mrpMinor: row.mrp_minor
+        mrpMinor: row.mrp_minor,
+        costMinor: row.cost_minor,
+        taxRateBp: row.tax_rate_bp
       }))
   }
 
@@ -371,10 +381,14 @@ export class PriceListRepository extends Repository {
       sku: string
       catalogue_minor: number
       mrp_minor: number | null
+      cost_minor: number | null
+      tax_rate_bp: number
     }>(
       `SELECT v.variant_id, p.name AS product_name, v.variant_name, v.sku,
-              v.selling_price_minor AS catalogue_minor, v.mrp_minor
+              v.selling_price_minor AS catalogue_minor, v.mrp_minor,
+              v.cost_price_minor AS cost_minor, t.rate_bp + t.cess_rate_bp AS tax_rate_bp
          FROM product_variants v JOIN products p ON p.product_id = v.product_id
+         JOIN tax_classes t ON t.tax_class_id = p.tax_class_id
         WHERE ${condition} AND v.archived_at IS NULL AND p.archived_at IS NULL`,
       params
     )
@@ -385,7 +399,9 @@ export class PriceListRepository extends Repository {
           variantName: row.variant_name,
           sku: row.sku,
           catalogueMinor: row.catalogue_minor,
-          mrpMinor: row.mrp_minor
+          mrpMinor: row.mrp_minor,
+          costMinor: row.cost_minor,
+          taxRateBp: row.tax_rate_bp
         }
       : null
   }

@@ -34,6 +34,7 @@ interface StoreRow {
   prices_include_tax: number
   bill_rounding_minor: number
   max_discount_bp: number
+  min_margin_bp: number
   currency_code: string
   minor_units: number
 }
@@ -59,6 +60,7 @@ export class PricingService {
     return {
       roundingMinor: store.bill_rounding_minor,
       maxDiscountBp: store.max_discount_bp,
+      minMarginBp: store.min_margin_bp,
       regime: taxRegimeOf({
         countryCode: store.country_code,
         taxRegistrationNumber: store.tax_registration_number
@@ -197,7 +199,8 @@ export class PricingService {
         policy.roundingMinor === 1
           ? 'not rounded'
           : `nearest ${formatMoney(policy.roundingMinor, currency)}`,
-      discountLimit: formatRate(policy.maxDiscountBp)
+      discountLimit: formatRate(policy.maxDiscountBp),
+      minimumMargin: formatRate(policy.minMarginBp)
     }
   }
 
@@ -213,7 +216,7 @@ export class PricingService {
   private store(): StoreRow {
     const row = this.deps.db.get<StoreRow>(
       `SELECT b.country_code, b.tax_registration_number, b.prices_include_tax, b.bill_rounding_minor,
-              b.max_discount_bp, b.currency_code, c.minor_units
+              b.max_discount_bp, b.min_margin_bp, b.currency_code, c.minor_units
        FROM businesses b JOIN currencies c ON c.currency_code = b.currency_code
        WHERE b.business_id = 1`
     )
