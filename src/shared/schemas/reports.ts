@@ -116,7 +116,9 @@ export const reportExportSchema = z.discriminatedUnion('report', [
   z.object({ report: z.literal('credit-reminders'), olderThanDays: z.lazy(() => olderThanDays) }),
   z
     .object({ report: z.literal('returns'), from: businessDate, to: businessDate })
-    .superRefine(checkRange)
+    .superRefine(checkRange),
+  z.object({ report: z.literal('receivables') }),
+  z.object({ report: z.literal('payables') })
 ])
 
 /** M17-16: owed for longer than this many days. */

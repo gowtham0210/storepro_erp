@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import {
   creditRemindersSchema,
   purchasesReportSchema,
@@ -20,6 +21,8 @@ type Channel =
   | 'reports:expenses'
   | 'reports:returns'
   | 'reports:credit-reminders'
+  | 'reports:receivables'
+  | 'reports:payables'
   | 'reports:export'
 
 export function createReportHandlers(reports: ReportService): {
@@ -65,6 +68,16 @@ export function createReportHandlers(reports: ReportService): {
       access: 'report.view',
       input: creditRemindersSchema,
       handle: (input, { actor }) => reports.creditReminders(actor, input)
+    },
+    'reports:receivables': {
+      access: 'report.view',
+      input: z.void(),
+      handle: (_, { actor }) => reports.receivables(actor)
+    },
+    'reports:payables': {
+      access: 'report.view',
+      input: z.void(),
+      handle: (_, { actor }) => reports.payables(actor)
     },
     'reports:export': {
       access: 'data.export',

@@ -2,6 +2,8 @@ import type {
   CreditRemindersReport,
   DailySalesRow,
   ExpensesReport,
+  PayablesReport,
+  ReceivablesReport,
   ReportExportRequest,
   ReportExportResult,
   ReturnsReport,
@@ -26,13 +28,16 @@ import {
   creditRemindersCsvRows,
   expensesCsvRows,
   movementsCsvRows,
+  payablesCsvRows,
   purchasesCsvRows,
+  receivablesCsvRows,
   returnsCsvRows,
   salesCsvRows,
   stockCsvRows,
   topProductsCsvRows,
   type CsvContext
 } from '@shared/reportCsv'
+import { addAgeing, ageEntries, ageingTotal, dueThisWeekEnd, emptyAgeing } from '@shared/ageing'
 import { averageBill } from '@shared/reports'
 import { addDays, businessDateOf, businessDayRange, startOfBusinessDay } from '@shared/storeTime'
 import type { AuditLog } from '../audit/auditLog'
@@ -62,7 +67,9 @@ const EXPORT_LABELS: Record<ReportExportRequest['report'], string> = {
   purchases: 'Purchases',
   expenses: 'Expenses',
   'credit-reminders': 'Credit reminders',
-  returns: 'Returns'
+  returns: 'Returns',
+  receivables: 'Receivables',
+  payables: 'Payables'
 }
 
 const DEFAULT_TOP_PRODUCTS = 20
@@ -405,6 +412,132 @@ export class ReportService {
     }
   }
 
+  /**
+   * M19-10: who owes the store money, how much, and how old it is. Repayments
+   * settle the oldest money first (`shared/ageing.ts`), so the age groups add
+   * up to the balance on each customer's account exactly.
+   */
+  receivables(actor: Actor): ReceivablesReport {
+    assertCan(actor, 'report.view')
+    assertCan(actor, 'customer.view')
+    const timeZone = this.timeZone()
+    const asOf = businessDateOf(this.deps.clock.now(), timeZone)
+    const byCustomer = new Map<
+      number,
+      {
+        name: string
+        phone: string | null
+        lastRepaymentAt: number | null
+        entries: { date: string; amountMinor: number }[]
+      }
+    >()
+    for (const row of this.deps.reports.receivableEntries()) {
+      let customer = byCustomer.get(row.customerId)
+      if (!customer) {
+        customer = {
+          name: row.name,
+          phone: row.phone,
+          lastRepaymentAt: row.lastRepaymentAt,
+          entries: []
+        }
+        byCustomer.set(row.customerId, customer)
+      }
+      customer.entries.push({
+        date: businessDateOf(row.occurredAt, timeZone),
+        amountMinor: row.amountMinor
+      })
+    }
+    let ageing = emptyAgeing()
+    const items = [...byCustomer.entries()]
+      .map(([customerId, customer]) => {
+        const own = ageEntries(customer.entries, asOf)
+        ageing = addAgeing(ageing, own)
+        return {
+          customerId,
+          name: customer.name,
+          phone: customer.phone,
+          balanceMinor: ageingTotal(own),
+          ageing: own,
+          lastRepaymentOn:
+            customer.lastRepaymentAt === null
+              ? null
+              : businessDateOf(customer.lastRepaymentAt, timeZone)
+        }
+      })
+      .sort((a, b) => b.balanceMinor - a.balanceMinor || a.name.localeCompare(b.name))
+    return {
+      asOf,
+      items,
+      totalOwedMinor: items.reduce((sum, r) => sum + r.balanceMinor, 0),
+      ageing,
+      advancesMinor: this.deps.reports.customerAdvances()
+    }
+  }
+
+  /**
+   * M19-11: whom the store owes, how much, how old it is, what is overdue and
+   * what falls due in the next seven days (today included).
+   */
+  payables(actor: Actor): PayablesReport {
+    assertCan(actor, 'report.view')
+    assertCan(actor, 'supplier.view')
+    const timeZone = this.timeZone()
+    const asOf = businessDateOf(this.deps.clock.now(), timeZone)
+    const weekEnd = dueThisWeekEnd(asOf)
+    const bySupplier = new Map<
+      number,
+      { name: string; entries: { date: string; amountMinor: number }[] }
+    >()
+    for (const row of this.deps.reports.payableEntries()) {
+      let supplier = bySupplier.get(row.supplierId)
+      if (!supplier) {
+        supplier = { name: row.name, entries: [] }
+        bySupplier.set(row.supplierId, supplier)
+      }
+      supplier.entries.push({
+        date: businessDateOf(row.occurredAt, timeZone),
+        amountMinor: row.amountMinor
+      })
+    }
+    const overdue = new Map<number, number>()
+    const dueSoon = new Map<number, number>()
+    for (const bill of this.deps.reports.payableBillsDue()) {
+      const target = bill.dueDate < asOf ? overdue : bill.dueDate <= weekEnd ? dueSoon : null
+      if (target)
+        target.set(bill.supplierId, (target.get(bill.supplierId) ?? 0) + bill.outstandingMinor)
+    }
+    let ageing = emptyAgeing()
+    const items = [...bySupplier.entries()]
+      .map(([supplierId, supplier]) => {
+        const own = ageEntries(supplier.entries, asOf)
+        ageing = addAgeing(ageing, own)
+        const balanceMinor = ageingTotal(own)
+        // A bill can never be owed for more than the account owes, so the account
+        // is the cap when credit notes or payments ahead cover part of it.
+        const overdueMinor = Math.min(overdue.get(supplierId) ?? 0, balanceMinor)
+        const dueThisWeekMinor = Math.min(dueSoon.get(supplierId) ?? 0, balanceMinor - overdueMinor)
+        return {
+          supplierId,
+          name: supplier.name,
+          balanceMinor,
+          ageing: own,
+          overdueMinor,
+          dueThisWeekMinor
+        }
+      })
+      .sort((a, b) => b.balanceMinor - a.balanceMinor || a.name.localeCompare(b.name))
+    return {
+      asOf,
+      weekEnd,
+      items,
+      totalOwedMinor: items.reduce((sum, r) => sum + r.balanceMinor, 0),
+      ageing,
+      overdueMinor: items.reduce((sum, r) => sum + r.overdueMinor, 0),
+      dueThisWeekMinor: items.reduce((sum, r) => sum + r.dueThisWeekMinor, 0),
+      advancesMinor: this.deps.reports.supplierAdvances()
+    }
+  }
+
   async exportReport(actor: Actor, request: ReportExportRequest): Promise<ReportExportResult> {
     assertCan(actor, 'report.view')
     assertCan(actor, 'data.export')
@@ -543,6 +676,24 @@ export class ReportService {
         return {
           fileName: `credit-reminders_${report.asOf}.csv`,
           rows: creditRemindersCsvRows(report, ctx),
+          dataRows: report.items.length,
+          period: undefined
+        }
+      }
+      case 'receivables': {
+        const report = this.receivables(actor)
+        return {
+          fileName: `receivables_${report.asOf}.csv`,
+          rows: receivablesCsvRows(report, ctx),
+          dataRows: report.items.length,
+          period: undefined
+        }
+      }
+      case 'payables': {
+        const report = this.payables(actor)
+        return {
+          fileName: `payables_${report.asOf}.csv`,
+          rows: payablesCsvRows(report, ctx),
           dataRows: report.items.length,
           period: undefined
         }

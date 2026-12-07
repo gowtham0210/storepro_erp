@@ -91,6 +91,33 @@ ago, with phone numbers, for calling them; nothing is sent. Repayments settle th
 first, so the part owed for longer is what they owe less what was added in those last days. It has
 no period: it is as of today. See [`customers.md`](customers.md) §18.
 
+## 3b. Owed to us and We owe (M19-10, M19-11)
+
+Two tabs show money on accounts as it stands today, so neither has a period.
+
+- **Owed to us** lists each customer who owes money, largest first, with what they owe split into
+  **0–30, 31–60, 61–90 and over 90 days**, and the date of their last repayment. The total at the top
+  is the sum of the rows.
+- **We owe** lists each supplier the store owes, largest first, with the same four age groups, how
+  much is **overdue** (on bills whose payment date is before today) and how much is **due this week**
+  (bills due from today to six days later, today included). Bills with no payment date are in the age
+  groups but in neither of the other two.
+
+How age is worked out (written once in `src/shared/ageing.ts`): every entry on an account either
+raises what is owed (a credit sale, a purchase bill, an opening balance) or lowers it (a repayment, a
+payment, a refund put back on the account, a credit note). Lowering entries settle the **oldest money
+first**; what is left keeps its own date, and its age is the number of store days from that date to
+today. So the four groups add up to the balance on the account exactly, and a customer or supplier
+whose account is in credit has no age.
+
+Money on accounts that are **in credit** (a customer who paid ahead, a supplier paid before a bill) is
+shown on its own as **Paid ahead**. It is never taken off what is owed to someone else. Overdue and
+due this week never exceed what the account owes, so a payment that was not set against a bill still
+reduces them.
+
+Both tabs save as CSV (`receivables_<today>.csv`, `payables_<today>.csv`), with the same totals row.
+The tests are in `src/main/reports/receivablesPayables.test.ts` and `src/shared/ageing.test.ts`.
+
 ## 4. CSV export (M22-03, FR-095)
 
 Each tab has **Export CSV** for people who hold `data.export` (administrators and managers). It asks
@@ -107,7 +134,7 @@ closing the dialog writes nothing and isn't an error).
   a carriage return (a product named `=HYPERLINK(...)`) is written with a leading apostrophe so it stays
   text. Real numbers, including negative amounts, are left as they are.
 - **Files:** `sales_2026-10-19_to_2026-10-20.csv` (a single day: `sales_2026-10-19.csv`),
-  `top-items_…`, `stock_<today>.csv`, `stock-movements_…`, `purchases_…`, `expenses_…`, `returns_…`. The sales,
+  `top-items_…`, `stock_<today>.csv`, `stock-movements_…`, `purchases_…`, `expenses_…`, `returns_…`, `receivables_…`, `payables_…`. The sales,
   purchases and expenses files hold more than one table, each with its own header and Total row,
   separated by a blank row.
 - **Large exports.** Stock and movements include every row; an export of more than 500,000 rows is

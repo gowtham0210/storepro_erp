@@ -686,4 +686,77 @@ export class ReportRepository extends Repository {
       [since]
     )
   }
+
+  /**
+   * M19-10: every entry on the account of each customer who owes money, oldest
+   * first, so what they owe can be split by age. Customers owing nothing, or
+   * who have paid ahead, are left out.
+   */
+  receivableEntries(): {
+    customerId: number
+    name: string
+    phone: string | null
+    occurredAt: number
+    amountMinor: number
+    lastRepaymentAt: number | null
+  }[] {
+    return this.db.all(
+      `SELECT c.customer_id AS customerId, c.name, c.phone, l.occurred_at AS occurredAt,
+              l.amount_minor AS amountMinor,
+              (SELECT max(r.received_at) FROM customer_receipts r
+               WHERE r.customer_id = c.customer_id
+                 AND NOT EXISTS (SELECT 1 FROM customer_credit_entries x
+                                 WHERE x.reverses_customer_receipt_id = r.customer_receipt_id))
+                AS lastRepaymentAt
+       FROM customers c
+       JOIN v_customer_balances b ON b.customer_id = c.customer_id AND b.balance_minor > 0
+       JOIN v_customer_ledger_entries l ON l.customer_id = c.customer_id
+       ORDER BY c.customer_id, l.occurred_at`
+    )
+  }
+
+  /** M19-10: money customers have paid ahead (accounts in credit), in total. */
+  customerAdvances(): number {
+    return (
+      this.db.get<{ total: number }>(
+        'SELECT coalesce(sum(-balance_minor), 0) AS total FROM v_customer_balances WHERE balance_minor < 0'
+      )?.total ?? 0
+    )
+  }
+
+  /** M19-11: every entry on the account of each supplier the store owes, oldest first. */
+  payableEntries(): {
+    supplierId: number
+    name: string
+    occurredAt: number
+    amountMinor: number
+  }[] {
+    return this.db.all(
+      `SELECT s.supplier_id AS supplierId, s.name, l.occurred_at AS occurredAt,
+              l.amount_minor AS amountMinor
+       FROM suppliers s
+       JOIN v_supplier_balances b ON b.supplier_id = s.supplier_id AND b.balance_minor > 0
+       JOIN v_supplier_ledger_entries l ON l.supplier_id = s.supplier_id
+       ORDER BY s.supplier_id, l.occurred_at`
+    )
+  }
+
+  /** M19-11: what is still owed on each supplier's bills, by when it is due. */
+  payableBillsDue(): { supplierId: number; dueDate: string; outstandingMinor: number }[] {
+    return this.db.all(
+      `SELECT supplier_id AS supplierId, payment_due_date AS dueDate,
+              outstanding_minor AS outstandingMinor
+       FROM v_supplier_bills
+       WHERE outstanding_minor > 0 AND payment_due_date IS NOT NULL`
+    )
+  }
+
+  /** M19-11: money paid to suppliers ahead of bills (accounts in credit), in total. */
+  supplierAdvances(): number {
+    return (
+      this.db.get<{ total: number }>(
+        'SELECT coalesce(sum(-balance_minor), 0) AS total FROM v_supplier_balances WHERE balance_minor < 0'
+      )?.total ?? 0
+    )
+  }
 }

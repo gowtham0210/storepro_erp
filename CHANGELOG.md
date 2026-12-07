@@ -73,6 +73,10 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
   on the receipt printer. Each receipt print is audited.
 - Credit reminders (`M17-16`): **Reports → Credit reminders** lists customers who have owed money
   for longer than a chosen number of days, with phone numbers, and saves it as CSV. Nothing is sent.
+- Owed to us and We owe reports (`M19-10`, `M19-11`): **Reports → Owed to us** shows who owes the
+  store money, and **We owe** whom the store owes, each split into 0–30, 31–60, 61–90 and over 90
+  days (payments settle the oldest money first), with overdue and due-this-week amounts for
+  suppliers. Both save as CSV and add up to the account balances.
 - Import customers from CSV (`M17-17`): **Customers → Import CSV** adds customers with their
   opening balances and credit settings, checking every row first and saving all or nothing.
 - Whole-account tests for customer credit (`M17-18`): the balance, statement, list and reports are

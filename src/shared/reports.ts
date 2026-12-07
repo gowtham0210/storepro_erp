@@ -105,6 +105,34 @@ export const REPORT_METRICS = {
   averageBill: {
     label: 'Average bill',
     definition: 'Billed total divided by the number of bills, rounded to the minor unit.'
+  },
+  receivable: {
+    label: 'Owed to the store',
+    definition:
+      'What customers owe on their accounts today: opening balances and credit sales, less repayments and refunds put back on the account. Customers who have paid ahead are not taken off it.'
+  },
+  payable: {
+    label: 'Owed by the store',
+    definition:
+      'What the store owes suppliers today: opening balances and posted purchase bills, less payments and credit notes. Suppliers who have been paid ahead are not taken off it.'
+  },
+  ageing: {
+    label: 'How old it is',
+    definition:
+      'Payments and repayments settle the oldest money first. What is left is split by how many days ago it was added to the account, so the groups add up to what is owed.'
+  },
+  payableOverdue: {
+    label: 'Overdue',
+    definition: 'Still owed on supplier bills whose payment date is before today.'
+  },
+  payableDueThisWeek: {
+    label: 'Due this week',
+    definition: 'Still owed on supplier bills due from today to six days later, today included.'
+  },
+  advances: {
+    label: 'Paid ahead',
+    definition:
+      'Money on accounts that are in credit: customers who paid more than they owed, or suppliers who were paid before a bill. Shown apart; it is never taken off what is owed.'
   }
 } as const
 

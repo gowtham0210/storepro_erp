@@ -7,10 +7,13 @@
  * (`1249.00`, no symbol or grouping) and quantities without trailing zeros, so
  * a spreadsheet reads them as numbers. Times are the store's own.
  */
+import { AGEING_BUCKETS, type Ageing } from './ageing'
 import type {
   CreditRemindersReport,
   ExpensesReport,
+  PayablesReport,
   PurchasesReport,
+  ReceivablesReport,
   ReturnsReport,
   SalesReport,
   StockMovementsReport,
@@ -325,5 +328,47 @@ export function creditRemindersCsvRows(report: CreditRemindersReport, ctx: CsvCo
       r.lastSaleOnAccountOn ?? ''
     ]),
     ['Total', '', '', money(report.totalOwedMinor, ctx), money(report.totalOlderMinor, ctx), '', '']
+  ]
+}
+
+const AGEING_HEADERS = AGEING_BUCKETS.map((b) => b.label)
+
+function ageingCells(ageing: Ageing, ctx: CsvContext): string[] {
+  return AGEING_BUCKETS.map((b) => money(ageing[b.key], ctx))
+}
+
+/** M19-10: who owes the store money, and how old it is. */
+export function receivablesCsvRows(report: ReceivablesReport, ctx: CsvContext): Table {
+  return [
+    ['Customer', 'Phone', 'Owes', ...AGEING_HEADERS, 'Last repayment'],
+    ...report.items.map((r) => [
+      r.name,
+      r.phone ?? '',
+      money(r.balanceMinor, ctx),
+      ...ageingCells(r.ageing, ctx),
+      r.lastRepaymentOn ?? ''
+    ]),
+    ['Total', '', money(report.totalOwedMinor, ctx), ...ageingCells(report.ageing, ctx), '']
+  ]
+}
+
+/** M19-11: whom the store owes, how old it is, what is overdue and what is due this week. */
+export function payablesCsvRows(report: PayablesReport, ctx: CsvContext): Table {
+  return [
+    ['Supplier', 'We owe', ...AGEING_HEADERS, 'Overdue', 'Due this week'],
+    ...report.items.map((r) => [
+      r.name,
+      money(r.balanceMinor, ctx),
+      ...ageingCells(r.ageing, ctx),
+      money(r.overdueMinor, ctx),
+      money(r.dueThisWeekMinor, ctx)
+    ]),
+    [
+      'Total',
+      money(report.totalOwedMinor, ctx),
+      ...ageingCells(report.ageing, ctx),
+      money(report.overdueMinor, ctx),
+      money(report.dueThisWeekMinor, ctx)
+    ]
   ]
 }

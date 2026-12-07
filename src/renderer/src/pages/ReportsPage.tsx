@@ -2,9 +2,11 @@ import { useSearchParams } from 'react-router'
 import { Button, PageHeader } from '../components/ui'
 import { ExpensesTab } from '../reports/ExpensesTab'
 import { MovementsTab } from '../reports/MovementsTab'
+import { PayablesTab } from '../reports/PayablesTab'
 import { OverviewTab } from '../reports/OverviewTab'
 import { ProductsTab } from '../reports/ProductsTab'
 import { PurchasesTab } from '../reports/PurchasesTab'
+import { ReceivablesTab } from '../reports/ReceivablesTab'
 import { RemindersTab } from '../reports/RemindersTab'
 import { ReturnsTab } from '../reports/ReturnsTab'
 import { ReportRange } from '../reports/ReportRange'
@@ -21,10 +23,15 @@ const TABS = [
   ['purchases', 'Purchases'],
   ['expenses', 'Expenses'],
   ['returns', 'Returns'],
-  ['reminders', 'Credit reminders']
+  ['reminders', 'Credit reminders'],
+  ['receivables', 'Owed to us'],
+  ['payables', 'We owe']
 ] as const
 
 type TabId = (typeof TABS)[number][0]
+
+/** These show things as they stand today, so they have no period. */
+const AS_OF_NOW: TabId[] = ['stock', 'reminders', 'receivables', 'payables']
 
 /** M19: the dashboard and reports. Each figure's meaning is defined in `src/shared/reports.ts`. */
 export default function ReportsPage(): React.JSX.Element {
@@ -33,7 +40,7 @@ export default function ReportsPage(): React.JSX.Element {
   const requested = params.get('tab')
   const tab: TabId = TABS.some(([id]) => id === requested) ? (requested as TabId) : 'overview'
   // Stock is as of now, so it has no period.
-  const usesPeriod = tab !== 'stock' && tab !== 'reminders'
+  const usesPeriod = !AS_OF_NOW.includes(tab)
 
   const choose = (id: TabId): void =>
     setParams(
@@ -76,6 +83,8 @@ export default function ReportsPage(): React.JSX.Element {
       {tab === 'expenses' && <ExpensesTab range={range} />}
       {tab === 'returns' && <ReturnsTab range={range} />}
       {tab === 'reminders' && <RemindersTab />}
+      {tab === 'receivables' && <ReceivablesTab />}
+      {tab === 'payables' && <PayablesTab />}
     </>
   )
 }

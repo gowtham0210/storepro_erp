@@ -12,6 +12,7 @@
  * sandboxed preload script.
  */
 
+import type { Ageing } from '../ageing'
 import type { ModuleCode } from '../modules'
 import type { AppliedOffer, OfferKind } from '../offers'
 import type { PaymentKind } from '../payments'
@@ -2220,6 +2221,56 @@ export interface CreditRemindersReport {
   totalOlderMinor: number
 }
 
+/** M19-10: a customer who owes money, with how old it is. */
+export interface ReceivableRow {
+  customerId: number
+  name: string
+  phone: string | null
+  /** What they owe now. */
+  balanceMinor: number
+  /** What they owe, split by how long ago it was put on their account. */
+  ageing: Ageing
+  lastRepaymentOn: string | null
+}
+
+export interface ReceivablesReport {
+  /** Today's business date, when the ages were worked out. */
+  asOf: string
+  /** Customers who owe money, the largest balance first. */
+  items: ReceivableRow[]
+  /** What all of them owe together. */
+  totalOwedMinor: number
+  ageing: Ageing
+  /** Money customers have paid ahead, which the store owes back. Not taken off the total owed. */
+  advancesMinor: number
+}
+
+/** M19-11: a supplier the store owes money to, with how old it is and what is due. */
+export interface PayableRow {
+  supplierId: number
+  name: string
+  /** What the store owes now. */
+  balanceMinor: number
+  ageing: Ageing
+  /** Still owed on bills whose payment date has passed. */
+  overdueMinor: number
+  /** Still owed on bills due from today to the end of the week. */
+  dueThisWeekMinor: number
+}
+
+export interface PayablesReport {
+  asOf: string
+  /** The last day counted as "due this week". */
+  weekEnd: string
+  items: PayableRow[]
+  totalOwedMinor: number
+  ageing: Ageing
+  overdueMinor: number
+  dueThisWeekMinor: number
+  /** Money paid to suppliers ahead of bills, which they owe back. Not taken off the total owed. */
+  advancesMinor: number
+}
+
 /** M16-15: one returned line, from a return on an invoice or one without. */
 export interface ReturnsReportLine {
   returnNumber: string
@@ -2303,6 +2354,8 @@ export type ReportExportRequest =
   | { report: 'expenses'; from: string; to: string }
   | { report: 'credit-reminders'; olderThanDays: number }
   | { report: 'returns'; from: string; to: string }
+  | { report: 'receivables' }
+  | { report: 'payables' }
 
 export type ReportExportResult =
   /** The file was written; `rows` counts the data rows of its main table. */
@@ -3005,6 +3058,8 @@ export interface IpcContract {
     input: { olderThanDays: number }
     output: CreditRemindersReport
   }
+  'reports:receivables': { input: void; output: ReceivablesReport }
+  'reports:payables': { input: void; output: PayablesReport }
   'reports:export': { input: ReportExportRequest; output: ReportExportResult }
   'backup:get-status': { input: void; output: BackupStatus }
   'backup:set-config': { input: BackupConfig; output: BackupStatus }
@@ -3216,6 +3271,8 @@ const channelRegistry: Record<IpcChannel, true> = {
   'reports:expenses': true,
   'reports:returns': true,
   'reports:credit-reminders': true,
+  'reports:receivables': true,
+  'reports:payables': true,
   'reports:export': true,
   'backup:get-status': true,
   'backup:set-config': true,
