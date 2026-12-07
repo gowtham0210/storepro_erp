@@ -96,7 +96,7 @@ The following rules are implemented as defaults for Indian grocery/retail stores
 
 ## Release 1.1 decision: configurable pricing (R11-04)
 
-Decided 2026-10-22 for Release 1.1. Not built yet (tasks `M10-08` to `M10-17`).
+Decided 2026-10-22 for Release 1.1. Being built in tasks `M10-08` to `M10-17`; the tables are done (`M10-08`, section below).
 
 All four kinds of price rule are in scope:
 
@@ -110,3 +110,11 @@ window, then the catalogue price. The result is **worked out before** the bill i
 `calculateBill`, tax, rounding and the role discount limits are unchanged. Offers do not stack
 unless the store allows it. A sale keeps the price it was made at, and reprints show it.
 Changing a price needs `price.manage`; a price below cost shows a warning.
+
+### Price list tables (M10-08, migration `0015`)
+
+- **`price_lists`**: a name (unique, any capitals), `is_standard`, and `archived_at`. A list that is in use is archived, not deleted. One list, **Standard**, is created by the migration and can never be archived or duplicated.
+- **`price_list_items`**: one price for one product variant in one list. Optional **smallest quantity** (`min_quantity_milli`, `0` means none) and optional first and last **day** (`valid_from`, `valid_to`, store days, both included). A price that is replaced is archived, not deleted, so the history stays. The same price rule cannot be entered twice for a list.
+- **`customers.price_list_id`**: the customer's own list. Empty means Standard only.
+- **Standard applies to everyone.** A quantity price or a scheduled price that is not tied to one customer group is put on Standard. A customer with their own list is priced from that list first, then from Standard, then from the catalogue selling price. Goods with no price row keep the catalogue price, so nothing changes until a store adds prices.
+- Offers on a product or category (`M10-14`) get their own table in a later migration.

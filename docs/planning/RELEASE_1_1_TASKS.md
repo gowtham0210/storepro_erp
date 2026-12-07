@@ -170,9 +170,13 @@ FR-082: credit transactions and repayments are recorded as such, never treated a
 
 Scope depends on `R11-04`. The items below are the usual set; cut what the pilot stores do not need.
 
+**Status (2026-12-07):** `M10-08` is done.
+
+- **M10-08:** migration `0015` adds `price_lists` (with one undeletable **Standard** list that applies to everyone), `price_list_items` and `customers.price_list_id`. Design in `docs/pricing-and-tax.md` ("Price list tables"). Tests: `src/main/db/priceLists.test.ts`.
+
 | ID | Task | Depends on | Size |
 |---|---|---|---|
-| M10-08 | Migration `0011`: `price_lists`, `price_list_items` (variant, price, optional from/to date, optional minimum quantity), `customers.price_list_id`; default list is the catalogue selling price | R11-04, M09-02 | L |
+| M10-08 | Migration `0015` (was `0011`): `price_lists`, `price_list_items` (variant, price, optional from/to date, optional minimum quantity), `customers.price_list_id`; default list is the catalogue selling price | R11-04, M09-02 | L |
 | M10-09 | Price resolution as a pure function in `src/shared/pricing.ts`: customer's list → quantity slab → date window → catalogue price; the **same function** is used by billing, the screen and tests | M10-08, M10-02 | M |
 | M10-10 | Price list management screen: create/edit/archive a list, add items, bulk-set a percentage over or under the catalogue price, and import from CSV; permission `price.manage`; audit | M10-08, M22-02 | L |
 | M10-11 | Assign a price list to a customer (e.g. Wholesale); show the list name on the bill and in the invoice history | M10-09, M17-01 | S |

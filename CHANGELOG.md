@@ -100,6 +100,8 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
   `0014`).
 - Returns report (`M16-15`): **Reports → Returns** shows what came back by reason, goods, cashier,
   item and day, with the value refunded and the goods written off, and exports it as CSV.
+- Price list tables (`M10-08`, migration `0015`): the database can now hold price lists, prices with
+  a smallest quantity or a date range, and a list for each customer. Nothing uses them yet.
 
 ### Changed
 
