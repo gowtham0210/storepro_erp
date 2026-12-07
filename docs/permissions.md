@@ -83,6 +83,9 @@ always deliberate. Administrators can see this table in the app: **Users → Wha
 | Add and edit suppliers                            | `supplier.manage`   |       ✓       |    ✓    |         |         ✓          |
 | Record payments to suppliers                      | `supplier.pay`      |       ✓       |    ✓    |         |                    |
 | Return goods to suppliers and record credit notes | `purchase.return`   |       ✓       |    ✓    |         |                    |
+| **Electronics**                                   |                     |               |         |         |                    |
+| Correct a serial number or fill in a placeholder  | `serial.edit`       |       ✓       |    ✓    |         |                    |
+| Bring in or sell a device with no serial number   | `serial.override`   |       ✓       |    ✓    |         |                    |
 | **Expenses and reports**                          |                     |               |         |         |                    |
 | View expenses                                     | `expense.view`      |       ✓       |    ✓    |         |                    |
 | Record expenses                                   | `expense.manage`    |       ✓       |    ✓    |         |                    |
@@ -105,6 +108,14 @@ and **record repayments** at the counter. A credit sale above the customer's lim
 `credit.override`, which a manager approves for one request (section 5), as with discounts above the
 limit. Inventory operators receive none of them: paying a supplier, returning goods to a supplier
 and changing price lists stay with managers.
+
+**Release 1.2 permissions** (migration
+[`0021`](../src/main/db/migrations/0021_electronics_permissions.sql)) are for the Electronics module.
+`serial.edit` corrects a serial number, and `serial.override` brings in or sells a device with no
+serial (a placeholder). Both change what stock and warranty records say, and both need a reason, so
+only administrators and managers hold them. A cashier who must sell a device with no serial asks a
+manager to approve it for that one request (section 5). `warranty.manage` is **not** added in 1.2:
+warranty claims (`M25-15`) are postponed, so the permission comes with them.
 
 Permissions for screens that don't exist yet (voids, stock adjustments, backups and so on) are
 in the catalogue now, so later modules only declare them on their handlers.

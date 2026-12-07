@@ -56,6 +56,22 @@ describe('seeded permissions (migration 0003)', () => {
     ])
   })
 
+  // R12-05: only managers and administrators may fix serial numbers or sell a
+  // device with none. A cashier gets there with a manager's approval.
+  it('keep the Electronics permissions with managers and administrators (R12-05)', () => {
+    const roles = new RoleRepository(getDb(), clock)
+    for (const code of ['serial.edit', 'serial.override'] as const) {
+      expect(roles.permissionsOf('administrator')).toContain(code)
+      expect(roles.permissionsOf('manager')).toContain(code)
+      expect(roles.permissionsOf('cashier')).not.toContain(code)
+      expect(roles.permissionsOf('inventory_operator')).not.toContain(code)
+    }
+  })
+
+  it('has no warranty permission yet: claims are not in Release 1.2', () => {
+    expect(PERMISSION_CODES).not.toContain('warranty.manage')
+  })
+
   it('keep the restricted operations away from cashiers (FR-012)', () => {
     const cashier = new RoleRepository(getDb(), clock).permissionsOf('cashier')
     for (const code of [

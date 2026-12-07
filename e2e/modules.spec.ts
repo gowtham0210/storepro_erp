@@ -16,7 +16,9 @@ function call(ui: Page, channel: string, input?: unknown) {
 }
 
 test.describe('modules (M04)', () => {
-  test('a grocery store runs on the grocery module; planned modules stay off', async ({ ui }) => {
+  test('a grocery store runs on the grocery module; Electronics can be switched on, planned modules stay off', async ({
+    ui
+  }) => {
     await goTo(ui, '/settings')
     const section = ui.getByRole('region', { name: 'Modules' })
     await expect(
@@ -25,7 +27,13 @@ test.describe('modules (M04)', () => {
     await expect(section.getByRole('listitem').filter({ hasText: 'Restaurant' })).toContainText(
       'Coming in Release 1.3'
     )
-    await expect(section.getByRole('button')).toHaveCount(0)
+    // Electronics is in Release 1.2 (R12-06): it is off, and can be switched on.
+    await expect(section.getByRole('listitem').filter({ hasText: 'Electronics' })).toContainText(
+      'Off'
+    )
+    await expect(section.getByRole('button', { name: 'Switch on Electronics' })).toBeVisible()
+    // Restaurant and Pharmacy are still planned: nothing else can be switched.
+    await expect(section.getByRole('button')).toHaveCount(1)
 
     // The main process enforces the same rules.
     await expect(

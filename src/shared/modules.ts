@@ -66,8 +66,7 @@ export const MODULES: readonly ModuleManifest[] = [
     code: 'electronics',
     name: 'Electronics',
     description: 'Serial and IMEI numbers, warranties and device returns.',
-    availability: 'planned',
-    plannedFor: 'Release 1.2',
+    availability: 'available',
     businessTypes: ['electronics'],
     requires: [],
     navigation: [
@@ -80,7 +79,7 @@ export const MODULES: readonly ModuleManifest[] = [
         description: 'Find a device by its serial or IMEI number.'
       }
     ],
-    permissions: []
+    permissions: ['serial.edit', 'serial.override']
   },
   {
     code: 'restaurant',

@@ -62,6 +62,20 @@ export const PERMISSION_GROUPS = [
     ]
   },
   {
+    id: 'electronics',
+    label: 'Electronics',
+    permissions: [
+      {
+        code: 'serial.edit',
+        description: 'Correct a serial number or fill in a placeholder serial'
+      },
+      {
+        code: 'serial.override',
+        description: 'Bring in or sell a device with no serial number'
+      }
+    ]
+  },
+  {
     id: 'business',
     label: 'Expenses and reports',
     permissions: [

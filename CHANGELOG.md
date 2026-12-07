@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.2.0 (in progress)
+
+Release 1.2 adds the Electronics module: serial and IMEI numbers, warranty and device returns. The
+plan is in `docs/planning/RELEASE_1_2_TASKS.md`. Only the foundations are built so far: the serial,
+warranty and device-return screens come in the next phases.
+
+### Added
+
+- Phase 13 (decisions and design): the serial-number, warranty and device-return policies are
+  written down in `docs/electronics.md` and `docs/returns.md` §16.
+- Two new permissions (migration `0021`, task `R12-05`): `serial.edit` (correct a serial number)
+  and `serial.override` (bring in or sell a device with no serial number). Administrators and
+  managers hold both; a cashier needs a manager's approval. See `docs/permissions.md`.
+- The Electronics module is now available (`R12-06`): an administrator can switch it on in
+  **Settings → Modules**. Switching it off hides it and never deletes data.
+
+### Changed
+
+- The app version is 1.2.0.
+
+### Not in this release
+
+- Warranty claims (`M25-15`) and their `warranty.manage` permission are postponed, so the Users
+  screen shows no permission that nothing uses.
+- No default electronics tax classes or HSN codes are added yet. They wait for a GST
+  practitioner's answer.
+
 ## 1.1.0 (in progress)
 
 Release 1.1 adds supplier dues, customer credit, enhanced returns and configurable pricing. The

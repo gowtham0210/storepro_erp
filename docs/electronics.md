@@ -68,7 +68,7 @@ module off sees nothing new (§9).
 
 ## 3. Data model
 
-Migration **`0021_electronics_serials.sql`** (`0020` is already used by supplier returns). Every
+Migration **`0022_electronics_serials.sql`** (`0020` is used by supplier returns, and `0021` by the Electronics permissions). Every
 object is **new**. No core table, view or trigger is changed. All tables are `STRICT`; times are epoch
 milliseconds; every foreign key column leads an index, as everywhere else
 ([`data-model.md`](data-model.md) §1).
@@ -397,13 +397,17 @@ difference, so the shop can fix them with adjustments (with serials) before sell
 
 ## 10. Permissions and audit
 
-New permissions (`R12-05`, added later with a migration and `permissions.md`):
+New permissions (`R12-05`, migration `0021_electronics_permissions.sql`, listed in
+[`permissions.md`](permissions.md)). Both go to administrators and managers only. A cashier asks a
+manager to approve one request.
 
 | Permission        | For                                                                     |
 | ----------------- | ----------------------------------------------------------------------- |
 | `serial.edit`     | Correct a serial number or backfill a placeholder, with a reason        |
 | `serial.override` | Bring in or sell a device with no serial (a placeholder), with a reason |
-| `warranty.manage` | Reserved for warranty claims. Not used in 1.2                           |
+
+`warranty.manage` is **not** added in 1.2. It waits with warranty claims (`M25-15`), so the Users
+screen does not show a permission nothing uses.
 
 **Audit.** Each business event keeps one entry that lists its serials (first 15, with the count), as
 receipts, sales and returns do. New entries: `serial.corrected`, `serial.placeholder_created`,
@@ -439,6 +443,6 @@ receipts, sales and returns do. New entries: `serial.corrected`, `serial.placeho
 | --------------------------------------- | --------------------------------------------------------------------- |
 | Cleaning, Luhn check, warranty end date | `src/shared/serials.ts` (pure functions)                              |
 | Rules                                   | `src/main/electronics/serialService.ts`; SQL in `serialRepository.ts` |
-| Migration                               | `src/main/db/migrations/0021_electronics_serials.sql`                 |
+| Migration                               | `src/main/db/migrations/0022_electronics_serials.sql`                 |
 | Screens                                 | `src/renderer/src/electronics/`                                       |
 | Tasks                                   | [`planning/RELEASE_1_2_TASKS.md`](planning/RELEASE_1_2_TASKS.md)      |

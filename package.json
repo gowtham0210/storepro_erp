@@ -1,7 +1,7 @@
 {
   "name": "storepro",
   "productName": "StorePro",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Offline-first billing and inventory management for retail stores",
   "private": true,
   "main": "./out/main/index.js",

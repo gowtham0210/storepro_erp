@@ -8,12 +8,12 @@ Every store gets the **core**: billing, sales, customers, products, stock, purch
 expenses, reports, users, the audit log and settings. **Modules** add what one kind of store
 needs on top of that:
 
-| Module             | For               | In this version         |
-| ------------------ | ----------------- | ----------------------- |
-| Grocery and retail | Grocery stores    | Yes: always on for them |
-| Electronics        | Electronics shops | Planned for Release 1.2 |
-| Restaurant         | Restaurants       | Planned for Release 1.3 |
-| Pharmacy           | Pharmacies        | Planned for Release 1.4 |
+| Module             | For               | In this version                          |
+| ------------------ | ----------------- | ---------------------------------------- |
+| Grocery and retail | Grocery stores    | Yes: always on for them                  |
+| Electronics        | Electronics shops | Yes (Release 1.2): switch on in Settings |
+| Restaurant         | Restaurants       | Planned for Release 1.3                  |
+| Pharmacy           | Pharmacies        | Planned for Release 1.4                  |
 
 ## 2. The manifest (M04-01)
 
