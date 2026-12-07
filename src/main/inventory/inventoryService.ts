@@ -7,6 +7,7 @@ import type {
   StockAdjustmentDetail,
   StockAdjustmentInput,
   StockCountInput,
+  StockSerialsInput,
   StockListFilter,
   StockListPage
 } from '@shared/ipc/contract'
@@ -19,11 +20,26 @@ import type { Database } from '../db/database'
 import type { StoreRepository } from '../store/storeRepository'
 import type { InventoryRepository, VariantStockInfo } from './inventoryRepository'
 
+/**
+ * M25-05: what the Electronics module does for a stock adjustment or count. This service
+ * knows only this narrow hook, never the serial tables. Without the hook (or with the module
+ * off) adjustments behave as before and refuse serial numbers.
+ */
+export interface StockSerialHooks {
+  /** Inside the adjustment's transaction: bring devices in or take them out, for each line of a tracked item. */
+  applyToAdjustment(
+    actor: Actor,
+    stockAdjustmentId: number,
+    input: StockSerialsInput | undefined
+  ): { item: string; direction: 'in' | 'out'; count: number; serials: string[] }[]
+}
+
 export interface InventoryServiceDeps {
   db: Database
   inventory: InventoryRepository
   store: StoreRepository
   audit: AuditLog
+  serials?: StockSerialHooks
 }
 
 function formatSignedQuantity(milli: number): string {
@@ -145,6 +161,7 @@ export class InventoryService {
         notes: input.notes,
         items: input.items
       })
+      const devices = this.applySerials(actor, created.stockAdjustmentId, input.serials)
 
       audit.change({
         action: 'stock.adjusted',
@@ -158,12 +175,29 @@ export class InventoryService {
             item: item.name,
             change: `${formatSignedQuantity(item.quantityDeltaMilli)} ${item.unitCode}`,
             onHandAfter: `${formatQuantity(item.onHandAfterMilli)} ${item.unitCode}`
-          }))
+          })),
+          ...(devices.length > 0 ? { devices } : {})
         }
       })
 
       return created
     })
+  }
+
+  /** M25-05: devices behind a saved adjustment; refused if there is no Electronics hook. */
+  private applySerials(
+    actor: Actor,
+    stockAdjustmentId: number,
+    serials: StockSerialsInput | undefined
+  ): { item: string; direction: 'in' | 'out'; count: number; serials: string[] }[] {
+    const hooks = this.deps.serials
+    if (!hooks) {
+      if (serials && serials.lines.length > 0) {
+        throw invalid('serials', 'Serial numbers are not available')
+      }
+      return []
+    }
+    return hooks.applyToAdjustment(actor, stockAdjustmentId, serials)
   }
 
   /**
@@ -216,6 +250,7 @@ export class InventoryService {
           quantityDeltaMilli: v.quantityDeltaMilli
         }))
       })
+      const devices = this.applySerials(actor, created.stockAdjustmentId, input.serials)
 
       audit.change({
         action: 'stock.counted',
@@ -229,7 +264,8 @@ export class InventoryService {
             recorded: `${formatQuantity(v.recordedMilli)} ${v.variant.unitCode}`,
             counted: `${formatQuantity(v.countedMilli)} ${v.variant.unitCode}`,
             change: `${formatSignedQuantity(v.quantityDeltaMilli)} ${v.variant.unitCode}`
-          }))
+          })),
+          ...(devices.length > 0 ? { devices } : {})
         }
       })
 

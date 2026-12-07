@@ -1,4 +1,4 @@
-import type { ReceiptSerialsInput, SerialEntryInput } from '@shared/ipc/contract'
+import type { ReceiptSerialsInput, SerialEntryInput, StockSerialsInput } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
 import { fieldErrorsFrom } from '../lib/describeError'
 
@@ -78,4 +78,32 @@ export function imeiWarningsFrom(failure: unknown): string[] | null {
     return failure.details.warnings.filter((w): w is string => typeof w === 'string')
   }
   return null
+}
+
+/** One serial or IMEI per line, for devices that go out of stock. Blank lines are ignored. */
+export function parseSerialNames(text: string): string[] {
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== '')
+}
+
+/** What the main process is sent for the devices behind a stock adjustment or count. */
+export function buildStockSerials(
+  lines: readonly { variantId: number; direction: 'in' | 'out'; text: string }[],
+  options: { placeholderReason: string; confirmImeiWarnings: boolean }
+): StockSerialsInput | undefined {
+  if (lines.length === 0) return undefined
+  const built = lines.map((l) =>
+    l.direction === 'in'
+      ? { variantId: l.variantId, add: parseSerialText(l.text) }
+      : { variantId: l.variantId, remove: parseSerialNames(l.text) }
+  )
+  const reason = options.placeholderReason.trim()
+  const anyNoSerial = built.some((l) => l.add !== undefined && hasNoSerial(l.add))
+  return {
+    lines: built,
+    ...(anyNoSerial && reason !== '' ? { placeholderReason: reason } : {}),
+    ...(options.confirmImeiWarnings ? { confirmImeiWarnings: true } : {})
+  }
 }

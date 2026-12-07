@@ -538,10 +538,31 @@ export interface StockAdjustmentLineInput {
   quantityDeltaMilli: number
 }
 
+/**
+ * M25-05: the devices behind a stock change of a serial-tracked item. Adding stock gives
+ * the new devices (`add`, one per unit); removing stock names the devices that go
+ * (`remove`, one serial or IMEI per unit). Items that do not track serials have none.
+ */
+export interface StockSerialsInput {
+  lines: StockSerialsLineInput[]
+  /** Needed when an `add` entry has no serial; also needs the `serial.override` permission. */
+  placeholderReason?: string | undefined
+  /** The person has seen the IMEI check-digit warnings and wants to go on. */
+  confirmImeiWarnings?: boolean | undefined
+}
+
+export interface StockSerialsLineInput {
+  variantId: number
+  add?: SerialEntryInput[] | undefined
+  remove?: string[] | undefined
+}
+
 export interface StockAdjustmentInput {
   reasonCode: AdjustmentReasonCode
   notes: string | null
   items: StockAdjustmentLineInput[]
+  /** M25-05: the devices behind the change, for items that track serial numbers. */
+  serials?: StockSerialsInput | undefined
 }
 
 export interface StockAdjustmentLineDetail {
@@ -572,6 +593,8 @@ export interface StockCountLineInput {
 export interface StockCountInput {
   notes: string | null
   items: StockCountLineInput[]
+  /** M25-05: the devices behind a correction, for items that track serial numbers. */
+  serials?: StockSerialsInput | undefined
 }
 
 export interface AdjustmentListFilter {
@@ -1399,6 +1422,50 @@ export interface ReceiptSerialsInput {
   placeholderReason?: string | undefined
   /** The person has seen the IMEI check-digit warnings and wants to go on. */
   confirmImeiWarnings?: boolean | undefined
+}
+
+/**
+ * M25-05: the Enable serial tracking flow for a product that already has stock. The units
+ * are counted out, tracking is switched on, and the devices are counted back in with their
+ * serials, all in one step. The number of entries for an item becomes its new stock.
+ */
+export interface EnableSerialTrackingInput {
+  productId: number
+  warrantyMonths: number
+  lines: { variantId: number; entries: SerialEntryInput[] }[]
+  placeholderReason?: string | undefined
+  confirmImeiWarnings?: boolean | undefined
+}
+
+export interface SerialImportInput {
+  /** The text of the CSV file. */
+  csv: string
+  /** The person has seen the IMEI check-digit warnings and wants to go on. */
+  confirmImeiWarnings?: boolean | undefined
+}
+
+export interface SerialImportRowIssue {
+  rowNumber: number
+  message: string
+}
+
+/** What a serial CSV would do, worked out without saving anything (M25-05). */
+export interface SerialImportPreview {
+  rowCount: number
+  /** Devices that would come in: the rows, when the file is good. */
+  deviceCount: number
+  /** By product: how many devices each would get. */
+  products: { name: string; count: number }[]
+  errors: SerialImportRowIssue[]
+  /** IMEI check-digit warnings: allowed, but they need a confirmation to import. */
+  warnings: SerialImportRowIssue[]
+  /** No errors and at least one row. */
+  canImport: boolean
+}
+
+export interface SerialImportResult {
+  adjustmentNumber: string
+  deviceCount: number
 }
 
 export interface GoodsReceiptInput {
@@ -3379,6 +3446,9 @@ export interface IpcContract {
   'serials:get-settings': { input: { productId: number }; output: SerialSettings }
   'serials:set-tracking': { input: SetSerialTracking; output: SerialSettings }
   'serials:tracked-variants': { input: { variantIds: number[] }; output: number[] }
+  'serials:enable-tracking': { input: EnableSerialTrackingInput; output: SerialSettings }
+  'serials:import-preview': { input: SerialImportInput; output: SerialImportPreview }
+  'serials:import-commit': { input: SerialImportInput; output: SerialImportResult }
 }
 
 export type IpcChannel = keyof IpcContract
@@ -3601,7 +3671,10 @@ const channelRegistry: Record<IpcChannel, true> = {
   'import:customers-commit': true,
   'serials:get-settings': true,
   'serials:set-tracking': true,
-  'serials:tracked-variants': true
+  'serials:tracked-variants': true,
+  'serials:enable-tracking': true,
+  'serials:import-preview': true,
+  'serials:import-commit': true
 }
 
 export const IPC_CHANNELS = Object.keys(channelRegistry) as IpcChannel[]

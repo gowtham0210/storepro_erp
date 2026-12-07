@@ -36,3 +36,35 @@ export const receiptSerialsSchema = z.object({
 export const trackedVariantsSchema = z.object({
   variantIds: z.array(id).max(500)
 })
+
+/** M25-05: the devices behind a stock adjustment or count correction. */
+export const stockSerialsSchema = z.object({
+  lines: z
+    .array(
+      z.object({
+        variantId: id,
+        add: z.array(serialEntrySchema).max(5000).optional(),
+        remove: z.array(typedSerial).max(5000).optional()
+      })
+    )
+    .max(500),
+  placeholderReason: z.string().max(300).optional(),
+  confirmImeiWarnings: z.boolean().optional()
+})
+
+/** M25-05: the Enable serial tracking flow for a product that has stock. */
+export const enableSerialTrackingSchema = z.object({
+  productId: id,
+  warrantyMonths: z.number().int().min(0).max(120),
+  lines: z
+    .array(z.object({ variantId: id, entries: z.array(serialEntrySchema).max(5000) }))
+    .max(500),
+  placeholderReason: z.string().max(300).optional(),
+  confirmImeiWarnings: z.boolean().optional()
+})
+
+/** M25-05: a serial CSV, for preview or import. Up to 5 MB of text. */
+export const serialImportSchema = z.object({
+  csv: z.string().max(5_000_000),
+  confirmImeiWarnings: z.boolean().optional()
+})

@@ -33,6 +33,14 @@ warranty and device-return screens come in the next phases.
   and the `serial.override` permission. The count must match the quantity. The devices are added in
   the same step that adds the stock, so a refused serial adds nothing. A draft receipt keeps no
   serial numbers; they are entered when the receipt is posted.
+- Opening stock and adjustments with serial numbers (`M25-05`): with Electronics on, adding stock
+  of a tracked product needs one serial number per unit, and removing stock (damage, loss, expiry)
+  or correcting a stock count names the devices that go out. A product that already has stock is
+  switched on with **Enable serial tracking**: the units are counted out, tracking is switched on
+  and the devices are counted back in with their serial numbers, all in one step. If anything is
+  refused, stock and tracking stay as they were. **Import serial numbers** on the Inventory screen
+  brings in devices from a CSV file as opening stock. The whole file is checked first, every
+  problem is listed with its row, and one bad row stops the whole file.
 - The Electronics module is now available (`R12-06`): an administrator can switch it on in
   **Settings → Modules**. Switching it off hides it and never deletes data.
 

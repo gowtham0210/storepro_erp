@@ -7,6 +7,7 @@ import type { ProductService } from '../../catalog/productService'
 import type { CustomerService } from '../../customers/customerService'
 import type { ExpenseService } from '../../expenses/expenseService'
 import type { SerialService } from '../../electronics/serialService'
+import type { SerialStockService } from '../../electronics/serialStockService'
 import type { InventoryService } from '../../inventory/inventoryService'
 import type { PaymentService } from '../../payments/paymentService'
 import type { PricingService } from '../../pricing/pricingService'
@@ -75,6 +76,7 @@ export interface HandlerDeps extends AppHandlerDeps {
   pricing: PricingService
   inventory: InventoryService
   serials: SerialService
+  serialStock: SerialStockService
   payments: PaymentService
   sales: SalesService
   printing: PrintingService
@@ -110,7 +112,7 @@ export function createHandlers(deps: HandlerDeps): HandlerMap {
     ...createBackupHandlers(deps.backups),
     ...createPricingHandlers(deps.pricing),
     ...createInventoryHandlers(deps.inventory),
-    ...createElectronicsHandlers(deps.serials),
+    ...createElectronicsHandlers(deps.serials, deps.serialStock),
     ...createSalesHandlers(deps.payments, deps.sales),
     ...createPrintingHandlers(deps.printing),
     ...createPurchasingHandlers(

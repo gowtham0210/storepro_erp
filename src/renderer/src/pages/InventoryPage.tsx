@@ -5,13 +5,15 @@ import {
   ChevronRight,
   ClipboardCheck,
   History,
-  SlidersHorizontal
+  SlidersHorizontal,
+  Upload
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import type { StockLevelFilter, StockListFilter, StockListItem } from '@shared/ipc/contract'
 import { STOCK_LEVEL_FILTERS } from '@shared/schemas/inventory'
 import { useCan } from '../auth/permissions'
+import { SerialImportDialog } from '../electronics/SerialImportDialog'
 import {
   Alert,
   Badge,
@@ -34,12 +36,14 @@ import {
 import { invoke } from '../ipc/client'
 import { useIpcQuery } from '../ipc/hooks'
 import { describeError } from '../lib/describeError'
+import { useEnabledModules } from '../store/storeContext'
 
 const PAGE_SIZE = 50
 
 type DialogState =
   | { kind: 'adjust'; item?: StockListItem | undefined }
   | { kind: 'count' }
+  | { kind: 'serial-import' }
   | { kind: 'movements'; variantId: number; item?: StockListItem | undefined }
   | { kind: 'adjustments' }
   | null
@@ -55,7 +59,11 @@ function useSettled<T>(value: T, delayMs = 200): T {
 
 /** M14-02 to M14-07: stock on hand, low-stock list, adjustments, stock counts and movement history. */
 export default function InventoryPage(): React.JSX.Element {
-  const canAdjust = useCan()('stock.adjust')
+  const can = useCan()
+  const canAdjust = can('stock.adjust')
+  // M25-05: opening stock of devices from a file, with the Electronics module on.
+  const canImportSerials =
+    useEnabledModules().includes('electronics') && canAdjust && can('data.import')
   const [params, setParams] = useSearchParams()
   const [dialog, setDialog] = useState<DialogState>(null)
   const [search, setSearch] = useState(params.get('q') ?? '')
@@ -208,6 +216,11 @@ export default function InventoryPage(): React.JSX.Element {
                 <Button icon={<ClipboardCheck />} onClick={() => setDialog({ kind: 'count' })}>
                   Count stock
                 </Button>
+                {canImportSerials && (
+                  <Button icon={<Upload />} onClick={() => setDialog({ kind: 'serial-import' })}>
+                    Import serial numbers
+                  </Button>
+                )}
                 <Button
                   variant="primary"
                   icon={<SlidersHorizontal />}
@@ -346,6 +359,7 @@ export default function InventoryPage(): React.JSX.Element {
         <StockAdjustmentDialog initialItem={dialog.item} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === 'count' && <StockCountDialog onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'serial-import' && <SerialImportDialog onClose={() => setDialog(null)} />}
       {dialog?.kind === 'movements' && (
         <MovementHistoryDialog
           variantId={dialog.variantId}

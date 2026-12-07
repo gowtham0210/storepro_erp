@@ -7,6 +7,7 @@
 import { z } from 'zod'
 import { QUANTITY_SCALE } from '../quantity'
 import { optionalText } from '../validation'
+import { stockSerialsSchema } from './electronics'
 
 const id = z.number().int().positive()
 const MAX_QUANTITY_MILLI = 1_000_000 * QUANTITY_SCALE
@@ -50,6 +51,7 @@ export const stockAdjustmentSchema = z
   .object({
     reasonCode: adjustmentReasonCodeSchema,
     notes: optionalText('a note', 300),
+    serials: stockSerialsSchema.optional(),
     items: z
       .array(stockAdjustmentLineSchema)
       .min(1, 'Choose at least one item to adjust')
@@ -81,6 +83,7 @@ export const stockCountLineSchema = z.object({
 export const stockCountSchema = z
   .object({
     notes: optionalText('a note', 300),
+    serials: stockSerialsSchema.optional(),
     items: z
       .array(stockCountLineSchema)
       .min(1, 'Enter the counted quantity for at least one item')

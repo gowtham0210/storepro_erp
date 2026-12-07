@@ -2,7 +2,9 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Save } from 'lucide-react'
 import { useState } from 'react'
 import type { SerialSettings } from '@shared/ipc/contract'
+import { useCan } from '../auth/permissions'
 import { Alert, Button, Field, NumberInput, RadioGroup, Spinner, useToast } from '../components/ui'
+import { EnableSerialTrackingDialog } from './EnableSerialTrackingDialog'
 import { invoke } from '../ipc/client'
 import { useIpcQuery } from '../ipc/hooks'
 import { describeError } from '../lib/describeError'
@@ -53,6 +55,10 @@ function TrackingForm({
   const [months, setMonths] = useState(String(settings.warrantyMonths))
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [enabling, setEnabling] = useState(false)
+  const can = useCan()
+  // M25-05: a product that has stock is switched on by counting its devices in.
+  const canEnableFlow = canManage && can('stock.adjust') && settings.needsEnableFlow
 
   const monthsValue = months === '' ? NaN : Number(months)
   const monthsError =
@@ -120,6 +126,21 @@ function TrackingForm({
         <Alert tone="warning" title="Can't switch on yet">
           {settings.cannotEnableReason}
         </Alert>
+      )}
+      {canEnableFlow && !settings.tracksSerials && (
+        <div className="flex items-center justify-between gap-3 rounded-md border border-border-subtle bg-surface-raised p-3">
+          <p className="text-sm">
+            This product has stock. Enter the serial number of each device to switch tracking on.
+          </p>
+          <Button onClick={() => setEnabling(true)}>Enable serial tracking</Button>
+        </div>
+      )}
+      {enabling && (
+        <EnableSerialTrackingDialog
+          productId={settings.productId}
+          warrantyMonths={Number.isInteger(monthsValue) ? monthsValue : settings.warrantyMonths}
+          onClose={() => setEnabling(false)}
+        />
       )}
       {canManage && (
         <div className="flex items-center justify-end gap-3">

@@ -1,15 +1,27 @@
 import {
+  enableSerialTrackingSchema,
+  serialImportSchema,
   serialSettingsQuerySchema,
   setSerialTrackingSchema,
   trackedVariantsSchema
 } from '@shared/schemas/electronics'
 import type { SerialService } from '../../electronics/serialService'
+import type { SerialStockService } from '../../electronics/serialStockService'
 import type { HandlerDefinition } from '../serviceHost'
 
-type Channel = 'serials:get-settings' | 'serials:set-tracking' | 'serials:tracked-variants'
+type Channel =
+  | 'serials:get-settings'
+  | 'serials:set-tracking'
+  | 'serials:tracked-variants'
+  | 'serials:enable-tracking'
+  | 'serials:import-preview'
+  | 'serials:import-commit'
 
 /** The Electronics module's requests. All are refused while the module is switched off. */
-export function createElectronicsHandlers(serials: SerialService): {
+export function createElectronicsHandlers(
+  serials: SerialService,
+  serialStock: SerialStockService
+): {
   [C in Channel]: HandlerDefinition<C>
 } {
   return {
@@ -29,6 +41,25 @@ export function createElectronicsHandlers(serials: SerialService): {
       module: 'electronics',
       input: setSerialTrackingSchema,
       handle: (input, { actor }) => serials.setTracking(actor, input)
+    },
+    // The service also needs `stock.adjust`: the flow counts the stock out and back in.
+    'serials:enable-tracking': {
+      access: 'product.manage',
+      module: 'electronics',
+      input: enableSerialTrackingSchema,
+      handle: (input, { actor }) => serialStock.enableTracking(actor, input)
+    },
+    'serials:import-preview': {
+      access: 'data.import',
+      module: 'electronics',
+      input: serialImportSchema,
+      handle: (input, { actor }) => serialStock.previewImport(actor, input)
+    },
+    'serials:import-commit': {
+      access: 'data.import',
+      module: 'electronics',
+      input: serialImportSchema,
+      handle: (input, { actor }) => serialStock.commitImport(actor, input)
     }
   }
 }

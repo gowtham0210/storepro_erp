@@ -58,6 +58,7 @@ import { ReturnRepository } from './returns/returnRepository'
 import { ReturnService } from './returns/returnService'
 import { SerialRepository } from './electronics/serialRepository'
 import { SerialService } from './electronics/serialService'
+import { SerialStockService } from './electronics/serialStockService'
 import { InventoryRepository } from './inventory/inventoryRepository'
 import { InventoryService } from './inventory/inventoryService'
 import { PurchaseRepository } from './purchasing/purchaseRepository'
@@ -285,6 +286,7 @@ function createServices(
   pricing: PricingService
   inventory: InventoryService
   serials: SerialService
+  serialStock: SerialStockService
   payments: PaymentService
   sales: SalesService
   printing: PrintingService
@@ -328,9 +330,10 @@ function createServices(
   const modules = new ModuleService({ db, modules: new ModuleRepository(db, clock), audit })
   const catalogRepository = new CatalogRepository(db, clock)
   const catalog = new CatalogService({ db, catalog: catalogRepository, taxClasses, audit })
+  const serialRepository = new SerialRepository(db, clock)
   const serials = new SerialService({
     db,
-    serials: new SerialRepository(db, clock),
+    serials: serialRepository,
     modules,
     audit
   })
@@ -373,7 +376,15 @@ function createServices(
     db,
     inventory: new InventoryRepository(db, clock),
     store: storeRepository,
-    audit
+    audit,
+    serials
+  })
+  const serialStock = new SerialStockService({
+    db,
+    serials: serialRepository,
+    serialService: serials,
+    inventory,
+    modules
   })
   const paymentsRepository = new PaymentRepository(db, clock)
   const payments = new PaymentService({ db, payments: paymentsRepository, audit })
@@ -569,6 +580,7 @@ function createServices(
     pricing,
     inventory,
     serials,
+    serialStock,
     payments,
     sales,
     printing,

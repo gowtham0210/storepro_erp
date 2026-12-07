@@ -31,9 +31,12 @@ import {
   Select,
   Spinner,
   TextInput,
+  useConfirm,
   useToast,
   type Column
 } from '../components/ui'
+import { imeiWarningsFrom } from '../electronics/serialEntry'
+import { useStockSerialEntry } from '../electronics/StockSerialsSection'
 import { invoke } from '../ipc/client'
 import { useIpcQuery } from '../ipc/hooks'
 import { describeError } from '../lib/describeError'
@@ -114,6 +117,7 @@ export function StockAdjustmentDialog({
   const stockPage = useIpcQuery('inventory:list', { limit: 200 })
   const queryClient = useQueryClient()
   const toast = useToast()
+  const confirm = useConfirm()
 
   const [reasonCode, setReasonCode] = useState<AdjustmentReasonCode>('opening_stock')
   const [notes, setNotes] = useState('')
@@ -135,6 +139,19 @@ export function StockAdjustmentDialog({
           }
         ]
       : []
+  )
+
+  // M25-05: items that track serial numbers need one per unit, coming in or going out.
+  const serialEntry = useStockSerialEntry(
+    lines.map((line) => {
+      const parsed = parseNonNegativeQuantity(line.quantityText, line.allowsFraction)
+      return {
+        variantId: line.variantId,
+        name: line.name,
+        direction: line.direction === 'remove' ? 'out' : 'in',
+        units: parsed.ok ? Math.round(parsed.milli / 1000) : 0
+      }
+    })
   )
 
   const allItems = stockPage.data?.items ?? []
@@ -186,9 +203,13 @@ export function StockAdjustmentDialog({
     setLines((current) => current.filter((line) => line.variantId !== variantId))
   }
 
-  const handleSubmit = async (event: React.FormEvent): Promise<void> => {
-    event.preventDefault()
+  const handleSubmit = async (
+    event: React.FormEvent | null,
+    confirmImeiWarnings = false
+  ): Promise<void> => {
+    event?.preventDefault()
     setError(null)
+    serialEntry.clearErrors()
     if (lines.length === 0) {
       setError('Choose at least one item to adjust.')
       return
@@ -217,19 +238,33 @@ export function StockAdjustmentDialog({
       setLines(nextLines)
       return
     }
+    if (!serialEntry.check()) return
+    const serials = serialEntry.build(confirmImeiWarnings)
 
     setSubmitting(true)
     try {
       const created = await invoke('inventory:adjust', {
         reasonCode,
         notes: notes.trim() === '' ? null : notes.trim(),
-        items: validatedLines
+        items: validatedLines,
+        ...(serials ? { serials } : {})
       })
       toast.success(`Stock adjustment ${created.adjustmentNumber} was recorded.`)
       await refreshInventory(queryClient)
       onClose()
     } catch (failure) {
-      setError(describeError(failure).message)
+      const warnings = imeiWarningsFrom(failure)
+      if (warnings && !confirmImeiWarnings) {
+        setSubmitting(false)
+        const keep = await confirm({
+          title: 'Keep these IMEI numbers?',
+          description: `${warnings.join('. ')}. They may have been typed wrongly. Keep them only if you have checked the numbers on the devices.`,
+          confirmLabel: 'Keep and record'
+        })
+        if (keep) await handleSubmit(null, true)
+        return
+      }
+      setError(serialEntry.showFailure(failure) ? null : describeError(failure).message)
     } finally {
       setSubmitting(false)
     }
@@ -372,6 +407,8 @@ export function StockAdjustmentDialog({
             </div>
           )}
 
+          {serialEntry.section}
+
           <div className="flex justify-end gap-3 pt-2">
             <Button onClick={onClose}>Cancel</Button>
             <Button
@@ -398,6 +435,7 @@ export function StockCountDialog({ onClose }: { onClose: () => void }): React.JS
   const stockPage = useIpcQuery('inventory:list', { limit: 200 })
   const queryClient = useQueryClient()
   const toast = useToast()
+  const confirm = useConfirm()
 
   const [search, setSearch] = useState('')
   const [notes, setNotes] = useState('')
@@ -431,6 +469,24 @@ export function StockCountDialog({ onClose }: { onClose: () => void }): React.JS
     return { counted, withVariance }
   }, [items, counts])
 
+  // M25-05: a counted item that tracks serial numbers names the devices behind its difference.
+  const serialEntry = useStockSerialEntry(
+    items.flatMap((item) => {
+      const raw = counts[item.variantId]?.trim() ?? ''
+      const parsed = raw ? parseNonNegativeQuantity(raw, item.allowsFraction) : null
+      if (!parsed?.ok || parsed.milli === item.onHandMilli) return []
+      const diff = parsed.milli - item.onHandMilli
+      return [
+        {
+          variantId: item.variantId,
+          name: item.name,
+          direction: diff > 0 ? ('in' as const) : ('out' as const),
+          units: Math.round(Math.abs(diff) / 1000)
+        }
+      ]
+    })
+  )
+
   const setCountText = (variantId: number, text: string): void => {
     setCounts((current) => ({ ...current, [variantId]: text }))
     setRowErrors((current) => {
@@ -439,9 +495,13 @@ export function StockCountDialog({ onClose }: { onClose: () => void }): React.JS
     })
   }
 
-  const handleSubmit = async (event: React.FormEvent): Promise<void> => {
-    event.preventDefault()
+  const handleSubmit = async (
+    event: React.FormEvent | null,
+    confirmImeiWarnings = false
+  ): Promise<void> => {
+    event?.preventDefault()
     setError(null)
+    serialEntry.clearErrors()
 
     const nextRowErrors: Record<number, string> = {}
     const payloadItems: { variantId: number; countedMilli: number }[] = []
@@ -466,11 +526,15 @@ export function StockCountDialog({ onClose }: { onClose: () => void }): React.JS
       return
     }
 
+    if (!serialEntry.check()) return
+    const serials = serialEntry.build(confirmImeiWarnings)
+
     setSubmitting(true)
     try {
       const created = await invoke('inventory:reconcile', {
         notes: notes.trim() === '' ? null : notes.trim(),
-        items: payloadItems
+        items: payloadItems,
+        ...(serials ? { serials } : {})
       })
       if (created) {
         toast.success(`Stock count ${created.adjustmentNumber} was recorded.`)
@@ -480,7 +544,18 @@ export function StockCountDialog({ onClose }: { onClose: () => void }): React.JS
       await refreshInventory(queryClient)
       onClose()
     } catch (failure) {
-      setError(describeError(failure).message)
+      const warnings = imeiWarningsFrom(failure)
+      if (warnings && !confirmImeiWarnings) {
+        setSubmitting(false)
+        const keep = await confirm({
+          title: 'Keep these IMEI numbers?',
+          description: `${warnings.join('. ')}. They may have been typed wrongly. Keep them only if you have checked the numbers on the devices.`,
+          confirmLabel: 'Keep and record'
+        })
+        if (keep) await handleSubmit(null, true)
+        return
+      }
+      setError(serialEntry.showFailure(failure) ? null : describeError(failure).message)
     } finally {
       setSubmitting(false)
     }
@@ -584,6 +659,8 @@ export function StockCountDialog({ onClose }: { onClose: () => void }): React.JS
             getRowId={(item) => item.variantId}
             density="compact"
           />
+
+          {serialEntry.section}
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
             <p className="text-sm text-fg-muted" role="status">

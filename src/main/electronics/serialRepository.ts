@@ -201,6 +201,40 @@ export class SerialRepository extends Repository {
       }))
   }
 
+  /** The pack size with this SKU or barcode (as typed, no case change), if there is one. */
+  variantIdByCode(code: string): number | undefined {
+    return this.db.get<{ variant_id: number }>(
+      `SELECT variant_id FROM product_variants WHERE sku = ?1
+         UNION ALL
+         SELECT variant_id FROM barcodes WHERE barcode = ?1
+         LIMIT 1`,
+      [code]
+    )?.variant_id
+  }
+
+  /** The lines of a stock adjustment, in the order they were saved. */
+  adjustmentItems(stockAdjustmentId: number): {
+    stockAdjustmentItemId: number
+    variantId: number
+    quantityDeltaMilli: number
+  }[] {
+    return this.db
+      .all<{
+        stock_adjustment_item_id: number
+        variant_id: number
+        quantity_delta_milli: number
+      }>(
+        `SELECT stock_adjustment_item_id, variant_id, quantity_delta_milli
+         FROM stock_adjustment_items WHERE stock_adjustment_id = ? ORDER BY stock_adjustment_item_id`,
+        [stockAdjustmentId]
+      )
+      .map((r) => ({
+        stockAdjustmentItemId: r.stock_adjustment_item_id,
+        variantId: r.variant_id,
+        quantityDeltaMilli: r.quantity_delta_milli
+      }))
+  }
+
   /** What a stock-adjustment line says, and how many devices already name it. */
   adjustmentLine(stockAdjustmentItemId: number): SerialLine | undefined {
     const row = this.db.get<{

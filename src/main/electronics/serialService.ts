@@ -1,6 +1,7 @@
 import type {
   ReceiptSerialsInput,
   SerialSettings,
+  StockSerialsInput,
   SetSerialTracking as SetTrackingInput
 } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
@@ -275,6 +276,152 @@ export class SerialService {
     return summary
   }
 
+  /**
+   * M25-05: the devices behind a stock adjustment or count correction that was just saved.
+   * A line that adds stock of a tracked item needs its new devices (`add`, one per unit);
+   * a line that removes stock needs the devices that go (`remove`, one serial or IMEI per
+   * unit, each one in stock). A line of an item that does not track serials must have
+   * none. Call it inside the adjustment's transaction, after the lines exist. With the
+   * module off it does nothing, and refuses devices that were sent anyway. Returns what the
+   * adjustment's audit entry lists.
+   */
+  applyToAdjustment(
+    actor: Actor,
+    stockAdjustmentId: number,
+    input: StockSerialsInput | undefined
+  ): { item: string; direction: 'in' | 'out'; count: number; serials: string[] }[] {
+    const { serials, modules } = this.deps
+    const given = new Map<number, StockSerialsInput['lines'][number]>()
+    for (const line of input?.lines ?? []) {
+      if (given.has(line.variantId)) {
+        throw invalid('serials.lines', 'An item has serial numbers listed twice')
+      }
+      given.set(line.variantId, line)
+    }
+    if (given.size > 0) modules.assertEnabled('electronics')
+    if (!modules.isEnabled('electronics')) return []
+
+    const items = serials.adjustmentItems(stockAdjustmentId)
+    const onAdjustment = new Set(items.map((i) => i.variantId))
+    for (const variantId of given.keys()) {
+      if (!onAdjustment.has(variantId)) {
+        throw invalid('serials.lines', 'Serial numbers were given for an item that is not changing')
+      }
+    }
+    const summary: { item: string; direction: 'in' | 'out'; count: number; serials: string[] }[] =
+      []
+    for (const item of items) {
+      const variant = serials.variantInfo(item.variantId)
+      const line = given.get(item.variantId)
+      const path = `serials.lines.${item.variantId}`
+      if (!variant?.tracksSerials) {
+        if (line) {
+          throw invalid(path, `${variant?.name ?? 'This item'} does not track serial numbers`)
+        }
+        continue
+      }
+      const units = Math.abs(item.quantityDeltaMilli) / 1000
+      const adding = item.quantityDeltaMilli > 0
+      const names = adding ? line?.add : line?.remove
+      if (!names || names.length === 0) {
+        throw invalid(
+          path,
+          adding
+            ? `${variant.name}: enter the serial number of each of the ${units} ${units === 1 ? 'device' : 'devices'} coming in`
+            : `${variant.name}: name the ${units} ${units === 1 ? 'device' : 'devices'} going out`
+        )
+      }
+      if (adding ? (line?.remove?.length ?? 0) > 0 : (line?.add?.length ?? 0) > 0) {
+        throw invalid(
+          path,
+          `${variant.name}: ${adding ? 'devices cannot be removed from' : 'devices cannot be added to'} a line that ${adding ? 'adds' : 'removes'} stock`
+        )
+      }
+      try {
+        if (adding) {
+          const devices = this.addDevices(actor, {
+            source: { kind: 'adjustment', stockAdjustmentItemId: item.stockAdjustmentItemId },
+            entries: line?.add ?? [],
+            ...(input?.placeholderReason === undefined
+              ? {}
+              : { placeholderReason: input.placeholderReason }),
+            ...(input?.confirmImeiWarnings === undefined
+              ? {}
+              : { confirmImeiWarnings: input.confirmImeiWarnings })
+          })
+          summary.push({
+            item: variant.name,
+            direction: 'in',
+            ...serialAuditSummary(devices)
+          })
+        } else {
+          const devices = this.removeDevices(actor, item, variant, line?.remove ?? [])
+          summary.push({
+            item: variant.name,
+            direction: 'out',
+            ...serialAuditSummary(devices)
+          })
+        }
+      } catch (error) {
+        throw forLine(error, item.variantId)
+      }
+    }
+    return summary
+  }
+
+  /** Take named devices out of stock against one adjustment line that removes stock. */
+  private removeDevices(
+    actor: Actor,
+    item: { stockAdjustmentItemId: number; quantityDeltaMilli: number },
+    variant: SerialVariantInfo,
+    names: readonly string[]
+  ): SerialDevice[] {
+    const { serials } = this.deps
+    if (item.quantityDeltaMilli % 1000 !== 0) {
+      throw new AppError('CONFLICT', `${variant.name}: a device line must remove whole units.`)
+    }
+    const units = -item.quantityDeltaMilli / 1000
+    if (names.length !== units) {
+      throw invalid(
+        'remove',
+        `${variant.name}: ${units} ${units === 1 ? 'device goes' : 'devices go'} out, but ${names.length} ${names.length === 1 ? 'was' : 'were'} named`
+      )
+    }
+    const devices: SerialDevice[] = []
+    names.forEach((typed, index) => {
+      const cleaned = cleanIdentifier(typed)
+      if (!cleaned.ok) throw invalid(`remove.${index}`, cleaned.message)
+      const value = cleaned.value
+      const matches = serials.findByIdentifier(value)
+      const device = matches.find((d) => d.variantId === variant.variantId)
+      if (!device) {
+        const other = matches[0]
+        throw invalid(
+          `remove.${index}`,
+          other
+            ? `${value} belongs to a different item: ${other.productName}`
+            : `${value} is not a device of ${variant.name} in StorePro`
+        )
+      }
+      if (devices.some((d) => d.serialUnitId === device.serialUnitId)) {
+        throw invalid(`remove.${index}`, `${value} is named twice`)
+      }
+      if (device.status !== 'IN_STOCK') {
+        throw invalid(`remove.${index}`, `${value} is not in stock: ${statusWords(device.status)}`)
+      }
+      devices.push(device)
+    })
+    for (const device of devices) {
+      serials.insertEvent({
+        serialUnitId: device.serialUnitId,
+        eventType: 'ADJUSTED_OUT',
+        byUserId: actor.userId,
+        stockAdjustmentItemId: item.stockAdjustmentItemId
+      })
+    }
+    return devices
+  }
+
   /** Whether a product tracks serials now. False while the module is off (its rules do not run). */
   tracksSerials(productId: number): boolean {
     if (!this.deps.modules.isEnabled('electronics')) return false
@@ -441,6 +588,19 @@ export class SerialService {
     const product = this.deps.serials.productForTracking(productId)
     if (!product) throw new AppError('NOT_FOUND', 'That product no longer exists.')
     return product
+  }
+
+  /**
+   * M25-05: what stops tracking being switched on, other than the stock that the Enable flow
+   * counts out first: null when the flow may go on. Also refuses a product already tracked.
+   */
+  enableFlowBlocker(productId: number): string | null {
+    const product = this.requireProduct(productId)
+    if (this.deps.serials.settings(productId)?.tracksSerials) {
+      return `${product.name} already tracks serial numbers.`
+    }
+    const blocker = this.enableBlocker(product)
+    return blocker && blocker.kind === 'other' ? blocker.message : null
   }
 
   /** What stops tracking being switched on, if anything. */

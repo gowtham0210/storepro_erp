@@ -21,6 +21,7 @@ import { ExpenseRepository } from '../../expenses/expenseRepository'
 import { ExpenseService } from '../../expenses/expenseService'
 import { SerialRepository } from '../../electronics/serialRepository'
 import { SerialService } from '../../electronics/serialService'
+import { SerialStockService } from '../../electronics/serialStockService'
 import { InventoryRepository } from '../../inventory/inventoryRepository'
 import { InventoryService } from '../../inventory/inventoryService'
 import { PaymentRepository } from '../../payments/paymentRepository'
@@ -102,6 +103,7 @@ export interface Testbed {
   inventory: InventoryRepository
   inventoryService: InventoryService
   serialService: SerialService
+  serialStockService: SerialStockService
   payments: PaymentRepository
   paymentService: PaymentService
   sales: SalesRepository
@@ -173,12 +175,26 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
   const printers = new PrinterRepository(db, clock)
   const moduleService = new ModuleService({ db, modules: new ModuleRepository(db, clock), audit })
   const pricingService = new PricingService({ db, store: stores, taxClasses, audit })
-  const inventoryService = new InventoryService({ db, inventory, store: stores, audit })
+  const serialRepository = new SerialRepository(db, clock)
   const serialService = new SerialService({
     db,
-    serials: new SerialRepository(db, clock),
+    serials: serialRepository,
     modules: moduleService,
     audit
+  })
+  const inventoryService = new InventoryService({
+    db,
+    inventory,
+    store: stores,
+    audit,
+    serials: serialService
+  })
+  const serialStockService = new SerialStockService({
+    db,
+    serials: serialRepository,
+    serialService,
+    inventory: inventoryService,
+    modules: moduleService
   })
   const paymentService = new PaymentService({ db, payments, audit })
   const customerRepository = new CustomerRepository(db, clock)
@@ -412,6 +428,7 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
     pricingService,
     inventoryService,
     serialService,
+    serialStockService,
     paymentService,
     salesService,
     printingService,
