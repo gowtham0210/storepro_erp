@@ -1,9 +1,9 @@
 # StorePro — Release 1.2 Task Breakdown (Electronics)
 
-**Source:** PRD.md §5 and §7.2 (Release 1.2), MODULES.md module 25, `docs/modules.md`, `docs/data-model.md` §3, RELEASE_1_1_TASKS.md
+**Source:** PRD.md §5 and §7.2 (Release 1.2), MODULES.md module 25, `docs/modules.md`, `docs/data-model.md` §3, RELEASE_1_1_TASKS.md, and the decisions in `docs/electronics.md` and `docs/returns.md` §16
 **Scope:** the **Electronics module**: serial and IMEI numbers, warranty, device returns and the reports and release work they need. Restaurant, pharmacy, sync and licensing are not in this file and are listed at the end.
 
-**Status (2026-12-07):** **Planning only. Nothing is built.** This file is a proposal for you to review. The decisions in Phase 13 must be answered before the build starts. Release 1.2 is built on top of Release 1.1 in `main`.
+**Status (2026-12-07):** **Planning only. Nothing is built.** The Phase 13 decisions are **answered and written down** in [`docs/electronics.md`](../electronics.md) (serial policy, warranty policy, design) and [`docs/returns.md`](../returns.md) §16 (device returns). `R12-05` and `R12-06` are still to do. Release 1.2 is built on top of Release 1.1 in `main`.
 
 **Task ID format:** `M25-nn` for the Electronics module (module 25 in MODULES.md). `R12-nn` is for release-wide work. Other modules keep their own numbers and continue after Release 1.1 (`M19-16` is the first new Reports task, `M30-16` the first new QA task). **Size:** S = up to 1 day · M = 2–3 days · L = 4–5 days. Sizes are placeholders.
 
@@ -17,8 +17,9 @@ An electronics or mobile-phone shop sells things that are **one of a kind**: eac
 2. **Sell** a device: the bill asks for the serial number (type, paste or scan it). The invoice prints the serial number and the warranty end date.
 3. **Look up** any device by serial, IMEI, customer phone number or invoice number: where it came from, who bought it, and whether it is still in warranty.
 4. **Return** a device: the return names the serial number, checks it was sold on that invoice, and puts it back in stock or marks it faulty.
-5. **Warranty claims:** write down a claim on a sold device, its progress, and how it ended (repaired, replaced, rejected).
-6. **Reports:** devices in stock by serial, warranties ending soon, devices sold with their buyers.
+5. **Reports:** devices in stock by serial, warranties ending soon, devices sold with their buyers.
+
+Warranty claims (writing down a claim and how it ended) are **not in 1.2**; see the deferred list at the end.
 
 Everything else (billing, credit, price lists, suppliers, reports) works as in 1.1. Products that have no serial number (cables, cases, chargers) are sold exactly as before.
 
@@ -43,14 +44,14 @@ Everything else (billing, credit, price lists, suppliers, reports) works as in 1
 
 | ID | Task | Depends on | Size |
 |---|---|---|---|
-| R12-01 | Decide the **serial policy** (see Open Decisions): is a serial unique per product or across the whole store; are IMEI check digits enforced or only warned; how a phone with two IMEI numbers is stored; whether a device may be sold with no serial (manager override). Record it in a new `docs/electronics.md` | — | S |
-| R12-02 | Decide the **warranty policy**: counted from the sale date; the length is set per product (months); whether a store can add its own extended warranty; whether the manufacturer's warranty is different from the store's. Record it in `docs/electronics.md` | — | S |
-| R12-03 | Decide the **device return policy**: window for devices, condition choices (sealed, opened, faulty), whether an opened device can be restocked, what happens to a faulty one. Record it in `docs/returns.md` | R12-01 | S |
-| R12-04 | Design note `docs/electronics.md`: the **serial event history** (received, sold, returned, adjusted, written off, replaced), the derived status view, how stock is tied to serials, and how serials relate to sale lines, receipt lines, returns and adjustments | R12-01, R12-02 | M |
+| R12-01 | Decide the **serial policy** (see Decisions): is a serial unique per product or across the whole store; are IMEI check digits enforced or only warned; how a phone with two IMEI numbers is stored; whether a device may be sold with no serial (manager override). Record it in a new `docs/electronics.md`. **Decided 2026-12-07:** `docs/electronics.md` §2.1 | — | S |
+| R12-02 | Decide the **warranty policy**: counted from the sale date; the length is set per product (months); whether a store can add its own extended warranty; whether the manufacturer's warranty is different from the store's. Record it in `docs/electronics.md`. **Decided 2026-12-07:** `docs/electronics.md` §2.2; extended warranty is deferred | — | S |
+| R12-03 | Decide the **device return policy**: window for devices, condition choices (sealed, opened, faulty), whether an opened device can be restocked, what happens to a faulty one. Record it in `docs/returns.md`. **Decided 2026-12-07:** `docs/returns.md` §16 | R12-01 | S |
+| R12-04 | Design note `docs/electronics.md`: the **serial event history** (received, sold, returned, adjusted, written off, replaced), the derived status view, how stock is tied to serials, and how serials relate to sale lines, receipt lines, returns and adjustments. **Written 2026-12-07:** `docs/electronics.md` §3 to §9 | R12-01, R12-02 | M |
 | R12-05 | New permissions: `serial.edit` (correct a serial number, with a reason), `warranty.manage` (record and close claims), `serial.override` (sell without a serial, or allow a duplicate). Map them to roles. Update `docs/permissions.md` and the access-control test | M06-03 | S |
 | R12-06 | Version `1.2.0`, `CHANGELOG.md`, release branch. Switch the Electronics module from "planned" to "available" in the manifest (`src/shared/modules.ts`), so it can be switched on in **Settings → Modules** | R12-04 | S |
 
-**Done when:** every decision is written down, the design is reviewed, and the new permissions exist with tests.
+**Done when:** every decision is written down, the design is reviewed, and the new permissions exist with tests. (Decisions and design: done 2026-12-07. `R12-05` and `R12-06` remain.)
 
 ---
 
@@ -64,9 +65,9 @@ The core of the release. Built in this order because each step needs the one bef
 |---|---|---|---|
 | M25-01 | Migration `0021`: `serial_settings` (per product: tracks serials yes/no, warranty months) and the serial history table with its derived status view. Upgrade test from `0020` | R12-04 | M |
 | M25-02 | `SerialRepository` and `SerialService`: add serials, find a device by serial or IMEI, device history, status; validation (blank, duplicate, IMEI length and check digit as decided in R12-01); audit | M25-01 | M |
-| M25-03 | Switch **tracks serial numbers** on a product (and the warranty months) in the product screen, only while the module is on. A product that already has stock needs its current units entered first (see M25-05) | M25-02, M09-06 | M |
+| M25-03 | Switch **tracks serial numbers** on a product (and the warranty months) in the product screen, only while the module is on. A product can be switched on only at zero stock; one that already has stock uses the **Enable serial tracking** flow of M25-05 (count out, switch on, count in with serials, in one transaction; `docs/electronics.md` §8) | M25-02, M09-06 | M |
 | M25-04 | **Receiving stock:** the goods-receipt screen asks for one serial per unit of a serial product; quantity must equal the number of serials; paste a list or scan one by one; duplicates are refused with the name of the existing device | M25-02, M15-03, M15-04 | L |
-| M25-05 | **Opening stock and adjustments with serials:** setting a product to tracked needs its serials for the units on hand; damage, loss and count corrections name the serial numbers affected. This is how a shop goes live | M25-04, M14-04, M14-06 | L |
+| M25-05 | **Opening stock and adjustments with serials:** setting a product to tracked needs its serials for the units on hand; damage, loss and count corrections name the serial numbers affected. This is how a shop goes live. Includes the **Enable serial tracking** flow for a product that already has stock, and **CSV import** of serials for opening stock (preview first, all or nothing, one transaction; `docs/electronics.md` §8) | M25-04, M14-04, M14-06 | L |
 | M25-06 | **Billing:** adding a serial product to the bill asks for the serial number. Scanning or typing a serial finds the product and fills it in. One serial can be on one bill line only; a serial that is not in stock is refused with its status. Held bills keep their serials | M25-02, M11-02, M11-03 | L |
 | M25-07 | **Checkout** marks each chosen serial as sold on that sale line in the same transaction, refuses a sale if a serial was sold in the meantime, and keeps stock equal to the number of devices in stock. Injected-failure test | M25-06, M11-07, M14-01 | L |
 | M25-08 | Print the **serial number and warranty end date** on the invoice and the receipt, and on the A4 invoice if present | M25-07, M13-02, M13-03 | M |
@@ -87,11 +88,12 @@ The core of the release. Built in this order because each step needs the one bef
 | M25-12 | Warranty end date is **worked out** from the sale date and the months recorded on the sale line, so later changes to the product's warranty do not change devices already sold | M25-07 | S |
 | M25-13 | **Device returns:** the return screen takes the serial number, checks it was sold on that invoice and has not been returned, asks for the condition (sealed, opened, faulty as decided in R12-03), and puts the device back in stock or marks it faulty (out of sellable stock). Refund rules are the same as 1.1 (cash, UPI or store credit, with the manager approval flow) | M25-07, M16-02, M16-03, M16-08, R12-03 | L |
 | M25-14 | **Exchange** of a device for another device or product, using the 1.1 exchange flow with serials on both sides | M25-13, M16-13 | M |
-| M25-15 | **Warranty claims:** record a claim on a sold device (date, problem, opened by); move it through *with service centre → repaired / replaced / rejected*; a **replacement** gives the customer another serial under the same warranty, with no money and no change to the sale. Optional: can be postponed if the pilot store does not need it (see Open Decisions) | M25-11, R12-05 | L |
 | M25-16 | The customer's **account page and statement** list the devices they bought and their warranty end dates | M25-11, M17-13 | S |
-| M25-17 | Tests: return only the serial sold on that invoice; a returned faulty device is not sellable; an exchange keeps stock equal to devices in stock; a claim never changes sales totals or stock unless it is a replacement; permissions; audit | M25-13, M25-15 | M |
+| M25-17 | Tests: return only the serial sold on that invoice; a returned faulty device is not sellable; an exchange keeps stock equal to devices in stock; permissions; audit | M25-13 | M |
 
-**Done when:** a customer can bring back or claim on a device, and the shop can answer "is this still in warranty, and what happened to it?" in seconds.
+`M25-15` (warranty claims) is **not in Release 1.2** and is listed under Out of Release 1.2 Scope. Its number is kept so the other task numbers do not change.
+
+**Done when:** a customer can bring back a device, and the shop can answer "is this still in warranty, and what happened to it?" in seconds.
 
 ---
 
@@ -101,16 +103,16 @@ The core of the release. Built in this order because each step needs the one bef
 
 | ID | Task | Depends on | Size |
 |---|---|---|---|
-| M19-16 | **Devices in stock** report: by product, with each serial, the date received and the supplier; CSV export | M25-04 | S |
-| M19-17 | **Warranty report:** warranties ending in the next 30 / 60 / 90 days, and open claims; CSV export | M25-12, M25-15 | S |
-| M19-18 | **Devices sold** report: serial, buyer, invoice, date, warranty end; by day and by product; CSV export | M25-07 | S |
+| M19-16 | **Devices in stock** report: by product, with each serial, the date received and the supplier; a **status filter** that includes **Faulty** (returned and set aside, not sellable); a **placeholder indicator** on devices still on a `PENDING-SERIAL-` number; CSV export | M25-04 | S |
+| M19-17 | **Warranty report:** warranties ending in the next 30 / 60 / 90 days; CSV export | M25-12 | S |
+| M19-18 | **Devices sold** report: serial, buyer, invoice, date, warranty end; by day and by product; a **placeholder indicator** on devices sold under a `PENDING-SERIAL-` number; CSV export | M25-07 | S |
 | M19-19 | Reconciliation test: devices in stock, sold, returned and faulty add up to every device ever received; the stock report equals the serial report | M19-16, M19-18 | M |
 
 ### M20 · Backup & Restore (Release 1.2 scope)
 
 | ID | Task | Depends on | Size |
 |---|---|---|---|
-| M20-09 | Extend the backup → restore → consistency test to include serial history and claims; restore a 1.1 backup into 1.2 and keep every figure | M20-08, M25-01 | S |
+| M20-09 | Extend the backup → restore → consistency test to include serial history; restore a 1.1 backup into 1.2 and keep every figure | M20-08, M25-01 | S |
 
 ### M30 · QA & Release
 
@@ -121,9 +123,9 @@ The core of the release. Built in this order because each step needs the one bef
 | M30-18 | Failure-scenario tests: crash mid receipt with serials, mid sale with serials, mid return; nothing half-saved | M30-13, M25-07 | M |
 | M30-19 | Performance: 50,000 serials; serial lookup, billing by serial and the stock report stay within the PRD §11 targets | M30-14, M25-11 | M |
 | M30-20 | Acceptance test plan for Release 1.2 (extends PRD §12 and `ACCEPTANCE_1_1.md`) | All | M |
-| DOC-05 | User guide: receiving devices, selling by serial, warranty lookup, device returns, claims | All | M |
+| DOC-05 | User guide: receiving devices, selling by serial, warranty lookup, device returns | All | M |
 | DOC-06 | Release notes: what changed, how to switch the module on, how to enter serials for stock already on the shelf, how to roll back | M30-16 | S |
-| DEMO-01 | A demo data script for an electronics shop (phones, a TV, accessories, sales, a return, a claim), like `release11Store.seed.ts` | M25-17 | S |
+| DEMO-01 | A demo data script for an electronics shop (phones, a TV, accessories, sales, a return), like `release11Store.seed.ts` | M25-17 | S |
 | PILOT-03 | Pilot in one electronics or mobile shop; consented feedback and stock-accuracy checks (count the shelf against **Devices in stock** each week) | All | L |
 
 ---
@@ -132,7 +134,7 @@ The core of the release. Built in this order because each step needs the one bef
 
 1. **Phase 13** decisions (one week at most). Do not start Phase 14 without `R12-01`.
 2. **Phase 14** serials: `M25-01` to `M25-03`, then receiving (`M25-04`, `M25-05`), then billing and checkout (`M25-06`, `M25-07`), then printing (`M25-08`).
-3. **Phase 15** warranty lookup and returns. `M25-15` (claims) can be postponed if the pilot shop does not ask for it.
+3. **Phase 15** warranty lookup and returns. Warranty claims (`M25-15`) are out of this release.
 4. **Phase 16** reports, upgrade tests, acceptance, pilot.
 
 Rough total: about 10–12 weeks for one developer; 7–8 with two (receiving and billing in one stream, lookup, reports and printing in the other once `M25-02` is done).
@@ -145,16 +147,23 @@ Rough total: about 10–12 weeks for one developer; 7–8 with two (receiving an
 
 ---
 
-## Open Decisions Blocking Tasks
+## Decisions
+
+### Answered (2026-12-07)
+
+| Decision | Answer | Where |
+|---|---|---|
+| Serial unique per product, or across the whole store? | A standard serial is unique per product; a 15-digit IMEI is unique across the whole store (both slots) | `docs/electronics.md` §2.1 |
+| Enforce the IMEI check digit, or only warn? How to store a second IMEI? | Warn only. One device record with `serial_primary` and `serial_secondary`, found by either and handled together | `docs/electronics.md` §2.1 |
+| May a device be sold with no serial? | Blocked by default. `serial.override` with a reason, through a `PENDING-SERIAL-<id>` placeholder made when stock comes in | `docs/electronics.md` §7 |
+| Warranty: start, length, extended warranty | From the sale date; months set per product and copied onto the sale line; paid extended warranty is deferred | `docs/electronics.md` §2.2 |
+| Return window and condition rules for devices | The existing 7-day window; sealed or opened goes back into stock or to faulty (opened needs manager approval); faulty always goes to faulty | `docs/returns.md` §16 |
+| Are warranty claims needed in 1.2? | No. Lookup is enough; claims (`M25-15`) are deferred | Out of Release 1.2 Scope, below |
+
+### Still open
 
 | Decision | Blocks |
 |---|---|
-| Serial unique per product, or across the whole store? (IMEI numbers are unique worldwide; other serials are only unique per maker) | M25-01, M25-02 |
-| Enforce the IMEI check digit, or only warn? How to store a second IMEI on a dual-SIM phone? | M25-02 |
-| May a device be sold with no serial? (default: no, unless someone with `serial.override` approves) | M25-06 |
-| Warranty: counted from sale date (default); per product months; can the shop add paid extended warranty? (extended warranty may carry its own tax treatment: needs the GST practitioner) | M25-12, R12-02 |
-| Return window and condition rules for devices (opened device restock? faulty device goes where?) | M25-13 |
-| Are warranty claims needed in 1.2, or is lookup enough for the pilot? | M25-15 |
 | Wording on the invoice for serial and warranty (confirm or change) | M25-08 |
 | Default tax class and HSN codes offered for an electronics store at setup (to be confirmed by a GST practitioner) | R12-06 |
 | Reference store size for the new reports (extends the 1.1 size decision) | M30-19 |
@@ -164,7 +173,9 @@ Rough total: about 10–12 weeks for one developer; 7–8 with two (receiving an
 
 ## Out of Release 1.2 Scope (deferred)
 
-- Returning faulty devices **to the supplier** and supplier credit notes (waits for the GST answer, as `M15-13` and `M15-14` do in 1.1).
+- **Warranty claims (`M25-15`):** record a claim on a sold device (date, problem, opened by) and move it through *with service centre → repaired / replaced / rejected*; a replacement gives the customer another serial under the same warranty, with no money and no change to the sale. This also postpones the open-claims part of the warranty report, claim tests, and the `warranty.manage` permission's use (`docs/electronics.md` §10).
+- Paid **extended warranty**, and a separate manufacturer warranty (extended warranty may carry its own tax treatment: needs the GST practitioner).
+- Returning faulty devices **to the supplier** and supplier credit notes (waits for the GST answer, as `M15-13` and `M15-14` do in 1.1). In 1.2 a supplier return of a serial-tracked product is **refused** with a clear message (`docs/electronics.md` §6.2).
 - Repair job cards, spare parts and service charges (a repair shop is a different product from a retail shop).
 - Hire-purchase, EMI and finance tie-ups.
 - Trade-in and second-hand devices, and buy-back pricing.

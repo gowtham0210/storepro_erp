@@ -337,9 +337,27 @@ A missing serial is **blocked by default**. `serial.override` allows it, with a 
 
 ## 8. Opening stock and CSV import (M25-05)
 
-A product cannot start tracking serials until its devices are entered. Setting `tracks_serials` to 1
-is allowed only when the devices `IN_STOCK` already equal the product's stock, so the rule in §6.1
-holds from the first moment. Turning it off is refused while any device is `IN_STOCK` or `FAULTY`.
+**Switching tracking on.** `tracks_serials` can be set to 1 **only when the product's stock is zero**,
+so the rule in §6.1 holds from the first moment (no devices, no stock). A product that already has stock
+from Release 1.1 would be stuck, because its serials cannot be entered until tracking is on, and
+tracking cannot be on until stock is zero. The **Enable serial tracking** flow solves this. It runs in
+**one transaction**:
+
+1. **Count out.** An ordinary stock adjustment (reason: moved to serial tracking) takes the product's
+   current stock to zero. Tracking is still off, so no serials are asked for.
+2. **Switch on.** `tracks_serials` is set to 1. The stock is zero, so the rule allows it.
+3. **Count in.** A second stock adjustment (reason: opening stock) adds the units back, with one
+   `ADJUSTED_IN` event per serial. A unit with no serial needs `serial.override` and a reason, and
+   becomes a placeholder (§7).
+
+If anything fails (a duplicate serial, a missing serial, a database error), **nothing is saved**:
+stock is unchanged and tracking stays off. The stock history honestly shows the count out and the
+count in. The screen shows the old stock and the number of serials entered. If they differ, it warns
+that this is a count correction, and the number of serials entered becomes the new stock. A product
+with **negative stock** cannot be switched on until its stock is corrected. A new product, or one with
+zero stock, is switched on directly, with no adjustments.
+
+**Switching tracking off** is refused while any device is `IN_STOCK` or `FAULTY`.
 
 For a shop going live, the opening stock screen takes a pasted list or one scan at a time, and a
 **CSV file**. The CSV follows the same rules as the product import in
