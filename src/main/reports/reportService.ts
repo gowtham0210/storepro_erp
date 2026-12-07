@@ -1,6 +1,8 @@
 import type {
   CreditRemindersReport,
   DailySalesRow,
+  CollectionRow,
+  CollectionsReport,
   ExpensesReport,
   PayablesReport,
   ProfitFigures,
@@ -419,6 +421,54 @@ export class ReportService {
       items,
       totalOwedMinor: items.reduce((sum, r) => sum + r.balanceMinor, 0),
       totalOlderMinor: items.reduce((sum, r) => sum + r.olderMinor, 0)
+    }
+  }
+
+  /**
+   * M19-13: the money that came in during the period, with customers' repayments
+   * kept apart from payments on bills (and never counted as sales), plus what is
+   * owed to the store and by the store today. "On account" is not collected.
+   */
+  collections(actor: Actor, range: { from: string; to: string }): CollectionsReport {
+    assertCan(actor, 'report.view')
+    const timeZone = this.timeZone()
+    const { from, to } = businessDayRange(range.from, range.to, timeZone)
+    const { reports } = this.deps
+    const rows = new Map<number, CollectionRow>()
+    const row = (money: MethodMoney): CollectionRow => {
+      let entry = rows.get(money.paymentMethodId)
+      if (!entry) {
+        entry = {
+          paymentMethodId: money.paymentMethodId,
+          methodName: money.methodName,
+          kind: money.kind,
+          onSalesMinor: 0,
+          repaymentsMinor: 0,
+          totalMinor: 0
+        }
+        rows.set(money.paymentMethodId, entry)
+      }
+      return entry
+    }
+    for (const money of reports.collections(from, to)) {
+      if (money.kind !== 'credit') row(money).onSalesMinor = money.amountMinor
+    }
+    for (const money of reports.repaymentsByMethod(from, to))
+      row(money).repaymentsMinor = money.amountMinor
+    const byMethod = [...rows.values()]
+      .map((entry) => ({ ...entry, totalMinor: entry.onSalesMinor + entry.repaymentsMinor }))
+      .sort((a, b) => b.totalMinor - a.totalMinor || a.methodName.localeCompare(b.methodName))
+    const onSalesMinor = byMethod.reduce((sum, r) => sum + r.onSalesMinor, 0)
+    const repaymentsMinor = byMethod.reduce((sum, r) => sum + r.repaymentsMinor, 0)
+    return {
+      from: range.from,
+      to: range.to,
+      owedToStoreMinor: reports.totalOwedByCustomers(),
+      owedByStoreMinor: reports.totalOwedToSuppliers(),
+      byMethod,
+      onSalesMinor,
+      repaymentsMinor,
+      collectedMinor: onSalesMinor + repaymentsMinor
     }
   }
 

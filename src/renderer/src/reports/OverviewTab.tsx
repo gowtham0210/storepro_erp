@@ -4,6 +4,7 @@ import type { PaymentTotal } from '@shared/ipc/contract'
 import { Alert, Card, DataTable, EmptyState, Money, Spinner, type Column } from '../components/ui'
 import { invoke } from '../ipc/client'
 import { describeError } from '../lib/describeError'
+import { CollectionsCard } from './CollectionsCard'
 import { Stat } from './Stat'
 import type { ReportRangeState } from './useReportRange'
 
@@ -129,6 +130,8 @@ export function OverviewTab({ range }: { range: ReportRangeState }): React.JSX.E
           </p>
         )}
       </Card>
+
+      <CollectionsCard range={range} />
     </div>
   )
 }

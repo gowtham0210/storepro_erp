@@ -2221,6 +2221,32 @@ export interface CreditRemindersReport {
   totalOlderMinor: number
 }
 
+/** M19-13: money collected in a period for one payment method, with sales and repayments apart. */
+export interface CollectionRow {
+  paymentMethodId: number
+  methodName: string
+  kind: PaymentKind
+  /** Taken on bills (the money received, not what was put on account). */
+  onSalesMinor: number
+  /** Customers' repayments received with this method. */
+  repaymentsMinor: number
+  totalMinor: number
+}
+
+export interface CollectionsReport {
+  from: string
+  to: string
+  /** What customers owe today. Not limited to the period. */
+  owedToStoreMinor: number
+  /** What the store owes suppliers today. Not limited to the period. */
+  owedByStoreMinor: number
+  byMethod: CollectionRow[]
+  onSalesMinor: number
+  repaymentsMinor: number
+  /** On bills plus repayments. */
+  collectedMinor: number
+}
+
 /** M19-12: the money figures of the profit report for one day, item, category or the whole period. */
 export interface ProfitFigures {
   /** Sales before tax, net of returns. Equals the two lines below added together. */
@@ -3091,6 +3117,7 @@ export interface IpcContract {
     input: { olderThanDays: number }
     output: CreditRemindersReport
   }
+  'reports:collections': { input: { from: string; to: string }; output: CollectionsReport }
   'reports:profit': { input: { from: string; to: string }; output: ProfitReport }
   'reports:receivables': { input: void; output: ReceivablesReport }
   'reports:payables': { input: void; output: PayablesReport }
@@ -3305,6 +3332,7 @@ const channelRegistry: Record<IpcChannel, true> = {
   'reports:expenses': true,
   'reports:returns': true,
   'reports:credit-reminders': true,
+  'reports:collections': true,
   'reports:profit': true,
   'reports:receivables': true,
   'reports:payables': true,

@@ -831,4 +831,41 @@ export class ReportRepository extends Repository {
       [from, to]
     )
   }
+
+  /**
+   * M19-13: customers' repayments received in the period, per payment method.
+   * A repayment that was reversed is left out, so the figure is what stayed
+   * collected.
+   */
+  repaymentsByMethod(from: number, to: number): MethodMoney[] {
+    return this.methodMoney(
+      `SELECT m.payment_method_id, m.name, m.kind, sum(r.amount_minor) AS amount_minor
+       FROM customer_receipts r
+       JOIN payment_methods m ON m.payment_method_id = r.payment_method_id
+       WHERE r.received_at >= ? AND r.received_at < ?
+         AND NOT EXISTS (SELECT 1 FROM customer_credit_entries x
+                         WHERE x.reverses_customer_receipt_id = r.customer_receipt_id)
+       GROUP BY m.payment_method_id`,
+      from,
+      to
+    )
+  }
+
+  /** M19-13: what customers owe today, adding up only the accounts that owe. */
+  totalOwedByCustomers(): number {
+    return (
+      this.db.get<{ total: number }>(
+        'SELECT coalesce(sum(balance_minor), 0) AS total FROM v_customer_balances WHERE balance_minor > 0'
+      )?.total ?? 0
+    )
+  }
+
+  /** M19-13: what the store owes suppliers today, adding up only the accounts it owes. */
+  totalOwedToSuppliers(): number {
+    return (
+      this.db.get<{ total: number }>(
+        'SELECT coalesce(sum(balance_minor), 0) AS total FROM v_supplier_balances WHERE balance_minor > 0'
+      )?.total ?? 0
+    )
+  }
 }

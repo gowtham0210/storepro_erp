@@ -129,6 +129,16 @@ export const REPORT_METRICS = {
     label: 'Due this week',
     definition: 'Still owed on supplier bills due from today to six days later, today included.'
   },
+  collectedTotal: {
+    label: 'Total collected',
+    definition:
+      'Money that came in during the period: payments taken on bills (cash, UPI and the other methods) plus repayments from customers. Sales put on account are not in it, and refunds are not taken off.'
+  },
+  repayments: {
+    label: 'Customer repayments',
+    definition:
+      'Money customers paid towards what they owed, counted on the day it was received. A repayment that was reversed is left out. It is never part of sales.'
+  },
   profitRevenue: {
     label: 'Sales before tax',
     definition:

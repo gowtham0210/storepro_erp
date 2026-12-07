@@ -21,6 +21,7 @@ type Channel =
   | 'reports:expenses'
   | 'reports:returns'
   | 'reports:credit-reminders'
+  | 'reports:collections'
   | 'reports:profit'
   | 'reports:receivables'
   | 'reports:payables'
@@ -69,6 +70,11 @@ export function createReportHandlers(reports: ReportService): {
       access: 'report.view',
       input: creditRemindersSchema,
       handle: (input, { actor }) => reports.creditReminders(actor, input)
+    },
+    'reports:collections': {
+      access: 'report.view',
+      input: reportRangeSchema,
+      handle: (input, { actor }) => reports.collections(actor, input)
     },
     'reports:profit': {
       access: 'report.profit',

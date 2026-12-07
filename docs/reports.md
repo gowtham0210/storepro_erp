@@ -91,6 +91,23 @@ ago, with phone numbers, for calling them; nothing is sent. Repayments settle th
 first, so the part owed for longer is what they owe less what was added in those last days. It has
 no period: it is as of today. See [`customers.md`](customers.md) §18.
 
+## 3d. Credit and collections on the dashboard (M19-13)
+
+Below the sales figures, the **Overview** has a **Collected** block for the chosen period (today until
+another is chosen), and two figures as of today:
+
+- **Total collected** is money that came in: payments taken on bills (cash, UPI and the other methods) plus
+  **customer repayments**, by payment method, with the two kept in separate columns. Sales put on
+  account are **not** collected, and refunds are not taken off (they are on the sales report).
+- **Customer repayments** are counted on the day received. A repayment that was reversed is left out.
+  A repayment is never part of sales: it does not change bills, billed total or net sales.
+- **Owed to the store** and **Owed by the store** are the same totals as the **Owed to us** and
+  **We owe** tabs.
+
+Tests: `src/main/reports/collectionsReport.test.ts` checks that bills' part equals the sales report's
+collected figure, that credit is never in it, that reversals are left out and that the owed figures
+equal the two tabs.
+
 ## 3c. Profit and margin (M19-12)
 
 **Profit** (for people with `report.profit`: administrators and managers) shows, for a period, by day,

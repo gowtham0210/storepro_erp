@@ -80,6 +80,9 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
 - Profit and margin report (`M19-12`): **Reports → Profit** (administrators and managers) shows
   sales before tax, cost of goods sold, profit and margin by day, category and item, using the cost
   recorded on each bill line when it was sold. Lines with no cost price are shown apart. Saves as CSV.
+- Credit and collections on the dashboard (`M19-13`): **Reports → Overview** shows money collected
+  in the period (payments on bills plus customer repayments, by payment method, kept apart from
+  sales), and what customers owe and what the store owes today.
 - Import customers from CSV (`M17-17`): **Customers → Import CSV** adds customers with their
   opening balances and credit settings, checking every row first and saving all or nothing.
 - Whole-account tests for customer credit (`M17-18`): the balance, statement, list and reports are
