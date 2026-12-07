@@ -93,6 +93,9 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
 - Upgrade test from the MVP (`M30-11`): a schema 7 database with sales, purchases, a void, a return
   and an expense is opened by 1.1; every 1.1 migration runs, a safety backup of the MVP file is made
   first, and no existing figure, balance or document number changes.
+- Failure tests for credit, repayments and exchanges (`M30-13`): when the last save step fails, a
+  credit sale, a repayment and an exchange leave nothing half-saved, use no invoice or receipt
+  number, and work exactly once when tried again.
 - Import customers from CSV (`M17-17`): **Customers → Import CSV** adds customers with their
   opening balances and credit settings, checking every row first and saving all or nothing.
 - Whole-account tests for customer credit (`M17-18`): the balance, statement, list and reports are
