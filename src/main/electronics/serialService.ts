@@ -1,5 +1,7 @@
 import type {
+  HeldBillSerial,
   ReceiptSerialsInput,
+  SaleSerialMatch,
   SerialSettings,
   StockSerialsInput,
   SetSerialTracking as SetTrackingInput
@@ -420,6 +422,250 @@ export class SerialService {
       })
     }
     return devices
+  }
+
+  /**
+   * M25-06: find devices by a serial or IMEI typed or scanned on the bill. Says for each
+   * whether it can be sold now (it is in stock) and, if not, why.
+   */
+  findForSale(actor: Actor, text: string): SaleSerialMatch[] {
+    assertCan(actor, 'sale.create')
+    this.deps.modules.assertEnabled('electronics')
+    const cleaned = cleanIdentifier(text)
+    if (!cleaned.ok) return []
+    return this.deps.serials.findByIdentifier(cleaned.value).map((d) => ({
+      serialUnitId: d.serialUnitId,
+      variantId: d.variantId,
+      name: d.variantName ? `${d.productName} ${d.variantName}` : d.productName,
+      sku: d.sku,
+      serialPrimary: d.serialPrimary,
+      serialSecondary: d.serialSecondary,
+      isPlaceholder: d.isPlaceholder,
+      sellable: d.status === 'IN_STOCK',
+      problem: d.status === 'IN_STOCK' ? null : `not in stock: ${statusWords(d.status)}`
+    }))
+  }
+
+  /**
+   * M25-06: check the devices on a bill that is being paid. Every line of a tracked item
+   * needs one device per unit, each in stock, none twice on the bill, each of the line's item.
+   * A line of any other item must name none. A device with no serial number needs
+   * `serial.override` and a reason. Saves nothing: call `record` on the result, inside the
+   * checkout transaction, once the sale lines exist. With the module off it does nothing, and
+   * refuses devices that were named anyway.
+   */
+  checkSale(
+    actor: Actor,
+    lines: readonly {
+      variantId: number
+      quantityMilli: number
+      serialUnitIds?: readonly number[] | undefined
+    }[],
+    reasonText: string | undefined
+  ): { record: (saleId: number) => { item: string; count: number; serials: string[] }[] } | null {
+    const { serials, modules } = this.deps
+    if (lines.some((l) => (l.serialUnitIds?.length ?? 0) > 0)) modules.assertEnabled('electronics')
+    if (!modules.isEnabled('electronics')) return null
+
+    const taken = new Map<number, string>()
+    const planned: { lineNumber: number; variant: SerialVariantInfo; devices: SerialDevice[] }[] =
+      []
+    lines.forEach((line, index) => {
+      const variant = serials.variantInfo(line.variantId)
+      const ids = line.serialUnitIds ?? []
+      const path = `lines.${index}.serialUnitIds`
+      if (!variant?.tracksSerials) {
+        if (ids.length > 0) {
+          throw invalid(path, `${variant?.name ?? 'This item'} does not track serial numbers`)
+        }
+        return
+      }
+      if (line.quantityMilli % 1000 !== 0) {
+        throw invalid(
+          `lines.${index}.quantityMilli`,
+          `${variant.name} is sold one device at a time`
+        )
+      }
+      const units = line.quantityMilli / 1000
+      if (ids.length !== units) {
+        throw invalid(
+          path,
+          `${variant.name}: ${units} ${units === 1 ? 'device needs' : 'devices need'} ${units} serial ${units === 1 ? 'number' : 'numbers'}, but ${ids.length} ${ids.length === 1 ? 'was' : 'were'} chosen`
+        )
+      }
+      const devices = ids.map((id) => {
+        const device = serials.findById(id)
+        if (!device) throw invalid(path, 'A chosen device no longer exists')
+        if (device.variantId !== line.variantId) {
+          throw invalid(
+            path,
+            `${device.serialPrimary} is a ${device.productName}, not a ${variant.name}`
+          )
+        }
+        if (taken.has(id)) {
+          throw invalid(path, `${device.serialPrimary} is on the bill twice`)
+        }
+        if (device.status !== 'IN_STOCK') {
+          throw invalid(
+            path,
+            `${device.serialPrimary} is not in stock: ${statusWords(device.status)}`
+          )
+        }
+        taken.set(id, device.serialPrimary)
+        return device
+      })
+      planned.push({ lineNumber: index + 1, variant, devices })
+    })
+
+    const placeholders = planned.flatMap((p) => p.devices).filter((d) => d.isPlaceholder)
+    const reason = reasonText?.trim() ?? ''
+    if (placeholders.length > 0) {
+      if (!can(actor, 'serial.override')) throw forbidden('serial.override', true)
+      if (reason === '') {
+        throw invalid('serialReason', 'Give a reason for selling a device with no serial number')
+      }
+    }
+    if (planned.length === 0) return null
+
+    return {
+      record: (saleId) => {
+        const items = new Map(serials.saleItems(saleId).map((i) => [i.lineNumber, i.saleItemId]))
+        const approvedByUserId = actor.override?.approvedBy.userId ?? null
+        const summary: { item: string; count: number; serials: string[] }[] = []
+        for (const plan of planned) {
+          const saleItemId = items.get(plan.lineNumber)
+          if (saleItemId === undefined)
+            throw new Error(`Sale ${saleId} has no line ${plan.lineNumber}`)
+          serials.insertWarranty(saleItemId, plan.variant.warrantyMonths)
+          for (const device of plan.devices) {
+            serials.insertEvent({
+              serialUnitId: device.serialUnitId,
+              eventType: 'SOLD',
+              byUserId: actor.userId,
+              approvedByUserId: device.isPlaceholder ? approvedByUserId : null,
+              saleItemId,
+              reason: device.isPlaceholder ? reason : null
+            })
+          }
+          summary.push({ item: plan.variant.name, ...serialAuditSummary(plan.devices) })
+        }
+        if (placeholders.length > 0) {
+          this.deps.audit.change({
+            action: 'serial.override_used',
+            actor,
+            details: {
+              what: 'sold a device with no serial number',
+              count: placeholders.length,
+              reason
+            }
+          })
+        }
+        return summary
+      }
+    }
+  }
+
+  /**
+   * M25-07: a sale was voided: each device sold on it goes back in stock, in the same
+   * transaction as the void. A sale with returns cannot be voided, so every device should
+   * still be sold; if one is not, the void is refused and nothing is saved.
+   */
+  voidSale(actor: Actor, saleId: number): { count: number } {
+    const { serials, modules } = this.deps
+    if (!modules.isEnabled('electronics')) return { count: 0 }
+    const sold = serials.soldOnSale(saleId)
+    for (const { serialUnitId, status } of sold) {
+      if (status !== 'SOLD') {
+        const device = this.require(serialUnitId)
+        throw new AppError(
+          'CONFLICT',
+          `${device.serialPrimary} is no longer sold (${statusWords(status)}), so this sale cannot be voided.`
+        )
+      }
+    }
+    for (const { serialUnitId, saleItemId } of sold) {
+      serials.insertEvent({
+        serialUnitId,
+        eventType: 'SALE_VOIDED',
+        byUserId: actor.userId,
+        approvedByUserId: actor.override?.approvedBy.userId ?? null,
+        saleItemId
+      })
+    }
+    return { count: sold.length }
+  }
+
+  /**
+   * M25-06: keep the devices picked so far on a held bill that was just saved. Holding
+   * reserves nothing: the devices are checked again when the bill is resumed and again at
+   * checkout. Call it inside the hold transaction.
+   */
+  keepOnHeldBill(
+    heldBillId: number,
+    items: readonly { variantId: number; serialUnitIds?: readonly number[] | undefined }[]
+  ): void {
+    const { serials, modules } = this.deps
+    if (items.some((i) => (i.serialUnitIds?.length ?? 0) > 0)) modules.assertEnabled('electronics')
+    if (!modules.isEnabled('electronics')) return
+    const lines = serials.heldItems(heldBillId)
+    const taken = new Set<number>()
+    items.forEach((item, index) => {
+      const ids = item.serialUnitIds ?? []
+      if (ids.length === 0) return
+      const path = `items.${index}.serialUnitIds`
+      const variant = serials.variantInfo(item.variantId)
+      if (!variant?.tracksSerials) {
+        throw invalid(path, `${variant?.name ?? 'This item'} does not track serial numbers`)
+      }
+      const heldItem = lines[index]
+      if (!heldItem) throw new Error(`Held bill ${heldBillId} has no line ${index + 1}`)
+      for (const id of ids) {
+        const device = serials.findById(id)
+        if (!device) throw invalid(path, 'A chosen device no longer exists')
+        if (device.variantId !== item.variantId) {
+          throw invalid(
+            path,
+            `${device.serialPrimary} is a ${device.productName}, not a ${variant.name}`
+          )
+        }
+        if (taken.has(id)) throw invalid(path, `${device.serialPrimary} is on the bill twice`)
+        if (device.status !== 'IN_STOCK') {
+          throw invalid(
+            path,
+            `${device.serialPrimary} is not in stock: ${statusWords(device.status)}`
+          )
+        }
+        taken.add(id)
+        serials.insertHeldSerial(heldItem.heldBillItemId, id)
+      }
+    })
+  }
+
+  /**
+   * M25-06: the devices picked on a held bill, by line number, each checked again now.
+   * One no longer in stock is marked, and the cashier picks another.
+   */
+  forHeldBill(heldBillId: number): Map<number, HeldBillSerial[]> {
+    const result = new Map<number, HeldBillSerial[]>()
+    if (!this.deps.modules.isEnabled('electronics')) return result
+    for (const { lineNumber, serialUnitId } of this.deps.serials.heldSerials(heldBillId)) {
+      const device = this.deps.serials.findById(serialUnitId)
+      if (!device) continue
+      const list = result.get(lineNumber) ?? []
+      list.push({
+        serialUnitId,
+        serialPrimary: device.serialPrimary,
+        serialSecondary: device.serialSecondary,
+        isPlaceholder: device.isPlaceholder,
+        available: device.status === 'IN_STOCK',
+        problem:
+          device.status === 'IN_STOCK'
+            ? null
+            : `Serial not available: ${statusWords(device.status)}`
+      })
+      result.set(lineNumber, list)
+    }
+    return result
   }
 
   /** Whether a product tracks serials now. False while the module is off (its rules do not run). */

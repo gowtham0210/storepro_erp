@@ -68,3 +68,6 @@ export const serialImportSchema = z.object({
   csv: z.string().max(5_000_000),
   confirmImeiWarnings: z.boolean().optional()
 })
+
+/** M25-06: a serial or IMEI typed or scanned on the bill. */
+export const findForSaleSchema = z.object({ text: z.string().min(1).max(200) })

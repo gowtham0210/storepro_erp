@@ -201,6 +201,79 @@ export class SerialRepository extends Repository {
       }))
   }
 
+  /** The lines of a sale, by line number (the first line is 1). */
+  saleItems(saleId: number): { saleItemId: number; lineNumber: number; variantId: number }[] {
+    return this.db
+      .all<{ sale_item_id: number; line_number: number; variant_id: number }>(
+        'SELECT sale_item_id, line_number, variant_id FROM sale_items WHERE sale_id = ? ORDER BY line_number',
+        [saleId]
+      )
+      .map((r) => ({
+        saleItemId: r.sale_item_id,
+        lineNumber: r.line_number,
+        variantId: r.variant_id
+      }))
+  }
+
+  /**
+   * The devices sold on a sale, each with the sale line it was sold on and its status now.
+   * A device returned or voided since is listed with its newer status.
+   */
+  soldOnSale(saleId: number): { serialUnitId: number; saleItemId: number; status: SerialStatus }[] {
+    return this.db
+      .all<{ serial_unit_id: number; sale_item_id: number; status: SerialStatus }>(
+        `SELECT e.serial_unit_id, e.sale_item_id, st.status
+         FROM serial_events e
+         JOIN sale_items si ON si.sale_item_id = e.sale_item_id
+         JOIN v_serial_status st ON st.serial_unit_id = e.serial_unit_id
+         WHERE si.sale_id = ? AND e.event_type = 'SOLD'
+         ORDER BY e.serial_event_id`,
+        [saleId]
+      )
+      .map((r) => ({
+        serialUnitId: r.serial_unit_id,
+        saleItemId: r.sale_item_id,
+        status: r.status
+      }))
+  }
+
+  /** The warranty months copied onto a sale line at checkout. */
+  insertWarranty(saleItemId: number, warrantyMonths: number): void {
+    this.db.run('INSERT INTO sale_item_warranties (sale_item_id, warranty_months) VALUES (?, ?)', [
+      saleItemId,
+      warrantyMonths
+    ])
+  }
+
+  /** The lines of a held bill, by line number (the first line is 1). */
+  heldItems(heldBillId: number): { heldBillItemId: number; lineNumber: number }[] {
+    return this.db
+      .all<{ held_bill_item_id: number; line_number: number }>(
+        'SELECT held_bill_item_id, line_number FROM held_bill_items WHERE held_bill_id = ? ORDER BY line_number',
+        [heldBillId]
+      )
+      .map((r) => ({ heldBillItemId: r.held_bill_item_id, lineNumber: r.line_number }))
+  }
+
+  insertHeldSerial(heldBillItemId: number, serialUnitId: number): void {
+    this.db.run(
+      'INSERT INTO held_bill_item_serials (held_bill_item_id, serial_unit_id) VALUES (?, ?)',
+      [heldBillItemId, serialUnitId]
+    )
+  }
+
+  /** The devices picked on a held bill, by line number. */
+  heldSerials(heldBillId: number): { lineNumber: number; serialUnitId: number }[] {
+    return this.db
+      .all<{ line_number: number; serial_unit_id: number }>(
+        `SELECT i.line_number, s.serial_unit_id
+         FROM held_bill_items i JOIN held_bill_item_serials s ON s.held_bill_item_id = i.held_bill_item_id
+         WHERE i.held_bill_id = ? ORDER BY i.line_number, s.serial_unit_id`,
+        [heldBillId]
+      )
+      .map((r) => ({ lineNumber: r.line_number, serialUnitId: r.serial_unit_id }))
+  }
+
   /** The pack size with this SKU or barcode (as typed, no case change), if there is one. */
   variantIdByCode(code: string): number | undefined {
     return this.db.get<{ variant_id: number }>(

@@ -25,7 +25,10 @@ export const paymentMethodCodeSchema = z
   .toLowerCase()
   .min(1, 'Enter a short code, e.g. "card"')
   .max(24, 'Payment method codes have at most 24 characters')
-  .regex(/^[a-z][a-z0-9_]*$/, 'Use lowercase letters, numbers and underscores, starting with a letter')
+  .regex(
+    /^[a-z][a-z0-9_]*$/,
+    'Use lowercase letters, numbers and underscores, starting with a letter'
+  )
 
 export const paymentMethodCreateSchema = z.object({
   methodCode: paymentMethodCodeSchema,
@@ -69,7 +72,9 @@ export const checkoutLineSchema = z.object({
     .int('Price must be a whole number of minor units')
     .min(0, "Price can't be negative")
     .max(MAX_PRICE_MINOR, 'Price is too large'),
-  discount: discountSchema.nullable().optional()
+  discount: discountSchema.nullable().optional(),
+  /** M25-06: the devices sold on the line, one per unit. Only for items that track serials. */
+  serialUnitIds: z.array(id).max(1000).optional()
 })
 
 export const checkoutPaymentSchema = z.object({
@@ -101,10 +106,10 @@ export const checkoutSchema = z.object({
     .min(1, 'Add at least one item to the bill')
     .max(200, 'At most 200 lines per bill'),
   billDiscount: discountSchema.nullable().optional(),
-  payments: z
-    .array(checkoutPaymentSchema)
-    .max(10, 'At most 10 split payments per bill'),
+  payments: z.array(checkoutPaymentSchema).max(10, 'At most 10 split payments per bill'),
   heldBillId: id.nullable().optional(),
+  /** M25-06: why a device with no serial number is sold. Needed when one is on the bill. */
+  serialReason: z.string().max(300).optional(),
   overrideId
 })
 
@@ -115,14 +120,10 @@ export const heldBillLineSchema = z.object({
     .int('Quantity must be in whole thousandths')
     .min(1, 'Enter a quantity greater than zero')
     .max(MAX_QUANTITY_MILLI, 'Quantity is too large'),
-  unitPriceOverrideMinor: z
-    .number()
-    .int()
-    .min(0)
-    .max(MAX_PRICE_MINOR)
-    .nullable()
-    .optional(),
-  discountMinor: z.number().int().min(0).max(MAX_PAYABLE_MINOR).optional()
+  unitPriceOverrideMinor: z.number().int().min(0).max(MAX_PRICE_MINOR).nullable().optional(),
+  discountMinor: z.number().int().min(0).max(MAX_PAYABLE_MINOR).optional(),
+  /** M25-06: the devices picked so far on the line; holding reserves none of them. */
+  serialUnitIds: z.array(id).max(1000).optional()
 })
 
 export const holdBillSchema = z.object({

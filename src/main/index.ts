@@ -416,7 +416,8 @@ function createServices(
     inventory,
     store: storeRepository,
     audit,
-    creditLimits
+    creditLimits,
+    serials
   })
   const printing = new PrintingService({
     db,

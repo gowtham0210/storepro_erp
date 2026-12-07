@@ -14,7 +14,7 @@ import {
   Wallet
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { HeldBillDetail, SaleDetail } from '@shared/ipc/contract'
+import type { HeldBillDetail, ItemLookup, SaleDetail } from '@shared/ipc/contract'
 import { discountExceedsLimit, type PricingRules } from '@shared/pricing'
 import { formatQuantity, parseQuantity, QUANTITY_SCALE } from '@shared/quantity'
 import { ScannerBurstDetector } from '@shared/scanner'
@@ -34,9 +34,11 @@ import {
   useToast
 } from '../components/ui'
 import { CustomerBar, CustomerPickerDialog } from '../customers/CustomerPicker'
+import { CartLineSerials } from '../electronics/CartLineSerials'
 import { invoke } from '../ipc/client'
 import { useIpcQuery } from '../ipc/hooks'
 import { describeError } from '../lib/describeError'
+import { useEnabledModules } from '../store/storeContext'
 import { ShortcutScope, useShortcuts } from '../shortcuts/ShortcutProvider'
 import {
   BillDiscountDialog,
@@ -49,17 +51,22 @@ import {
 } from '../sales/BillingDialogs'
 import {
   addItemToCart,
+  addSerialToCart,
   autoPriceMinor,
   createEmptyCart,
   describePriceSource,
   priceCart,
   removeLineFromCart,
+  removeSerialFromCart,
   resumeHeldBillToCart,
+  serialGaps,
+  serialOnBill,
   setBillDiscount,
   setCartCustomer,
   updateLinePriceAndDiscount,
   updateLineQuantity,
   type CartLine,
+  type CartSerial,
   type CartState
 } from '../sales/cart'
 import { useResolvedCart } from '../sales/useResolvedCart'
@@ -85,12 +92,27 @@ export default function BillingPage(): React.JSX.Element {
   const confirm = useConfirm()
   const barcodeInputRef = useRef<HTMLInputElement | null>(null)
   const [typedCart, setCart] = useState<CartState>(() => createEmptyCart())
+  // The bill as it is now, for checks made after a lookup (a device may already be on it).
+  const cartRef = useRef(typedCart)
+  useEffect(() => {
+    cartRef.current = typedCart
+  }, [typedCart])
   // M10-11: the bill as the price lists price it for this customer. Edits go to `typedCart`.
   const { cart, resolving } = useResolvedCart(typedCart)
   const [barcodeText, setBarcodeText] = useState('')
   const [scanError, setScanError] = useState<string | null>(null)
   const [scanning, setScanning] = useState(false)
   const [modal, setModal] = useState<BillingModal>(null)
+
+  // M25-06: with Electronics on, items that track serial numbers need one device per unit.
+  const electronics = useEnabledModules().includes('electronics')
+  const lineVariantIds = typedCart.lines.map((line) => line.variantId)
+  const trackedQuery = useQuery({
+    queryKey: ['serials:tracked-variants', lineVariantIds],
+    queryFn: () => invoke('serials:tracked-variants', { variantIds: lineVariantIds }),
+    enabled: electronics && lineVariantIds.length > 0
+  })
+  const tracked = useMemo(() => trackedQuery.data ?? [], [trackedQuery.data])
 
   const pricingSettings = useIpcQuery('pricing:get-settings')
   const taxClasses = useIpcQuery('tax:list-classes')
@@ -128,6 +150,12 @@ export default function BillingPage(): React.JSX.Element {
   const exceedsDiscountCap =
     cart.lines.length > 0 && discountExceedsLimit(calculated, maxDiscountBp)
 
+  const gaps = useMemo(() => serialGaps(cart, tracked), [cart, tracked])
+  const hasPlaceholder = cart.lines.some((line) => line.serials.some((s) => s.isPlaceholder))
+  const needsSerialReason = hasPlaceholder && cart.serialReason.trim() === ''
+  // A tracked item still being looked up cannot be paid yet.
+  const serialsPending = electronics && cart.lines.length > 0 && trackedQuery.isPending
+
   const breakdown = useMemo(() => {
     const rows: { label: string; minor: number }[] = [
       { label: 'Gross amount', minor: calculated.grossMinor }
@@ -149,6 +177,60 @@ export default function BillingPage(): React.JSX.Element {
     return rows
   }, [calculated, rules.pricesIncludeTax])
 
+  /**
+   * M25-06: find a device by the serial or IMEI typed or scanned, and the item it belongs to.
+   * `onlyVariantId` limits it to one item (the box under a bill line).
+   */
+  const findDevice = useCallback(
+    async (
+      text: string,
+      onlyVariantId?: number
+    ): Promise<{ error: string } | { item: ItemLookup; serial: CartSerial } | null> => {
+      const matches = await invoke('serials:find-for-sale', { text })
+      const match =
+        onlyVariantId === undefined ? matches[0] : matches.find((m) => m.variantId === onlyVariantId)
+      if (!match) {
+        const other = matches[0]
+        return other && onlyVariantId !== undefined
+          ? { error: `${other.serialPrimary} belongs to a different item: ${other.name}.` }
+          : null
+      }
+      if (!match.sellable) return { error: `${match.serialPrimary} is ${match.problem}.` }
+      const item = await invoke('products:find-by-barcode', { barcode: match.sku })
+      if (!item) return { error: `The item for ${match.serialPrimary} was not found.` }
+      return {
+        item,
+        serial: {
+          serialUnitId: match.serialUnitId,
+          serialPrimary: match.serialPrimary,
+          serialSecondary: match.serialSecondary,
+          isPlaceholder: match.isPlaceholder,
+          problem: null
+        }
+      }
+    },
+    []
+  )
+
+  /** Put a device found by its serial number on the bill. Returns what went wrong, or null. */
+  const addDeviceByText = useCallback(
+    async (text: string, onlyVariantId?: number): Promise<string | null> => {
+      const found = await findDevice(text, onlyVariantId)
+      if (found === null) return `No serial number matches “${text}”.`
+      if ('error' in found) return found.error
+      if (serialOnBill(cartRef.current, found.serial.serialUnitId)) {
+        return `${found.serial.serialPrimary} is already on this bill.`
+      }
+      setCart((prev) =>
+        serialOnBill(prev, found.serial.serialUnitId)
+          ? prev
+          : addSerialToCart(prev, found.item, found.serial)
+      )
+      return null
+    },
+    [findDevice]
+  )
+
   const lookupAndAddBarcode = useCallback(async (rawCode: string): Promise<void> => {
     const code = rawCode.trim()
     if (!code) return
@@ -160,6 +242,21 @@ export default function BillingPage(): React.JSX.Element {
     setBarcodeText((current) => (current.trim() === code ? '' : current))
     try {
       const found = await invoke('products:find-by-barcode', { barcode: code })
+      if (!found && electronics) {
+        // M25-06: not a barcode or SKU: it may be a device's serial number or IMEI.
+        const problem = await addDeviceByText(code)
+        if (problem === null) {
+          barcodeInputRef.current?.focus()
+          return
+        }
+        setScanError(
+          problem.startsWith('No serial number matches')
+            ? `No product or serial number matches “${code}”.`
+            : problem
+        )
+        setBarcodeText((current) => (current === '' ? code : current))
+        return
+      }
       if (!found) {
         setScanError(`No product matches barcode or SKU “${code}”.`)
         // Put an unknown code back so it can be corrected, unless something new is being typed.
@@ -173,7 +270,7 @@ export default function BillingPage(): React.JSX.Element {
     } finally {
       setScanning(false)
     }
-  }, [])
+  }, [electronics, addDeviceByText])
 
   const handleBarcodeSubmit = async (event: React.FormEvent): Promise<void> => {
     event.preventDefault()
@@ -366,6 +463,11 @@ export default function BillingPage(): React.JSX.Element {
                         totalMinor={calc?.totalMinor ?? 0}
                         priceOverridden={priceOverridden}
                         step={step}
+                        tracked={tracked.includes(line.variantId)}
+                        onAddSerial={(text) => addDeviceByText(text, line.variantId)}
+                        onRemoveSerial={(serialUnitId) =>
+                          setCart((prev) => removeSerialFromCart(prev, line.variantId, serialUnitId))
+                        }
                         onQuantityChange={(nextMilli) =>
                           setCart((prev) =>
                             updateLineQuantity(prev, line.variantId, nextMilli)
@@ -399,13 +501,47 @@ export default function BillingPage(): React.JSX.Element {
             </Alert>
           )}
 
+          {gaps.length > 0 && (
+            <Alert tone="warning" title="Serial numbers needed before payment">
+              <ul className="list-disc pl-5">
+                {gaps.map((gap) => (
+                  <li key={gap.variantId}>
+                    {gap.name}: {gap.message}
+                  </li>
+                ))}
+              </ul>
+            </Alert>
+          )}
+
+          {hasPlaceholder && (
+            <Field
+              label="Why is a device sold without a serial number?"
+              hint="A manager's permission is needed. Fill in the real serial number later."
+              required
+            >
+              <TextInput
+                value={cart.serialReason}
+                maxLength={300}
+                onChange={(event) =>
+                  setCart((prev) => ({ ...prev, serialReason: event.target.value }))
+                }
+              />
+            </Field>
+          )}
+
           <Card>
             <div className="space-y-3">
               <Button
                 variant="primary"
                 className="w-full justify-center py-3 text-lg"
                 icon={<Wallet />}
-                disabled={cart.lines.length === 0 || resolving}
+                disabled={
+                  cart.lines.length === 0 ||
+                  resolving ||
+                  gaps.length > 0 ||
+                  needsSerialReason ||
+                  serialsPending
+                }
                 onClick={() => setModal({ kind: 'payment' })}
               >
                 Take payment <Kbd>F12</Kbd>
@@ -583,6 +719,9 @@ function CartLineRow({
   totalMinor,
   priceOverridden,
   step,
+  tracked,
+  onAddSerial,
+  onRemoveSerial,
   onQuantityChange,
   onEdit,
   onRemove
@@ -592,6 +731,9 @@ function CartLineRow({
   totalMinor: number
   priceOverridden: boolean
   step: number
+  tracked: boolean
+  onAddSerial: (text: string) => Promise<string | null>
+  onRemoveSerial: (serialUnitId: number) => void
   onQuantityChange: (nextMilli: number) => void
   onEdit: () => void
   onRemove: () => void
@@ -624,6 +766,7 @@ function CartLineRow({
             </Badge>
           )}
         </div>
+        {tracked && <CartLineSerials line={line} onAdd={onAddSerial} onRemove={onRemoveSerial} />}
       </td>
 
       <td className="px-3 py-3">

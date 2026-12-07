@@ -1,5 +1,6 @@
 import {
   enableSerialTrackingSchema,
+  findForSaleSchema,
   serialImportSchema,
   serialSettingsQuerySchema,
   setSerialTrackingSchema,
@@ -14,6 +15,7 @@ type Channel =
   | 'serials:set-tracking'
   | 'serials:tracked-variants'
   | 'serials:enable-tracking'
+  | 'serials:find-for-sale'
   | 'serials:import-preview'
   | 'serials:import-commit'
 
@@ -48,6 +50,12 @@ export function createElectronicsHandlers(
       module: 'electronics',
       input: enableSerialTrackingSchema,
       handle: (input, { actor }) => serialStock.enableTracking(actor, input)
+    },
+    'serials:find-for-sale': {
+      access: 'sale.create',
+      module: 'electronics',
+      input: findForSaleSchema,
+      handle: ({ text }, { actor }) => serials.findForSale(actor, text)
     },
     'serials:import-preview': {
       access: 'data.import',

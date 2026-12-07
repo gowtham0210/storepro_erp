@@ -233,7 +233,8 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
     inventory: inventoryService,
     store: stores,
     audit,
-    creditLimits
+    creditLimits,
+    serials: serialService
   })
   const printingService = new PrintingService({
     db,

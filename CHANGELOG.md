@@ -41,6 +41,15 @@ warranty and device-return screens come in the next phases.
   refused, stock and tracking stay as they were. **Import serial numbers** on the Inventory screen
   brings in devices from a CSV file as opening stock. The whole file is checked first, every
   problem is listed with its row, and one bad row stops the whole file.
+- Selling devices (`M25-06`, `M25-07`): with Electronics on, a product that tracks serial numbers is
+  sold one device at a time. Scan or type a serial number or IMEI in the scan box and the device goes
+  on the bill; or add the product and type the serial number under its line. Each unit needs a
+  device, a device can be on one line only, and one that is not in stock is refused with its status.
+  A held bill keeps the devices picked, and checks them again when it is resumed and again at
+  checkout (holding reserves nothing). Checkout marks each device sold on its line and copies the
+  warranty months onto the line, in the same step as the sale: if anything fails, nothing is saved. A
+  device sold in the meantime refuses the sale. Voiding a sale puts its devices back in stock. A
+  device with no serial number is sold only with `serial.override` and a reason.
 - The Electronics module is now available (`R12-06`): an administrator can switch it on in
   **Settings → Modules**. Switching it off hides it and never deletes data.
 

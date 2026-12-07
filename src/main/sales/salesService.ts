@@ -1,6 +1,7 @@
 import type {
   CheckoutInput,
   HeldBillDetail,
+  HeldBillSerial,
   HeldBillSummary,
   HoldBillInput,
   SaleDetail,
@@ -23,6 +24,27 @@ import type { StoreRepository } from '../store/storeRepository'
 import type { CreditLimits } from '../credit/creditLimits'
 import type { CheckoutVariantSnapshot, SalesRepository } from './salesRepository'
 
+/**
+ * M25-06: what the Electronics module does for a sale. This service knows only this narrow
+ * hook, never the serial tables. Without it (or with the module off) a bill is as before and
+ * refuses devices that were named.
+ */
+export interface SaleSerialHooks {
+  /**
+   * Check the devices named on the lines. Saves nothing. Returns what to save once the sale
+   * lines exist, or null when no line carries devices.
+   */
+  checkSale(
+    actor: Actor,
+    lines: CheckoutInput['lines'],
+    reason: string | undefined
+  ): { record: (saleId: number) => { item: string; count: number; serials: string[] }[] } | null
+  /** M25-07: the devices sold on a sale that is being voided go back in stock. */
+  voidSale(actor: Actor, saleId: number): { count: number }
+  keepOnHeldBill(heldBillId: number, items: HoldBillInput['items']): void
+  forHeldBill(heldBillId: number): Map<number, HeldBillSerial[]>
+}
+
 export interface SalesServiceDeps {
   db: Database
   sales: SalesRepository
@@ -35,6 +57,8 @@ export interface SalesServiceDeps {
   audit: AuditLog
   /** M17-08: the customer's balance and limit, for the credit limit check. */
   creditLimits: CreditLimits
+  /** M25-06: the Electronics module's part of a sale. */
+  serials?: SaleSerialHooks
 }
 
 /**
@@ -165,6 +189,9 @@ export class SalesService {
         }))
       )
 
+      // M25-06: the devices on the bill are checked before anything is saved.
+      const serialPlan = this.checkSerials(actor, input)
+
       const createdId = sales.createSale({
         checkoutKey: input.checkoutKey,
         cashierUserId: actor.userId,
@@ -209,6 +236,9 @@ export class SalesService {
         heldBillId: input.heldBillId ?? null
       })
 
+      // M25-07: each device is marked sold on its line, in this same transaction.
+      const devices = serialPlan?.record(createdId) ?? []
+
       const saved = this.requireSale(createdId)
       const currency = store.get()?.currency ?? DEFAULT_CURRENCY
       audit.change({
@@ -233,7 +263,8 @@ export class SalesService {
                 creditLimit: formatMoney(overLimit.limitMinor, currency),
                 balanceAfter: formatMoney(overLimit.balanceAfterMinor, currency)
               }
-            : {})
+            : {}),
+          ...(devices.length > 0 ? { devices } : {})
         }
       })
 
@@ -241,6 +272,21 @@ export class SalesService {
     })
 
     return this.requireSale(saleId)
+  }
+
+  /** M25-06: check the devices named on a bill; refuse them without the Electronics hook. */
+  private checkSerials(
+    actor: Actor,
+    input: CheckoutInput
+  ): ReturnType<SaleSerialHooks['checkSale']> {
+    const hooks = this.deps.serials
+    if (!hooks) {
+      if (input.lines.some((line) => (line.serialUnitIds?.length ?? 0) > 0)) {
+        throw invalid('lines', 'Serial numbers are not available')
+      }
+      return null
+    }
+    return hooks.checkSale(actor, input.lines, input.serialReason)
   }
 
   /**
@@ -363,6 +409,7 @@ export class SalesService {
         approvedByUserId: actor.override?.approvedBy.userId ?? null,
         reason: input.reason
       })
+      const devicesBack = this.deps.serials?.voidSale(actor, input.saleId).count ?? 0
       // M17-12: the void takes the sale off the customer's account (the ledger
       // view reads sale_voids); repayments set against it go back on account.
       const freed = sales.freeRepaymentsOf(input.saleId)
@@ -382,7 +429,8 @@ export class SalesService {
           ...(onAccountMinor > 0
             ? { offAccount: formatMoney(onAccountMinor, currency), customer: before.customerName }
             : {}),
-          ...(freed.length > 0 ? { repaymentsBackOnAccount: freed } : {})
+          ...(freed.length > 0 ? { repaymentsBackOnAccount: freed } : {}),
+          ...(devicesBack > 0 ? { devicesBackInStock: devicesBack } : {})
         }
       })
     })
@@ -435,11 +483,24 @@ export class SalesService {
         heldByUserId: actor.userId,
         items
       })
+      this.keepSerials(held.heldBillId, input)
       // Holding a resumed bill again replaces the one it came from, so it is not listed twice.
       // Together, so a failure leaves the original in place.
       if (input.replacesHeldBillId != null) sales.deleteHeldBill(input.replacesHeldBillId)
       return held
     })
+  }
+
+  /** M25-06: keep the devices picked so far on a held bill. */
+  private keepSerials(heldBillId: number, input: HoldBillInput): void {
+    const hooks = this.deps.serials
+    if (!hooks) {
+      if (input.items.some((line) => (line.serialUnitIds?.length ?? 0) > 0)) {
+        throw invalid('items', 'Serial numbers are not available')
+      }
+      return
+    }
+    hooks.keepOnHeldBill(heldBillId, input.items)
   }
 
   listHeldBills(actor: Actor): HeldBillSummary[] {
@@ -457,7 +518,13 @@ export class SalesService {
     assertCan(actor, 'sale.create')
     const held = this.deps.sales.getHeldBill(heldBillId)
     if (!held) throw new AppError('NOT_FOUND', 'That held bill was not found.')
-    return held
+    // M25-06: each device picked when the bill was held is checked again now.
+    const picked = this.deps.serials?.forHeldBill(heldBillId)
+    if (!picked || picked.size === 0) return held
+    return {
+      ...held,
+      items: held.items.map((line) => ({ ...line, serials: picked.get(line.lineNumber) ?? [] }))
+    }
   }
 
   discardHeldBill(actor: Actor, heldBillId: number): void {

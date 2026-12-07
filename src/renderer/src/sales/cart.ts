@@ -15,6 +15,16 @@ import {
 } from '@shared/pricing'
 import { formatQuantity, QUANTITY_SCALE } from '@shared/quantity'
 
+/** M25-06: one device on a bill line, picked by its serial or IMEI. */
+export interface CartSerial {
+  serialUnitId: number
+  serialPrimary: string
+  serialSecondary: string | null
+  isPlaceholder: boolean
+  /** Set when the device is no longer in stock (found when a held bill is resumed). */
+  problem: string | null
+}
+
 export interface CartLine {
   variantId: number
   item: ItemLookup
@@ -29,6 +39,8 @@ export interface CartLine {
   priceLocked: boolean
   /** What the price lists said for this line (null until they have answered). */
   price: ResolvedLinePrice | null
+  /** M25-06: the devices picked for the line, for an item that tracks serial numbers. */
+  serials: CartSerial[]
 }
 
 export interface CartState {
@@ -44,6 +56,8 @@ export interface CartState {
   /** M17-07: whether that customer may buy on credit, so "On account" is offered. */
   customerAllowsCredit: boolean
   heldBillId: number | null
+  /** M25-06: why a device with no serial number is sold; needed when one is on the bill. */
+  serialReason: string
 }
 
 function nextCheckoutKey(): string {
@@ -62,7 +76,8 @@ export function createEmptyCart(): CartState {
     customerName: null,
     customerPriceListName: null,
     customerAllowsCredit: false,
-    heldBillId: null
+    heldBillId: null,
+    serialReason: ''
   }
 }
 
@@ -84,7 +99,8 @@ export function addItemToCart(
           unitPriceMinor: item.sellingPriceMinor,
           discount: null,
           priceLocked: false,
-          price: null
+          price: null,
+          serials: []
         }
       ]
     }
@@ -110,9 +126,103 @@ export function updateLineQuantity(
   return {
     ...cart,
     lines: cart.lines.map((line) =>
-      line.variantId === variantId ? { ...line, quantityMilli } : line
+      line.variantId === variantId
+        ? {
+            ...line,
+            quantityMilli,
+            // Fewer units than devices picked: the last ones picked are dropped.
+            serials: line.serials.slice(0, Math.max(0, Math.floor(quantityMilli / QUANTITY_SCALE)))
+          }
+        : line
     )
   }
+}
+
+/**
+ * M25-06: put a device on the bill. It fills an open place on its item's line, or adds one
+ * more unit (a new line if there is none). A device already on the bill is refused by the
+ * caller with `serialOnBill`.
+ */
+export function addSerialToCart(cart: CartState, item: ItemLookup, serial: CartSerial): CartState {
+  const index = cart.lines.findIndex((line) => line.variantId === item.variantId)
+  if (index === -1) {
+    const added = addItemToCart(cart, item, QUANTITY_SCALE)
+    return {
+      ...added,
+      lines: added.lines.map((line) =>
+        line.variantId === item.variantId ? { ...line, serials: [serial] } : line
+      )
+    }
+  }
+  return {
+    ...cart,
+    lines: cart.lines.map((line, i) => {
+      if (i !== index) return line
+      const open = Math.floor(line.quantityMilli / QUANTITY_SCALE) > line.serials.length
+      return {
+        ...line,
+        item,
+        quantityMilli: open ? line.quantityMilli : line.quantityMilli + QUANTITY_SCALE,
+        serials: [...line.serials, serial]
+      }
+    })
+  }
+}
+
+/** Whether this device is already on the bill (on any line). */
+export function serialOnBill(cart: CartState, serialUnitId: number): boolean {
+  return cart.lines.some((line) => line.serials.some((s) => s.serialUnitId === serialUnitId))
+}
+
+/** Take one device off a line; the line keeps its quantity, with an open place. */
+export function removeSerialFromCart(
+  cart: CartState,
+  variantId: number,
+  serialUnitId: number
+): CartState {
+  return {
+    ...cart,
+    lines: cart.lines.map((line) =>
+      line.variantId === variantId
+        ? { ...line, serials: line.serials.filter((s) => s.serialUnitId !== serialUnitId) }
+        : line
+    )
+  }
+}
+
+/**
+ * M25-06: what still stops a bill being paid for lines that track serial numbers: devices
+ * missing, or a device that is no longer in stock. Empty when the bill is ready.
+ */
+export function serialGaps(
+  cart: CartState,
+  trackedVariantIds: readonly number[]
+): { variantId: number; name: string; message: string }[] {
+  return cart.lines.flatMap((line) => {
+    if (!trackedVariantIds.includes(line.variantId)) return []
+    const units = Math.round(line.quantityMilli / QUANTITY_SCALE)
+    const bad = line.serials.find((s) => s.problem !== null)
+    if (bad) {
+      return [
+        {
+          variantId: line.variantId,
+          name: line.item.name,
+          message: `${bad.serialPrimary}: ${bad.problem}`
+        }
+      ]
+    }
+    if (line.serials.length < units) {
+      const missing = units - line.serials.length
+      return [
+        {
+          variantId: line.variantId,
+          name: line.item.name,
+          message: `${missing} serial ${missing === 1 ? 'number' : 'numbers'} to add`
+        }
+      ]
+    }
+    return []
+  })
 }
 
 /** The price the lists give a line: what it costs unless the cashier changes it. */
@@ -220,6 +330,7 @@ export function resumeHeldBillToCart(held: HeldBillDetail): CartState {
     customerAllowsCredit: held.customerAllowsCredit,
     heldBillId: held.heldBillId,
     billDiscount: null,
+    serialReason: '',
     lines: held.items.map((row) => ({
       variantId: row.item.variantId,
       item: row.item,
@@ -228,7 +339,15 @@ export function resumeHeldBillToCart(held: HeldBillDetail): CartState {
       discount: row.discountMinor > 0 ? { kind: 'amount', minor: row.discountMinor } : null,
       // A held bill keeps the price it was held at.
       priceLocked: row.unitPriceOverrideMinor !== null,
-      price: null
+      price: null,
+      // M25-06: the devices picked when the bill was held, each checked again by the server.
+      serials: (row.serials ?? []).map((s) => ({
+        serialUnitId: s.serialUnitId,
+        serialPrimary: s.serialPrimary,
+        serialSecondary: s.serialSecondary,
+        isPlaceholder: s.isPlaceholder,
+        problem: s.available ? null : s.problem
+      }))
     }))
   }
 }
@@ -276,7 +395,8 @@ export function toHoldBillInput(
           : null,
       // The line's whole discount: its own plus its share of the bill discount. A held bill has
       // no bill-level discount of its own, so without the share it would be lost on resume.
-      discountMinor: calculated.lines[index]?.discountMinor ?? 0
+      discountMinor: calculated.lines[index]?.discountMinor ?? 0,
+      ...(line.serials.length > 0 ? { serialUnitIds: line.serials.map((s) => s.serialUnitId) } : {})
     })),
     replacesHeldBillId: cart.heldBillId
   }
@@ -294,11 +414,16 @@ export function toCheckoutInput(
       variantId: line.variantId,
       quantityMilli: line.quantityMilli,
       unitPriceMinor: line.unitPriceMinor,
-      discount: line.discount
+      discount: line.discount,
+      ...(line.serials.length > 0 ? { serialUnitIds: line.serials.map((s) => s.serialUnitId) } : {})
     })),
     billDiscount: cart.billDiscount,
     payments,
     heldBillId: cart.heldBillId,
+    ...(cart.lines.some((l) => l.serials.some((s) => s.isPlaceholder)) &&
+    cart.serialReason.trim() !== ''
+      ? { serialReason: cart.serialReason.trim() }
+      : {}),
     ...(overrideId === undefined ? {} : { overrideId })
   }
 }

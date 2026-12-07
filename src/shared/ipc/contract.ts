@@ -638,6 +638,8 @@ export interface CheckoutLineInput {
   quantityMilli: number
   unitPriceMinor: number
   discount?: Discount | null | undefined
+  /** M25-06: the devices sold on the line, one per unit. Only for items that track serials. */
+  serialUnitIds?: number[] | undefined
 }
 
 export interface CheckoutPaymentInput {
@@ -658,7 +660,25 @@ export interface CheckoutInput {
   payments: CheckoutPaymentInput[]
   /** When checking out a resumed held bill, deletes the draft atomically if still present. */
   heldBillId?: number | null | undefined
+  /** M25-06: why a device with no serial number is sold. Needed when one is on the bill. */
+  serialReason?: string | undefined
   overrideId?: string | undefined
+}
+
+/** M25-06: a device found by a serial or IMEI typed or scanned on the bill. */
+export interface SaleSerialMatch {
+  serialUnitId: number
+  variantId: number
+  /** Product and pack size together, as on the bill. */
+  name: string
+  sku: string
+  serialPrimary: string
+  serialSecondary: string | null
+  isPlaceholder: boolean
+  /** Whether it can be sold now: it is in stock. */
+  sellable: boolean
+  /** Why not, in words ("sold on invoice INV000012"), when it cannot be sold. */
+  problem: string | null
 }
 
 export interface SaleLineDetail {
@@ -794,6 +814,8 @@ export interface HeldBillLineInput {
   quantityMilli: number
   unitPriceOverrideMinor?: number | null | undefined
   discountMinor?: number | undefined
+  /** M25-06: the devices picked so far on the line; holding reserves none of them. */
+  serialUnitIds?: number[] | undefined
 }
 
 export interface HoldBillInput {
@@ -822,6 +844,18 @@ export interface HeldBillLineDetail {
   quantityMilli: number
   unitPriceOverrideMinor: number | null
   discountMinor: number
+  /** M25-06: the devices picked when the bill was held, each checked again now. */
+  serials?: HeldBillSerial[] | undefined
+}
+
+export interface HeldBillSerial {
+  serialUnitId: number
+  serialPrimary: string
+  serialSecondary: string | null
+  isPlaceholder: boolean
+  /** False when the device is no longer in stock: the cashier picks another. */
+  available: boolean
+  problem: string | null
 }
 
 export interface HeldBillDetail {
@@ -3447,6 +3481,7 @@ export interface IpcContract {
   'serials:set-tracking': { input: SetSerialTracking; output: SerialSettings }
   'serials:tracked-variants': { input: { variantIds: number[] }; output: number[] }
   'serials:enable-tracking': { input: EnableSerialTrackingInput; output: SerialSettings }
+  'serials:find-for-sale': { input: { text: string }; output: SaleSerialMatch[] }
   'serials:import-preview': { input: SerialImportInput; output: SerialImportPreview }
   'serials:import-commit': { input: SerialImportInput; output: SerialImportResult }
 }
@@ -3673,6 +3708,7 @@ const channelRegistry: Record<IpcChannel, true> = {
   'serials:set-tracking': true,
   'serials:tracked-variants': true,
   'serials:enable-tracking': true,
+  'serials:find-for-sale': true,
   'serials:import-preview': true,
   'serials:import-commit': true
 }
