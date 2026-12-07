@@ -107,6 +107,11 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
   dues, credit, returns and exchanges, pricing, reports, backup and upgrade, failures, keyboard use,
   permissions, installation and the pilot, with how each is checked and a results log. Also a new
   test that an exchange on a credit invoice that still owes money is refused and saves nothing.
+- Documents for the release (`DOC-03`, `DOC-04`, `PILOT-02` preparation): a guide for the new jobs
+  (`docs/user-guide-release-1-1.md`), release notes with how to upgrade from the MVP and how to go
+  back (`docs/release-notes-1.1.md`), a new section 6 in `docs/backup-and-recovery.md`, and a plan
+  and daily check sheet for the pilot (`docs/planning/PILOT_1_1.md`). The pilot itself has not
+  started.
 - Import customers from CSV (`M17-17`): **Customers → Import CSV** adds customers with their
   opening balances and credit settings, checking every row first and saving all or nothing.
 - Whole-account tests for customer credit (`M17-18`): the balance, statement, list and reports are

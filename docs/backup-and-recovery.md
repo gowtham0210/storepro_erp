@@ -24,6 +24,7 @@ Every StorePro backup produces two files in the target folder:
    - `triggerKind`: `'manual'`, `'scheduled'`, or `'pre_restore'`
 
 File prefixes distinguish how a backup was created:
+
 - `storepro-backup-v7-...db` — manual backup (`M20-01`)
 - `auto-backup-v7-...db` — scheduled automatic backup (`M20-03`)
 - `pre-restore-v7-...db` — safety copy taken automatically right before a restore (`M20-04`)
@@ -47,6 +48,7 @@ File prefixes distinguish how a backup was created:
 
 Every backup attempt is recorded in `backup_runs` (migration `0007_backup.sql`).
 `BackupService.getStatus()` returns:
+
 - `lastSuccessfulBackup`: the most recent run with `status = 'succeeded'`
 - `lastFailedBackup`: the most recent run with `status = 'failed'`
 - `hasUnresolvedFailureAlert`: `true` whenever `lastFailedBackup` is newer than `lastSuccessfulBackup`
@@ -61,7 +63,9 @@ or full disk) and prompts the operator to resolve the folder issue and click **B
 Only administrators (`backup.restore`) can restore a backup. The restore workflow has two stages:
 
 ### Stage 1: Validation (`backup:validate`)
+
 Before enabling the **Restore backup** button, StorePro inspects the candidate file:
+
 1. Confirms the file exists and is non-empty.
 2. Computes its SHA-256 hash. If a `.meta.json` sidecar is present alongside the `.db` file,
    verifies that the computed SHA-256 matches `sha256Checksum` in the sidecar. Any mismatch
@@ -77,7 +81,9 @@ Before enabling the **Restore backup** button, StorePro inspects the candidate f
    confirmation in the UI.
 
 ### Stage 2: Restore (`backup:restore`)
+
 Once the administrator confirms:
+
 1. **Safety copy**: StorePro writes a full backup of the currently active database to
    `%APPDATA%\StorePro\backups\pre-restore-v<schema>-<timestamp>.db` (plus `.meta.json`).
 2. **Staging & migration (`M20-05`)**: copies the selected backup to a temporary staging file in
@@ -137,7 +143,7 @@ not corrupt committed transactions. If a failing disk or external tool damages `
 1. On the next launch after an unclean shutdown, StorePro detects `session.lock` and automatically
    runs `checkIntegrity('quick')` before opening the UI.
 2. If storage or foreign-key corruption is detected, StorePro stops immediately with the message:
-   *"StorePro found a problem with its data file and stopped to protect it."*
+   _"StorePro found a problem with its data file and stopped to protect it."_
    **Do not delete any files** in `%APPDATA%\StorePro`.
 3. Copy the entire `%APPDATA%\StorePro` folder (`data/`, `backups/`, `logs/`) to an external drive
    for safekeeping.
@@ -148,3 +154,55 @@ not corrupt committed transactions. If a failing disk or external tool damages `
    `%APPDATA%\StorePro\data\storepro.db`, and launch StorePro.
 6. Check **Manage → Audit log** and **Sell → Sales** to verify the last recorded invoice number,
    and re-enter any bills printed on paper after that backup's timestamp.
+
+---
+
+## 6. Upgrading the MVP to Release 1.1, and going back (`DOC-04`)
+
+The MVP database is schema version 7. Release 1.1 is schema version 19. The first start of 1.1 on an
+MVP store runs the twelve new migrations in one step.
+
+### 6.1 What the upgrade does
+
+1. Before it changes anything, StorePro saves a full copy of the MVP database:
+   `%APPDATA%\StorePro\backups\pre-migration-v7-to-v19-<timestamp>.db`, with its `.meta.json`.
+2. It runs the migrations inside one transaction. If any step fails, nothing is changed.
+3. It checks the result. The new tables for supplier payments, customer credit, price list prices,
+   offers and exchanges start empty. Only fixed starting rows are added: the **On account** payment
+   method, the **Standard** price list and the starting return reasons. Every MVP table keeps its
+   figures.
+
+`src/main/db/upgradeFromMvp.test.ts` proves this on a v7 database with sales, purchases, a void, a
+return and an expense: no figure, balance or document number changes, and the next invoice number
+carries on from the last one.
+
+### 6.2 Restoring an MVP backup into 1.1
+
+This works. Use **Restore from backup…** as in section 5.1. The backup is upgraded to 1.1 during the
+restore and its figures are kept (tested in `src/main/backup/backupRelease11.test.ts`).
+
+### 6.3 Restoring a 1.1 backup into the MVP program
+
+This is refused. The MVP program says the data was saved by a newer version. A 1.1 backup can only be
+opened by 1.1 or later.
+
+### 6.4 Rolling back from 1.1 to the MVP
+
+Anything entered in 1.1 after the upgrade will **not** be in the MVP copy. Before you start, make a
+backup in 1.1 and keep it, so nothing is lost for good, and note down what you need.
+
+1. Close StorePro.
+2. Open `%APPDATA%\StorePro\backups` and find the **oldest** `pre-migration-v7-to-v19-*.db`. It is
+   the copy taken at the upgrade.
+3. Copy `%APPDATA%\StorePro\data\storepro.db` to a safe place.
+4. In `%APPDATA%\StorePro\data\`, delete `storepro.db`, `storepro.db-wal` and `storepro.db-shm`.
+   Copy the `pre-migration-v7-to-v19-*.db` file there and rename it `storepro.db`.
+5. Reinstall the MVP version of StorePro and start it. Check the figures against your records.
+
+Sales made in 1.1 after the upgrade are not in this copy. Enter them again, or keep 1.1 running and
+do not roll back. A roll back should be the last choice: if 1.1 has a fault, report it first.
+
+### 6.5 After a rollback
+
+Keep the copy of `storepro.db` from step 3. A later 1.1 release can open it, and the lost entries
+can be read from it.
