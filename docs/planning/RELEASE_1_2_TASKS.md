@@ -3,7 +3,7 @@
 **Source:** PRD.md §5 and §7.2 (Release 1.2), MODULES.md module 25, `docs/modules.md`, `docs/data-model.md` §3, RELEASE_1_1_TASKS.md, and the decisions in `docs/electronics.md` and `docs/returns.md` §16
 **Scope:** the **Electronics module**: serial and IMEI numbers, warranty, device returns and the reports and release work they need. Restaurant, pharmacy, sync and licensing are not in this file and are listed at the end.
 
-**Status (2026-12-07):** **Planning only. Nothing is built.** The Phase 13 decisions are **answered and written down** in [`docs/electronics.md`](../electronics.md) (serial policy, warranty policy, design) and [`docs/returns.md`](../returns.md) §16 (device returns). `R12-05` and `R12-06` are done (permissions, version `1.2.0`, Electronics available); the serial, warranty and return screens are still to build. Release 1.2 is built on top of Release 1.1 in `main`.
+**Status (2026-12-07):** **Phase 13 is done and Phase 14 has started.** The serial tables exist (`M25-01`); no screen uses them yet. The Phase 13 decisions are **answered and written down** in [`docs/electronics.md`](../electronics.md) (serial policy, warranty policy, design) and [`docs/returns.md`](../returns.md) §16 (device returns). `R12-05` and `R12-06` are done (permissions, version `1.2.0`, Electronics available); the serial, warranty and return screens are still to build. Release 1.2 is built on top of Release 1.1 in `main`.
 
 **Task ID format:** `M25-nn` for the Electronics module (module 25 in MODULES.md). `R12-nn` is for release-wide work. Other modules keep their own numbers and continue after Release 1.1 (`M19-16` is the first new Reports task, `M30-16` the first new QA task). **Size:** S = up to 1 day · M = 2–3 days · L = 4–5 days. Sizes are placeholders.
 
@@ -63,7 +63,7 @@ The core of the release. Built in this order because each step needs the one bef
 
 | ID | Task | Depends on | Size |
 |---|---|---|---|
-| M25-01 | Migration `0022`: `serial_settings` (per product: tracks serials yes/no, warranty months) and the serial history table with its derived status view. Upgrade test from `0021` | R12-04 | M |
+| M25-01 | Migration `0022`: `serial_settings` (per product: tracks serials yes/no, warranty months) and the serial history table with its derived status view. Upgrade test from `0021`. **Done 2026-12-07:** `0022_electronics_serials.sql`, tests in `src/main/db/serialSchema.test.ts` | R12-04 | M |
 | M25-02 | `SerialRepository` and `SerialService`: add serials, find a device by serial or IMEI, device history, status; validation (blank, duplicate, IMEI length and check digit as decided in R12-01); audit | M25-01 | M |
 | M25-03 | Switch **tracks serial numbers** on a product (and the warranty months) in the product screen, only while the module is on. A product can be switched on only at zero stock; one that already has stock uses the **Enable serial tracking** flow of M25-05 (count out, switch on, count in with serials, in one transaction; `docs/electronics.md` §8) | M25-02, M09-06 | M |
 | M25-04 | **Receiving stock:** the goods-receipt screen asks for one serial per unit of a serial product; quantity must equal the number of serials; paste a list or scan one by one; duplicates are refused with the name of the existing device | M25-02, M15-03, M15-04 | L |

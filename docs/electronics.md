@@ -5,9 +5,14 @@ how it will work out their warranty. This is the design for the Electronics modu
 Release 1.2). It records the decisions of tasks `R12-01`, `R12-02` and `R12-04`. The decisions about
 returning a device (`R12-03`) are in [`returns.md`](returns.md) §16.
 
-**Status (2026-12-07): design only. Nothing is built.** The table and view definitions below are the
-agreed design, written as sketches. The migration, when it is written, is the final word on exact
-column types and trigger text.
+**Status (2026-12-07): the tables, views and triggers are built (`M25-01`, migration
+`0022_electronics_serials.sql`); no service or screen uses them yet.** The definitions below are the
+agreed design, written as sketches. The migration is the final word on exact column types and trigger
+text. It differs from the sketches in three ways: `v_serial_current` is written as two branches
+(`UNION ALL`) so a lookup by serial uses the indexes; the triggers also check that a history entry
+names a line of the same product with room for the device, that a void follows a voided sale, and
+that a return line's choice matches the event; and a new device is refused if its product does not
+track serials.
 
 ## 1. What it does
 

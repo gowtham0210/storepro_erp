@@ -13,6 +13,11 @@ warranty and device-return screens come in the next phases.
 - Two new permissions (migration `0021`, task `R12-05`): `serial.edit` (correct a serial number)
   and `serial.override` (bring in or sell a device with no serial number). Administrators and
   managers hold both; a cashier needs a manager's approval. See `docs/permissions.md`.
+- The serial-number tables (migration `0022`, task `M25-01`): a device record, an append-only
+  history, the warranty months on a sale line, serials on a held bill, and views that work out
+  each device's status. Stock must equal the devices in stock, and the database itself refuses
+  a double sale, a double return, a return on the wrong invoice and a duplicate serial.
+  Nothing in the app uses them yet.
 - The Electronics module is now available (`R12-06`): an administrator can switch it on in
   **Settings → Modules**. Switching it off hides it and never deletes data.
 
