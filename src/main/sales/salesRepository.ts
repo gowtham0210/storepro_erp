@@ -71,8 +71,8 @@ export interface CreateSaleLineRecord {
   discountMinor: number
   unitCostMinor: number | null
   taxes: TaxAmount[]
-  /** M10-11: where the unit price came from. */
-  priceSource: PriceSource
+  /** M10-11: where the unit price came from; null for a price kept from a held bill (M10-17). */
+  priceSource: PriceSource | null
   priceListId: number | null
   /** M10-14: the offers the line was sold with. */
   offerId: number | null
@@ -590,7 +590,7 @@ export class SalesRepository extends Repository {
     label: string | null
     customerId: number | null
     heldByUserId: number
-    items: readonly HeldBillLineInput[]
+    items: readonly (HeldBillLineInput & { priceChecked?: boolean })[]
   }): HeldBillSummary {
     const heldBillId = this.insert('held_bills', {
       label: input.label,
@@ -605,7 +605,8 @@ export class SalesRepository extends Repository {
         variant_id: line.variantId,
         quantity_milli: line.quantityMilli,
         unit_price_override_minor: line.unitPriceOverrideMinor ?? null,
-        discount_minor: line.discountMinor ?? 0
+        discount_minor: line.discountMinor ?? 0,
+        price_checked: line.priceChecked === true ? 1 : 0
       })
     })
     const summary = this.findHeldBillSummary(heldBillId)
@@ -676,6 +677,21 @@ export class SalesRepository extends Repository {
       lineCount: row.line_count,
       itemSummary: row.item_summary ?? ''
     }
+  }
+
+  /** The prices held with a bill that were the right price when it was held (M10-17). */
+  checkedHeldPrices(heldBillId: number): Map<number, Set<number>> {
+    const prices = new Map<number, Set<number>>()
+    for (const row of this.db.all<{ variant_id: number; unit_price_override_minor: number }>(
+      `SELECT variant_id, unit_price_override_minor FROM held_bill_items
+        WHERE held_bill_id = ? AND price_checked = 1 AND unit_price_override_minor IS NOT NULL`,
+      [heldBillId]
+    )) {
+      const set = prices.get(row.variant_id) ?? new Set<number>()
+      set.add(row.unit_price_override_minor)
+      prices.set(row.variant_id, set)
+    }
+    return prices
   }
 
   getHeldBill(heldBillId: number): HeldBillDetail | null {

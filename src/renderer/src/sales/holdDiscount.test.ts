@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import type { HeldBillDetail, ItemLookup, TaxClassSummary } from '@shared/ipc/contract'
+import type {
+  HeldBillDetail,
+  ItemLookup,
+  ResolvedLinePrice,
+  TaxClassSummary
+} from '@shared/ipc/contract'
 import {
   addItemToCart,
+  applyResolvedPrices,
   createEmptyCart,
   priceCart,
   resumeHeldBillToCart,
@@ -98,5 +104,35 @@ describe('a held bill keeps every discount (found by the keyboard-only billing t
     const before = priceCart(cart, RULES_INCLUSIVE, GST)
     const after = priceCart(holdAndResume(cart, RULES_INCLUSIVE), RULES_INCLUSIVE, GST)
     expect(after.payableMinor).toBe(before.payableMinor)
+  })
+})
+
+describe('a held bill keeps the price it was held at (M10-17)', () => {
+  const listPrice: ResolvedLinePrice = {
+    variantId: 10,
+    unitPriceMinor: 13_000,
+    listUnitPriceMinor: 15_000,
+    offers: [{ offerId: 1, name: 'Diwali', savingMinor: 2_000 }],
+    source: 'catalogue',
+    priceListId: null,
+    priceListName: null,
+    minQuantityMilli: 0,
+    validFrom: null,
+    validTo: null
+  }
+
+  it('holds the offer or list price, and locks the line when resumed', () => {
+    let cart = addItemToCart(createEmptyCart(), item(10, 15_000, 2), 1000)
+    cart = applyResolvedPrices(cart, [listPrice])
+    const held = toHoldBillInput(cart, priceCart(cart, RULES_INCLUSIVE, GST), null)
+    expect(held.items[0]?.unitPriceOverrideMinor).toBe(13_000)
+    const resumed = holdAndResume(cart, RULES_INCLUSIVE)
+    expect(resumed.lines[0]).toMatchObject({ unitPriceMinor: 13_000, priceLocked: true })
+  })
+
+  it('does not hold a price for a plain catalogue-priced line that was not priced by the rules', () => {
+    const cart = addItemToCart(createEmptyCart(), item(10, 15_000, 2), 1000)
+    const held = toHoldBillInput(cart, priceCart(cart, RULES_INCLUSIVE, GST), null)
+    expect(held.items[0]?.unitPriceOverrideMinor).toBeNull()
   })
 })

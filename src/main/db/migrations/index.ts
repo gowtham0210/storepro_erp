@@ -17,6 +17,7 @@ import priceLists from './0015_price_lists.sql?raw'
 import salePrices from './0016_sale_prices.sql?raw'
 import offers from './0017_offers.sql?raw'
 import minimumMargin from './0018_minimum_margin.sql?raw'
+import heldPrices from './0019_held_prices.sql?raw'
 
 /**
  * Every schema change, in order. Rules:
@@ -45,5 +46,6 @@ export const migrations: readonly Migration[] = [
   { version: 15, name: 'price_lists', sql: priceLists },
   { version: 16, name: 'sale_prices', sql: salePrices },
   { version: 17, name: 'offers', sql: offers },
-  { version: 18, name: 'minimum_margin', sql: minimumMargin }
+  { version: 18, name: 'minimum_margin', sql: minimumMargin },
+  { version: 19, name: 'held_prices', sql: heldPrices }
 ]

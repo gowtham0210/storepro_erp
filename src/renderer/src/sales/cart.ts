@@ -268,8 +268,12 @@ export function toHoldBillInput(
     items: cart.lines.map((line, index) => ({
       variantId: line.variantId,
       quantityMilli: line.quantityMilli,
+      // A held bill keeps the price it was held at: whenever the price is not the plain
+      // catalogue price (a list, quantity or offer price, or one typed in) it is kept.
       unitPriceOverrideMinor:
-        line.unitPriceMinor !== line.item.sellingPriceMinor ? line.unitPriceMinor : null,
+        line.unitPriceMinor !== line.item.sellingPriceMinor || line.price !== null
+          ? line.unitPriceMinor
+          : null,
       // The line's whole discount: its own plus its share of the bill discount. A held bill has
       // no bill-level discount of its own, so without the share it would be lost on resume.
       discountMinor: calculated.lines[index]?.discountMinor ?? 0

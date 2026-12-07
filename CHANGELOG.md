@@ -125,6 +125,9 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
   **Save anyway**; it is noted in the audit log.
 - Bill calculation check (`M10-16`): a test over 60 random bills priced from lists, quantity
   prices, scheduled prices and offers shows the bill totals still match the calculation exactly.
+- Held bills keep their price (`M10-17`, migration `0019`): a bill held at a list, quantity or offer
+  price can be paid at that price later without a price override, even if the price has changed. A
+  price typed by hand still needs the override. Tests also cover which price wins and reprints.
 
 ### Changed
 

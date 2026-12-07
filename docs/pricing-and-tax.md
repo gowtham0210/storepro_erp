@@ -149,7 +149,7 @@ The result is used as the line's unit price in `calculateBill`, so tax, rounding
 - **Overrides.** Checkout compares the typed price with the price the rule gives. A list price is not an override. A different typed price still needs `price.override` and a reason, and is stored as source `manual`.
 - **MRP.** A price in a list can never be above the MRP. Adding a price above it is refused; "Set from catalogue price" holds the price at the MRP and reports how many it held; a CSV row above it is a bad row.
 - **What the sale keeps.** `sales.price_list_id` is the customer's list at the time; each `sale_items` row keeps `price_source` (catalogue, standard list, customer list or manual) and the list. The invoice shows "Priced from the X list" and the source of each line. Changing a list later never changes a sale already made.
-- **Held bills.** A held bill keeps the prices it was held with (lines are locked). If the list price has changed since, checkout asks for a price override. Clear the line and add it again to get the new price.
+- **Held bills.** See "Held bills and reprints" below.
 - **Exchanges.** The exchange screen takes the customer from the original invoice, so the new items are priced from the same list.
 
 ### Quantity prices (M10-12)
@@ -185,3 +185,10 @@ The result is used as the line's unit price in `calculateBill`, so tax, rounding
 ### The line calculation does not change (M10-16)
 
 Prices are chosen first (`PriceResolver`: list, quantity price, scheduled price, then offers) and the result goes into `calculateBill` as each line's unit price. `calculateBill`, the rounding and the database views were not changed by any of the pricing work in release 1.1. `src/main/pricing/resolvedBills.test.ts` checks this over 60 random bills priced from a customer list, quantity prices, scheduled prices and offers (some that combine, some that do not), with random line and bill discounts and two rounding settings: the saved sale and the `v_sale_totals` view match `calculateBill` to the minor unit, and none of the lines is recorded as a typed-in price.
+
+### Held bills and reprints (M10-17, migration `0019`)
+
+- **A held bill keeps its price.** When a bill is held, every line priced by the rules (a list, quantity or offer price) or typed in keeps its unit price; only a plain catalogue-priced line that was never priced by the rules is saved without one. When the bill is resumed those lines are locked at the held price.
+- **Paying it later.** If the price held with a line was the price the rules gave at the moment it was held, the server marks it checked (`held_bill_items.price_checked`) and accepts that price at checkout without a price override, even if the list price or the offer has changed since. The sale line is saved with no price source, because the price came from the held bill. A hand-typed price is not checked, so a cashier who holds a bill with a typed price still needs the price override when paying it. A held price only counts for the line it was held for.
+- **Reprints.** A sale line stores its unit price, price source and offer, and the sale stores the list name, so an invoice reprints with the price it was sold at whatever the lists and offers say later (`sale_items` cannot be changed).
+- **Still limited.** Offers and list prices do not widen the discount limit: a discount typed on a line or the bill is measured on the price after the offer and needs `discount.override` above the limit.

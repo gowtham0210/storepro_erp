@@ -95,11 +95,24 @@ export class SalesService {
         })
       )
 
+      // M10-17: a price held with the bill that was right when it was held is kept.
+      const heldPrices =
+        input.heldBillId == null
+          ? new Map<number, Set<number>>()
+          : sales.checkedHeldPrices(input.heldBillId)
+      const kept = resolvedLines.map(
+        ({ reqLine, snapshot }, index) =>
+          reqLine.unitPriceMinor !== expected[index]?.unitPriceMinor &&
+          heldPrices.get(snapshot.variantId)?.has(reqLine.unitPriceMinor) === true
+      )
+
       pricing.authorizeBill(
         actor,
         resolvedLines.map(({ reqLine }, index) => ({
           unitPriceMinor: reqLine.unitPriceMinor,
-          catalogPriceMinor: expected[index]?.unitPriceMinor ?? reqLine.unitPriceMinor
+          catalogPriceMinor: kept[index]
+            ? reqLine.unitPriceMinor
+            : (expected[index]?.unitPriceMinor ?? reqLine.unitPriceMinor)
         })),
         calculated
       )
@@ -165,8 +178,12 @@ export class SalesService {
             throw new Error(`Missing resolved line at index ${index}`)
           }
           const { reqLine, snapshot } = pair
-          const price = expected[index]
-          const typedIn = price === undefined || reqLine.unitPriceMinor !== price.unitPriceMinor
+          // The price the rules give, when the line was sold at it.
+          const expectedPrice = expected[index]
+          const rule =
+            expectedPrice !== undefined && reqLine.unitPriceMinor === expectedPrice.unitPriceMinor
+              ? expectedPrice
+              : null
           return {
             variantId: snapshot.variantId,
             description: snapshot.name,
@@ -177,19 +194,15 @@ export class SalesService {
             discountMinor: calcLine.discountMinor,
             unitCostMinor: snapshot.costPriceMinor,
             taxes: calcLine.taxes,
-            priceSource: typedIn ? ('manual' as const) : price.source,
-            priceListId: typedIn ? null : price.priceListId,
-            // M10-14: the offers the price came with, unless the price was typed in.
-            offerId: typedIn ? null : (price.offers[0]?.offerId ?? null),
+            // A price typed in is manual; one kept from a held bill has no source (M10-17).
+            priceSource: rule ? rule.source : kept[index] ? null : ('manual' as const),
+            priceListId: rule?.priceListId ?? null,
+            // M10-14: the offers the price came with.
+            offerId: rule?.offers[0]?.offerId ?? null,
             offerName:
-              typedIn || price.offers.length === 0
-                ? null
-                : price.offers.map((o) => o.name).join(' + '),
-            offerSavingMinor: typedIn
-              ? 0
-              : price.offers.length === 0
-                ? 0
-                : price.listUnitPriceMinor - price.unitPriceMinor
+              rule && rule.offers.length > 0 ? rule.offers.map((o) => o.name).join(' + ') : null,
+            offerSavingMinor:
+              rule && rule.offers.length > 0 ? rule.listUnitPriceMinor - rule.unitPriceMinor : 0
           }
         }),
         payments: validatedPayments,
@@ -400,11 +413,27 @@ export class SalesService {
           )
         }
       })
+      // M10-17: a held price that is the price the lists and offers give now is marked as
+      // checked, so paying later does not need a price override even if the lists change.
+      const customerListId =
+        customerId === null ? null : (sales.findCustomer(customerId)?.priceListId ?? null)
+      const items = input.items.map((line) => {
+        if (line.unitPriceOverrideMinor == null) return line
+        const variant = sales.findVariantForCheckout(line.variantId)
+        if (!variant) return line
+        const price = this.deps.prices.forLine({
+          variantId: line.variantId,
+          quantityMilli: line.quantityMilli,
+          catalogueMinor: variant.sellingPriceMinor,
+          customerListId
+        })
+        return { ...line, priceChecked: price.unitPriceMinor === line.unitPriceOverrideMinor }
+      })
       const held = sales.holdBill({
         label: input.label,
         customerId,
         heldByUserId: actor.userId,
-        items: input.items
+        items
       })
       // Holding a resumed bill again replaces the one it came from, so it is not listed twice.
       // Together, so a failure leaves the original in place.
