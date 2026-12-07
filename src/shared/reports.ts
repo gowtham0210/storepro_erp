@@ -129,6 +129,30 @@ export const REPORT_METRICS = {
     label: 'Due this week',
     definition: 'Still owed on supplier bills due from today to six days later, today included.'
   },
+  profitRevenue: {
+    label: 'Sales before tax',
+    definition:
+      'What was sold, after discounts and without tax or round-off, less the same measure on goods that came back. Bills that were voided are left out.'
+  },
+  costOfGoods: {
+    label: 'Cost of goods sold',
+    definition:
+      'The cost price recorded on each bill line when it was sold, times the quantity. Goods that came back and went back on the shelf take their cost off again; goods written off or put aside keep it, because the store lost them.'
+  },
+  profit: {
+    label: 'Profit',
+    definition:
+      'Sales before tax minus the cost of goods sold, counting only lines that had a cost price when they were sold. It is before rent, wages and other expenses.'
+  },
+  margin: {
+    label: 'Margin',
+    definition: 'Profit as a percentage of the sales before tax of the lines that had a cost price.'
+  },
+  noCostSales: {
+    label: 'Sales with no cost price',
+    definition:
+      'Sales before tax on lines that had no cost price when sold, and on returns without an invoice. They are not in profit or margin, so those two are never overstated.'
+  },
   advances: {
     label: 'Paid ahead',
     definition:
@@ -142,6 +166,12 @@ export type ReportMetric = keyof typeof REPORT_METRICS
 export function averageBill(billedMinor: number, billCount: number): number {
   if (billCount <= 0) return 0
   return Number(divideRounded(BigInt(billedMinor), BigInt(billCount)))
+}
+
+/** Profit ÷ sales, in basis points (1% = 100), rounded half up; null when there are no sales to measure against. */
+export function marginBp(profitMinor: number, revenueMinor: number): number | null {
+  if (revenueMinor <= 0) return null
+  return Number(divideRounded(BigInt(profitMinor) * 10_000n, BigInt(revenueMinor)))
 }
 
 /** The most days one report can span, so a report stays quick and a table stays readable. */

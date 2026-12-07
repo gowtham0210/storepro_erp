@@ -91,6 +91,29 @@ ago, with phone numbers, for calling them; nothing is sent. Repayments settle th
 first, so the part owed for longer is what they owe less what was added in those last days. It has
 no period: it is as of today. See [`customers.md`](customers.md) §18.
 
+## 3c. Profit and margin (M19-12)
+
+**Profit** (for people with `report.profit`: administrators and managers) shows, for a period, by day,
+category and item:
+
+| Figure | Meaning |
+|---|---|
+| Sales before tax | What was sold after discounts, without tax or round-off, less the same on goods that came back. Voided bills are left out. |
+| Cost of goods sold | The **cost price recorded on the bill line when it was sold** times the quantity. A later change to a cost price does not change past profit. |
+| Profit | Sales before tax minus cost of goods sold, on lines that had a cost price. It is before rent, wages and other expenses. |
+| Margin | Profit as a percentage of those lines' sales before tax. |
+| Sales with no cost price | Sales before tax on lines that had no cost price when sold, and on returns without an invoice. Kept out of profit and margin so they are never overstated. |
+
+How returns count: a return on an invoice takes off the sales before tax it refunded, on the day of
+the return. If the goods **went back on the shelf** their cost is taken off too. Goods **written off or
+set aside** keep their cost, because the store lost them. A return without an invoice has no recorded
+cost, so it goes into "Sales with no cost price".
+
+The sales-before-tax figure ties to the sales report: billed total, less round-off, less tax, less
+(refunds minus the tax refunded). Tests in `src/main/reports/profitReport.test.ts` check that, the
+hand-worked figures and the CSV. The screen shows the 100 items with the most profit; the CSV
+(`profit_<dates>.csv`) has all of them.
+
 ## 3b. Owed to us and We owe (M19-10, M19-11)
 
 Two tabs show money on accounts as it stands today, so neither has a period.
@@ -134,7 +157,7 @@ closing the dialog writes nothing and isn't an error).
   a carriage return (a product named `=HYPERLINK(...)`) is written with a leading apostrophe so it stays
   text. Real numbers, including negative amounts, are left as they are.
 - **Files:** `sales_2026-10-19_to_2026-10-20.csv` (a single day: `sales_2026-10-19.csv`),
-  `top-items_…`, `stock_<today>.csv`, `stock-movements_…`, `purchases_…`, `expenses_…`, `returns_…`, `receivables_…`, `payables_…`. The sales,
+  `top-items_…`, `stock_<today>.csv`, `stock-movements_…`, `purchases_…`, `expenses_…`, `returns_…`, `profit_…`, `receivables_…`, `payables_…`. The sales,
   purchases and expenses files hold more than one table, each with its own header and Total row,
   separated by a blank row.
 - **Large exports.** Stock and movements include every row; an export of more than 500,000 rows is

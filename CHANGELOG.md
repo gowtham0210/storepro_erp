@@ -77,6 +77,9 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
   store money, and **We owe** whom the store owes, each split into 0–30, 31–60, 61–90 and over 90
   days (payments settle the oldest money first), with overdue and due-this-week amounts for
   suppliers. Both save as CSV and add up to the account balances.
+- Profit and margin report (`M19-12`): **Reports → Profit** (administrators and managers) shows
+  sales before tax, cost of goods sold, profit and margin by day, category and item, using the cost
+  recorded on each bill line when it was sold. Lines with no cost price are shown apart. Saves as CSV.
 - Import customers from CSV (`M17-17`): **Customers → Import CSV** adds customers with their
   opening balances and credit settings, checking every row first and saving all or nothing.
 - Whole-account tests for customer credit (`M17-18`): the balance, statement, list and reports are

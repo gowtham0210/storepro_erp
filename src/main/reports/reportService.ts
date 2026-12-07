@@ -3,6 +3,9 @@ import type {
   DailySalesRow,
   ExpensesReport,
   PayablesReport,
+  ProfitFigures,
+  ProfitGroup,
+  ProfitReport,
   ReceivablesReport,
   ReportExportRequest,
   ReportExportResult,
@@ -29,6 +32,7 @@ import {
   expensesCsvRows,
   movementsCsvRows,
   payablesCsvRows,
+  profitCsvRows,
   purchasesCsvRows,
   receivablesCsvRows,
   returnsCsvRows,
@@ -38,14 +42,19 @@ import {
   type CsvContext
 } from '@shared/reportCsv'
 import { addAgeing, ageEntries, ageingTotal, dueThisWeekEnd, emptyAgeing } from '@shared/ageing'
-import { averageBill } from '@shared/reports'
+import { averageBill, marginBp } from '@shared/reports'
 import { addDays, businessDateOf, businessDayRange, startOfBusinessDay } from '@shared/storeTime'
 import type { AuditLog } from '../audit/auditLog'
 import { assertCan, type Actor } from '../auth/access'
 import type { Clock } from '../lib/clock'
 import type { FileSaver } from './fileSaver'
 import type { StoreRepository } from '../store/storeRepository'
-import type { MethodMoney, ReportRepository, ReturnLineFigures } from './reportRepository'
+import type {
+  MethodMoney,
+  ProfitLine,
+  ReportRepository,
+  ReturnLineFigures
+} from './reportRepository'
 import { RETURN_DISPOSITION_LABELS } from '@shared/returns'
 
 export interface ReportServiceDeps {
@@ -69,6 +78,7 @@ const EXPORT_LABELS: Record<ReportExportRequest['report'], string> = {
   'credit-reminders': 'Credit reminders',
   returns: 'Returns',
   receivables: 'Receivables',
+  profit: 'Profit and margin',
   payables: 'Payables'
 }
 
@@ -413,6 +423,93 @@ export class ReportService {
   }
 
   /**
+   * M19-12: sales before tax minus the cost of goods sold, by day, item and
+   * category. The cost is the one recorded on each sale line when it was sold,
+   * so a later change to a cost price does not rewrite past profit. Lines with
+   * no cost price are kept apart (`uncostedRevenueMinor`) and left out of
+   * profit and margin. Needs `report.profit`.
+   */
+  profit(actor: Actor, filter: { from: string; to: string }): ProfitReport {
+    assertCan(actor, 'report.view')
+    assertCan(actor, 'report.profit')
+    const timeZone = this.timeZone()
+    const { from, to } = businessDayRange(filter.from, filter.to, timeZone)
+    return this.profitReport(filter, this.deps.reports.profitLines(from, to), timeZone)
+  }
+
+  private profitReport(
+    range: { from: string; to: string },
+    lines: ProfitLine[],
+    timeZone: string
+  ): ProfitReport {
+    type Sum = { costed: number; uncosted: number; cost: number }
+    const figures = (sum: Sum): ProfitFigures => ({
+      revenueMinor: sum.costed + sum.uncosted,
+      costedRevenueMinor: sum.costed,
+      uncostedRevenueMinor: sum.uncosted,
+      costMinor: sum.cost,
+      profitMinor: sum.costed - sum.cost,
+      marginBp: marginBp(sum.costed - sum.cost, sum.costed)
+    })
+    const add = (sum: Sum, line: ProfitLine): void => {
+      if (line.costMinor === null) {
+        sum.uncosted += line.revenueMinor
+      } else {
+        sum.costed += line.revenueMinor
+        sum.cost += line.costMinor
+      }
+    }
+    const group = (keyOf: (l: ProfitLine) => [string, string]): Map<string, ProfitGroup> => {
+      const sums = new Map<string, { label: string; sum: Sum }>()
+      for (const line of lines) {
+        const [key, label] = keyOf(line)
+        let entry = sums.get(key)
+        if (!entry) {
+          entry = { label, sum: { costed: 0, uncosted: 0, cost: 0 } }
+          sums.set(key, entry)
+        }
+        add(entry.sum, line)
+      }
+      return new Map(
+        [...sums.entries()].map(([key, { label, sum }]) => [key, { key, label, ...figures(sum) }])
+      )
+    }
+    const mostProfit = (a: ProfitGroup, b: ProfitGroup) =>
+      b.profitMinor - a.profitMinor ||
+      b.revenueMinor - a.revenueMinor ||
+      a.label.localeCompare(b.label)
+
+    const found = group((l) => {
+      const date = businessDateOf(l.at, timeZone)
+      return [date, date]
+    })
+    const days: ProfitGroup[] = []
+    for (let date = range.from; date <= range.to; date = addDays(date, 1)) {
+      days.push(
+        found.get(date) ?? {
+          key: date,
+          label: date,
+          ...figures({ costed: 0, uncosted: 0, cost: 0 })
+        }
+      )
+    }
+    const total: Sum = { costed: 0, uncosted: 0, cost: 0 }
+    for (const line of lines) add(total, line)
+    return {
+      from: range.from,
+      to: range.to,
+      summary: figures(total),
+      days,
+      byProduct: [...group((l) => [String(l.variantId), `${l.name} (${l.sku})`]).values()].sort(
+        mostProfit
+      ),
+      byCategory: [...group((l) => [String(l.categoryId ?? 0), l.categoryName]).values()].sort(
+        mostProfit
+      )
+    }
+  }
+
+  /**
    * M19-10: who owes the store money, how much, and how old it is. Repayments
    * settle the oldest money first (`shared/ageing.ts`), so the age groups add
    * up to the balance on each customer's account exactly.
@@ -678,6 +775,15 @@ export class ReportService {
           rows: creditRemindersCsvRows(report, ctx),
           dataRows: report.items.length,
           period: undefined
+        }
+      }
+      case 'profit': {
+        const report = this.profit(actor, request)
+        return {
+          fileName: `profit_${span(request.from, request.to)}.csv`,
+          rows: profitCsvRows(report, ctx),
+          dataRows: report.byProduct.length,
+          period: `${request.from} to ${request.to}`
         }
       }
       case 'receivables': {

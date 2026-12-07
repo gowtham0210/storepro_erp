@@ -12,6 +12,7 @@ import type {
   CreditRemindersReport,
   ExpensesReport,
   PayablesReport,
+  ProfitReport,
   PurchasesReport,
   ReceivablesReport,
   ReturnsReport,
@@ -371,4 +372,31 @@ export function payablesCsvRows(report: PayablesReport, ctx: CsvContext): Table 
       money(report.dueThisWeekMinor, ctx)
     ]
   ]
+}
+
+/** M19-12: sales before tax, cost of goods sold, profit and margin, by day, item and category. */
+export function profitCsvRows(report: ProfitReport, ctx: CsvContext): Table {
+  const m = (minor: number) => money(minor, ctx)
+  const margin = (bp: number | null) => (bp === null ? '' : (bp / 100).toFixed(2))
+  const head = (first: string) => [
+    first,
+    REPORT_METRICS.profitRevenue.label,
+    REPORT_METRICS.costOfGoods.label,
+    REPORT_METRICS.profit.label,
+    'Margin %',
+    REPORT_METRICS.noCostSales.label
+  ]
+  const row = (label: string, f: ProfitReport['summary']) => [
+    label,
+    m(f.revenueMinor),
+    m(f.costMinor),
+    m(f.profitMinor),
+    margin(f.marginBp),
+    m(f.uncostedRevenueMinor)
+  ]
+  return sections(
+    [head('Date'), ...report.days.map((g) => row(g.label, g)), row('Total', report.summary)],
+    [head('Category'), ...report.byCategory.map((g) => row(g.label, g))],
+    [head('Item'), ...report.byProduct.map((g) => row(g.label, g))]
+  )
 }

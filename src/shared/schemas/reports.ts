@@ -117,6 +117,9 @@ export const reportExportSchema = z.discriminatedUnion('report', [
   z
     .object({ report: z.literal('returns'), from: businessDate, to: businessDate })
     .superRefine(checkRange),
+  z
+    .object({ report: z.literal('profit'), from: businessDate, to: businessDate })
+    .superRefine(checkRange),
   z.object({ report: z.literal('receivables') }),
   z.object({ report: z.literal('payables') })
 ])

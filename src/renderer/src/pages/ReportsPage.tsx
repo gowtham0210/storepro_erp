@@ -1,10 +1,12 @@
 import { useSearchParams } from 'react-router'
+import { useCan } from '../auth/permissions'
 import { Button, PageHeader } from '../components/ui'
 import { ExpensesTab } from '../reports/ExpensesTab'
 import { MovementsTab } from '../reports/MovementsTab'
 import { PayablesTab } from '../reports/PayablesTab'
 import { OverviewTab } from '../reports/OverviewTab'
 import { ProductsTab } from '../reports/ProductsTab'
+import { ProfitTab } from '../reports/ProfitTab'
 import { PurchasesTab } from '../reports/PurchasesTab'
 import { ReceivablesTab } from '../reports/ReceivablesTab'
 import { RemindersTab } from '../reports/RemindersTab'
@@ -23,6 +25,7 @@ const TABS = [
   ['purchases', 'Purchases'],
   ['expenses', 'Expenses'],
   ['returns', 'Returns'],
+  ['profit', 'Profit'],
   ['reminders', 'Credit reminders'],
   ['receivables', 'Owed to us'],
   ['payables', 'We owe']
@@ -37,8 +40,11 @@ const AS_OF_NOW: TabId[] = ['stock', 'reminders', 'receivables', 'payables']
 export default function ReportsPage(): React.JSX.Element {
   const [params, setParams] = useSearchParams()
   const range = useReportRange()
+  const can = useCan()
+  // Profit is for people who may see it; the others never see the tab.
+  const tabs = TABS.filter(([id]) => id !== 'profit' || can('report.profit'))
   const requested = params.get('tab')
-  const tab: TabId = TABS.some(([id]) => id === requested) ? (requested as TabId) : 'overview'
+  const tab: TabId = tabs.some(([id]) => id === requested) ? (requested as TabId) : 'overview'
   // Stock is as of now, so it has no period.
   const usesPeriod = !AS_OF_NOW.includes(tab)
 
@@ -61,7 +67,7 @@ export default function ReportsPage(): React.JSX.Element {
         description="Sales, stock, purchases and expenses, by the store's own days. Gross sales, discounts, tax, refunds and collections are kept apart."
       />
       <div role="tablist" aria-label="Reports" className="mb-4 flex flex-wrap gap-2">
-        {TABS.map(([id, label]) => (
+        {tabs.map(([id, label]) => (
           <Button
             key={id}
             role="tab"
@@ -82,6 +88,7 @@ export default function ReportsPage(): React.JSX.Element {
       {tab === 'purchases' && <PurchasesTab range={range} />}
       {tab === 'expenses' && <ExpensesTab range={range} />}
       {tab === 'returns' && <ReturnsTab range={range} />}
+      {tab === 'profit' && <ProfitTab range={range} />}
       {tab === 'reminders' && <RemindersTab />}
       {tab === 'receivables' && <ReceivablesTab />}
       {tab === 'payables' && <PayablesTab />}

@@ -2221,6 +2221,38 @@ export interface CreditRemindersReport {
   totalOlderMinor: number
 }
 
+/** M19-12: the money figures of the profit report for one day, item, category or the whole period. */
+export interface ProfitFigures {
+  /** Sales before tax, net of returns. Equals the two lines below added together. */
+  revenueMinor: number
+  /** Of that, the sales on lines that had a cost price when sold. */
+  costedRevenueMinor: number
+  /** Of that, the sales on lines with no cost price, and returns without an invoice. */
+  uncostedRevenueMinor: number
+  /** Cost of goods sold on the costed lines, net of goods that went back into stock. */
+  costMinor: number
+  /** Costed sales minus cost. */
+  profitMinor: number
+  /** Profit as basis points of costed sales; null when there were none. */
+  marginBp: number | null
+}
+
+export interface ProfitGroup extends ProfitFigures {
+  key: string
+  label: string
+}
+
+export interface ProfitReport {
+  from: string
+  to: string
+  summary: ProfitFigures
+  /** One row for every date in the period. */
+  days: ProfitGroup[]
+  /** Items, most profit first. */
+  byProduct: ProfitGroup[]
+  byCategory: ProfitGroup[]
+}
+
 /** M19-10: a customer who owes money, with how old it is. */
 export interface ReceivableRow {
   customerId: number
@@ -2355,6 +2387,7 @@ export type ReportExportRequest =
   | { report: 'credit-reminders'; olderThanDays: number }
   | { report: 'returns'; from: string; to: string }
   | { report: 'receivables' }
+  | { report: 'profit'; from: string; to: string }
   | { report: 'payables' }
 
 export type ReportExportResult =
@@ -3058,6 +3091,7 @@ export interface IpcContract {
     input: { olderThanDays: number }
     output: CreditRemindersReport
   }
+  'reports:profit': { input: { from: string; to: string }; output: ProfitReport }
   'reports:receivables': { input: void; output: ReceivablesReport }
   'reports:payables': { input: void; output: PayablesReport }
   'reports:export': { input: ReportExportRequest; output: ReportExportResult }
@@ -3271,6 +3305,7 @@ const channelRegistry: Record<IpcChannel, true> = {
   'reports:expenses': true,
   'reports:returns': true,
   'reports:credit-reminders': true,
+  'reports:profit': true,
   'reports:receivables': true,
   'reports:payables': true,
   'reports:export': true,

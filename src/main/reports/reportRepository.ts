@@ -60,6 +60,20 @@ export interface MethodMoney {
   amountMinor: number
 }
 
+/** One sold or returned line for the profit report (M19-12). Returns are negative. */
+export interface ProfitLine {
+  at: number
+  variantId: number
+  name: string
+  sku: string
+  categoryId: number | null
+  categoryName: string
+  /** Sales before tax; negative on a return. */
+  revenueMinor: number
+  /** Cost of the goods; negative when returned goods went back on the shelf; null when no cost price was recorded. */
+  costMinor: number | null
+}
+
 /** One returned line, as the returns report reads it (M16-15). */
 export interface ReturnLineFigures {
   returnNumber: string
@@ -757,6 +771,64 @@ export class ReportRepository extends Repository {
       this.db.get<{ total: number }>(
         'SELECT coalesce(sum(-balance_minor), 0) AS total FROM v_supplier_balances WHERE balance_minor < 0'
       )?.total ?? 0
+    )
+  }
+
+  /**
+   * M19-12: every line sold, and every line returned, in the period, with its
+   * sales before tax and the cost recorded on the sale line. A return on an
+   * invoice takes off the sales before tax it refunded; if the goods went back
+   * on the shelf it also takes off their cost, otherwise the cost stays (the
+   * goods are lost). A return without an invoice has no recorded cost.
+   */
+  profitLines(from: number, to: number): ProfitLine[] {
+    const item = `COALESCE(NULLIF(trim(v.variant_name), ''), '')`
+    return this.db.all<ProfitLine>(
+      `SELECT s.completed_at AS at, si.variant_id AS variantId,
+              CASE WHEN ${item} = '' THEN p.name ELSE p.name || ' ' || v.variant_name END AS name,
+              v.sku, p.category_id AS categoryId,
+              coalesce(c.name, 'No category') AS categoryName,
+              a.taxable_minor AS revenueMinor,
+              CASE WHEN si.unit_cost_minor IS NULL THEN NULL
+                   ELSE (si.quantity_milli * si.unit_cost_minor + 500) / 1000 END AS costMinor
+       FROM sale_items si
+       JOIN sales s ON s.sale_id = si.sale_id
+       JOIN v_sale_item_amounts a ON a.sale_item_id = si.sale_item_id
+       JOIN product_variants v ON v.variant_id = si.variant_id
+       JOIN products p ON p.product_id = v.product_id
+       LEFT JOIN categories c ON c.category_id = p.category_id
+       WHERE s.completed_at >= ?1 AND s.completed_at < ?2
+         AND NOT EXISTS (SELECT 1 FROM sale_voids x WHERE x.sale_id = s.sale_id)
+       UNION ALL
+       SELECT r.returned_at, si.variant_id,
+              CASE WHEN ${item} = '' THEN p.name ELSE p.name || ' ' || v.variant_name END,
+              v.sku, p.category_id, coalesce(c.name, 'No category'),
+              -(CASE WHEN a.prices_include_tax = 1 THEN a.credit_amount_minor - a.tax_minor
+                     ELSE a.credit_amount_minor END),
+              CASE WHEN si.unit_cost_minor IS NULL THEN NULL
+                   WHEN ri.disposition = 'restock'
+                     THEN -((ri.quantity_milli * si.unit_cost_minor + 500) / 1000)
+                   ELSE 0 END
+       FROM sale_return_items ri
+       JOIN sale_returns r ON r.sale_return_id = ri.sale_return_id
+       JOIN sale_items si ON si.sale_item_id = ri.sale_item_id
+       JOIN v_sale_return_item_amounts a ON a.sale_return_item_id = ri.sale_return_item_id
+       JOIN product_variants v ON v.variant_id = si.variant_id
+       JOIN products p ON p.product_id = v.product_id
+       LEFT JOIN categories c ON c.category_id = p.category_id
+       WHERE r.returned_at >= ?1 AND r.returned_at < ?2
+       UNION ALL
+       SELECT r.returned_at, i.variant_id,
+              CASE WHEN ${item} = '' THEN p.name ELSE p.name || ' ' || v.variant_name END,
+              v.sku, p.category_id, coalesce(c.name, 'No category'),
+              -i.credit_amount_minor, NULL
+       FROM no_invoice_return_items i
+       JOIN no_invoice_returns r ON r.no_invoice_return_id = i.no_invoice_return_id
+       JOIN product_variants v ON v.variant_id = i.variant_id
+       JOIN products p ON p.product_id = v.product_id
+       LEFT JOIN categories c ON c.category_id = p.category_id
+       WHERE r.returned_at >= ?1 AND r.returned_at < ?2`,
+      [from, to]
     )
   }
 }
