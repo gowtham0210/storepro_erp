@@ -257,3 +257,51 @@ archived, so a line always has a reason to use.
 - The audit entries for returns list each line's reason (`why`); changes to the list are audited as
   `return_reason.created`, `.updated`, `.archived` and `.restored`.
 - The returns report (`M16-15`) counts returns by these reasons.
+
+## 16. Release 1.2 decision: returning devices (R12-03)
+
+Decided 2026-12-07 for the Electronics module (Release 1.2). **Design only: nothing is built yet.** It
+applies only to a product that tracks serial numbers, while the Electronics module is on. Everything
+else in this file is unchanged, and a store without the module sees no difference. The serial history,
+the statuses and the tables are in [`electronics.md`](electronics.md).
+
+- **Window.** The same as for all goods (§9 to §11): 7 days from the sale, and a manager can approve a
+  late return. There is no separate window for devices.
+- **Name the device.** The return line names the serial number (or the numbers, for a quantity above 1).
+  The count of serials must equal the quantity for each choice of what happens to the goods. The device
+  must have been sold on **this invoice** and must not already have been returned. A Dual-SIM phone
+  comes back as one device: either IMEI finds it.
+- **Condition and what happens to the goods.** Each returned device has a **condition**. The condition
+  limits the choice for the goods:
+
+  | Condition | Allowed choice for the goods                                                   |
+  | --------- | ------------------------------------------------------------------------------ |
+  | Sealed    | Back into stock, or set aside as faulty                                        |
+  | Opened    | Back into stock (**needs a manager's approval**), or set aside as faulty       |
+  | Faulty    | **Always set aside as faulty** (quarantine). A faulty device is never put back |
+
+  Write off (§1) is still allowed, with a reason, for a device that is beyond use. The approval for an
+  opened device that goes back into stock is the normal return approval (§4): the manager who took the
+  return, or who approved a cashier's. It is recorded with the return.
+
+- **Stock matches devices.** Stock is worked out from documents, so for a tracked product
+  `v_stock_on_hand` must equal 1000 × the number of devices that are `IN_STOCK`
+  ([`electronics.md`](electronics.md) §6).
+  - **Back into stock:** the device is `IN_STOCK` again and stock goes up by one (a `sale_return`
+    movement, as in §3).
+  - **Set aside as faulty:** the device becomes `FAULTY`. This is the "quarantine" choice, which has
+    **no stock effect**. A faulty returned device is therefore **not sellable and not in stock**. It is
+    tracked on its own, and can be looked up by status on **Stock → Serial numbers**.
+  - **Write off:** the device becomes `WRITTEN_OFF`, with no stock effect.
+  - Later, a `FAULTY` device can be written off, or brought back into stock after a repair, with a
+    stock adjustment that names it.
+- **Not allowed for a tracked product:** a return **without an invoice** (§13), because there is no sale
+  line to match the device to, and a **supplier return** of the device in 1.2
+  ([`electronics.md`](electronics.md) §6.2).
+- **Refunds, exchange and the rest.** Unchanged: the amount (§2), who may do it (§4), the refund
+  methods, store credit (§12), the exchange (§14), return reasons (§15) and the receipt (§5). A device
+  exchange uses the same flow, with serials on both sides.
+- **Void.** An invoice with a returned device still cannot be voided (§3). Voiding an invoice with no
+  returns puts its devices back `IN_STOCK` in the same transaction ([`electronics.md`](electronics.md) §6.4).
+- **Audit.** `return.created` lists each returned device's serial, its condition and what happened to
+  it, like its other items (§6).

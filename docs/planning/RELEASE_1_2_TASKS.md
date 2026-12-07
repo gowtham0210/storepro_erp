@@ -32,7 +32,7 @@ Everything else (billing, credit, price lists, suppliers, reports) works as in 1
 - **One transaction per business event.** A sale with serials, a receipt with serials, a device return: each saves all its rows and its audit entry together, with an injected-failure test.
 - **Permission and audit** on everything that changes a serial number or a warranty.
 - **Extension tables.** The core tables (`products`, `product_variants`, `sale_items`) are not changed in a way that grocery stores notice. Electronics adds its own tables in its own migrations (`docs/data-model.md` §3), and its screens and requests appear only while the module is on (`docs/modules.md` §3).
-- **Migrations are forward-only.** 1.2 adds `0020` onwards, each with an upgrade test from the one before.
+- **Migrations are forward-only.** 1.2 adds `0021` onwards (`0020` is already used by supplier returns), each with an upgrade test from the one before.
 - **Nothing changes for stores without the module.** A grocery store that upgrades to 1.2 sees no new screen and no new step in billing.
 
 ---
@@ -62,7 +62,7 @@ The core of the release. Built in this order because each step needs the one bef
 
 | ID | Task | Depends on | Size |
 |---|---|---|---|
-| M25-01 | Migration `0020`: `serial_settings` (per product: tracks serials yes/no, warranty months) and the serial history table with its derived status view. Upgrade test from `0019` | R12-04 | M |
+| M25-01 | Migration `0021`: `serial_settings` (per product: tracks serials yes/no, warranty months) and the serial history table with its derived status view. Upgrade test from `0020` | R12-04 | M |
 | M25-02 | `SerialRepository` and `SerialService`: add serials, find a device by serial or IMEI, device history, status; validation (blank, duplicate, IMEI length and check digit as decided in R12-01); audit | M25-01 | M |
 | M25-03 | Switch **tracks serial numbers** on a product (and the warranty months) in the product screen, only while the module is on. A product that already has stock needs its current units entered first (see M25-05) | M25-02, M09-06 | M |
 | M25-04 | **Receiving stock:** the goods-receipt screen asks for one serial per unit of a serial product; quantity must equal the number of serials; paste a list or scan one by one; duplicates are refused with the name of the existing device | M25-02, M15-03, M15-04 | L |
