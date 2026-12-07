@@ -1,7 +1,8 @@
 # Testing StorePro
 
 How StorePro is tested: what kind of test goes where, how to run it, and what CI checks on every
-push. The release acceptance plan in the PRD (§12) builds on this.
+push. The release acceptance plan in the PRD (§12) builds on this, and
+[`docs/planning/ACCEPTANCE_1_1.md`](planning/ACCEPTANCE_1_1.md) adds the Release 1.1 cases.
 
 ## 1. Test layers
 

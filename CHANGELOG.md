@@ -103,6 +103,10 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
   with 25,000 entries and customers on their own price lists. The price of each scanned item takes
   under a millisecond. The test found two slow lookups and they are fixed: one customer's balance
   (385 ms to 4 ms) and the customer search (340 ms to 30 ms).
+- Acceptance test plan for 1.1 (`M30-15`): `docs/planning/ACCEPTANCE_1_1.md` lists the cases for supplier
+  dues, credit, returns and exchanges, pricing, reports, backup and upgrade, failures, keyboard use,
+  permissions, installation and the pilot, with how each is checked and a results log. Also a new
+  test that an exchange on a credit invoice that still owes money is refused and saves nothing.
 - Import customers from CSV (`M17-17`): **Customers → Import CSV** adds customers with their
   opening balances and credit settings, checking every row first and saving all or nothing.
 - Whole-account tests for customer credit (`M17-18`): the balance, statement, list and reports are

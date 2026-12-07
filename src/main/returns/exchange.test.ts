@@ -177,6 +177,41 @@ describe('exchange in one step (M16-13)', () => {
     expect(stock(riceId)).toBe(9000)
   })
 
+  it('refuses an exchange on a credit invoice that still owes the goods, saving nothing (M30-15)', async () => {
+    const actor = bed.actor()
+    const meena = bed.customerService.create(actor, {
+      name: 'Meena Stores',
+      phone: null,
+      email: null,
+      address: null,
+      taxRegistrationNumber: null
+    }).customerId
+    bed.creditService.setCustomerCredit(actor, {
+      customerId: meena,
+      allowCredit: true,
+      creditLimitMinor: 50_000_00
+    })
+    const owed = bed.salesService.checkout(actor, {
+      checkoutKey: 'on-credit',
+      customerId: meena,
+      lines: [{ variantId: riceId, quantityMilli: 2000, unitPriceMinor: 320_00 }],
+      payments: [{ paymentMethodId: onAccount, amountMinor: 640_00 }]
+    })
+    const refused = await rejection(() =>
+      exchange({
+        ...swap(dalId, 150_00, [{ paymentMethodId: cash, amountMinor: 170_00 }]),
+        saleId: owed.saleId,
+        returnLines: [
+          { saleItemId: owed.lines[0]!.saleItemId, quantityMilli: 1000, disposition: 'restock' }
+        ]
+      })
+    )
+    expect(refused.message).toContain('must first go back on Meena Stores’s account')
+    expect(getDb().get('SELECT count(*) AS n FROM sale_returns')).toEqual({ n: 0 })
+    expect(getDb().get('SELECT count(*) AS n FROM exchanges')).toEqual({ n: 0 })
+    expect(getDb().get('SELECT count(*) AS n FROM sales')).toEqual({ n: 2 })
+  })
+
   it('keeps the return rules: a non-returnable product is refused', async () => {
     const actor = bed.actor()
     const paneer = bed.productService.create(actor, {
