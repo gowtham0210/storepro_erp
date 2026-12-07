@@ -6,7 +6,7 @@
 **Task ID format:** `M<module>-<nn>`, with module numbers from MODULES.md. Numbers continue after the MVP tasks, so `M15-08` is the first new Suppliers & Purchases task (the MVP ended at `M15-07`). `R11-nn` is for release-wide work that belongs to no single module.
 **Size (rough estimate for one developer):** S = up to 1 day · M = 2–3 days · L = 4–5 days. Sizes are planning placeholders and should be re-estimated by the team.
 
-**Status (2026-11-11):** Phase 8 is done except the release branch (`R11-07`). Phase 9 is done except `M15-13` and `M15-14`: `M15-08` to `M15-12` and `M15-15` to `M15-19` are done; `M15-13` and `M15-14` wait for the GST answer. Phase 10 is done: `M17-04` to `M17-18`. Phase 11 has started (`M16-08` to `M16-10` done). Phase 12 is not started. The Phase 7 (MVP release readiness) tasks that are still open (M30-05, M30-10, DOC-01, PILOT-01 and the real code-signing certificate) are **on hold**, and are not part of this file. Release 1.1 is built on top of the MVP code in `main`.
+**Status (2026-11-11):** Phase 8 is done except the release branch (`R11-07`). Phase 9 is done except `M15-13` and `M15-14`: `M15-08` to `M15-12` and `M15-15` to `M15-19` are done; `M15-13` and `M15-14` wait for the GST answer. Phase 10 is done: `M17-04` to `M17-18`. Phase 11 has started (`M16-08` to `M16-11` done). Phase 12 is not started. The Phase 7 (MVP release readiness) tasks that are still open (M30-05, M30-10, DOC-01, PILOT-01 and the real code-signing certificate) are **on hold**, and are not part of this file. Release 1.1 is built on top of the MVP code in `main`.
 
 ---
 
@@ -154,11 +154,12 @@ FR-082: credit transactions and repayments are recorded as such, never treated a
 | M16-15 | Returns report: by period, product, reason code, cashier and disposition, with value refunded and goods written off; CSV export | M19-01, M22-03, M16-14 | M |
 | M16-16 | Tests: window enforced and overridden; store-credit refund moves the balance and not the till; no-invoice limit; exchange net amount and atomic save; reasons on the report | M16-13 | M |
 
-**Status (2026-12-07):** `M16-08` to `M16-10` are done.
+**Status (2026-12-07):** `M16-08` to `M16-11` are done.
 
 - **M16-08:** **Settings → Returns** (return window, 7 days to start, empty for no limit; whether a manager can approve a late return) and a **Returns** choice on each product (`products.returnable`, migration `0011`, so the price list migration for `M10-08` becomes `0012`). Channels `returns:get-policy`, `returns:set-policy`; audit action `returns.policy_updated` (`docs/returns.md` §10). Nothing is enforced yet: that is `M16-09`.
 - **M16-09:** `ReturnService.create` refuses a late return unless the request carries `acceptLate` (needs `return.create`, held by managers, so a cashier's request is approved by a manager as always), refuses it outright when the store never accepts late returns, and refuses any line of a product marked not returnable. The window is one pure function, `returnWindowStatus` (`src/shared/returns.ts`), counted in store calendar days, used by the service and the screen. `returns:find-sale` returns `window` and each line's `returnable`. The audit entry gains `lateReturn` (`docs/returns.md` §11). Two older tests that return against an invoice dated before the test clock now set no time limit.
 - **M16-10:** a return's `credit` refund may now be more than the invoice still owes: the excess is store credit on the customer's account (a negative balance). `ReturnService` requires the account refund to be at least what the invoice owes and a customer on the invoice; the return dialog adds **Store credit (on account)** as a refund method and sends one merged account refund (`docs/returns.md` §12, `docs/customers.md` §14). No new tables or permission. Not done: letting a customer who is **not** allowed credit spend store credit at the counter (the **On account** method still needs `allow_credit`); this needs a change to the sale rules and is left for a decision.
+- **M16-11:** already built as part of `M17-12` (a return on a credit sale reduces what the customer owes first, then refunds only the excess, enforced by `ReturnService` and shown in the return dialog; tests in `src/main/returns/creditReturns.test.ts`). Nothing more was needed; `M16-10` added the store credit for any excess.
 
 ### M10 · Pricing, Discount & Tax Engine (Release 1.1 scope: configurable pricing)
 
