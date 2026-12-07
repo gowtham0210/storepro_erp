@@ -87,6 +87,9 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
   sales three ways; each split adds up to the sales report, and saves as CSV.
 - Reconciliation tests for the new reports (`M19-15`): owed to us, we owe, collected, profit and
   sales-by are checked against figures worked out from the raw tables after 460 random actions.
+- Backup and restore tests for 1.1 data (`M20-08`): ledgers, price lists, offers and credit notes
+  come back exactly after a restore, and an MVP (schema 7) backup restored into 1.1 keeps every
+  balance and figure.
 - Import customers from CSV (`M17-17`): **Customers → Import CSV** adds customers with their
   opening balances and credit settings, checking every row first and saving all or nothing.
 - Whole-account tests for customer credit (`M17-18`): the balance, statement, list and reports are
