@@ -324,12 +324,16 @@ export class InventoryRepository extends Repository {
            WHEN 'sale_void' THEN vu.display_name
            WHEN 'sale_return' THEN coalesce(ru.display_name, nru.display_name)
            WHEN 'goods_receipt' THEN gu.display_name
+           WHEN 'purchase_return' THEN pru.display_name
+           WHEN 'purchase_return_void' THEN prvu.display_name
          END AS actor_name,
          CASE l.movement_type
            WHEN 'adjustment' THEN a.notes
            WHEN 'sale_void' THEN sv.reason
            WHEN 'sale_return' THEN coalesce(sr.reason, nr.reason)
            WHEN 'goods_receipt' THEN gr.supplier_invoice_number
+           WHEN 'purchase_return' THEN prn.reason
+           WHEN 'purchase_return_void' THEN prr.reason
          END AS notes
        FROM ledger l
        LEFT JOIN stock_adjustment_items sai
@@ -354,6 +358,16 @@ export class InventoryRepository extends Repository {
          ON l.source_table = 'goods_receipt_item' AND gri.goods_receipt_item_id = l.source_id
        LEFT JOIN goods_receipts gr ON gr.goods_receipt_id = gri.goods_receipt_id
        LEFT JOIN users gu ON gu.user_id = gr.posted_by_user_id
+       LEFT JOIN supplier_credit_note_items sci
+         ON l.source_table = 'supplier_credit_note_item'
+        AND sci.supplier_credit_note_item_id = l.source_id
+       LEFT JOIN supplier_credit_notes prn
+         ON prn.supplier_credit_note_id = sci.supplier_credit_note_id
+       LEFT JOIN users pru ON pru.user_id = prn.recorded_by_user_id
+       LEFT JOIN supplier_ledger_entries prr
+         ON l.movement_type = 'purchase_return_void'
+        AND prr.reverses_supplier_credit_note_id = prn.supplier_credit_note_id
+       LEFT JOIN users prvu ON prvu.user_id = prr.recorded_by_user_id
        ${typeFilter}
        ORDER BY l.seq DESC
        LIMIT ? OFFSET ?`,

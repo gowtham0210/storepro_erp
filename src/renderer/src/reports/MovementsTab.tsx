@@ -28,6 +28,8 @@ const LABELS: Record<MovementType, string> = {
   sale_void: 'Sale voided',
   sale_return: 'Customer return',
   goods_receipt: 'Goods received',
+  purchase_return: 'Returned to supplier',
+  purchase_return_void: 'Supplier return reversed',
   adjustment: 'Adjustment'
 }
 

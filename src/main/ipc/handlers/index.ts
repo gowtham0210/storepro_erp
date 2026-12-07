@@ -45,6 +45,7 @@ import { createModuleHandlers } from './modules'
 import { createPricingHandlers } from './pricing'
 import { createPrintingHandlers } from './printing'
 import type { SupplierAccountService } from '../../purchasing/supplierAccountService'
+import type { SupplierReturnService } from '../../purchasing/supplierReturnService'
 import { createPurchasingHandlers } from './purchasing'
 import { createReportHandlers } from './reports'
 import { createExchangeHandlers } from './exchanges'
@@ -77,6 +78,7 @@ export interface HandlerDeps extends AppHandlerDeps {
   suppliers: SupplierService
   purchases: PurchaseService
   supplierAccounts: SupplierAccountService
+  supplierReturns: SupplierReturnService
   expenses: ExpenseService
   customers: CustomerService
   credit: CreditService
@@ -107,7 +109,12 @@ export function createHandlers(deps: HandlerDeps): HandlerMap {
     ...createInventoryHandlers(deps.inventory),
     ...createSalesHandlers(deps.payments, deps.sales),
     ...createPrintingHandlers(deps.printing),
-    ...createPurchasingHandlers(deps.suppliers, deps.purchases, deps.supplierAccounts),
+    ...createPurchasingHandlers(
+      deps.suppliers,
+      deps.purchases,
+      deps.supplierAccounts,
+      deps.supplierReturns
+    ),
     ...createExpenseHandlers(deps.expenses),
     ...createCustomerHandlers(deps.customers),
     ...createCreditHandlers(deps.credit),

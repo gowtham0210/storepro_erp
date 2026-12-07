@@ -27,6 +27,8 @@ export const MOVEMENT_TYPES = [
   'sale_void',
   'sale_return',
   'goods_receipt',
+  'purchase_return',
+  'purchase_return_void',
   'adjustment'
 ] as const
 

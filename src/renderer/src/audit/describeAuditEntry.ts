@@ -409,6 +409,26 @@ export function describeAuditEntry(entry: AuditLogEntry): string {
       return `${text(d['paymentNumber'])} · ${text(d['supplier'])} · ${text(d['amount'])} by ${text(d['method'])} on ${text(d['paidOn'])} — ${text(d['reason'])}`
     case 'supplier.voucher_printed':
       return `${text(d['paymentNumber'])} · ${text(d['supplier'])} · ${text(d['amount'])}${d['reversed'] ? ' (reversed)' : ''}`
+    case 'supplier.return_recorded': {
+      const items = Array.isArray(d['items'])
+        ? (d['items'] as { item?: unknown; quantity?: unknown }[])
+            .map((i) => `${text(i.quantity)} ${text(i.item)}`)
+            .join(', ')
+        : ''
+      return `${text(d['number'])} · ${text(d['supplier'])} · ${text(d['amount'])}${items ? ` · ${items}` : ''} — ${text(d['reason'])}`
+    }
+    case 'supplier.credit_note_recorded':
+      return `${text(d['number'])} · ${text(d['supplier'])} · ${text(d['amount'])}${d['supplierReference'] ? ` (${text(d['supplierReference'])})` : ''} — ${text(d['reason'])}`
+    case 'supplier.credit_note_allocated': {
+      const bills = Array.isArray(d['bills'])
+        ? (d['bills'] as { receipt?: unknown; amount?: unknown }[])
+            .map((b) => `${text(b.receipt)} ${text(b.amount)}`)
+            .join(', ')
+        : ''
+      return `${text(d['number'])} · ${text(d['supplier'])} · ${bills ? `against ${bills}` : 'kept as credit'}`
+    }
+    case 'supplier.credit_note_reversed':
+      return `${text(d['number'])} · ${text(d['supplier'])} · ${text(d['amount'])}${d['kind'] === 'return' ? ' (goods back in stock)' : ''} — ${text(d['reason'])}`
     case 'supplier.updated':
       return `${text(d['name'] ?? subject)}: ${changes(d['changes'], SUPPLIER_FIELDS)}`
     case 'purchase_order.created':

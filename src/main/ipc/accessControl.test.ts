@@ -202,6 +202,32 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
   'suppliers:list-bills': [{ supplierId: 1 }],
   'suppliers:set-payment-allocations': [{ supplierPaymentId: 1, allocations: [] }],
   'suppliers:reverse-payment': [{ supplierPaymentId: 1, reason: 'Entered twice' }],
+  'suppliers:list-returnable': [{ supplierId: 1 }],
+  'suppliers:record-return': [
+    {
+      requestKey: 'return-1',
+      supplierId: 1,
+      returnedOn: '2026-10-01',
+      reason: 'Damaged in transit',
+      note: null,
+      supplierReference: null,
+      items: [{ goodsReceiptItemId: 1, quantityMilli: 1000 }]
+    }
+  ],
+  'suppliers:record-credit-note': [
+    {
+      requestKey: 'note-1',
+      supplierId: 1,
+      issuedOn: '2026-10-01',
+      supplierReference: null,
+      reason: 'Rate difference',
+      lines: [{ description: 'Rate difference on bill', amountMinor: 5_000 }]
+    }
+  ],
+  'suppliers:list-credit-notes': [{ supplierId: 1 }],
+  'suppliers:get-credit-note': [{ supplierCreditNoteId: 1 }],
+  'suppliers:set-credit-note-allocations': [{ supplierCreditNoteId: 1, allocations: [] }],
+  'suppliers:reverse-credit-note': [{ supplierCreditNoteId: 1, reason: 'Entered twice' }],
   'suppliers:get-statement': [{ supplierId: 1 }],
   'suppliers:print-payment-voucher': [{ supplierPaymentId: 1 }],
   'suppliers:print-statement': [{ supplierId: 1 }],

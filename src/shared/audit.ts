@@ -155,6 +155,13 @@ export const AUDIT_CATEGORIES = [
       { code: 'supplier.payment_allocated', label: 'Set a supplier payment against bills' },
       { code: 'supplier.payment_reversed', label: 'Reversed a supplier payment' },
       { code: 'supplier.voucher_printed', label: 'Printed a supplier payment voucher' },
+      { code: 'supplier.return_recorded', label: 'Sent goods back to a supplier' },
+      { code: 'supplier.credit_note_recorded', label: 'Recorded a supplier credit note' },
+      { code: 'supplier.credit_note_allocated', label: 'Set a supplier credit note against bills' },
+      {
+        code: 'supplier.credit_note_reversed',
+        label: 'Reversed a supplier return or credit note'
+      },
       { code: 'purchase_order.created', label: 'Started a purchase order' },
       { code: 'purchase_order.updated', label: 'Changed a draft purchase order' },
       { code: 'purchase_order.confirmed', label: 'Confirmed a purchase order' },

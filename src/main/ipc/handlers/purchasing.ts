@@ -20,11 +20,19 @@ import {
   supplierPaymentListFilterSchema,
   supplierPaymentReversalSchema,
   supplierPaymentSchema,
+  supplierCreditNoteAllocationSchema,
+  supplierCreditNoteIdSchema,
+  supplierCreditNoteListFilterSchema,
+  supplierCreditNoteReversalSchema,
+  supplierCreditNoteSchema,
+  supplierReturnableFilterSchema,
+  supplierReturnSchema,
   supplierStatementSchema,
   supplierUpdateSchema
 } from '@shared/schemas/purchasing'
 import type { PurchaseService } from '../../purchasing/purchaseService'
 import type { SupplierAccountService } from '../../purchasing/supplierAccountService'
+import type { SupplierReturnService } from '../../purchasing/supplierReturnService'
 import type { SupplierService } from '../../purchasing/supplierService'
 import type { HandlerDefinition } from '../serviceHost'
 
@@ -42,6 +50,13 @@ type Channel =
   | 'suppliers:list-bills'
   | 'suppliers:set-payment-allocations'
   | 'suppliers:reverse-payment'
+  | 'suppliers:list-returnable'
+  | 'suppliers:record-return'
+  | 'suppliers:record-credit-note'
+  | 'suppliers:list-credit-notes'
+  | 'suppliers:get-credit-note'
+  | 'suppliers:set-credit-note-allocations'
+  | 'suppliers:reverse-credit-note'
   | 'suppliers:get-statement'
   | 'suppliers:print-payment-voucher'
   | 'suppliers:print-statement'
@@ -62,7 +77,8 @@ type Channel =
 export function createPurchasingHandlers(
   suppliers: SupplierService,
   purchases: PurchaseService,
-  supplierAccounts: SupplierAccountService
+  supplierAccounts: SupplierAccountService,
+  supplierReturns: SupplierReturnService
 ): { [C in Channel]: HandlerDefinition<C> } {
   return {
     'suppliers:list': {
@@ -130,6 +146,42 @@ export function createPurchasingHandlers(
       overridable: true,
       input: supplierPaymentReversalSchema,
       handle: (input, { actor }) => supplierAccounts.reversePayment(actor, input)
+    },
+    'suppliers:list-returnable': {
+      access: 'supplier.view',
+      input: supplierReturnableFilterSchema,
+      handle: (input, { actor }) => supplierReturns.listReturnable(actor, input)
+    },
+    'suppliers:record-return': {
+      access: 'purchase.return',
+      input: supplierReturnSchema,
+      handle: (input, { actor }) => supplierReturns.recordReturn(actor, input)
+    },
+    'suppliers:record-credit-note': {
+      access: 'purchase.return',
+      input: supplierCreditNoteSchema,
+      handle: (input, { actor }) => supplierReturns.recordCreditNote(actor, input)
+    },
+    'suppliers:list-credit-notes': {
+      access: 'supplier.view',
+      input: supplierCreditNoteListFilterSchema,
+      handle: (input, { actor }) => supplierReturns.listNotes(actor, input)
+    },
+    'suppliers:get-credit-note': {
+      access: 'supplier.view',
+      input: supplierCreditNoteIdSchema,
+      handle: (input, { actor }) => supplierReturns.getNote(actor, input)
+    },
+    'suppliers:set-credit-note-allocations': {
+      access: 'purchase.return',
+      input: supplierCreditNoteAllocationSchema,
+      handle: (input, { actor }) => supplierReturns.setAllocations(actor, input)
+    },
+    'suppliers:reverse-credit-note': {
+      access: 'purchase.return',
+      overridable: true,
+      input: supplierCreditNoteReversalSchema,
+      handle: (input, { actor }) => supplierReturns.reverse(actor, input)
     },
     'suppliers:get-statement': {
       access: 'supplier.view',

@@ -471,7 +471,14 @@ export interface StockListPage {
   outOfStockCount: number
 }
 
-export type MovementType = 'sale' | 'sale_void' | 'sale_return' | 'goods_receipt' | 'adjustment'
+export type MovementType =
+  | 'sale'
+  | 'sale_void'
+  | 'sale_return'
+  | 'goods_receipt'
+  | 'purchase_return'
+  | 'purchase_return_void'
+  | 'adjustment'
 
 export interface MovementListFilter {
   variantId: number
@@ -1070,6 +1077,139 @@ export interface SupplierPaymentListFilter {
 export interface SupplierPaymentListPage {
   items: SupplierPayment[]
   total: number
+}
+
+// ---- Goods sent back to a supplier, and supplier credit notes (M15-13, M15-14) -------------------
+// No tax is worked out. GST on supplier returns is handled outside StorePro for now.
+
+/** A line of a posted bill that goods can still go back from. */
+export interface SupplierReturnableLine {
+  goodsReceiptItemId: number
+  goodsReceiptId: number
+  receiptNumber: string
+  supplierInvoiceNumber: string | null
+  variantId: number
+  name: string
+  sku: string
+  unitCode: string
+  allowsFraction: boolean
+  unitCostMinor: number
+  receivedMilli: number
+  /** Sent back already, not counting returns that were reversed. */
+  returnedMilli: number
+  /** On the shelf now; null when the item's stock is not tracked. */
+  onHandMilli: number | null
+  /** The most that can go back now: what is left of the bill line, and no more than is on the shelf. */
+  returnableMilli: number
+}
+
+export interface SupplierReturnableFilter {
+  supplierId: number
+  /** Only the lines of this bill. */
+  goodsReceiptId?: number | undefined
+}
+
+/** M15-13: goods going back to the supplier. Stock goes down and the balance goes down. */
+export interface SupplierReturnInput {
+  /** From the screen, once per form: a repeated save returns the return already recorded. */
+  requestKey: string
+  supplierId: number
+  /** The business date the goods left. */
+  returnedOn: string
+  /** Why they are going back. Required. */
+  reason: string
+  note: string | null
+  /** The number on the supplier's own credit note, if they have already sent one. */
+  supplierReference: string | null
+  items: { goodsReceiptItemId: number; quantityMilli: number }[]
+  /** Set the value against the bills the goods came from. Default: yes. */
+  settleAgainstBills?: boolean | undefined
+}
+
+/** M15-14: a credit from the supplier with no goods going back (a rate difference, a discount). */
+export interface SupplierCreditNoteInput {
+  requestKey: string
+  supplierId: number
+  issuedOn: string
+  /** The number on the supplier's own credit note. */
+  supplierReference: string | null
+  reason: string
+  lines: { description: string; amountMinor: number }[]
+}
+
+export type SupplierCreditNoteKind = 'return' | 'credit_note'
+
+export interface SupplierCreditNote {
+  supplierCreditNoteId: number
+  /** PRT for a return, SCN for a credit note. */
+  creditNoteNumber: string
+  kind: SupplierCreditNoteKind
+  supplierId: number
+  supplierName: string
+  issuedOn: string
+  issuedAt: number
+  supplierReference: string | null
+  reason: string | null
+  totalMinor: number
+  /** Set against bills so far. */
+  allocatedMinor: number
+  /** Not yet set against a bill: credit the store can use on a later bill. Zero once reversed. */
+  availableMinor: number
+  reversed: boolean
+  recordedAt: number
+  recordedByName: string
+}
+
+export interface SupplierCreditNoteLine {
+  lineNumber: number
+  /** The item's name for goods sent back, or the text of an amount line. */
+  description: string
+  quantityMilli: number | null
+  unitCode: string | null
+  unitCostMinor: number | null
+  /** The bill the goods came from. */
+  receiptNumber: string | null
+  amountMinor: number
+}
+
+export type SupplierCreditNoteAllocation = SupplierPaymentAllocation
+
+export type SupplierCreditNoteReversal = SupplierPaymentReversal
+
+export interface SupplierCreditNoteDetail extends SupplierCreditNote {
+  lines: SupplierCreditNoteLine[]
+  allocations: SupplierCreditNoteAllocation[]
+  reversal: SupplierCreditNoteReversal | null
+}
+
+export interface SupplierCreditNoteResult {
+  creditNote: SupplierCreditNoteDetail
+  /** What the store owes the supplier after this note; negative if the supplier owes the store. */
+  balanceMinor: number
+}
+
+export interface SupplierCreditNoteListFilter {
+  supplierId: number
+  offset?: number | undefined
+  limit?: number | undefined
+}
+
+export interface SupplierCreditNoteListPage {
+  items: SupplierCreditNote[]
+  total: number
+}
+
+/** Replaces the bills a note is set against. [] leaves all of it as credit for later. */
+export interface SupplierCreditNoteAllocationUpdate {
+  supplierCreditNoteId: number
+  allocations: SupplierPaymentAllocationInput[]
+}
+
+/** Undo a note entered by mistake. Goods that went back come back into stock. */
+export interface SupplierCreditNoteReversalInput {
+  supplierCreditNoteId: number
+  reason: string
+  overrideId?: string | undefined
 }
 
 /** M15-16: what a line on the supplier statement is. */
@@ -2985,6 +3125,28 @@ export interface IpcContract {
     input: SupplierPaymentReversalInput
     output: SupplierPaymentResult
   }
+  'suppliers:list-returnable': { input: SupplierReturnableFilter; output: SupplierReturnableLine[] }
+  'suppliers:record-return': { input: SupplierReturnInput; output: SupplierCreditNoteResult }
+  'suppliers:record-credit-note': {
+    input: SupplierCreditNoteInput
+    output: SupplierCreditNoteResult
+  }
+  'suppliers:list-credit-notes': {
+    input: SupplierCreditNoteListFilter
+    output: SupplierCreditNoteListPage
+  }
+  'suppliers:get-credit-note': {
+    input: { supplierCreditNoteId: number }
+    output: SupplierCreditNoteDetail
+  }
+  'suppliers:set-credit-note-allocations': {
+    input: SupplierCreditNoteAllocationUpdate
+    output: SupplierCreditNoteDetail
+  }
+  'suppliers:reverse-credit-note': {
+    input: SupplierCreditNoteReversalInput
+    output: SupplierCreditNoteResult
+  }
   'suppliers:get-statement': { input: SupplierStatementInput; output: SupplierStatement }
   'suppliers:print-payment-voucher': {
     input: { supplierPaymentId: number }
@@ -3277,6 +3439,13 @@ const channelRegistry: Record<IpcChannel, true> = {
   'suppliers:list-bills': true,
   'suppliers:set-payment-allocations': true,
   'suppliers:reverse-payment': true,
+  'suppliers:list-returnable': true,
+  'suppliers:record-return': true,
+  'suppliers:record-credit-note': true,
+  'suppliers:list-credit-notes': true,
+  'suppliers:get-credit-note': true,
+  'suppliers:set-credit-note-allocations': true,
+  'suppliers:reverse-credit-note': true,
   'suppliers:get-statement': true,
   'suppliers:print-payment-voucher': true,
   'suppliers:print-statement': true,

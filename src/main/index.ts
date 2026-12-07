@@ -63,6 +63,8 @@ import { PurchaseService } from './purchasing/purchaseService'
 import { SupplierRepository } from './purchasing/supplierRepository'
 import { SupplierAccountService } from './purchasing/supplierAccountService'
 import { SupplierLedgerRepository } from './purchasing/supplierLedgerRepository'
+import { SupplierReturnRepository } from './purchasing/supplierReturnRepository'
+import { SupplierReturnService } from './purchasing/supplierReturnService'
 import { SupplierService } from './purchasing/supplierService'
 import { PaymentRepository } from './payments/paymentRepository'
 import { PaymentService } from './payments/paymentService'
@@ -286,6 +288,7 @@ function createServices(
   suppliers: SupplierService
   purchases: PurchaseService
   supplierAccounts: SupplierAccountService
+  supplierReturns: SupplierReturnService
   expenses: ExpenseService
   customers: CustomerService
   credit: CreditService
@@ -430,6 +433,15 @@ function createServices(
     clock,
     printing
   })
+  const supplierReturns = new SupplierReturnService({
+    db,
+    suppliers: supplierRepository,
+    ledger: new SupplierLedgerRepository(db, clock),
+    returns: new SupplierReturnRepository(db, clock),
+    store: storeRepository,
+    audit,
+    clock
+  })
   const expenses = new ExpenseService({
     db,
     expenses: new ExpenseRepository(db, clock),
@@ -551,6 +563,7 @@ function createServices(
     suppliers,
     purchases,
     supplierAccounts,
+    supplierReturns,
     expenses,
     customers,
     credit,

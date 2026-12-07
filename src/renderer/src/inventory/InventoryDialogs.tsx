@@ -48,6 +48,8 @@ const MOVEMENT_LABELS: Record<MovementType, string> = {
   sale_void: 'Sale voided',
   sale_return: 'Customer return',
   goods_receipt: 'Goods received',
+  purchase_return: 'Returned to supplier',
+  purchase_return_void: 'Supplier return reversed',
   adjustment: 'Adjustment'
 }
 
@@ -732,6 +734,8 @@ export function MovementHistoryDialog({
                     { value: 'sale_void', label: 'Voided sales' },
                     { value: 'sale_return', label: 'Customer returns' },
                     { value: 'goods_receipt', label: 'Goods received' },
+                    { value: 'purchase_return', label: 'Returned to suppliers' },
+                    { value: 'purchase_return_void', label: 'Supplier returns reversed' },
                     { value: 'adjustment', label: 'Stock adjustments' }
                   ]}
                 />

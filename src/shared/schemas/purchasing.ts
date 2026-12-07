@@ -327,3 +327,100 @@ export const costHistorySchema = z.object({
   variantId: id,
   limit: z.number().int().min(1).max(200).optional()
 })
+
+// ---- Goods sent back to a supplier, and supplier credit notes (M15-13, M15-14) -------------------
+
+const requestKey = z
+  .string()
+  .trim()
+  .min(1, 'A request key is required')
+  .max(120, 'Request key is too long')
+
+const businessDate = z
+  .string()
+  .trim()
+  .refine((value) => isBusinessDate(value), 'Enter a real date')
+
+export const supplierReturnableFilterSchema = z.object({
+  supplierId: id,
+  goodsReceiptId: id.optional()
+})
+
+/** M15-13. The quantity rules that need the database are checked again when it is saved. */
+export const supplierReturnSchema = z
+  .object({
+    requestKey,
+    supplierId: id,
+    returnedOn: businessDate,
+    reason: requiredText('a reason', 200),
+    note: optionalText('a note', 200),
+    supplierReference: optionalText('the supplier’s credit note number', 60),
+    items: z
+      .array(
+        z.object({
+          goodsReceiptItemId: id,
+          quantityMilli: z
+            .number()
+            .int('Quantity must be in whole thousandths')
+            .min(1, 'Enter a quantity above zero')
+            .max(MAX_QUANTITY_MILLI, 'Quantity is too large')
+        })
+      )
+      .min(1, 'Choose at least one item to send back')
+      .max(200, 'At most 200 items can go back at once'),
+    settleAgainstBills: z.boolean().optional()
+  })
+  .superRefine((value, ctx) => {
+    const seen = new Set<number>()
+    value.items.forEach((item, index) => {
+      if (seen.has(item.goodsReceiptItemId)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['items', index, 'goodsReceiptItemId'],
+          message: 'This item is listed twice'
+        })
+      }
+      seen.add(item.goodsReceiptItemId)
+    })
+  })
+
+/** M15-14: a credit with no goods going back. */
+export const supplierCreditNoteSchema = z.object({
+  requestKey,
+  supplierId: id,
+  issuedOn: businessDate,
+  supplierReference: optionalText('the supplier’s credit note number', 60),
+  reason: requiredText('a reason', 200),
+  lines: z
+    .array(
+      z.object({
+        description: requiredText('a description', 120),
+        amountMinor: z
+          .number()
+          .int('Amount must be in whole minor units')
+          .min(1, 'Enter an amount above zero')
+          .max(MAX_BALANCE_MINOR, 'Amount is too large')
+      })
+    )
+    .min(1, 'Add at least one line')
+    .max(20, 'At most 20 lines')
+})
+
+export const supplierCreditNoteIdSchema = z.object({ supplierCreditNoteId: id })
+
+export const supplierCreditNoteListFilterSchema = z.object({
+  supplierId: id,
+  offset: z.number().int().min(0).optional(),
+  limit: z.number().int().min(1).max(200).optional()
+})
+
+export const supplierCreditNoteAllocationSchema = z.object({
+  supplierCreditNoteId: id,
+  allocations: allocationList
+})
+
+export const supplierCreditNoteReversalSchema = z.object({
+  supplierCreditNoteId: id,
+  reason: requiredText('a reason', 200),
+  overrideId
+})
