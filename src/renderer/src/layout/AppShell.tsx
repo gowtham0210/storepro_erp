@@ -105,7 +105,10 @@ export function AppShell(): React.JSX.Element {
   useShortcut('Ctrl+0', () => changeScale(0), { description: 'Reset text size' })
 
   return (
-    <div className="flex h-screen flex-col">
+    // `relative overflow-hidden`: hidden helper text (sr-only) is absolutely placed, and without
+    // this it is measured against the whole page, which adds a second, page-level scrollbar.
+    // Only the main area below should scroll.
+    <div className="relative flex h-screen flex-col overflow-hidden">
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-surface focus:px-4 focus:py-2 focus:shadow-lg"
