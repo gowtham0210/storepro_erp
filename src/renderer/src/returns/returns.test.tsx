@@ -83,7 +83,9 @@ function detailOf(input: ReturnInput): ReturnDetail {
       quantityMilli: line.quantityMilli,
       unitPriceMinor: 32_000,
       creditMinor: 32_000,
-      taxMinor: 0
+      taxMinor: 0,
+      returnReasonCode: line.returnReasonCode ?? null,
+      returnReasonName: null
     })),
     creditMinor: refunded,
     taxMinor: 0,
@@ -123,6 +125,15 @@ function serveInvoice(invoice: ReturnableSale = INVOICE): void {
     invoiceNumber.toUpperCase() === invoice.invoiceNumber ? invoice : null
   )
   fakeBackend.on('returns:list', () => ({ items: [], total: 0 }))
+}
+
+/** M16-14: every line being returned needs a reason; choose “Damaged” for all of them. */
+async function giveReasons(user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement) {
+  for (const select of within(dialog).queryAllByRole('combobox', {
+    name: /^Why .* is coming back$/
+  })) {
+    await user.selectOptions(select, 'damaged')
+  }
 }
 
 async function openNewReturn(user: ReturnType<typeof userEvent.setup>) {
@@ -175,6 +186,7 @@ describe('Returns (M16)', () => {
     expect(within(dialog).getByLabelText('Refund amount 1')).toHaveProperty('value', '320.00')
 
     await user.type(within(dialog).getByLabelText(/Reason/), 'Torn bag')
+    await giveReasons(user, dialog)
     await user.click(within(dialog).getByRole('button', { name: 'Record return and refund' }))
 
     await waitFor(() =>
@@ -182,7 +194,14 @@ describe('Returns (M16)', () => {
         {
           saleId: 101,
           reason: 'Torn bag',
-          lines: [{ saleItemId: 1, quantityMilli: 1000, disposition: 'restock' }],
+          lines: [
+            {
+              saleItemId: 1,
+              quantityMilli: 1000,
+              disposition: 'restock',
+              returnReasonCode: 'damaged'
+            }
+          ],
           refunds: [{ paymentMethodId: 1, amountMinor: 32_000, reference: null }]
         }
       ])
@@ -207,6 +226,7 @@ describe('Returns (M16)', () => {
       '₹200.00 goes back on Meena Sundar’s account, which still owes it on this invoice. The rest is paid back below.'
     )
     expect(within(dialog).getByLabelText('Refund amount 1')).toHaveProperty('value', '120.00')
+    await giveReasons(user, dialog)
     await user.click(within(dialog).getByRole('button', { name: 'Record return and refund' }))
     await waitFor(() =>
       expect(fakeBackend.callsTo('returns:create')).toEqual([
@@ -250,6 +270,7 @@ describe('Returns (M16)', () => {
     await user.clear(second)
     await user.type(second, '100')
     expect(await within(dialog).findByText('The refund adds up.')).toBeTruthy()
+    await giveReasons(user, dialog)
     await user.click(within(dialog).getByRole('button', { name: 'Record return and refund' }))
     await waitFor(() =>
       expect(fakeBackend.callsTo('returns:create')).toEqual([
@@ -299,14 +320,25 @@ describe('Returns (M16)', () => {
     expect(
       within(dialog).getByLabelText('What happens to Ponni Rice 5 kg (another row)')
     ).toHaveProperty('value', 'write_off')
+    await giveReasons(user, dialog)
     await user.click(within(dialog).getByRole('button', { name: 'Record return and refund' }))
 
     await waitFor(() =>
       expect(fakeBackend.callsTo('returns:create')).toEqual([
         expect.objectContaining({
           lines: [
-            { saleItemId: 1, quantityMilli: 1000, disposition: 'restock' },
-            { saleItemId: 1, quantityMilli: 1000, disposition: 'write_off' }
+            {
+              saleItemId: 1,
+              quantityMilli: 1000,
+              disposition: 'restock',
+              returnReasonCode: 'damaged'
+            },
+            {
+              saleItemId: 1,
+              quantityMilli: 1000,
+              disposition: 'write_off',
+              returnReasonCode: 'damaged'
+            }
           ],
           refunds: [{ paymentMethodId: 1, amountMinor: 64_000, reference: null }]
         })
@@ -348,6 +380,7 @@ describe('Returns (M16)', () => {
     await user.clear(within(dialog).getByLabelText('Refund amount 1'))
     await user.type(within(dialog).getByLabelText('Refund amount 1'), '100')
     expect(await within(dialog).findByText(/still to refund/)).toBeTruthy()
+    await giveReasons(user, dialog)
     await user.click(within(dialog).getByRole('button', { name: 'Record return and refund' }))
     expect(await within(dialog).findAllByText(/is still to be refunded/)).not.toHaveLength(0)
     expect(fakeBackend.callsTo('returns:create')).toHaveLength(0)
@@ -370,6 +403,7 @@ describe('Returns (M16)', () => {
     await user.selectOptions(within(dialog).getByLabelText('Refund method 2'), '2')
     expect(within(dialog).getByLabelText('Refund amount 2')).toHaveProperty('value', '120.00')
     await user.type(within(dialog).getByLabelText('UPI reference (optional)'), 'UTR-5521')
+    await giveReasons(user, dialog)
     await user.click(within(dialog).getByRole('button', { name: 'Record return and refund' }))
 
     await waitFor(() =>
@@ -416,6 +450,7 @@ describe('Returns (M16)', () => {
     await within(dialog).findByText('Ponni Rice 5 kg')
     await user.type(within(dialog).getByLabelText('Quantity of Ponni Rice 5 kg to return'), '1')
     await within(dialog).findByText('The refund adds up.')
+    await giveReasons(user, dialog)
     await user.click(within(dialog).getByRole('button', { name: 'Record return and refund' }))
 
     const approval = await screen.findByRole('dialog', { name: 'Manager approval needed' })
@@ -475,6 +510,7 @@ describe('Returns (M16)', () => {
     await within(dialog).findByText('Ponni Rice 5 kg')
     await user.type(within(dialog).getByLabelText('Quantity of Ponni Rice 5 kg to return'), '1')
     await within(dialog).findByText('The refund adds up.')
+    await giveReasons(user, dialog)
     await user.click(within(dialog).getByRole('button', { name: 'Record return and refund' }))
 
     const done = await screen.findByRole('dialog', { name: 'Return CN000001' })
@@ -517,6 +553,7 @@ describe('Returns (M16)', () => {
     await within(dialog).findByText('Ponni Rice 5 kg')
     await user.type(within(dialog).getByLabelText('Quantity of Ponni Rice 5 kg to return'), '1')
     await within(dialog).findByText('The refund adds up.')
+    await giveReasons(user, dialog)
     await user.click(within(dialog).getByRole('button', { name: 'Record return and refund' }))
     const done = await screen.findByRole('dialog', { name: 'Return CN000001' })
     await user.click(within(done).getByRole('button', { name: 'Print receipt' }))
@@ -700,6 +737,7 @@ describe('Return policy on the return screen (M16-09)', () => {
     expect((await axe.run(dialog)).violations).toEqual([])
 
     await user.type(within(dialog).getByLabelText('Quantity of Ponni Rice 5 kg to return'), '1')
+    await giveReasons(user, dialog)
     await user.click(within(dialog).getByRole('button', { name: 'Record return and refund' }))
     expect(
       await within(dialog).findByText(/Tick “Accept this return after the return window”/)
@@ -707,6 +745,7 @@ describe('Return policy on the return screen (M16-09)', () => {
     expect(fakeBackend.callsTo('returns:create')).toHaveLength(0)
 
     await user.click(within(dialog).getByLabelText('Accept this return after the return window'))
+    await giveReasons(user, dialog)
     await user.click(within(dialog).getByRole('button', { name: 'Record return and refund' }))
     await waitFor(() =>
       expect(fakeBackend.callsTo('returns:create')).toEqual([
@@ -786,7 +825,9 @@ describe('Returns without an invoice (M16-12)', () => {
         quantityMilli: 1000,
         catalogueUnitPriceMinor: 32_000,
         creditMinor: 30_000,
-        priceEntered: true
+        priceEntered: true,
+        returnReasonCode: null,
+        returnReasonName: null
       }
     ],
     refundDueMinor: 30_000,
@@ -851,6 +892,7 @@ describe('Returns without an invoice (M16-12)', () => {
     ).toBeTruthy()
 
     // The reason is needed.
+    await giveReasons(user, dialog)
     await user.click(within(dialog).getByRole('button', { name: 'Record return and refund' }))
     expect(await within(dialog).findByText('Enter the reason')).toBeTruthy()
     expect(fakeBackend.callsTo('returns:create-no-invoice')).toHaveLength(0)
@@ -860,6 +902,7 @@ describe('Returns without an invoice (M16-12)', () => {
     await user.type(credit, '300')
     expect(within(dialog).getByText('Catalogue price would be ₹320.00')).toBeTruthy()
     await user.type(within(dialog).getByLabelText(/Reason/), 'Lost the bill')
+    await giveReasons(user, dialog)
     await user.click(within(dialog).getByRole('button', { name: 'Record return and refund' }))
 
     await waitFor(() =>
@@ -868,7 +911,13 @@ describe('Returns without an invoice (M16-12)', () => {
           customerId: null,
           reason: 'Lost the bill',
           lines: [
-            { variantId: 10, quantityMilli: 1000, disposition: 'restock', creditMinor: 30_000 }
+            {
+              variantId: 10,
+              quantityMilli: 1000,
+              disposition: 'restock',
+              returnReasonCode: 'damaged',
+              creditMinor: 30_000
+            }
           ],
           refunds: [{ paymentMethodId: 1, amountMinor: 30_000 }]
         }
@@ -889,6 +938,7 @@ describe('Returns without an invoice (M16-12)', () => {
     await user.click(await within(dialog).findByRole('button', { name: /Ponni Rice 5 kg/ }))
     await user.type(within(dialog).getByLabelText(/Reason/), 'Lost the bill')
     expect(await within(dialog).findByText(/Over the ₹100.00 limit/)).toBeTruthy()
+    await giveReasons(user, dialog)
     await user.click(within(dialog).getByRole('button', { name: 'Record return and refund' }))
     expect(fakeBackend.callsTo('returns:create-no-invoice')).toHaveLength(0)
   })
@@ -989,6 +1039,7 @@ describe('Exchange in one step (M16-13)', () => {
     // Goods ₹320.00 back, ₹150.00 new: ₹170.00 is refunded.
     expect(await within(dialog).findByText(/Refund to the customer/)).toBeTruthy()
     expect(within(dialog).getAllByText('₹170.00').length).toBeGreaterThan(0)
+    await giveReasons(user, dialog)
     await user.click(within(dialog).getByRole('button', { name: 'Record exchange' }))
 
     await waitFor(() => expect(fakeBackend.callsTo('exchanges:create')).toHaveLength(1))
@@ -1053,5 +1104,83 @@ describe('Exchange in one step (M16-13)', () => {
     await user.click(await within(list).findByText('CN000001'))
     const detail = await screen.findByRole('dialog', { name: 'Return CN000001' })
     expect(await within(detail).findByText('INV000002')).toBeTruthy()
+  })
+})
+
+describe('Return reasons (M16-14)', () => {
+  it('asks why each returned item is coming back before it can be recorded', async () => {
+    const user = userEvent.setup()
+    serveInvoice()
+    renderApp('/sales')
+    const dialog = await openNewReturn(user)
+    await findInvoice(user, dialog)
+    await within(dialog).findByText('Ponni Rice 5 kg')
+    await user.type(within(dialog).getByLabelText('Quantity of Ponni Rice 5 kg to return'), '1')
+    await within(dialog).findByText('The refund adds up.')
+    await user.click(within(dialog).getByRole('button', { name: 'Record return and refund' }))
+    expect(await within(dialog).findByText('Choose why each item is coming back.')).toBeTruthy()
+    expect(within(dialog).getByText('Choose why it is coming back')).toBeTruthy()
+    expect(fakeBackend.callsTo('returns:create')).toHaveLength(0)
+  })
+
+  it('shows the reasons in Settings and adds, renames and archives them', async () => {
+    const user = userEvent.setup()
+    fakeBackend.on('returns:create-reason', ({ name }) => ({
+      returnReasonCode: 'wrong_colour',
+      name,
+      sortOrder: 6,
+      active: true,
+      inUse: false
+    }))
+    fakeBackend.on('returns:update-reason', (input) => ({
+      returnReasonCode: input.returnReasonCode,
+      name: input.name,
+      sortOrder: 1,
+      active: true,
+      inUse: false
+    }))
+    fakeBackend.on('returns:set-reason-active', (input) => ({
+      returnReasonCode: input.returnReasonCode,
+      name: 'Expired',
+      sortOrder: 3,
+      active: input.active,
+      inUse: false
+    }))
+    renderApp('/settings')
+
+    const list = await screen.findByRole('list', { name: 'Return reasons' })
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent)
+    ).toEqual(
+      expect.arrayContaining([expect.stringContaining('Damaged'), expect.stringContaining('Other')])
+    )
+    // “Other” always stays on the list.
+    expect(within(list).queryByRole('button', { name: 'Archive Other' })).toBeNull()
+
+    await user.type(screen.getByLabelText('Add a reason'), 'Wrong colour')
+    await user.click(screen.getByRole('button', { name: 'Add reason' }))
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('returns:create-reason')).toEqual([{ name: 'Wrong colour' }])
+    )
+
+    await user.click(within(list).getByRole('button', { name: 'Archive Expired' }))
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('returns:set-reason-active')).toEqual([
+        { returnReasonCode: 'expired', active: false }
+      ])
+    )
+
+    await user.click(within(list).getAllByRole('button', { name: 'Rename' })[0]!)
+    const field = await screen.findByLabelText('New name for Damaged')
+    await user.clear(field)
+    await user.type(field, 'Damaged in transit')
+    await user.click(screen.getByRole('button', { name: 'Save name' }))
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('returns:update-reason')).toEqual([
+        { returnReasonCode: 'damaged', name: 'Damaged in transit' }
+      ])
+    )
   })
 })

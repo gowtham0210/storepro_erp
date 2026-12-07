@@ -45,6 +45,8 @@ import { ExchangeRepository } from './returns/exchangeRepository'
 import { ExchangeService } from './returns/exchangeService'
 import { NoInvoiceReturnRepository } from './returns/noInvoiceReturnRepository'
 import { ReturnPolicyRepository } from './returns/returnPolicyRepository'
+import { ReturnReasonRepository } from './returns/returnReasonRepository'
+import { ReturnReasonService } from './returns/returnReasonService'
 import { ReturnRepository } from './returns/returnRepository'
 import { ReturnService } from './returns/returnService'
 import { InventoryRepository } from './inventory/inventoryRepository'
@@ -282,6 +284,7 @@ function createServices(
   credit: CreditService
   returns: ReturnService
   exchanges: ExchangeService
+  returnReasons: ReturnReasonService
   reports: ReportService
 } {
   const clock = systemClock
@@ -442,8 +445,10 @@ function createServices(
     currency: () => storeRepository.get()?.currency ?? DEFAULT_CURRENCY,
     timeZone: () => storeRepository.get()?.timeZone ?? 'Asia/Kolkata'
   })
+  const returnReasonRepository = new ReturnReasonRepository(db, clock)
   const returns = new ReturnService({
     db,
+    reasons: returnReasonRepository,
     returns: new ReturnRepository(db, clock, paymentsRepository),
     policy: new ReturnPolicyRepository(db, clock),
     noInvoice: new NoInvoiceReturnRepository(db, clock),
@@ -462,6 +467,7 @@ function createServices(
     store: storeRepository,
     audit
   })
+  const returnReasons = new ReturnReasonService({ db, reasons: returnReasonRepository, audit })
   const reports = new ReportService({
     reports: new ReportRepository(db, clock),
     store: storeRepository,
@@ -494,6 +500,7 @@ function createServices(
     credit,
     returns,
     exchanges,
+    returnReasons,
     reports
   }
 }

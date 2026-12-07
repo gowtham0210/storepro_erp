@@ -39,6 +39,8 @@ import { ReturnPolicyRepository } from '../../returns/returnPolicyRepository'
 import { ReturnRepository } from '../../returns/returnRepository'
 import { ExchangeRepository } from '../../returns/exchangeRepository'
 import { ExchangeService } from '../../returns/exchangeService'
+import { ReturnReasonRepository } from '../../returns/returnReasonRepository'
+import { ReturnReasonService } from '../../returns/returnReasonService'
 import { ReturnService } from '../../returns/returnService'
 import { SalesRepository } from '../../sales/salesRepository'
 import { SalesService } from '../../sales/salesService'
@@ -107,6 +109,7 @@ export interface Testbed {
   returnRepository: ReturnRepository
   returnService: ReturnService
   exchangeService: ExchangeService
+  returnReasonService: ReturnReasonService
   reportService: ReportService
   /** Files an export "saved", in order. Set `cancelNextSave` to close the save dialog. */
   savedFiles: { suggestedName: string; fileName: string; content: string }[]
@@ -185,8 +188,10 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
   const purchaseRepository = new PurchaseRepository(db, clock)
   const expenseRepository = new ExpenseRepository(db, clock)
   const returnRepository = new ReturnRepository(db, clock, payments)
+  const returnReasons = new ReturnReasonRepository(db, clock)
   const returnService = new ReturnService({
     db,
+    reasons: returnReasons,
     returns: returnRepository,
     policy: new ReturnPolicyRepository(db, clock),
     noInvoice: new NoInvoiceReturnRepository(db, clock),
@@ -249,6 +254,7 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
     returnRepository,
     returnService,
     exchangeService,
+    returnReasonService: new ReturnReasonService({ db, reasons: returnReasons, audit }),
     customerRepository,
     customerService: new CustomerService({
       db,

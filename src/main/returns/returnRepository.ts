@@ -200,7 +200,7 @@ export class ReturnRepository extends Repository {
     saleId: number
     userId: number
     reason: string | null
-    lines: readonly ReturnLineQuote[]
+    lines: readonly (ReturnLineQuote & { returnReasonCode?: string | null })[]
     refunds: readonly { paymentMethodId: number; amountMinor: number; reference: string | null }[]
   }): number {
     const returnNumber = this.nextDocumentNumber(
@@ -225,7 +225,8 @@ export class ReturnRepository extends Repository {
         sale_item_id: line.saleItemId,
         disposition: line.disposition,
         quantity_milli: line.quantityMilli,
-        credit_amount_minor: line.creditMinor
+        credit_amount_minor: line.creditMinor,
+        return_reason_code: line.returnReasonCode ?? null
       })
       for (const tax of line.taxes) {
         this.insert('sale_return_item_taxes', {
@@ -279,11 +280,15 @@ export class ReturnRepository extends Repository {
         unit_price_minor: number
         credit_amount_minor: number
         tax_minor: number
+        return_reason_code: string | null
+        return_reason_name: string | null
       }>(
         `SELECT ri.sale_return_item_id, ri.sale_item_id, si.line_number, si.description, v.sku,
                 si.unit_code, ri.disposition, ri.quantity_milli, si.unit_price_minor,
-                ri.credit_amount_minor, a.tax_minor
+                ri.credit_amount_minor, a.tax_minor, ri.return_reason_code,
+                rr.name AS return_reason_name
          FROM sale_return_items ri
+         LEFT JOIN return_reasons rr ON rr.return_reason_code = ri.return_reason_code
          JOIN sale_items si ON si.sale_item_id = ri.sale_item_id
          JOIN product_variants v ON v.variant_id = si.variant_id
          JOIN v_sale_return_item_amounts a ON a.sale_return_item_id = ri.sale_return_item_id
@@ -302,7 +307,9 @@ export class ReturnRepository extends Repository {
         quantityMilli: row.quantity_milli,
         unitPriceMinor: row.unit_price_minor,
         creditMinor: row.credit_amount_minor,
-        taxMinor: row.tax_minor
+        taxMinor: row.tax_minor,
+        returnReasonCode: row.return_reason_code,
+        returnReasonName: row.return_reason_name
       }))
     const taxSummary = this.db
       .all<{ tax_component_code: string; rate_bp: number; amount_minor: number }>(

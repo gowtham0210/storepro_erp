@@ -95,6 +95,9 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
 - Exchange in one step (`M16-13`): **Sales → Returns → Exchange goods** takes the goods back and bills
   the replacement on one screen. The difference is paid or refunded once. The return and the bill
   are saved together, or not at all, and linked (migration `0013`).
+- Return reasons (`M16-14`): each returned item is given a reason (Damaged, Wrong item, Expired,
+  Changed mind, Other to start). The list is changed in **Settings → Return reasons** (migration
+  `0014`).
 
 ### Changed
 

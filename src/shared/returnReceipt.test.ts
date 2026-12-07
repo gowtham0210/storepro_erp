@@ -35,7 +35,9 @@ const RETURN: ReturnDetail = {
       quantityMilli: 1000,
       unitPriceMinor: 32_000,
       creditMinor: 32_000,
-      taxMinor: 1600
+      taxMinor: 1600,
+      returnReasonCode: null,
+      returnReasonName: null
     }
   ],
   creditMinor: 32_000,

@@ -1729,6 +1729,18 @@ export interface ReturnInputLine {
   saleItemId: number
   quantityMilli: number
   disposition: ReturnDisposition
+  /** M16-14: why these goods are coming back; one of the store's active reasons. */
+  returnReasonCode?: string | null | undefined
+}
+
+/** M16-14: one reason a return can be for, from the store's own list. */
+export interface ReturnReason {
+  returnReasonCode: string
+  name: string
+  sortOrder: number
+  active: boolean
+  /** Used on a return already, so it can be archived but never deleted. */
+  inUse: boolean
 }
 
 export interface ReturnRefundInput {
@@ -1761,6 +1773,8 @@ export interface NoInvoiceReturnLineInput {
   disposition: ReturnDisposition
   /** What is credited for these goods: the catalogue price times the quantity, or an amount entered instead. */
   creditMinor: number
+  /** M16-14: why these goods are coming back. */
+  returnReasonCode?: string | null | undefined
 }
 
 /** M16-12: goods taken back with no invoice. */
@@ -1831,6 +1845,8 @@ export interface NoInvoiceReturnLineDetail {
   creditMinor: number
   /** True when the credit is not the catalogue price times the quantity. */
   priceEntered: boolean
+  returnReasonCode: string | null
+  returnReasonName: string | null
 }
 
 export interface NoInvoiceRefundDetail {
@@ -1883,6 +1899,9 @@ export interface ReturnLineDetail {
   unitPriceMinor: number
   creditMinor: number
   taxMinor: number
+  /** M16-14: why the goods came back; null on returns taken before reasons existed. */
+  returnReasonCode: string | null
+  returnReasonName: string | null
 }
 
 export interface ReturnDetail {
@@ -2634,6 +2653,16 @@ export interface IpcContract {
     }
     output: PrintJobResult
   }
+  'returns:list-reasons': { input: void; output: ReturnReason[] }
+  'returns:create-reason': { input: { name: string }; output: ReturnReason }
+  'returns:update-reason': {
+    input: { returnReasonCode: string; name: string }
+    output: ReturnReason
+  }
+  'returns:set-reason-active': {
+    input: { returnReasonCode: string; active: boolean }
+    output: ReturnReason
+  }
   'exchanges:create': { input: ExchangeInput; output: ExchangeDetail }
   'exchanges:find': {
     input: { saleReturnId?: number | undefined; saleId?: number | undefined }
@@ -2828,6 +2857,10 @@ const channelRegistry: Record<IpcChannel, true> = {
   'returns:get-no-invoice': true,
   'returns:list-no-invoice': true,
   'returns:print-no-invoice-receipt': true,
+  'returns:list-reasons': true,
+  'returns:create-reason': true,
+  'returns:update-reason': true,
+  'returns:set-reason-active': true,
   'exchanges:create': true,
   'exchanges:find': true,
   'reports:sales': true,

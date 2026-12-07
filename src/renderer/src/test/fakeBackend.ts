@@ -282,6 +282,20 @@ class FakeBackend {
         return UNITS
       case 'tax:list-classes':
         return TAX_CLASSES
+      case 'returns:list-reasons':
+        return [
+          ['damaged', 'Damaged'],
+          ['wrong_item', 'Wrong item'],
+          ['expired', 'Expired'],
+          ['changed_mind', 'Changed mind'],
+          ['other', 'Other']
+        ].map(([returnReasonCode, name], index) => ({
+          returnReasonCode,
+          name,
+          sortOrder: index + 1,
+          active: true,
+          inUse: false
+        }))
       case 'exchanges:find':
         return null
       case 'pricing:get-settings':

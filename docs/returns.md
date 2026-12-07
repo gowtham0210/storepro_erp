@@ -116,7 +116,7 @@ and the credit, the refund due, how it was refunded, the reason), `return.printe
 
 ## 9. Release 1.1 decision: returns policy (R11-03)
 
-Decided 2026-10-22 for Release 1.1. Built task by task (`M16-08` to `M16-16`); §10 to §14 say what is in
+Decided 2026-10-22 for Release 1.1. Built task by task (`M16-08` to `M16-16`); §10 to §15 say what is in
 the app so far.
 
 - **Return window:** 7 days from the sale (a store setting). A later return needs a manager's
@@ -239,3 +239,21 @@ is offered when refunding to a customer).
   puts the refund on the customer's account first applies, so a part of the goods' value may need to
   go to the account: the exchange is refused with that message, and a normal return and bill are
   used instead. Paying the difference **On account** is not offered here.
+
+## 15. Return reasons (M16-14)
+
+Every returned line has a **reason** (`return_reason_code`), chosen from the store's own list. The
+list starts with *Damaged*, *Wrong item*, *Expired*, *Changed mind* and *Other* (migration `0014`)
+and is managed in **Settings → Return reasons**: add, rename, archive and restore. A reason that has
+been used is archived, never deleted, and renaming it renames it on old returns too. *Other* can't be
+archived, so a line always has a reason to use.
+
+- The return, no-invoice return and exchange screens each ask **Why is it coming back?** for every
+  item being returned, and won't record the return until each has one. The detail screens show it
+  in a **Why** column.
+- The service accepts a return without a reason (so returns before this change, and other callers,
+  keep working: they show **Not recorded**), but refuses one that doesn't exist or is archived, and
+  two lines for the same item and goods with different reasons (put them on separate lines).
+- The audit entries for returns list each line's reason (`why`); changes to the list are audited as
+  `return_reason.created`, `.updated`, `.archived` and `.restored`.
+- The returns report (`M16-15`) counts returns by these reasons.

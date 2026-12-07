@@ -51,6 +51,8 @@ export interface ReturnLineRequest {
   saleItemId: number
   quantityMilli: number
   disposition: ReturnDisposition
+  /** M16-14: why the goods are coming back. Carried along; it does not change the amounts. */
+  returnReasonCode?: string | null | undefined
 }
 
 export interface ReturnLineQuote {

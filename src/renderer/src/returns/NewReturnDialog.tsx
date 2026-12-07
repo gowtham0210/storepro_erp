@@ -37,6 +37,7 @@ import {
 import { invoke } from '../ipc/client'
 import { describeError, fieldErrorsFrom } from '../lib/describeError'
 import { useStoreTimeZone } from '../store/storeContext'
+import { ReasonSelect, REASON_REQUIRED } from './ReasonSelect'
 import { refreshReturns } from './refresh'
 
 interface ReturnRow {
@@ -44,6 +45,8 @@ interface ReturnRow {
   saleItemId: number
   quantityText: string
   disposition: ReturnDisposition
+  /** M16-14: why it is coming back; chosen for every line being returned. */
+  reasonCode: string
 }
 
 interface RefundRow {
@@ -98,6 +101,7 @@ export function NewReturnDialog({
   const [saving, setSaving] = useState(false)
   // M16-09: ticked to take a return after the return window.
   const [acceptLate, setAcceptLate] = useState(false)
+  const [reasonMissing, setReasonMissing] = useState(false)
 
   const find = async (text: string): Promise<void> => {
     const invoiceNumber = text.trim()
@@ -119,7 +123,8 @@ export function NewReturnDialog({
           key: nextKey.current++,
           saleItemId: line.saleItemId,
           quantityText: '',
-          disposition: 'restock'
+          disposition: 'restock',
+          reasonCode: ''
         }))
       )
       setRefunds(null)
@@ -155,7 +160,8 @@ export function NewReturnDialog({
           requests.push({
             saleItemId: row.saleItemId,
             quantityMilli,
-            disposition: row.disposition
+            disposition: row.disposition,
+            returnReasonCode: row.reasonCode === '' ? null : row.reasonCode
           })
           requestRows.push(row)
         } catch (failure) {
@@ -255,6 +261,11 @@ export function NewReturnDialog({
           ? 'Enter how much of at least one item is coming back.'
           : 'Fix the items marked below.'
       )
+      return
+    }
+    if (analysis.requestRows.some((row) => row.reasonCode === '')) {
+      setReasonMissing(true)
+      setError('Choose why each item is coming back.')
       return
     }
     if (sale.window.expired && !acceptLate) {
@@ -470,7 +481,8 @@ export function NewReturnDialog({
                                       key: nextKey.current++,
                                       saleItemId: row.saleItemId,
                                       quantityText: '',
-                                      disposition: 'write_off'
+                                      disposition: 'write_off',
+                                      reasonCode: ''
                                     })
                                     return copy
                                   })
@@ -492,7 +504,7 @@ export function NewReturnDialog({
                             )}
                           </span>
                         </div>
-                        <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[1fr_2fr_auto]">
+                        <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[1fr_1.5fr_1.5fr_auto]">
                           <Field label={`Quantity returned (${line.unitCode})`} error={message}>
                             <NumberInput
                               value={row.quantityText}
@@ -515,6 +527,18 @@ export function NewReturnDialog({
                               aria-label={`What happens to ${line.description}${isFirst ? '' : ' (another row)'}`}
                             />
                           </Field>
+                          <ReasonSelect
+                            value={row.reasonCode}
+                            itemName={`${line.description}${isFirst ? '' : ' (another row)'}`}
+                            onChange={(code) => updateRow(row.key, { reasonCode: code })}
+                            error={
+                              reasonMissing &&
+                              row.reasonCode === '' &&
+                              analysis.requestRows.some((r) => r.key === row.key)
+                                ? REASON_REQUIRED
+                                : undefined
+                            }
+                          />
                           <div className="pb-2 text-right">
                             <div className="text-sm text-fg-muted">Credit</div>
                             {credit === null ? (

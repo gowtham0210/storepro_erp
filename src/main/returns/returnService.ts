@@ -36,6 +36,7 @@ import type { PrintingService } from '../printing/printingService'
 import type { StoreRepository } from '../store/storeRepository'
 import type { NoInvoiceReturnRepository } from './noInvoiceReturnRepository'
 import type { ReturnPolicyRepository } from './returnPolicyRepository'
+import type { ReturnReasonRepository } from './returnReasonRepository'
 import type { ReturnRepository } from './returnRepository'
 
 /**
@@ -52,6 +53,7 @@ export interface ReturnServiceDeps {
   policy: ReturnPolicyRepository
   /** M16-12: returns without an invoice. */
   noInvoice: NoInvoiceReturnRepository
+  reasons: ReturnReasonRepository
   payments: PaymentRepository
   store: StoreRepository
   audit: AuditLog
@@ -146,14 +148,24 @@ export class ReturnService {
 
     // One line per item and disposition: the same choice made twice is added together.
     const merged = new Map<string, ReturnLineRequest>()
-    for (const line of input.lines) {
+    const reasonByKey = new Map<string, string | null>()
+    input.lines.forEach((line, index) => {
       const key = `${line.saleItemId}:${line.disposition}`
       const existing = merged.get(key)
+      const reason = this.checkedReason(line.returnReasonCode, `lines.${index}.returnReasonCode`)
+      if (existing && reasonByKey.get(key) !== reason) {
+        throw invalid(
+          `lines.${index}.returnReasonCode`,
+          'Give one reason for the same item and goods, or put them on separate lines.'
+        )
+      }
+      reasonByKey.set(key, reason)
       merged.set(key, {
-        ...line,
+        saleItemId: line.saleItemId,
+        disposition: line.disposition,
         quantityMilli: (existing?.quantityMilli ?? 0) + line.quantityMilli
       })
-    }
+    })
     const requested = [...merged.values()]
 
     const facts = this.deps.returns.loadFacts(input.saleId)
@@ -187,7 +199,26 @@ export class ReturnService {
       throw error
     }
 
-    return { sale, window, quote }
+    return {
+      sale,
+      window,
+      quote: {
+        ...quote,
+        lines: quote.lines.map((line) => ({
+          ...line,
+          returnReasonCode: reasonByKey.get(`${line.saleItemId}:${line.disposition}`) ?? null
+        }))
+      }
+    }
+  }
+
+  /** M16-14: a reason given on a line must be one of the store's active reasons. */
+  private checkedReason(code: string | null | undefined, path: string): string | null {
+    if (code === null || code === undefined) return null
+    const reason = this.deps.reasons.find(code)
+    if (!reason) throw invalid(path, 'That reason does not exist')
+    if (!reason.active) throw invalid(path, `The reason “${reason.name}” has been archived`)
+    return reason.returnReasonCode
   }
 
   /** M16-01: find an invoice to return against, with what can still come back. */
@@ -290,6 +321,7 @@ export class ReturnService {
               item: line.description,
               quantity: `${formatQuantity(line.quantityMilli)} ${line.unitCode}`,
               goods: RETURN_DISPOSITION_LABELS[line.disposition],
+              ...(line.returnReasonName ? { why: line.returnReasonName } : {}),
               credit: money(line.creditMinor)
             }))
           ),
@@ -359,15 +391,23 @@ export class ReturnService {
 
       // One line per product and disposition: the same choice made twice is added together.
       const merged = new Map<string, NoInvoiceReturnInput['lines'][number]>()
-      for (const line of input.lines) {
+      input.lines.forEach((line, index) => {
         const key = `${line.variantId}:${line.disposition}`
         const existing = merged.get(key)
+        const reason = this.checkedReason(line.returnReasonCode, `lines.${index}.returnReasonCode`)
+        if (existing && (existing.returnReasonCode ?? null) !== reason) {
+          throw invalid(
+            `lines.${index}.returnReasonCode`,
+            'Give one reason for the same product and goods, or put them on separate lines.'
+          )
+        }
         merged.set(key, {
           ...line,
+          returnReasonCode: reason,
           quantityMilli: (existing?.quantityMilli ?? 0) + line.quantityMilli,
           creditMinor: (existing?.creditMinor ?? 0) + line.creditMinor
         })
-      }
+      })
       const lines = [...merged.values()].map((line, index) => {
         const variant = noInvoice.findVariant(line.variantId)
         if (!variant) throw invalid(`lines.${index}.variantId`, 'That product no longer exists')
@@ -390,7 +430,8 @@ export class ReturnService {
           disposition: line.disposition,
           quantityMilli: line.quantityMilli,
           catalogueUnitPriceMinor: variant.sellingPriceMinor,
-          creditMinor: line.creditMinor
+          creditMinor: line.creditMinor,
+          returnReasonCode: line.returnReasonCode ?? null
         }
       })
 
@@ -453,6 +494,7 @@ export class ReturnService {
               item: line.description,
               quantity: `${formatQuantity(line.quantityMilli)} ${line.unitCode}`,
               goods: RETURN_DISPOSITION_LABELS[line.disposition],
+              ...(line.returnReasonName ? { why: line.returnReasonName } : {}),
               credit: money(line.creditMinor),
               ...(line.priceEntered
                 ? {

@@ -13,6 +13,7 @@ import { checkoutLineSchema, checkoutPaymentSchema, discountSchema } from './sal
 import { overrideId } from './users'
 
 const id = z.number().int().positive()
+const reasonCodeSchema = z.string().trim().min(1).max(40)
 const MAX_QUANTITY_MILLI = 1_000_000 * QUANTITY_SCALE
 
 export const returnLineSchema = z.object({
@@ -22,7 +23,9 @@ export const returnLineSchema = z.object({
     .int('Quantity must be in whole thousandths')
     .min(1, 'Enter a quantity above zero')
     .max(MAX_QUANTITY_MILLI, 'Quantity is too large'),
-  disposition: z.enum(RETURN_DISPOSITIONS, { message: 'Choose what happens to the goods' })
+  disposition: z.enum(RETURN_DISPOSITIONS, { message: 'Choose what happens to the goods' }),
+  /** M16-14: why the goods are coming back. */
+  returnReasonCode: reasonCodeSchema.nullable().optional()
 })
 
 export const returnRefundSchema = z.object({
@@ -104,7 +107,8 @@ export const noInvoiceReturnLineSchema = z.object({
     .number()
     .int('Amount must be in whole minor units')
     .min(1, 'Enter an amount above zero')
-    .max(1_000_000_000_000, 'Amount is too large')
+    .max(1_000_000_000_000, 'Amount is too large'),
+  returnReasonCode: reasonCodeSchema.nullable().optional()
 })
 
 export const noInvoiceReturnInputSchema = z.object({
@@ -153,3 +157,17 @@ export const exchangeFindSchema = z
   .refine((v) => (v.saleReturnId === undefined) !== (v.saleId === undefined), {
     message: 'Give a return or an invoice'
   })
+
+export const returnReasonNameSchema = z.object({
+  name: requiredText('the reason', 40)
+})
+
+export const returnReasonUpdateSchema = z.object({
+  returnReasonCode: reasonCodeSchema,
+  name: requiredText('the reason', 40)
+})
+
+export const returnReasonActiveSchema = z.object({
+  returnReasonCode: reasonCodeSchema,
+  active: z.boolean()
+})

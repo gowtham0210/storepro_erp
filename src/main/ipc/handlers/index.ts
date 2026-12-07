@@ -14,6 +14,7 @@ import type { PurchaseService } from '../../purchasing/purchaseService'
 import type { SupplierService } from '../../purchasing/supplierService'
 import type { ReportService } from '../../reports/reportService'
 import type { ExchangeService } from '../../returns/exchangeService'
+import type { ReturnReasonService } from '../../returns/returnReasonService'
 import type { ReturnService } from '../../returns/returnService'
 import type { SalesService } from '../../sales/salesService'
 import type { ConnectivityMonitor } from '../../connectivity/connectivityMonitor'
@@ -43,6 +44,7 @@ import type { SupplierAccountService } from '../../purchasing/supplierAccountSer
 import { createPurchasingHandlers } from './purchasing'
 import { createReportHandlers } from './reports'
 import { createExchangeHandlers } from './exchanges'
+import { createReturnReasonHandlers } from './returnReasons'
 import { createReturnHandlers } from './returns'
 import { createSalesHandlers } from './sales'
 import { createStoreHandlers } from './store'
@@ -74,6 +76,7 @@ export interface HandlerDeps extends AppHandlerDeps {
   credit: CreditService
   returns: ReturnService
   exchanges: ExchangeService
+  returnReasons: ReturnReasonService
   reports: ReportService
 }
 
@@ -100,6 +103,7 @@ export function createHandlers(deps: HandlerDeps): HandlerMap {
     ...createCreditHandlers(deps.credit),
     ...createReturnHandlers(deps.returns),
     ...createExchangeHandlers(deps.exchanges),
+    ...createReturnReasonHandlers(deps.returnReasons),
     ...createReportHandlers(deps.reports)
   }
 }

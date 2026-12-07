@@ -332,6 +332,10 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
   'returns:get-no-invoice': [{ noInvoiceReturnId: 1 }],
   'returns:list-no-invoice': [{}],
   'returns:print-no-invoice-receipt': [{ noInvoiceReturnId: 1 }],
+  'returns:list-reasons': [],
+  'returns:create-reason': [{ name: 'Wrong colour' }],
+  'returns:update-reason': [{ returnReasonCode: 'damaged', name: 'Damaged in transit' }],
+  'returns:set-reason-active': [{ returnReasonCode: 'damaged', active: false }],
   'exchanges:create': [
     {
       checkoutKey: 'exchange-1',

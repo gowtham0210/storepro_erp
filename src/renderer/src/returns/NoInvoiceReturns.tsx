@@ -37,6 +37,7 @@ import { invoke } from '../ipc/client'
 import { describeError, fieldErrorsFrom } from '../lib/describeError'
 import { useStoreTimeZone } from '../store/storeContext'
 import { ItemPicker } from '../purchasing/LineEditor'
+import { ReasonSelect, REASON_REQUIRED } from './ReasonSelect'
 import { refreshReturns } from './refresh'
 
 const DISPOSITION_OPTIONS = RETURN_DISPOSITIONS.map((d) => ({
@@ -49,6 +50,8 @@ interface Row {
   item: ItemLookup
   quantityText: string
   disposition: ReturnDisposition
+  /** M16-14: why it is coming back; chosen for every line. */
+  reasonCode: string
   /** Null until changed: the catalogue price times the quantity is used. */
   creditText: string | null
 }
@@ -92,6 +95,7 @@ export function NewNoInvoiceReturnDialog({
   const [error, setError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
+  const [reasonMissing, setReasonMissing] = useState(false)
 
   const limit = policy.data?.noInvoiceLimitMinor ?? null
   const creditMethod = (methods.data ?? []).find((m) => m.kind === 'credit' && m.active)
@@ -161,6 +165,11 @@ export function NewNoInvoiceReturnDialog({
       setError('Enter a quantity and an amount for every item.')
       return
     }
+    if (rows.some((r) => r.reasonCode === '')) {
+      setReasonMissing(true)
+      setError('Choose why each item is coming back.')
+      return
+    }
     if (reason.trim() === '') {
       setFieldErrors({ reason: 'Enter the reason' })
       return
@@ -181,7 +190,8 @@ export function NewNoInvoiceReturnDialog({
             variantId: a.row.item.variantId,
             quantityMilli: a.quantityMilli ?? 0,
             disposition: a.row.disposition,
-            creditMinor: a.creditMinor ?? 0
+            creditMinor: a.creditMinor ?? 0,
+            returnReasonCode: a.row.reasonCode
           })),
           refunds: [
             {
@@ -258,6 +268,7 @@ export function NewNoInvoiceReturnDialog({
                   item,
                   quantityText: item.allowsFraction ? '' : '1',
                   disposition: 'restock',
+                  reasonCode: '',
                   creditText: null
                 }
               ])
@@ -281,7 +292,7 @@ export function NewNoInvoiceReturnDialog({
                   onClick={() => setRows((current) => current.filter((r) => r.key !== row.key))}
                 />
               </div>
-              <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-3">
+              <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-4">
                 <Field label={`Quantity returned (${row.item.unitCode})`} error={quantityError}>
                   <NumberInput
                     value={row.quantityText}
@@ -301,6 +312,12 @@ export function NewNoInvoiceReturnDialog({
                     aria-label={`What happens to ${row.item.name}`}
                   />
                 </Field>
+                <ReasonSelect
+                  value={row.reasonCode}
+                  itemName={row.item.name}
+                  onChange={(code) => update(row.key, { reasonCode: code })}
+                  error={reasonMissing && row.reasonCode === '' ? REASON_REQUIRED : undefined}
+                />
                 <Field
                   label="Amount credited"
                   error={creditError}
@@ -466,6 +483,11 @@ export function NoInvoiceReturnDetailDialog({
           {RETURN_DISPOSITION_LABELS[l.disposition]}
         </Badge>
       )
+    },
+    {
+      id: 'why',
+      header: 'Why',
+      cell: (l) => l.returnReasonName ?? <span className="text-fg-muted">Not recorded</span>
     },
     {
       id: 'credit',

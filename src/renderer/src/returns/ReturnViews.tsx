@@ -275,6 +275,11 @@ export function ReturnDetailDialog({
         </Badge>
       )
     },
+    {
+      id: 'why',
+      header: 'Why',
+      cell: (l) => l.returnReasonName ?? <span className="text-fg-muted">Not recorded</span>
+    },
     { id: 'credit', header: 'Credit', align: 'right', cell: (l) => <Money minor={l.creditMinor} /> }
   ]
 

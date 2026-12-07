@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Save } from 'lucide-react'
+import { Plus, Save } from 'lucide-react'
 import { useState } from 'react'
 import type { ReturnPolicy } from '@shared/ipc/contract'
 import { parseMoney, toDecimalString } from '@shared/money'
@@ -12,6 +12,7 @@ import {
   NumberInput,
   RadioGroup,
   Spinner,
+  TextInput,
   useCurrency,
   useToast
 } from '../components/ui'
@@ -164,5 +165,161 @@ function ReturnPolicyForm({
         </div>
       )}
     </form>
+  )
+}
+
+/**
+ * M16-14: the reasons a returned line can be for. A reason that has been used is
+ * archived, not deleted, so old returns still show it.
+ */
+export function ReturnReasonsSection({ canEdit }: { canEdit: boolean }): React.JSX.Element {
+  const queryClient = useQueryClient()
+  const toast = useToast()
+  const reasons = useIpcQuery('returns:list-reasons')
+  const [name, setName] = useState('')
+  const [editing, setEditing] = useState<{ code: string; name: string } | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const run = async (action: () => Promise<unknown>, done: string): Promise<boolean> => {
+    setError(null)
+    setBusy(true)
+    try {
+      await action()
+      await queryClient.invalidateQueries({ queryKey: ['returns:list-reasons'] })
+      toast.success(done)
+      return true
+    } catch (failure) {
+      setError(describeError(failure).message)
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Card title="Return reasons">
+      <p className="mb-4 text-fg-muted">
+        Each returned item is given one of these reasons. The returns report counts them.
+      </p>
+      {error && (
+        <Alert tone="danger" className="mb-3">
+          {error}
+        </Alert>
+      )}
+      {reasons.error ? (
+        <Alert tone="danger">{describeError(reasons.error).message}</Alert>
+      ) : !reasons.data ? (
+        <Spinner label="Loading" />
+      ) : (
+        <ul aria-label="Return reasons" className="divide-y divide-border-subtle">
+          {reasons.data.map((reason) => (
+            <li
+              key={reason.returnReasonCode}
+              className="flex items-center justify-between gap-3 py-2"
+            >
+              {editing?.code === reason.returnReasonCode ? (
+                <form
+                  noValidate
+                  className="flex flex-1 items-center gap-2"
+                  onSubmit={(event) => {
+                    event.preventDefault()
+                    void run(
+                      () =>
+                        invoke('returns:update-reason', {
+                          returnReasonCode: reason.returnReasonCode,
+                          name: editing.name
+                        }),
+                      'Reason renamed.'
+                    ).then((ok) => ok && setEditing(null))
+                  }}
+                >
+                  <TextInput
+                    value={editing.name}
+                    maxLength={40}
+                    aria-label={`New name for ${reason.name}`}
+                    onChange={(event) =>
+                      setEditing({ code: editing.code, name: event.target.value })
+                    }
+                  />
+                  <Button type="submit" variant="primary" loading={busy}>
+                    Save name
+                  </Button>
+                  <Button onClick={() => setEditing(null)}>Cancel</Button>
+                </form>
+              ) : (
+                <>
+                  <span className={reason.active ? '' : 'text-fg-muted line-through'}>
+                    {reason.name}
+                    {!reason.active && (
+                      <span className="ml-2 text-sm no-underline">(archived)</span>
+                    )}
+                  </span>
+                  {canEdit && (
+                    <span className="flex gap-2">
+                      <Button
+                        size="sm"
+                        onClick={() =>
+                          setEditing({ code: reason.returnReasonCode, name: reason.name })
+                        }
+                      >
+                        Rename
+                      </Button>
+                      {reason.returnReasonCode !== 'other' && (
+                        <Button
+                          size="sm"
+                          disabled={busy}
+                          aria-label={`${reason.active ? 'Archive' : 'Restore'} ${reason.name}`}
+                          onClick={() =>
+                            void run(
+                              () =>
+                                invoke('returns:set-reason-active', {
+                                  returnReasonCode: reason.returnReasonCode,
+                                  active: !reason.active
+                                }),
+                              reason.active ? 'Reason archived.' : 'Reason restored.'
+                            )
+                          }
+                        >
+                          {reason.active ? 'Archive' : 'Restore'}
+                        </Button>
+                      )}
+                    </span>
+                  )}
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {canEdit && (
+        <form
+          noValidate
+          className="mt-4 flex items-end gap-2"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (name.trim() === '') {
+              setError('Enter the reason')
+              return
+            }
+            void run(
+              () => invoke('returns:create-reason', { name: name.trim() }),
+              'Reason added.'
+            ).then((ok) => ok && setName(''))
+          }}
+        >
+          <Field label="Add a reason" className="flex-1">
+            <TextInput
+              value={name}
+              maxLength={40}
+              onChange={(event) => setName(event.target.value)}
+            />
+          </Field>
+          <Button type="submit" icon={<Plus />} loading={busy}>
+            Add reason
+          </Button>
+        </form>
+      )}
+    </Card>
   )
 }

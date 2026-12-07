@@ -81,6 +81,7 @@ export class NoInvoiceReturnRepository extends Repository {
       quantityMilli: number
       catalogueUnitPriceMinor: number
       creditMinor: number
+      returnReasonCode: string | null
     }[]
     refunds: readonly { paymentMethodId: number; amountMinor: number; reference: string | null }[]
   }): number {
@@ -109,7 +110,8 @@ export class NoInvoiceReturnRepository extends Repository {
         disposition: line.disposition,
         quantity_milli: line.quantityMilli,
         catalogue_unit_price_minor: line.catalogueUnitPriceMinor,
-        credit_amount_minor: line.creditMinor
+        credit_amount_minor: line.creditMinor,
+        return_reason_code: line.returnReasonCode
       })
     }
     for (const refund of input.refunds) {
@@ -157,11 +159,14 @@ export class NoInvoiceReturnRepository extends Repository {
         quantity_milli: number
         catalogue_unit_price_minor: number
         credit_amount_minor: number
+        return_reason_code: string | null
+        return_reason_name: string | null
       }>(
         `SELECT i.no_invoice_return_item_id, i.variant_id, i.description, v.sku, i.unit_code,
                 i.disposition, i.quantity_milli, i.catalogue_unit_price_minor,
-                i.credit_amount_minor
+                i.credit_amount_minor, i.return_reason_code, rr.name AS return_reason_name
          FROM no_invoice_return_items i
+         LEFT JOIN return_reasons rr ON rr.return_reason_code = i.return_reason_code
          JOIN product_variants v ON v.variant_id = i.variant_id
          WHERE i.no_invoice_return_id = ?
          ORDER BY i.no_invoice_return_item_id`,
@@ -179,7 +184,9 @@ export class NoInvoiceReturnRepository extends Repository {
         creditMinor: row.credit_amount_minor,
         priceEntered:
           row.credit_amount_minor !==
-          catalogueReturnCredit(row.quantity_milli, row.catalogue_unit_price_minor)
+          catalogueReturnCredit(row.quantity_milli, row.catalogue_unit_price_minor),
+        returnReasonCode: row.return_reason_code,
+        returnReasonName: row.return_reason_name
       }))
     const refunds = this.db
       .all<{

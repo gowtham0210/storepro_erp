@@ -40,6 +40,7 @@ import {
   type CartState
 } from '../sales/cart'
 import { ProductSearchDialog } from '../sales/BillingDialogs'
+import { ReasonSelect, REASON_REQUIRED } from './ReasonSelect'
 import { refreshReturns } from './refresh'
 
 const DISPOSITION_OPTIONS = RETURN_DISPOSITIONS.map((d) => ({
@@ -50,6 +51,8 @@ const DISPOSITION_OPTIONS = RETURN_DISPOSITIONS.map((d) => ({
 interface BackRow {
   quantityText: string
   disposition: ReturnDisposition
+  /** M16-14: why it is coming back; chosen for every line being returned. */
+  reasonCode: string
 }
 
 /**
@@ -88,6 +91,7 @@ export function ExchangeDialog({
   const [billTexts, setBillTexts] = useState<Record<number, string>>({})
   const [billErrors, setBillErrors] = useState<Record<number, string>>({})
   const [reason, setReason] = useState('')
+  const [reasonMissing, setReasonMissing] = useState(false)
   const [acceptLate, setAcceptLate] = useState(false)
   const [methodId, setMethodId] = useState('')
   const [reference, setReference] = useState('')
@@ -133,7 +137,8 @@ export function ExchangeDialog({
         requests.push({
           saleItemId: line.saleItemId,
           quantityMilli: parseQuantity(text, { allowsFraction: line.allowsFraction }),
-          disposition: row.disposition
+          disposition: row.disposition,
+          returnReasonCode: row.reasonCode === '' ? null : row.reasonCode
         })
       } catch (failure) {
         errors.set(
@@ -219,6 +224,18 @@ export function ExchangeDialog({
             ? 'Add the replacement items.'
             : 'Fix the items marked below.'
       )
+      return
+    }
+    if (
+      sale.lines.some((l) => {
+        const r = back[l.saleItemId]
+        return (
+          r && r.quantityText.trim() !== '' && Number(r.quantityText) !== 0 && r.reasonCode === ''
+        )
+      })
+    ) {
+      setReasonMissing(true)
+      setError('Choose why each item is coming back.')
       return
     }
     if (sale.window.expired && !acceptLate) {
@@ -356,7 +373,11 @@ export function ExchangeDialog({
               <section aria-label="Goods coming back" className="space-y-3">
                 <h3 className="font-medium">Goods coming back</h3>
                 {sale.lines.map((line) => {
-                  const row = back[line.saleItemId] ?? { quantityText: '', disposition: 'restock' }
+                  const row = back[line.saleItemId] ?? {
+                    quantityText: '',
+                    disposition: 'restock',
+                    reasonCode: ''
+                  }
                   const set = (patch: Partial<BackRow>): void =>
                     setBack((current) => ({ ...current, [line.saleItemId]: { ...row, ...patch } }))
                   return (
@@ -396,6 +417,16 @@ export function ExchangeDialog({
                           aria-label={`What happens to ${line.description}`}
                         />
                       </Field>
+                      <ReasonSelect
+                        value={row.reasonCode}
+                        itemName={line.description}
+                        onChange={(code) => set({ reasonCode: code })}
+                        error={
+                          reasonMissing && row.reasonCode === '' && row.quantityText.trim() !== ''
+                            ? REASON_REQUIRED
+                            : undefined
+                        }
+                      />
                     </div>
                   )
                 })}
