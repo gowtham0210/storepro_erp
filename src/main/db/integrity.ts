@@ -23,7 +23,12 @@ export interface IntegrityReport {
  * Invariants that hold across rows and are kept by the application services
  * (checkout, returns) rather than by constraints. Each query counts violating rows.
  */
-const CONSISTENCY_CHECKS: readonly { name: string; sql: string }[] = [
+const CONSISTENCY_CHECKS: readonly {
+  name: string
+  sql: string
+  /** A table the check reads. The check is skipped on a database from before it existed (it is checked at start-up, before upgrading). */
+  requiresTable?: string
+}[] = [
   {
     name: 'sale_without_items',
     sql: `SELECT count(*) AS n FROM sales s
@@ -41,6 +46,18 @@ const CONSISTENCY_CHECKS: readonly { name: string; sql: string }[] = [
   {
     name: 'refunds_exceed_amount_due',
     sql: `SELECT count(*) AS n FROM v_sale_return_totals WHERE refunded_minor > refund_due_minor`
+  },
+  {
+    name: 'no_invoice_return_without_items',
+    requiresTable: 'no_invoice_returns',
+    sql: `SELECT count(*) AS n FROM no_invoice_returns r
+          WHERE NOT EXISTS (SELECT 1 FROM no_invoice_return_items i
+                            WHERE i.no_invoice_return_id = r.no_invoice_return_id)`
+  },
+  {
+    name: 'no_invoice_refunds_do_not_match_credit',
+    requiresTable: 'no_invoice_returns',
+    sql: `SELECT count(*) AS n FROM v_no_invoice_return_totals WHERE refunded_minor <> refund_due_minor`
   },
   {
     name: 'returned_quantity_exceeds_sold',
@@ -92,10 +109,18 @@ export function checkIntegrity(db: Database, mode: IntegrityMode): IntegrityRepo
   const consistencyViolations =
     storageProblems.length > 0
       ? []
-      : CONSISTENCY_CHECKS.map(({ name, sql }) => ({
-          check: name,
-          count: db.get<{ n: number }>(sql)?.n ?? 0
-        })).filter(({ count }) => count > 0)
+      : CONSISTENCY_CHECKS.filter(
+          ({ requiresTable }) =>
+            requiresTable === undefined ||
+            db.get("SELECT 1 AS found FROM sqlite_master WHERE type = 'table' AND name = ?", [
+              requiresTable
+            ]) !== undefined
+        )
+          .map(({ name, sql }) => ({
+            check: name,
+            count: db.get<{ n: number }>(sql)?.n ?? 0
+          }))
+          .filter(({ count }) => count > 0)
 
   return {
     ok:

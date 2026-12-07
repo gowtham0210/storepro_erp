@@ -6,7 +6,9 @@
  *
  * Pure and dependency-free, like the sale receipt.
  */
-import type { ReceiptPaperWidthMm, ReturnDetail, StoreProfile } from './ipc/contract'
+import type { PaymentKind } from './payments'
+import type { ReceiptPaperWidthMm, StoreProfile } from './ipc/contract'
+import type { ReturnTaxShare } from './returns'
 import { formatMoney } from './money'
 import { UPI_RECORDED_NOTICE } from './payments'
 import { formatQuantity } from './quantity'
@@ -21,6 +23,37 @@ import { formatStoreTime } from './storeTime'
 
 export const RETURN_RECEIPT_TITLE = '*** RETURN / CREDIT NOTE ***'
 
+/**
+ * What the receipt prints. A return on an invoice (`ReturnDetail`) and a
+ * return without one (M16-12) both fit it; `invoiceNumber` is null for the
+ * second.
+ */
+export interface ReturnReceiptSource {
+  returnNumber: string
+  invoiceNumber: string | null
+  returnedAt: number
+  processedByName: string
+  customerName: string | null
+  reason: string | null
+  pricesIncludeTax: boolean
+  lines: readonly {
+    description: string
+    quantityMilli: number
+    unitCode: string
+    unitPriceMinor: number
+    creditMinor: number
+  }[]
+  creditMinor: number
+  taxSummary: readonly ReturnTaxShare[]
+  refundDueMinor: number
+  refunds: readonly {
+    kind: PaymentKind
+    methodName: string
+    reference: string | null
+    amountMinor: number
+  }[]
+}
+
 export interface ReturnReceiptOptions {
   paperWidthMm: ReceiptPaperWidthMm
   /** Marks the receipt with a prominent Duplicate/Reprint banner. */
@@ -33,7 +66,7 @@ function ratePercent(rateBp: number): string {
 
 export function buildReturnReceiptDocument(
   store: StoreProfile,
-  ret: ReturnDetail,
+  ret: ReturnReceiptSource,
   options: ReturnReceiptOptions
 ): ReceiptDocument {
   const columns = RECEIPT_WIDTH_COLS[options.paperWidthMm]
@@ -74,7 +107,13 @@ export function buildReturnReceiptDocument(
 
   const returnedAtText = formatStoreTime(ret.returnedAt, store.timeZone)
   lines.push(...leftRight(`Return: ${ret.returnNumber}`, returnedAtText, columns))
-  lines.push(...leftRight(`Invoice: ${ret.invoiceNumber}`, '', columns))
+  lines.push(
+    ...leftRight(
+      ret.invoiceNumber === null ? 'Invoice: none (no invoice)' : `Invoice: ${ret.invoiceNumber}`,
+      '',
+      columns
+    )
+  )
   lines.push(...leftRight(`Handled by: ${ret.processedByName}`, '', columns))
   if (ret.customerName) lines.push(...leftRight(`Customer: ${ret.customerName}`, '', columns))
   lines.push(ruleDash)

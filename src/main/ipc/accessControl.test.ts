@@ -307,7 +307,7 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
   'credit:get-settings': [],
   'credit:set-settings': [{ defaultLimitMinor: 500000, overdueDays: 30 }],
   'returns:get-policy': [],
-  'returns:set-policy': [{ windowDays: 7, managerCanOverride: true }],
+  'returns:set-policy': [{ windowDays: 7, managerCanOverride: true, noInvoiceLimitMinor: null }],
   'returns:find-sale': [{ invoiceNumber: 'INV000001' }],
   'returns:create': [
     {
@@ -321,6 +321,17 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
   'returns:get': [{ saleReturnId: 1 }],
   'returns:preview-receipt': [{ saleReturnId: 1 }],
   'returns:print-receipt': [{ saleReturnId: 1 }],
+  'returns:create-no-invoice': [
+    {
+      customerId: null,
+      reason: 'Bought last month, no bill',
+      lines: [{ variantId: 1, quantityMilli: 1000, disposition: 'restock', creditMinor: 100 }],
+      refunds: [{ paymentMethodId: 1, amountMinor: 100 }]
+    }
+  ],
+  'returns:get-no-invoice': [{ noInvoiceReturnId: 1 }],
+  'returns:list-no-invoice': [{}],
+  'returns:print-no-invoice-receipt': [{ noInvoiceReturnId: 1 }],
   'reports:sales': [{ from: '2026-10-01', to: '2026-10-31' }],
   'reports:top-products': [{ from: '2026-10-01', to: '2026-10-31', rankBy: 'value' }],
   'reports:stock': [{}],

@@ -17,18 +17,25 @@ describe('Return policy: the window and the manager override (M16-08)', () => {
   it('starts with a 7 day window that a manager can override, and saves changes with an audit entry', () => {
     expect(bed.returnService.getPolicy(bed.actor())).toEqual({
       windowDays: 7,
-      managerCanOverride: true
+      managerCanOverride: true,
+      noInvoiceLimitMinor: null
     })
     const saved = bed.returnService.setPolicy(bed.actor(), {
       windowDays: 14,
-      managerCanOverride: false
+      managerCanOverride: false,
+      noInvoiceLimitMinor: 500_00
     })
-    expect(saved).toEqual({ windowDays: 14, managerCanOverride: false })
+    expect(saved).toEqual({
+      windowDays: 14,
+      managerCanOverride: false,
+      noInvoiceLimitMinor: 500_00
+    })
     expect(bed.returnService.getPolicy(bed.actor())).toEqual(saved)
     expect(JSON.parse(lastAudit('returns.policy_updated')?.details ?? '{}')).toEqual({
       changes: {
         returnWindow: { from: '7 days', to: '14 days' },
-        managerCanOverride: { from: 'yes', to: 'no' }
+        managerCanOverride: { from: 'yes', to: 'no' },
+        noInvoiceLimit: { from: 'off', to: '₹500.00' }
       }
     })
 
@@ -38,7 +45,11 @@ describe('Return policy: the window and the manager override (M16-08)', () => {
   })
 
   it('can have no time limit at all', () => {
-    bed.returnService.setPolicy(bed.actor(), { windowDays: null, managerCanOverride: true })
+    bed.returnService.setPolicy(bed.actor(), {
+      windowDays: null,
+      managerCanOverride: true,
+      noInvoiceLimitMinor: null
+    })
     expect(bed.returnService.getPolicy(bed.actor()).windowDays).toBeNull()
     expect(JSON.parse(lastAudit('returns.policy_updated')?.details ?? '{}')).toEqual({
       changes: { returnWindow: { from: '7 days', to: 'no limit' } }
@@ -67,7 +78,11 @@ describe('Return policy: the window and the manager override (M16-08)', () => {
       throw new Error('disk full')
     })
     expect(() =>
-      bed.returnService.setPolicy(bed.actor(), { windowDays: 30, managerCanOverride: true })
+      bed.returnService.setPolicy(bed.actor(), {
+        windowDays: 30,
+        managerCanOverride: true,
+        noInvoiceLimitMinor: null
+      })
     ).toThrow('disk full')
     expect(bed.returnService.getPolicy(bed.actor()).windowDays).toBe(7)
   })
@@ -79,7 +94,11 @@ describe('Return policy: the window and the manager override (M16-08)', () => {
     expect(
       (
         await rejection(() =>
-          bed.returnService.setPolicy(bed.actor(), { windowDays: 1, managerCanOverride: true })
+          bed.returnService.setPolicy(bed.actor(), {
+            windowDays: 1,
+            managerCanOverride: true,
+            noInvoiceLimitMinor: null
+          })
         )
       ).code
     ).toBe('FORBIDDEN')

@@ -43,7 +43,8 @@ const CREDIT_SETTINGS_FIELDS: Record<string, string> = {
 
 const RETURN_POLICY_FIELDS: Record<string, string> = {
   returnWindow: 'return window',
-  managerCanOverride: 'a manager can approve late returns'
+  managerCanOverride: 'a manager can approve late returns',
+  noInvoiceLimit: 'limit for returns without an invoice'
 }
 
 /** M17-05: "credit up to ₹5,000.00", "credit up to the store default", "no credit". */
@@ -304,9 +305,19 @@ export function describeAuditEntry(entry: AuditLogEntry): string {
       const late = d['lateReturn'] as { daysSinceSale?: unknown; acceptedBy?: unknown } | undefined
       return `${text(d['returnNumber'])} · invoice ${text(d['invoiceNumber'])} · ${itemCount(d)} · refunded ${refunds || text(d['refundDue'])}${late ? ` · late (${text(late.daysSinceSale)} days), accepted by ${text(late.acceptedBy)}` : ''}${d['reason'] ? ` — ${text(d['reason'])}` : ''}`
     }
+    case 'return.created_no_invoice': {
+      const refunds = Array.isArray(d['refunds'])
+        ? (d['refunds'] as { method?: unknown; amount?: unknown }[])
+            .map((r) => `${text(r.method)} ${text(r.amount)}`)
+            .join(', ')
+        : ''
+      return `${text(d['returnNumber'])} · no invoice${d['customer'] ? ` · ${text(d['customer'])}` : ''} · ${itemCount(d)} · refunded ${refunds || text(d['refundDue'])}${d['reason'] ? ` — ${text(d['reason'])}` : ''}`
+    }
     case 'return.printed':
     case 'return.reprinted':
-      return `${text(d['returnNumber'])} · invoice ${text(d['invoiceNumber'])}`
+      return d['invoiceNumber']
+        ? `${text(d['returnNumber'])} · invoice ${text(d['invoiceNumber'])}`
+        : `${text(d['returnNumber'])} · no invoice`
     case 'report.exported':
       return `${text(d['report'])}${d['period'] ? ` ${text(d['period'])}` : ''} · ${text(d['rows'])} rows · ${text(d['file'])}`
     case 'supplier.created':

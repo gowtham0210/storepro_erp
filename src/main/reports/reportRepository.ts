@@ -134,7 +134,12 @@ export class ReportRepository extends Repository {
       .all<{ returned_at: number; refund_due_minor: number; tax_minor: number }>(
         `SELECT returned_at, refund_due_minor, tax_minor
          FROM v_sale_return_totals
-         WHERE returned_at >= ? AND returned_at < ?`,
+         WHERE returned_at >= ?1 AND returned_at < ?2
+         UNION ALL
+         -- M16-12: returns without an invoice refund money too, with no tax recorded.
+         SELECT returned_at, refund_due_minor, 0
+         FROM v_no_invoice_return_totals
+         WHERE returned_at >= ?1 AND returned_at < ?2`,
         [from, to]
       )
       .map((row) => ({
@@ -163,10 +168,17 @@ export class ReportRepository extends Repository {
   refundPayouts(from: number, to: number): MethodMoney[] {
     return this.methodMoney(
       `SELECT m.payment_method_id, m.name, m.kind, sum(f.amount_minor) AS amount_minor
-       FROM return_refunds f
-       JOIN sale_returns r ON r.sale_return_id = f.sale_return_id
+       FROM (
+         SELECT rf.payment_method_id, rf.amount_minor, r.returned_at
+         FROM return_refunds rf
+         JOIN sale_returns r ON r.sale_return_id = rf.sale_return_id
+         UNION ALL
+         SELECT nf.payment_method_id, nf.amount_minor, n.returned_at
+         FROM no_invoice_return_refunds nf
+         JOIN no_invoice_returns n ON n.no_invoice_return_id = nf.no_invoice_return_id
+       ) f
        JOIN payment_methods m ON m.payment_method_id = f.payment_method_id
-       WHERE r.returned_at >= ? AND r.returned_at < ?
+       WHERE f.returned_at >= ? AND f.returned_at < ?
        GROUP BY m.payment_method_id`,
       from,
       to

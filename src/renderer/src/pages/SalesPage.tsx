@@ -1,13 +1,5 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  Ban,
-  ChevronLeft,
-  ChevronRight,
-  Eye,
-  Printer,
-  ReceiptText,
-  Undo2
-} from 'lucide-react'
+import { Ban, ChevronLeft, ChevronRight, Eye, Printer, ReceiptText, Undo2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import type {
@@ -20,6 +12,7 @@ import { SALE_STATUS_FILTERS } from '@shared/schemas/sales'
 import { formatStoreTime } from '@shared/storeTime'
 import { useManagerApproval } from '../auth/ManagerApproval'
 import { NewReturnDialog } from '../returns/NewReturnDialog'
+import { NewNoInvoiceReturnDialog, NoInvoiceReturnDetailDialog } from '../returns/NoInvoiceReturns'
 import { ReturnDetailDialog, ReturnsListDialog } from '../returns/ReturnViews'
 import {
   Alert,
@@ -67,6 +60,8 @@ export default function SalesPage(): React.JSX.Element {
     | { kind: 'list' }
     | { kind: 'new'; invoiceNumber?: string | undefined }
     | { kind: 'view'; saleReturnId: number; justCreated: boolean }
+    | { kind: 'new-no-invoice' }
+    | { kind: 'view-no-invoice'; noInvoiceReturnId: number; justCreated: boolean }
     | null
   >(null)
 
@@ -120,9 +115,7 @@ export default function SalesPage(): React.JSX.Element {
     {
       id: 'invoice',
       header: 'Invoice #',
-      cell: (item) => (
-        <span className="font-mono font-semibold text-fg">{item.invoiceNumber}</span>
-      )
+      cell: (item) => <span className="font-mono font-semibold text-fg">{item.invoiceNumber}</span>
     },
     {
       id: 'completedAt',
@@ -303,8 +296,12 @@ export default function SalesPage(): React.JSX.Element {
         <ReturnsListDialog
           onClose={() => setReturnsDialog(null)}
           onNew={() => setReturnsDialog({ kind: 'new' })}
+          onNewNoInvoice={() => setReturnsDialog({ kind: 'new-no-invoice' })}
           onOpen={(saleReturnId) =>
             setReturnsDialog({ kind: 'view', saleReturnId, justCreated: false })
+          }
+          onOpenNoInvoice={(noInvoiceReturnId) =>
+            setReturnsDialog({ kind: 'view-no-invoice', noInvoiceReturnId, justCreated: false })
           }
         />
       )}
@@ -315,6 +312,25 @@ export default function SalesPage(): React.JSX.Element {
           onDone={(made) =>
             setReturnsDialog({ kind: 'view', saleReturnId: made.saleReturnId, justCreated: true })
           }
+        />
+      )}
+      {returnsDialog?.kind === 'new-no-invoice' && (
+        <NewNoInvoiceReturnDialog
+          onClose={() => setReturnsDialog(null)}
+          onDone={(made) =>
+            setReturnsDialog({
+              kind: 'view-no-invoice',
+              noInvoiceReturnId: made.noInvoiceReturnId,
+              justCreated: true
+            })
+          }
+        />
+      )}
+      {returnsDialog?.kind === 'view-no-invoice' && (
+        <NoInvoiceReturnDetailDialog
+          noInvoiceReturnId={returnsDialog.noInvoiceReturnId}
+          justCreated={returnsDialog.justCreated}
+          onClose={() => setReturnsDialog(null)}
         />
       )}
       {returnsDialog?.kind === 'view' && (
@@ -444,11 +460,7 @@ function SaleDetailDialog({
                       <Money minor={line.unitPriceMinor} />
                     </td>
                     <td className="px-3 py-2 text-right">
-                      {line.discountMinor > 0 ? (
-                        <Money minor={line.discountMinor} />
-                      ) : (
-                        '—'
-                      )}
+                      {line.discountMinor > 0 ? <Money minor={line.discountMinor} /> : '—'}
                     </td>
                     <td className="px-3 py-2 text-right">
                       <Money minor={line.taxMinor} />
@@ -539,11 +551,7 @@ function SaleDetailDialog({
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
             <div className="flex flex-wrap gap-2">
-              <Button
-                icon={<Printer />}
-                loading={reprinting}
-                onClick={() => void handleReprint()}
-              >
+              <Button icon={<Printer />} loading={reprinting} onClick={() => void handleReprint()}>
                 Reprint receipt
               </Button>
               {!sale.voidInfo && (
@@ -552,11 +560,7 @@ function SaleDetailDialog({
                 </Button>
               )}
               {!sale.voidInfo && sale.refunds.length === 0 && (
-                <Button
-                  variant="danger"
-                  icon={<Ban />}
-                  onClick={() => setVoiding(true)}
-                >
+                <Button variant="danger" icon={<Ban />} onClick={() => setVoiding(true)}>
                   Void sale
                 </Button>
               )}

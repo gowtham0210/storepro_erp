@@ -312,6 +312,24 @@ describe('audit descriptions for purchases, expenses, customers and returns (M15
       'return window from 7 days to no limit; a manager can approve late returns from yes to no'
     ],
     [
+      'return.created_no_invoice',
+      {
+        returnNumber: 'CN000003',
+        customer: 'Meena Stores',
+        items: [{}],
+        refundDue: '₹120.00',
+        refunds: [{ method: 'Cash', amount: '₹120.00' }],
+        reason: 'Lost the bill'
+      },
+      'CN000003 · no invoice · Meena Stores · 1 item · refunded Cash ₹120.00 — Lost the bill'
+    ],
+    ['return.printed', { returnNumber: 'CN000003' }, 'CN000003 · no invoice'],
+    [
+      'returns.policy_updated',
+      { changes: { noInvoiceLimit: { from: 'off', to: '₹500.00' } } },
+      'limit for returns without an invoice from off to ₹500.00'
+    ],
+    [
       'goods_receipt.posted',
       {
         receiptNumber: 'GRN000006',

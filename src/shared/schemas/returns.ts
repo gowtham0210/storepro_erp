@@ -8,7 +8,7 @@
 import { z } from 'zod'
 import { QUANTITY_SCALE } from '../quantity'
 import { RETURN_DISPOSITIONS } from '../returns'
-import { optionalText } from '../validation'
+import { optionalText, requiredText } from '../validation'
 import { overrideId } from './users'
 
 const id = z.number().int().positive()
@@ -47,6 +47,7 @@ export const returnInputSchema = z.object({
 })
 
 export const MAX_RETURN_WINDOW_DAYS = 3650
+export const MAX_NO_INVOICE_LIMIT_MINOR = 1_000_000_000_000
 export const DEFAULT_RETURN_WINDOW_DAYS = 7
 
 /** M16-08: the store's return policy. */
@@ -59,7 +60,15 @@ export const returnPolicySchema = z.object({
     .max(MAX_RETURN_WINDOW_DAYS, `Enter at most ${MAX_RETURN_WINDOW_DAYS} days`)
     .nullable(),
   /** Whether a manager may approve a return after the window has passed. */
-  managerCanOverride: z.boolean()
+  managerCanOverride: z.boolean(),
+  /** M16-12: the most one return without an invoice may refund; null means they are off. */
+  noInvoiceLimitMinor: z
+    .number()
+    .int('Enter the limit in whole minor units')
+    .min(1, 'Enter a limit above zero, or leave it empty to switch these returns off')
+    .max(MAX_NO_INVOICE_LIMIT_MINOR, 'The limit is too large')
+    .nullable()
+    .default(null)
 })
 
 export const findReturnSaleSchema = z.object({
@@ -80,3 +89,40 @@ export const returnReceiptSchema = z.object({
 })
 
 export const returnReceiptPrintSchema = returnReceiptSchema.extend({ overrideId })
+
+/** M16-12: goods taken back with no invoice. The rules that need the database are checked again by ReturnService. */
+export const noInvoiceReturnLineSchema = z.object({
+  variantId: id,
+  quantityMilli: z
+    .number()
+    .int('Quantity must be in whole thousandths')
+    .min(1, 'Enter a quantity above zero')
+    .max(MAX_QUANTITY_MILLI, 'Quantity is too large'),
+  disposition: z.enum(RETURN_DISPOSITIONS, { message: 'Choose what happens to the goods' }),
+  creditMinor: z
+    .number()
+    .int('Amount must be in whole minor units')
+    .min(1, 'Enter an amount above zero')
+    .max(1_000_000_000_000, 'Amount is too large')
+})
+
+export const noInvoiceReturnInputSchema = z.object({
+  customerId: id.nullable(),
+  reason: requiredText('the reason', 200),
+  lines: z
+    .array(noInvoiceReturnLineSchema)
+    .min(1, 'Choose at least one item to return')
+    .max(50, 'At most 50 lines fit on one return'),
+  refunds: z
+    .array(returnRefundSchema)
+    .min(1, 'Record how the refund is paid')
+    .max(6, 'At most 6 refund methods'),
+  overrideId
+})
+
+export const noInvoiceReturnIdSchema = z.object({ noInvoiceReturnId: id })
+
+export const noInvoiceReceiptPrintSchema = noInvoiceReturnIdSchema.extend({
+  isReprint: z.boolean().optional(),
+  overrideId
+})

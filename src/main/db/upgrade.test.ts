@@ -142,15 +142,16 @@ describe('Clean install, version upgrade, and Windows packaging (M30-09, M01-09)
       items: [{ variantId, quantityDeltaMilli: 15_000 }]
     })
 
-    const cashId = v6Bed.paymentService
-      .listMethods()
-      .find((m) => m.methodCode === 'cash')!.paymentMethodId
-
-    const v6Sale = v6Bed.salesService.checkout(v6Actor, {
-      checkoutKey: 'v6-sale-key-1',
-      lines: [{ variantId, quantityMilli: 3_000, unitPriceMinor: 580_00 }],
-      payments: [{ paymentMethodId: cashId, amountMinor: 1740_00 }]
-    })
+    // Written straight into the tables: this database is older than the checkout queries.
+    const v6Sale = {
+      invoiceNumber: 'INV000001',
+      ...insertSale(v6Db, {
+        invoiceNumber: 'INV000001',
+        cashierId: v6Actor.userId,
+        lines: [{ variantId, quantityMilli: 3_000, unitPriceMinor: 580_00 }],
+        payments: [{ methodCode: 'cash', amountMinor: 1740_00 }]
+      })
+    }
     v6Db.close()
 
     // 2. Launch new release (schema v7, appVersion 1.0.0) over the same userData folder

@@ -1,4 +1,7 @@
 import type {
+  NoInvoiceReturnDetail,
+  NoInvoiceReturnInput,
+  NoInvoiceReturnListPage,
   ReturnPolicy,
   ReturnableSale,
   ReturnDetail,
@@ -15,13 +18,14 @@ import { DEFAULT_CURRENCY, formatMoney } from '@shared/money'
 import { formatQuantity, QUANTITY_SCALE } from '@shared/quantity'
 import { renderReceiptHtml } from '@shared/receipt'
 import {
+  catalogueReturnCredit,
   quoteReturn,
   RETURN_DISPOSITION_LABELS,
   returnWindowStatus,
   ReturnError,
   type ReturnLineRequest
 } from '@shared/returns'
-import { buildReturnReceiptDocument } from '@shared/returnReceipt'
+import { buildReturnReceiptDocument, type ReturnReceiptSource } from '@shared/returnReceipt'
 import { changesBetween, summariseLines, type AuditLog } from '../audit/auditLog'
 import { assertCan, forbidden, type Actor } from '../auth/access'
 import { conflict, invalid } from '../catalog/catalogService'
@@ -30,6 +34,7 @@ import type { Clock } from '../lib/clock'
 import type { PaymentRepository } from '../payments/paymentRepository'
 import type { PrintingService } from '../printing/printingService'
 import type { StoreRepository } from '../store/storeRepository'
+import type { NoInvoiceReturnRepository } from './noInvoiceReturnRepository'
 import type { ReturnPolicyRepository } from './returnPolicyRepository'
 import type { ReturnRepository } from './returnRepository'
 
@@ -45,6 +50,8 @@ export interface ReturnServiceDeps {
   returns: ReturnRepository
   /** M16-08: the return window and who may override it. */
   policy: ReturnPolicyRepository
+  /** M16-12: returns without an invoice. */
+  noInvoice: NoInvoiceReturnRepository
   payments: PaymentRepository
   store: StoreRepository
   audit: AuditLog
@@ -289,6 +296,237 @@ export class ReturnService {
     return this.require(saleReturnId)
   }
 
+  // ---- Returns without an invoice (M16-12) ---------------------------------
+
+  listNoInvoice(actor: Actor, filter: ReturnListFilter = {}): NoInvoiceReturnListPage {
+    assertCan(actor, 'sale.view')
+    return this.deps.noInvoice.list(filter)
+  }
+
+  getNoInvoice(actor: Actor, { noInvoiceReturnId }: { noInvoiceReturnId: number }) {
+    assertCan(actor, 'sale.view')
+    return this.requireNoInvoice(noInvoiceReturnId)
+  }
+
+  /**
+   * Take goods back with no invoice. Off until the owner sets a limit; needs
+   * `return.noinvoice` (managers and administrators; a cashier asks a manager
+   * to approve). A reason is required, each product must be one that can be
+   * returned, and the total refunded can't pass the limit. What is credited is
+   * the catalogue price times the quantity, or an amount entered instead. No
+   * tax is recorded. Saved with its refunds and audit entry in one transaction.
+   */
+  createNoInvoice(actor: Actor, input: NoInvoiceReturnInput): NoInvoiceReturnDetail {
+    assertCan(actor, 'return.noinvoice')
+    const { db, noInvoice, payments, audit } = this.deps
+    const id = db.transaction(() => {
+      const limit = this.deps.policy.get().noInvoiceLimitMinor
+      const money = (minor: number): string => formatMoney(minor, this.currency())
+      if (limit === null) {
+        throw conflict(
+          'lines',
+          'Returns without an invoice are switched off. The owner sets a limit in Settings → Returns to turn them on.'
+        )
+      }
+
+      let customerName: string | null = null
+      if (input.customerId !== null) {
+        const customer = noInvoice.findCustomer(input.customerId)
+        if (!customer) throw invalid('customerId', 'That customer no longer exists')
+        if (!customer.active) throw invalid('customerId', `${customer.name} is archived`)
+        customerName = customer.name
+      }
+
+      // One line per product and disposition: the same choice made twice is added together.
+      const merged = new Map<string, NoInvoiceReturnInput['lines'][number]>()
+      for (const line of input.lines) {
+        const key = `${line.variantId}:${line.disposition}`
+        const existing = merged.get(key)
+        merged.set(key, {
+          ...line,
+          quantityMilli: (existing?.quantityMilli ?? 0) + line.quantityMilli,
+          creditMinor: (existing?.creditMinor ?? 0) + line.creditMinor
+        })
+      }
+      const lines = [...merged.values()].map((line, index) => {
+        const variant = noInvoice.findVariant(line.variantId)
+        if (!variant) throw invalid(`lines.${index}.variantId`, 'That product no longer exists')
+        if (!variant.returnable) {
+          throw invalid(
+            `lines.${index}.variantId`,
+            `${variant.description} is marked as not returnable.`
+          )
+        }
+        if (!variant.allowsFraction && line.quantityMilli % QUANTITY_SCALE !== 0) {
+          throw invalid(
+            `lines.${index}.quantityMilli`,
+            `${variant.description} is sold in whole numbers`
+          )
+        }
+        return {
+          variantId: variant.variantId,
+          description: variant.description,
+          unitCode: variant.unitCode,
+          disposition: line.disposition,
+          quantityMilli: line.quantityMilli,
+          catalogueUnitPriceMinor: variant.sellingPriceMinor,
+          creditMinor: line.creditMinor
+        }
+      })
+
+      const dueMinor = lines.reduce((sum, line) => sum + line.creditMinor, 0)
+      if (dueMinor > limit) {
+        throw conflict(
+          'lines',
+          `This return is worth ${money(dueMinor)}, over the ${money(limit)} limit for returns without an invoice.`
+        )
+      }
+
+      const refunds = input.refunds.map((refund, index) => {
+        const method = payments.findMethod(refund.paymentMethodId, { includeCredit: true })
+        if (!method) {
+          throw invalid(`refunds.${index}.paymentMethodId`, 'That payment method does not exist')
+        }
+        if (!method.active) {
+          throw invalid(
+            `refunds.${index}.paymentMethodId`,
+            `Payment method “${method.name}” is archived`
+          )
+        }
+        if (method.kind === 'credit' && input.customerId === null) {
+          throw invalid(
+            `refunds.${index}.paymentMethodId`,
+            'Store credit needs a customer. Choose the customer, or pay this refund back in money.'
+          )
+        }
+        return {
+          paymentMethodId: refund.paymentMethodId,
+          amountMinor: refund.amountMinor,
+          reference: refund.reference ?? null
+        }
+      })
+      const refundedMinor = refunds.reduce((sum, refund) => sum + refund.amountMinor, 0)
+      if (refundedMinor !== dueMinor) {
+        throw invalid(
+          'refunds',
+          `The refunds add up to ${money(refundedMinor)}, but ${money(dueMinor)} is due back to the customer.`
+        )
+      }
+
+      const created = noInvoice.create({
+        customerId: input.customerId,
+        userId: actor.userId,
+        reason: input.reason,
+        lines,
+        refunds
+      })
+      const saved = this.requireNoInvoice(created)
+      audit.change({
+        action: 'return.created_no_invoice',
+        actor,
+        entity: { type: 'no_invoice_return', id: created },
+        details: {
+          returnNumber: saved.returnNumber,
+          ...(customerName ? { customer: customerName } : {}),
+          ...summariseLines(
+            saved.lines.map((line) => ({
+              item: line.description,
+              quantity: `${formatQuantity(line.quantityMilli)} ${line.unitCode}`,
+              goods: RETURN_DISPOSITION_LABELS[line.disposition],
+              credit: money(line.creditMinor),
+              ...(line.priceEntered
+                ? {
+                    catalogueCredit: money(
+                      catalogueReturnCredit(line.quantityMilli, line.catalogueUnitPriceMinor)
+                    )
+                  }
+                : {})
+            }))
+          ),
+          refundDue: money(saved.refundDueMinor),
+          refunds: saved.refunds.map((refund) => ({
+            method: refund.methodName,
+            amount: money(refund.amountMinor),
+            ...(refund.reference ? { reference: refund.reference } : {})
+          })),
+          limit: money(limit),
+          reason: saved.reason
+        }
+      })
+      return created
+    })
+    return this.requireNoInvoice(id)
+  }
+
+  /** Print the receipt of a return without an invoice; a duplicate follows the same rules as other returns. */
+  async printNoInvoiceReceipt(
+    actor: Actor,
+    input: { noInvoiceReturnId: number; isReprint?: boolean | undefined }
+  ) {
+    const found = this.requireNoInvoice(input.noInvoiceReturnId)
+    const isReprint =
+      Boolean(input.isReprint) ||
+      this.deps.clock.now() - found.returnedAt > ORIGINAL_RECEIPT_WINDOW_MS
+    if (isReprint) {
+      if (!actor.permissions.has('sale.reprint')) throw forbidden('sale.reprint', true)
+    } else {
+      assertCan(actor, 'sale.view')
+    }
+    const store = this.deps.store.get()
+    if (!store) throw new AppError('SETUP_REQUIRED', 'Set up the store before printing receipts')
+    const config = this.deps.printing.getPrinterConfig(actor)
+    const doc = buildReturnReceiptDocument(store, this.noInvoiceReceiptSource(found), {
+      paperWidthMm: config.paperWidthMm,
+      isReprint
+    })
+    const refundedInCash = found.refunds.some((refund) => refund.kind === 'cash')
+    const result = await this.deps.printing.printDocument(doc, {
+      openCashDrawer: !isReprint && config.openCashDrawer && refundedInCash
+    })
+    const entry = {
+      actor,
+      entity: { type: 'no_invoice_return', id: found.noInvoiceReturnId },
+      details: { returnNumber: found.returnNumber }
+    }
+    if (isReprint) {
+      this.deps.db.transaction(() =>
+        this.deps.audit.change({ action: 'return.reprinted', ...entry })
+      )
+    } else {
+      this.deps.audit.event({ action: 'return.printed', ...entry })
+    }
+    return result
+  }
+
+  private noInvoiceReceiptSource(found: NoInvoiceReturnDetail): ReturnReceiptSource {
+    return {
+      returnNumber: found.returnNumber,
+      invoiceNumber: null,
+      returnedAt: found.returnedAt,
+      processedByName: found.processedByName,
+      customerName: found.customerName,
+      reason: found.reason,
+      pricesIncludeTax: false,
+      lines: found.lines.map((line) => ({
+        description: line.description,
+        quantityMilli: line.quantityMilli,
+        unitCode: line.unitCode,
+        unitPriceMinor: line.catalogueUnitPriceMinor,
+        creditMinor: line.creditMinor
+      })),
+      creditMinor: found.refundDueMinor,
+      taxSummary: [],
+      refundDueMinor: found.refundDueMinor,
+      refunds: found.refunds
+    }
+  }
+
+  private requireNoInvoice(noInvoiceReturnId: number): NoInvoiceReturnDetail {
+    const found = this.deps.noInvoice.get(noInvoiceReturnId)
+    if (!found) throw new AppError('NOT_FOUND', 'That return no longer exists.')
+    return found
+  }
+
   // ---- Receipts (M16-05) ---------------------------------------------------
 
   previewReceipt(actor: Actor, input: ReturnReceiptInput): ReturnReceiptPreview {
@@ -376,8 +614,14 @@ export class ReturnService {
   private readablePolicy(policy: ReturnPolicy): Record<string, string> {
     return {
       returnWindow: policy.windowDays === null ? 'no limit' : `${policy.windowDays} days`,
-      managerCanOverride: policy.managerCanOverride ? 'yes' : 'no'
+      managerCanOverride: policy.managerCanOverride ? 'yes' : 'no',
+      noInvoiceLimit:
+        policy.noInvoiceLimitMinor === null ? 'off' : this.money(policy.noInvoiceLimitMinor)
     }
+  }
+
+  private money(minor: number): string {
+    return formatMoney(minor, this.currency())
   }
 
   private currency() {

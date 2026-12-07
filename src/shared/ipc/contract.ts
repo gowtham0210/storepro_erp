@@ -1407,6 +1407,11 @@ export interface ReturnPolicy {
   windowDays: number | null
   /** Whether a manager may approve a return after the window has passed. */
   managerCanOverride: boolean
+  /**
+   * M16-12: the most one return without an invoice may refund. Null means such
+   * returns are off, which is how a store starts.
+   */
+  noInvoiceLimitMinor: number | null
 }
 
 /** M17-06: what a customer already owed when the store started recording credit here. */
@@ -1747,6 +1752,81 @@ export interface ReturnInput {
   acceptLate?: boolean | undefined
   /** A manager's approval, when the cashier's role can't take returns. */
   overrideId?: string | undefined
+}
+
+/** M16-12: one product coming back with no invoice. */
+export interface NoInvoiceReturnLineInput {
+  variantId: number
+  quantityMilli: number
+  disposition: ReturnDisposition
+  /** What is credited for these goods: the catalogue price times the quantity, or an amount entered instead. */
+  creditMinor: number
+}
+
+/** M16-12: goods taken back with no invoice. */
+export interface NoInvoiceReturnInput {
+  /** Needed to refund to store credit; otherwise optional. */
+  customerId: number | null
+  /** Required: why there is no invoice, and why the goods are coming back. */
+  reason: string
+  lines: NoInvoiceReturnLineInput[]
+  /** Must add up to exactly what is credited. */
+  refunds: ReturnRefundInput[]
+  /** A manager's approval, when the cashier's role can't take these returns. */
+  overrideId?: string | undefined
+}
+
+export interface NoInvoiceReturnLineDetail {
+  noInvoiceReturnItemId: number
+  variantId: number
+  description: string
+  sku: string
+  unitCode: string
+  disposition: ReturnDisposition
+  quantityMilli: number
+  /** The catalogue price per unit that day. */
+  catalogueUnitPriceMinor: number
+  creditMinor: number
+  /** True when the credit is not the catalogue price times the quantity. */
+  priceEntered: boolean
+}
+
+export interface NoInvoiceRefundDetail {
+  paymentMethodId: number
+  methodName: string
+  kind: PaymentKind
+  amountMinor: number
+  reference: string | null
+}
+
+export interface NoInvoiceReturnDetail {
+  noInvoiceReturnId: number
+  returnNumber: string
+  returnedAt: number
+  processedByName: string
+  reason: string
+  customerId: number | null
+  customerName: string | null
+  lines: NoInvoiceReturnLineDetail[]
+  refundDueMinor: number
+  refundedMinor: number
+  refunds: NoInvoiceRefundDetail[]
+}
+
+export interface NoInvoiceReturnListItem {
+  noInvoiceReturnId: number
+  returnNumber: string
+  returnedAt: number
+  processedByName: string
+  customerName: string | null
+  itemCount: number
+  refundDueMinor: number
+  reason: string
+}
+
+export interface NoInvoiceReturnListPage {
+  items: NoInvoiceReturnListItem[]
+  total: number
 }
 
 export interface ReturnLineDetail {
@@ -2501,6 +2581,17 @@ export interface IpcContract {
   'returns:get': { input: { saleReturnId: number }; output: ReturnDetail }
   'returns:preview-receipt': { input: ReturnReceiptInput; output: ReturnReceiptPreview }
   'returns:print-receipt': { input: ReturnReceiptPrintInput; output: PrintJobResult }
+  'returns:create-no-invoice': { input: NoInvoiceReturnInput; output: NoInvoiceReturnDetail }
+  'returns:get-no-invoice': { input: { noInvoiceReturnId: number }; output: NoInvoiceReturnDetail }
+  'returns:list-no-invoice': { input: ReturnListFilter; output: NoInvoiceReturnListPage }
+  'returns:print-no-invoice-receipt': {
+    input: {
+      noInvoiceReturnId: number
+      isReprint?: boolean | undefined
+      overrideId?: string | undefined
+    }
+    output: PrintJobResult
+  }
   'reports:sales': { input: { from: string; to: string }; output: SalesReport }
   'reports:top-products': {
     input: { from: string; to: string; rankBy: TopProductRank; limit?: number | undefined }
@@ -2686,6 +2777,10 @@ const channelRegistry: Record<IpcChannel, true> = {
   'returns:get': true,
   'returns:preview-receipt': true,
   'returns:print-receipt': true,
+  'returns:create-no-invoice': true,
+  'returns:get-no-invoice': true,
+  'returns:list-no-invoice': true,
+  'returns:print-no-invoice-receipt': true,
   'reports:sales': true,
   'reports:top-products': true,
   'reports:stock': true,

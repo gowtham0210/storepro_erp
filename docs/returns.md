@@ -95,7 +95,7 @@ It fits 58 mm and 80 mm paper, prints through the driver or ESC/POS, and opens t
 
 `return.created` (return and invoice numbers, each item with quantity, what happened to the goods
 and the credit, the refund due, how it was refunded, the reason), `return.printed` and
-`return.reprinted`. A return of many lines lists the first 15 and records the count. See
+`return.reprinted`; for a return without an invoice, `return.created_no_invoice` (§13). A return of many lines lists the first 15 and records the count. See
 `docs/audit-log.md`.
 
 ## 7. Where things are
@@ -113,13 +113,11 @@ and the credit, the refund due, how it was refunded, the reason), `return.printe
 ## 8. Not done yet
 
 - **Exchanges** (a return and a new sale in one step): take the return, then bill the new item.
-- **Return policy settings beyond the window** (no-invoice limits are `M16-12`).
-- **Returns without an invoice.**
 - **Returns reports** (M19).
 
 ## 9. Release 1.1 decision: returns policy (R11-03)
 
-Decided 2026-10-22 for Release 1.1. Built task by task (`M16-08` to `M16-16`); §10 says what is in
+Decided 2026-10-22 for Release 1.1. Built task by task (`M16-08` to `M16-16`); §10 to §13 say what is in
 the app so far.
 
 - **Return window:** 7 days from the sale (a store setting). A later return needs a manager's
@@ -185,3 +183,31 @@ refunded to the account and requires it to be at least what the invoice still ow
 (`onAccountOwedMinor`); anything above that is store credit. A customer is required, and the service
 refuses it for an invoice without one. The screen sends one account refund, however many rows were
 set to store credit. The refunds must still add up to exactly what is due.
+
+## 13. Returns without an invoice (M16-12)
+
+For goods brought back with no bill. Open **Sales → Returns → Return without an invoice**.
+
+- **Off until the owner sets a limit.** **Settings → Returns → Returns without an invoice: most per
+  return** holds the largest value of one return. Empty means these returns are switched off, and
+  the dialog says so. A return worth more than the limit is refused.
+- **Who:** the permission `return.noinvoice` (owner and manager). A cashier can ask a manager to
+  approve it at the screen; the approver is recorded as for any other return.
+- **What is entered:** each product is picked by hand (stock-tracked items), with the quantity, what
+  happens to the goods (back in stock, damaged, and so on, the same choices as other returns) and
+  the **amount credited**. The amount starts as the catalogue price times the quantity; it may be
+  changed, and the audit entry then records the catalogue amount beside it. A **reason is
+  required**. A product marked **Cannot be returned** is refused.
+- **Refund:** one refund method for the whole return; **Store credit (on account)** is offered once
+  a customer is chosen. The customer is optional otherwise. The refund must equal the total credit.
+- **No tax is recorded.** There is no invoice to take the tax rate from, so the return carries no
+  tax. How GST should be treated here is waiting for an accountant's answer.
+- **Numbering and records:** it shares the `CN` return numbers. It lives in its own tables
+  (`no_invoice_returns`, `no_invoice_return_items`, `no_invoice_return_refunds`, migration `0012`)
+  that can't be changed or deleted afterwards. Goods put back in stock appear in the stock ledger
+  as a sales return; a store-credit refund appears on the customer's account; refunds appear in the
+  sales report's refunds and money paid back. The receipt prints "Invoice: none (no invoice)".
+- **Audit:** `return.created_no_invoice` (number, customer, items, credit and the catalogue amount
+  when another amount was entered, refunds, the limit, the reason).
+- Not done: the screen can't tell a non-returnable product when it is picked, only when saved, as
+  the item search doesn't carry that flag.

@@ -45,6 +45,7 @@ interface ReturnRefundRow {
 const IN_USE = `(
   EXISTS (SELECT 1 FROM sale_payments x WHERE x.payment_method_id = pm.payment_method_id) OR
   EXISTS (SELECT 1 FROM return_refunds x WHERE x.payment_method_id = pm.payment_method_id) OR
+  EXISTS (SELECT 1 FROM no_invoice_return_refunds x WHERE x.payment_method_id = pm.payment_method_id) OR
   EXISTS (SELECT 1 FROM expenses x WHERE x.payment_method_id = pm.payment_method_id)
 )`
 

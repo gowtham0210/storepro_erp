@@ -364,7 +364,11 @@ describe('ReturnService (M16)', () => {
       const bed = await setUpStore(getDb(), { ...TEST_STORE, pricesIncludeTax: false })
       const actor = bed.actor()
       // This invoice is dated long before the test clock: leave the return window out of it.
-      bed.returnService.setPolicy(actor, { windowDays: null, managerCanOverride: true })
+      bed.returnService.setPolicy(actor, {
+        windowDays: null,
+        managerCanOverride: true,
+        noInvoiceLimitMinor: null
+      })
       const riceId = bed.productService.create(actor, {
         name: 'Ponni Rice 5 kg',
         categoryId: null,
@@ -597,7 +601,11 @@ describe('ReturnService (M16)', () => {
       const w = await world()
       const actor = w.bed.actor()
       // The invoice below is dated before the test clock: leave the return window out of it.
-      w.bed.returnService.setPolicy(actor, { windowDays: null, managerCanOverride: true })
+      w.bed.returnService.setPolicy(actor, {
+        windowDays: null,
+        managerCanOverride: true,
+        noInvoiceLimitMinor: null
+      })
       const variantIds = Array.from(
         { length: 60 },
         (_, n) =>
@@ -710,7 +718,11 @@ describe('ReturnService (M16)', () => {
     const lastCreated = (w: World) => w.bed.audit().findLast((e) => e.action === 'return.created')
     const detailsOf = (w: World) => JSON.parse(lastCreated(w)?.details ?? '{}')
     const policy = (w: World, windowDays: number | null, managerCanOverride = true) =>
-      w.bed.returnService.setPolicy(w.bed.actor(), { windowDays, managerCanOverride })
+      w.bed.returnService.setPolicy(w.bed.actor(), {
+        windowDays,
+        managerCanOverride,
+        noInvoiceLimitMinor: null
+      })
 
     it('counts store days from the sale: day 7 is inside a 7 day window, day 8 is not', async () => {
       const w = await world()

@@ -621,7 +621,11 @@ describe('Returns (M16)', () => {
 describe('Return policy settings (M16-08)', () => {
   it('saves the return window and whether a manager can approve late returns', async () => {
     const user = userEvent.setup()
-    fakeBackend.on('returns:get-policy', () => ({ windowDays: 7, managerCanOverride: true }))
+    fakeBackend.on('returns:get-policy', () => ({
+      windowDays: 7,
+      managerCanOverride: true,
+      noInvoiceLimitMinor: null
+    }))
     fakeBackend.on('returns:set-policy', (input) => input)
     renderApp('/settings')
 
@@ -636,10 +640,11 @@ describe('Return policy settings (M16-08)', () => {
     await user.clear(days)
     await user.type(days, '14')
     await user.click(screen.getByRole('radio', { name: /Never accept/ }))
+    await user.type(screen.getByLabelText(/Returns without an invoice/), '500')
     await user.click(screen.getByRole('button', { name: 'Save return settings' }))
     await waitFor(() =>
       expect(fakeBackend.callsTo('returns:set-policy')).toEqual([
-        { windowDays: 14, managerCanOverride: false }
+        { windowDays: 14, managerCanOverride: false, noInvoiceLimitMinor: 50000 }
       ])
     )
     expect(await screen.findByText('Return settings saved.')).toBeTruthy()
@@ -647,7 +652,11 @@ describe('Return policy settings (M16-08)', () => {
 
   it('treats an empty window as no time limit', async () => {
     const user = userEvent.setup()
-    fakeBackend.on('returns:get-policy', () => ({ windowDays: 7, managerCanOverride: true }))
+    fakeBackend.on('returns:get-policy', () => ({
+      windowDays: 7,
+      managerCanOverride: true,
+      noInvoiceLimitMinor: null
+    }))
     fakeBackend.on('returns:set-policy', (input) => input)
     renderApp('/settings')
 
@@ -656,7 +665,7 @@ describe('Return policy settings (M16-08)', () => {
     await user.click(screen.getByRole('button', { name: 'Save return settings' }))
     await waitFor(() =>
       expect(fakeBackend.callsTo('returns:set-policy')).toEqual([
-        { windowDays: null, managerCanOverride: true }
+        { windowDays: null, managerCanOverride: true, noInvoiceLimitMinor: null }
       ])
     )
   })
@@ -740,5 +749,175 @@ describe('Return policy on the return screen (M16-09)', () => {
         .disabled
     ).toBe(false)
     expect(within(dialog).queryByText('This invoice is past the return window')).toBeNull()
+  })
+})
+
+describe('Returns without an invoice (M16-12)', () => {
+  const RICE = {
+    variantId: 10,
+    productId: 1,
+    name: 'Ponni Rice 5 kg',
+    sku: 'RICE-5KG',
+    unitCode: 'pcs',
+    allowsFraction: false,
+    sellingPriceMinor: 32_000,
+    mrpMinor: null,
+    taxClassId: 1,
+    tracksInventory: true,
+    onHandMilli: 5000
+  }
+
+  const MADE = {
+    noInvoiceReturnId: 4,
+    returnNumber: 'CN000004',
+    returnedAt: Date.UTC(2026, 9, 20, 6, 0),
+    processedByName: 'Ravi Kumar',
+    reason: 'Lost the bill',
+    customerId: null,
+    customerName: null,
+    lines: [
+      {
+        noInvoiceReturnItemId: 1,
+        variantId: 10,
+        description: 'Ponni Rice 5 kg',
+        sku: 'RICE-5KG',
+        unitCode: 'pcs',
+        disposition: 'restock' as const,
+        quantityMilli: 1000,
+        catalogueUnitPriceMinor: 32_000,
+        creditMinor: 30_000,
+        priceEntered: true
+      }
+    ],
+    refundDueMinor: 30_000,
+    refundedMinor: 30_000,
+    refunds: [
+      {
+        paymentMethodId: 1,
+        methodName: 'Cash',
+        kind: 'cash' as const,
+        amountMinor: 30_000,
+        reference: null
+      }
+    ]
+  }
+
+  async function openDialog(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByRole('button', { name: 'Returns' }))
+    const list = await screen.findByRole('dialog', { name: 'Returns' })
+    await user.click(within(list).getByRole('button', { name: 'Return without an invoice' }))
+    return screen.findByRole('dialog', { name: 'Return without an invoice' })
+  }
+
+  function serve(limitMinor: number | null): void {
+    fakeBackend.on('returns:list', () => ({ items: [], total: 0 }))
+    fakeBackend.on('returns:list-no-invoice', () => ({ items: [], total: 0 }))
+    fakeBackend.on('returns:get-policy', () => ({
+      windowDays: 7,
+      managerCanOverride: true,
+      noInvoiceLimitMinor: limitMinor
+    }))
+    fakeBackend.on('customers:list', () => ({ items: [], total: 0 }))
+    fakeBackend.on('products:search', () => [RICE])
+  }
+
+  it('says so when the store has not switched them on', async () => {
+    const user = userEvent.setup()
+    serve(null)
+    renderApp('/sales')
+    const dialog = await openDialog(user)
+    expect(
+      await within(dialog).findByText('Returns without an invoice are switched off')
+    ).toBeTruthy()
+    expect(within(dialog).queryByRole('button', { name: 'Record return and refund' })).toBeNull()
+  })
+
+  it('credits the catalogue price unless another amount is entered, and records it', async () => {
+    const user = userEvent.setup()
+    serve(100_000)
+    fakeBackend.on('returns:create-no-invoice', () => MADE)
+    fakeBackend.on('returns:get-no-invoice', () => MADE)
+    renderApp('/sales')
+    const dialog = await openDialog(user)
+
+    await user.type(await within(dialog).findByLabelText('Add an item coming back'), 'rice')
+    await user.click(await within(dialog).findByRole('button', { name: /Ponni Rice 5 kg/ }))
+    expect(within(dialog).getByLabelText('Amount credited for Ponni Rice 5 kg')).toHaveProperty(
+      'value',
+      '320.00'
+    )
+    expect(
+      within(dialog).getByText(/Most that can be refunded on one return: ₹1,000.00/)
+    ).toBeTruthy()
+
+    // The reason is needed.
+    await user.click(within(dialog).getByRole('button', { name: 'Record return and refund' }))
+    expect(await within(dialog).findByText('Enter the reason')).toBeTruthy()
+    expect(fakeBackend.callsTo('returns:create-no-invoice')).toHaveLength(0)
+
+    const credit = within(dialog).getByLabelText('Amount credited for Ponni Rice 5 kg')
+    await user.clear(credit)
+    await user.type(credit, '300')
+    expect(within(dialog).getByText('Catalogue price would be ₹320.00')).toBeTruthy()
+    await user.type(within(dialog).getByLabelText(/Reason/), 'Lost the bill')
+    await user.click(within(dialog).getByRole('button', { name: 'Record return and refund' }))
+
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('returns:create-no-invoice')).toEqual([
+        {
+          customerId: null,
+          reason: 'Lost the bill',
+          lines: [
+            { variantId: 10, quantityMilli: 1000, disposition: 'restock', creditMinor: 30_000 }
+          ],
+          refunds: [{ paymentMethodId: 1, amountMinor: 30_000 }]
+        }
+      ])
+    )
+    const done = await screen.findByRole('dialog', { name: 'Return CN000004' })
+    expect(within(done).getByText('Return recorded')).toBeTruthy()
+    expect(within(done).getByText('Amount entered')).toBeTruthy()
+  })
+
+  it('stops a return worth more than the limit before it is sent', async () => {
+    const user = userEvent.setup()
+    serve(10_000)
+    renderApp('/sales')
+    const dialog = await openDialog(user)
+
+    await user.type(await within(dialog).findByLabelText('Add an item coming back'), 'rice')
+    await user.click(await within(dialog).findByRole('button', { name: /Ponni Rice 5 kg/ }))
+    await user.type(within(dialog).getByLabelText(/Reason/), 'Lost the bill')
+    expect(await within(dialog).findByText(/Over the ₹100.00 limit/)).toBeTruthy()
+    await user.click(within(dialog).getByRole('button', { name: 'Record return and refund' }))
+    expect(fakeBackend.callsTo('returns:create-no-invoice')).toHaveLength(0)
+  })
+
+  it('lists returns without an invoice under the other returns', async () => {
+    const user = userEvent.setup()
+    serve(100_000)
+    fakeBackend.on('returns:list-no-invoice', () => ({
+      total: 1,
+      items: [
+        {
+          noInvoiceReturnId: 4,
+          returnNumber: 'CN000004',
+          returnedAt: Date.UTC(2026, 9, 20, 6, 0),
+          processedByName: 'Ravi Kumar',
+          customerName: null,
+          itemCount: 1,
+          refundDueMinor: 30_000,
+          reason: 'Lost the bill'
+        }
+      ]
+    }))
+    fakeBackend.on('returns:get-no-invoice', () => MADE)
+    renderApp('/sales')
+    await user.click(await screen.findByRole('button', { name: 'Returns' }))
+    const list = await screen.findByRole('dialog', { name: 'Returns' })
+    expect(await within(list).findByText('CN000004')).toBeTruthy()
+    expect(within(list).getByText('Lost the bill')).toBeTruthy()
+    await user.click(within(list).getByText('CN000004'))
+    expect(await screen.findByRole('dialog', { name: 'Return CN000004' })).toBeTruthy()
   })
 })

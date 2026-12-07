@@ -34,6 +34,7 @@ import { SupplierLedgerRepository } from '../../purchasing/supplierLedgerReposit
 import { SupplierService } from '../../purchasing/supplierService'
 import { ReportRepository } from '../../reports/reportRepository'
 import { ReportService } from '../../reports/reportService'
+import { NoInvoiceReturnRepository } from '../../returns/noInvoiceReturnRepository'
 import { ReturnPolicyRepository } from '../../returns/returnPolicyRepository'
 import { ReturnRepository } from '../../returns/returnRepository'
 import { ReturnService } from '../../returns/returnService'
@@ -227,6 +228,7 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
       db,
       returns: returnRepository,
       policy: new ReturnPolicyRepository(db, clock),
+      noInvoice: new NoInvoiceReturnRepository(db, clock),
       payments,
       store: stores,
       audit,

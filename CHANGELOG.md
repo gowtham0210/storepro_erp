@@ -88,6 +88,10 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
   **Cannot be returned** is never taken back. The return screen shows both.
 - Refund to store credit (`M16-10`): a refund can be put on the customer's account instead of
   being paid out. It is credit held for them, used up by their next sale on account.
+- Returns without an invoice (`M16-12`): off until the owner sets a limit in **Settings →
+  Returns**. A manager approves each one, a reason is needed, and the refund is the catalogue price
+  or an amount entered. They show in the stock ledger, the customer's account and the sales report.
+  No tax is recorded on them (migration `0012`).
 
 ### Changed
 

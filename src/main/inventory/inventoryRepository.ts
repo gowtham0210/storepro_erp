@@ -322,13 +322,13 @@ export class InventoryRepository extends Repository {
            WHEN 'adjustment' THEN au.display_name
            WHEN 'sale' THEN su.display_name
            WHEN 'sale_void' THEN vu.display_name
-           WHEN 'sale_return' THEN ru.display_name
+           WHEN 'sale_return' THEN coalesce(ru.display_name, nru.display_name)
            WHEN 'goods_receipt' THEN gu.display_name
          END AS actor_name,
          CASE l.movement_type
            WHEN 'adjustment' THEN a.notes
            WHEN 'sale_void' THEN sv.reason
-           WHEN 'sale_return' THEN sr.reason
+           WHEN 'sale_return' THEN coalesce(sr.reason, nr.reason)
            WHEN 'goods_receipt' THEN gr.supplier_invoice_number
          END AS notes
        FROM ledger l
@@ -346,6 +346,10 @@ export class InventoryRepository extends Repository {
          ON l.source_table = 'sale_return_item' AND sri.sale_return_item_id = l.source_id
        LEFT JOIN sale_returns sr ON sr.sale_return_id = sri.sale_return_id
        LEFT JOIN users ru ON ru.user_id = sr.processed_by_user_id
+       LEFT JOIN no_invoice_return_items nri
+         ON l.source_table = 'no_invoice_return_item' AND nri.no_invoice_return_item_id = l.source_id
+       LEFT JOIN no_invoice_returns nr ON nr.no_invoice_return_id = nri.no_invoice_return_id
+       LEFT JOIN users nru ON nru.user_id = nr.processed_by_user_id
        LEFT JOIN goods_receipt_items gri
          ON l.source_table = 'goods_receipt_item' AND gri.goods_receipt_item_id = l.source_id
        LEFT JOIN goods_receipts gr ON gr.goods_receipt_id = gri.goods_receipt_id

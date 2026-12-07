@@ -23,6 +23,7 @@ import {
 import { invoke } from '../ipc/client'
 import { describeError } from '../lib/describeError'
 import { useSettled } from '../lib/useSettled'
+import { NoInvoiceReturnsTable } from './NoInvoiceReturns'
 import { useStoreTimeZone } from '../store/storeContext'
 
 const PAGE_SIZE = 25
@@ -31,11 +32,15 @@ const PAGE_SIZE = 25
 export function ReturnsListDialog({
   onClose,
   onNew,
-  onOpen
+  onNewNoInvoice,
+  onOpen,
+  onOpenNoInvoice
 }: {
   onClose: () => void
   onNew: () => void
+  onNewNoInvoice: () => void
   onOpen: (saleReturnId: number) => void
+  onOpenNoInvoice: (noInvoiceReturnId: number) => void
 }): React.JSX.Element {
   const timeZone = useStoreTimeZone()
   const [text, setText] = useState('')
@@ -90,6 +95,7 @@ export function ReturnsListDialog({
       footer={
         <>
           <Button onClick={onClose}>Close window</Button>
+          <Button onClick={onNewNoInvoice}>Return without an invoice</Button>
           <Button variant="primary" icon={<Plus />} onClick={onNew}>
             Take a return
           </Button>
@@ -152,6 +158,7 @@ export function ReturnsListDialog({
             </span>
           </div>
         )}
+        <NoInvoiceReturnsTable search={search} onOpen={onOpenNoInvoice} />
       </div>
     </Dialog>
   )

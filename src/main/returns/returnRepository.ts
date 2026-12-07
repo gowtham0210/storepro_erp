@@ -206,7 +206,11 @@ export class ReturnRepository extends Repository {
     const returnNumber = this.nextDocumentNumber(
       'sale_return',
       (candidate) =>
-        this.db.get('SELECT 1 FROM sale_returns WHERE return_number = ?', [candidate]) !== undefined
+        this.db.get('SELECT 1 FROM sale_returns WHERE return_number = ?', [candidate]) !==
+          undefined ||
+        // M16-12: returns without an invoice share the numbers.
+        this.db.get('SELECT 1 FROM no_invoice_returns WHERE return_number = ?', [candidate]) !==
+          undefined
     )
     const saleReturnId = this.insert('sale_returns', {
       return_number: returnNumber,

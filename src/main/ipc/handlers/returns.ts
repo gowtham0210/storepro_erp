@@ -1,5 +1,8 @@
 import {
   findReturnSaleSchema,
+  noInvoiceReceiptPrintSchema,
+  noInvoiceReturnIdSchema,
+  noInvoiceReturnInputSchema,
   returnIdSchema,
   returnInputSchema,
   returnListFilterSchema,
@@ -12,6 +15,10 @@ import type { ReturnService } from '../../returns/returnService'
 import type { HandlerDefinition } from '../serviceHost'
 
 type Channel =
+  | 'returns:create-no-invoice'
+  | 'returns:get-no-invoice'
+  | 'returns:list-no-invoice'
+  | 'returns:print-no-invoice-receipt'
   | 'returns:get-policy'
   | 'returns:set-policy'
   | 'returns:find-sale'
@@ -25,6 +32,29 @@ export function createReturnHandlers(returns: ReturnService): {
   [C in Channel]: HandlerDefinition<C>
 } {
   return {
+    // M16-12: managers and administrators; a cashier asks a manager to approve.
+    'returns:create-no-invoice': {
+      access: 'return.noinvoice',
+      overridable: true,
+      input: noInvoiceReturnInputSchema,
+      handle: (input, { actor }) => returns.createNoInvoice(actor, input)
+    },
+    'returns:get-no-invoice': {
+      access: 'sale.view',
+      input: noInvoiceReturnIdSchema,
+      handle: (input, { actor }) => returns.getNoInvoice(actor, input)
+    },
+    'returns:list-no-invoice': {
+      access: 'sale.view',
+      input: returnListFilterSchema,
+      handle: (input, { actor }) => returns.listNoInvoice(actor, input)
+    },
+    'returns:print-no-invoice-receipt': {
+      access: 'sale.view',
+      overridable: true,
+      input: noInvoiceReceiptPrintSchema,
+      handle: (input, { actor }) => returns.printNoInvoiceReceipt(actor, input)
+    },
     'returns:get-policy': {
       access: 'sale.view',
       input: z.void(),

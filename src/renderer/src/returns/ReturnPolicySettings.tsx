@@ -2,7 +2,8 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Save } from 'lucide-react'
 import { useState } from 'react'
 import type { ReturnPolicy } from '@shared/ipc/contract'
-import { MAX_RETURN_WINDOW_DAYS } from '@shared/schemas/returns'
+import { parseMoney, toDecimalString } from '@shared/money'
+import { MAX_NO_INVOICE_LIMIT_MINOR, MAX_RETURN_WINDOW_DAYS } from '@shared/schemas/returns'
 import {
   Alert,
   Button,
@@ -11,6 +12,7 @@ import {
   NumberInput,
   RadioGroup,
   Spinner,
+  useCurrency,
   useToast
 } from '../components/ui'
 import { invoke } from '../ipc/client'
@@ -50,15 +52,21 @@ function ReturnPolicyForm({
 }): React.JSX.Element {
   const queryClient = useQueryClient()
   const toast = useToast()
+  const { minorUnits } = useCurrency()
   const initial = {
     days: policy.windowDays === null ? '' : String(policy.windowDays),
-    override: policy.managerCanOverride ? 'yes' : 'no'
+    override: policy.managerCanOverride ? 'yes' : 'no',
+    limit:
+      policy.noInvoiceLimitMinor === null
+        ? ''
+        : toDecimalString(policy.noInvoiceLimitMinor, minorUnits)
   }
   const [days, setDays] = useState(initial.days)
+  const [limit, setLimit] = useState(initial.limit)
   const [override, setOverride] = useState(initial.override)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
-  const changed = days !== initial.days || override !== initial.override
+  const changed = days !== initial.days || override !== initial.override || limit !== initial.limit
 
   const save = async (): Promise<void> => {
     const found: Record<string, string> = {}
@@ -69,13 +77,26 @@ function ReturnPolicyForm({
     ) {
       found.windowDays = `Enter a whole number of days from 1 to ${MAX_RETURN_WINDOW_DAYS}, or leave it empty for no limit`
     }
+    let noInvoiceLimitMinor: number | null = null
+    if (limit.trim() !== '') {
+      try {
+        noInvoiceLimitMinor = parseMoney(limit, minorUnits)
+        if (noInvoiceLimitMinor < 1 || noInvoiceLimitMinor > MAX_NO_INVOICE_LIMIT_MINOR) {
+          found.noInvoiceLimitMinor =
+            'Enter an amount above zero, or leave it empty to switch it off'
+        }
+      } catch {
+        found.noInvoiceLimitMinor = 'Enter an amount like 500 or 500.50, or leave it empty'
+      }
+    }
     setErrors(found)
     if (Object.keys(found).length > 0) return
     setBusy(true)
     try {
       const saved = await invoke('returns:set-policy', {
         windowDays,
-        managerCanOverride: override === 'yes'
+        managerCanOverride: override === 'yes',
+        noInvoiceLimitMinor
       })
       queryClient.setQueryData(['returns:get-policy'], saved)
       toast.success('Return settings saved.')
@@ -120,6 +141,13 @@ function ReturnPolicyForm({
             { value: 'no', label: 'Never accept' }
           ]}
         />
+        <Field
+          label="Returns without an invoice: most per return"
+          hint="Leave empty to switch them off. A manager must approve each one."
+          error={errors.noInvoiceLimitMinor}
+        >
+          <NumberInput value={limit} onValueChange={setLimit} decimals={minorUnits} />
+        </Field>
       </fieldset>
       {canEdit && (
         <div className="mt-5 flex items-center justify-end gap-3">

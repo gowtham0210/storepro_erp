@@ -190,3 +190,13 @@ export function returnWindowStatus(args: {
     canOverride: args.managerCanOverride
   }
 }
+
+/**
+ * What the catalogue price credits for goods returned with no invoice
+ * (M16-12): the price times the quantity, to the nearest minor unit. The
+ * screen uses it to suggest an amount, the service to tell whether the
+ * amount was changed.
+ */
+export function catalogueReturnCredit(quantityMilli: number, unitPriceMinor: number): number {
+  return Number(divideRounded(BigInt(unitPriceMinor) * BigInt(quantityMilli), 1000n))
+}
