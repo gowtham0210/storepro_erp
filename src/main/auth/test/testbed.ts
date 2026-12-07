@@ -37,6 +37,8 @@ import { ReportService } from '../../reports/reportService'
 import { NoInvoiceReturnRepository } from '../../returns/noInvoiceReturnRepository'
 import { ReturnPolicyRepository } from '../../returns/returnPolicyRepository'
 import { ReturnRepository } from '../../returns/returnRepository'
+import { ExchangeRepository } from '../../returns/exchangeRepository'
+import { ExchangeService } from '../../returns/exchangeService'
 import { ReturnService } from '../../returns/returnService'
 import { SalesRepository } from '../../sales/salesRepository'
 import { SalesService } from '../../sales/salesService'
@@ -104,6 +106,7 @@ export interface Testbed {
   creditService: CreditService
   returnRepository: ReturnRepository
   returnService: ReturnService
+  exchangeService: ExchangeService
   reportService: ReportService
   /** Files an export "saved", in order. Set `cancelNextSave` to close the save dialog. */
   savedFiles: { suggestedName: string; fileName: string; content: string }[]
@@ -182,6 +185,26 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
   const purchaseRepository = new PurchaseRepository(db, clock)
   const expenseRepository = new ExpenseRepository(db, clock)
   const returnRepository = new ReturnRepository(db, clock, payments)
+  const returnService = new ReturnService({
+    db,
+    returns: returnRepository,
+    policy: new ReturnPolicyRepository(db, clock),
+    noInvoice: new NoInvoiceReturnRepository(db, clock),
+    payments,
+    store: stores,
+    audit,
+    printing: printingService,
+    clock
+  })
+  const exchangeService = new ExchangeService({
+    db,
+    exchanges: new ExchangeRepository(db, clock),
+    returns: returnService,
+    sales: salesService,
+    payments,
+    store: stores,
+    audit
+  })
   const savedFiles: Testbed['savedFiles'] = []
   const fileDialog = { cancelNextSave: false }
   const backupRepository = new BackupRepository(db, clock)
@@ -224,17 +247,8 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
       currency: () => stores.get()?.currency ?? DEFAULT_CURRENCY
     }),
     returnRepository,
-    returnService: new ReturnService({
-      db,
-      returns: returnRepository,
-      policy: new ReturnPolicyRepository(db, clock),
-      noInvoice: new NoInvoiceReturnRepository(db, clock),
-      payments,
-      store: stores,
-      audit,
-      printing: printingService,
-      clock
-    }),
+    returnService,
+    exchangeService,
     customerRepository,
     customerService: new CustomerService({
       db,

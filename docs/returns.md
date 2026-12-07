@@ -112,12 +112,11 @@ and the credit, the refund due, how it was refunded, the reason), `return.printe
 
 ## 8. Not done yet
 
-- **Exchanges** (a return and a new sale in one step): take the return, then bill the new item.
 - **Returns reports** (M19).
 
 ## 9. Release 1.1 decision: returns policy (R11-03)
 
-Decided 2026-10-22 for Release 1.1. Built task by task (`M16-08` to `M16-16`); §10 to §13 say what is in
+Decided 2026-10-22 for Release 1.1. Built task by task (`M16-08` to `M16-16`); §10 to §14 say what is in
 the app so far.
 
 - **Return window:** 7 days from the sale (a store setting). A later return needs a manager's
@@ -211,3 +210,32 @@ For goods brought back with no bill. Open **Sales → Returns → Return without
   when another amount was entered, refunds, the limit, the reason).
 - Not done: the screen can't tell a non-returnable product when it is picked, only when saved, as
   the item search doesn't carry that flag.
+
+## 14. Exchange in one step (M16-13)
+
+**Sales → Returns → Exchange goods.** Find the invoice, enter what comes back and what happens to
+the goods, add the replacement items, and see the difference: *Customer pays*, *Refund to the
+customer*, or *Even exchange*. The difference is paid or refunded once, in one method (store credit
+is offered when refunding to a customer).
+
+- **One step, both saved or neither.** `ExchangeService` makes an ordinary return and an ordinary
+  sale in one database transaction, return first (so goods put back on the shelf can go straight out
+  again), and links them in `exchanges` (migration `0013`; it can't be changed or deleted). Either
+  document finds the other (`exchanges:find`); the return screen shows the invoice made for it and
+  the audit entry `exchange.created` lists both numbers. Repeating the request with the same
+  `checkoutKey` returns the exchange already made.
+- **The same rules as a return.** The return window and a manager accepting a late return,
+  products that cannot be returned, quantities and the refund amount are all checked by the return
+  code, and the bill by the billing code. It needs `return.create`; a cashier asks a manager to
+  approve, as for any return.
+- **How the money is booked.** Each document is booked in full so it stands on its own and each
+  prints correctly. The part of the new bill that the returned goods cover is booked as paid, and
+  the same amount as refunded, in the same payment method: the one the difference is settled in
+  (cash when there is no difference). Net, only the difference moves in that method. The sales
+  report therefore shows the full bill and the full refund for an exchange.
+- **Replacement price:** the catalogue price, no discount. Any price or discount change needs a
+  normal bill.
+- **Limits:** if the original invoice was sold on credit and still owes money, the return rule that
+  puts the refund on the customer's account first applies, so a part of the goods' value may need to
+  go to the account: the exchange is refused with that message, and a normal return and bill are
+  used instead. Paying the difference **On account** is not offered here.

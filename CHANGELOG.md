@@ -92,6 +92,9 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
   Returns**. A manager approves each one, a reason is needed, and the refund is the catalogue price
   or an amount entered. They show in the stock ledger, the customer's account and the sales report.
   No tax is recorded on them (migration `0012`).
+- Exchange in one step (`M16-13`): **Sales → Returns → Exchange goods** takes the goods back and bills
+  the replacement on one screen. The difference is paid or refunded once. The return and the bill
+  are saved together, or not at all, and linked (migration `0013`).
 
 ### Changed
 

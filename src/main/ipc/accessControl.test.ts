@@ -332,6 +332,17 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
   'returns:get-no-invoice': [{ noInvoiceReturnId: 1 }],
   'returns:list-no-invoice': [{}],
   'returns:print-no-invoice-receipt': [{ noInvoiceReturnId: 1 }],
+  'exchanges:create': [
+    {
+      checkoutKey: 'exchange-1',
+      saleId: 1,
+      reason: null,
+      returnLines: [{ saleItemId: 1, quantityMilli: 1000, disposition: 'restock' }],
+      replacementLines: [{ variantId: 1, quantityMilli: 1000, unitPriceMinor: 100 }],
+      settlement: []
+    }
+  ],
+  'exchanges:find': [{ saleId: 1 }],
   'reports:sales': [{ from: '2026-10-01', to: '2026-10-31' }],
   'reports:top-products': [{ from: '2026-10-01', to: '2026-10-31', rankBy: 'value' }],
   'reports:stock': [{}],

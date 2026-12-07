@@ -11,6 +11,7 @@ import supplierDues from './0009_supplier_dues.sql?raw'
 import customerCredit from './0010_customer_credit.sql?raw'
 import returnPolicy from './0011_return_policy.sql?raw'
 import noInvoiceReturns from './0012_no_invoice_returns.sql?raw'
+import exchanges from './0013_exchanges.sql?raw'
 
 /**
  * Every schema change, in order. Rules:
@@ -33,5 +34,6 @@ export const migrations: readonly Migration[] = [
   // Rebuilds payment_methods, which sales, returns and expenses refer to.
   { version: 10, name: 'customer_credit', sql: customerCredit, foreignKeysOff: true },
   { version: 11, name: 'return_policy', sql: returnPolicy },
-  { version: 12, name: 'no_invoice_returns', sql: noInvoiceReturns }
+  { version: 12, name: 'no_invoice_returns', sql: noInvoiceReturns },
+  { version: 13, name: 'exchanges', sql: exchanges }
 ]

@@ -13,6 +13,7 @@ import type { PrintingService } from '../../printing/printingService'
 import type { PurchaseService } from '../../purchasing/purchaseService'
 import type { SupplierService } from '../../purchasing/supplierService'
 import type { ReportService } from '../../reports/reportService'
+import type { ExchangeService } from '../../returns/exchangeService'
 import type { ReturnService } from '../../returns/returnService'
 import type { SalesService } from '../../sales/salesService'
 import type { ConnectivityMonitor } from '../../connectivity/connectivityMonitor'
@@ -41,6 +42,7 @@ import { createPrintingHandlers } from './printing'
 import type { SupplierAccountService } from '../../purchasing/supplierAccountService'
 import { createPurchasingHandlers } from './purchasing'
 import { createReportHandlers } from './reports'
+import { createExchangeHandlers } from './exchanges'
 import { createReturnHandlers } from './returns'
 import { createSalesHandlers } from './sales'
 import { createStoreHandlers } from './store'
@@ -71,6 +73,7 @@ export interface HandlerDeps extends AppHandlerDeps {
   customers: CustomerService
   credit: CreditService
   returns: ReturnService
+  exchanges: ExchangeService
   reports: ReportService
 }
 
@@ -96,6 +99,7 @@ export function createHandlers(deps: HandlerDeps): HandlerMap {
     ...createCustomerHandlers(deps.customers),
     ...createCreditHandlers(deps.credit),
     ...createReturnHandlers(deps.returns),
+    ...createExchangeHandlers(deps.exchanges),
     ...createReportHandlers(deps.reports)
   }
 }

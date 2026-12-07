@@ -1776,6 +1776,48 @@ export interface NoInvoiceReturnInput {
   overrideId?: string | undefined
 }
 
+/**
+ * M16-13: goods coming back and replacement goods billed in one step. The
+ * difference is paid or refunded once, in `settlement`.
+ */
+export interface ExchangeInput {
+  /** Idempotency key of the replacement bill; repeating it returns the exchange already made. */
+  checkoutKey: string
+  /** The invoice the goods were bought on. */
+  saleId: number
+  reason: string | null
+  returnLines: ReturnInputLine[]
+  acceptLate?: boolean | undefined
+  /** Who the replacement bill is for; the original invoice's customer when left out. */
+  customerId?: number | null | undefined
+  replacementLines: CheckoutLineInput[]
+  billDiscount?: Discount | null | undefined
+  /**
+   * The one payment, or refund, of the difference. Empty when the two come to the same
+   * amount; otherwise it must add up to exactly the difference.
+   */
+  settlement: CheckoutPaymentInput[]
+  overrideId?: string | undefined
+}
+
+export interface ExchangeDetail {
+  exchangeId: number
+  createdAt: number
+  returned: ReturnDetail
+  sale: SaleDetail
+  /** Replacement bill minus goods returned: positive was paid, negative was refunded. */
+  differenceMinor: number
+}
+
+/** The return and the bill that were made together. */
+export interface ExchangeLink {
+  exchangeId: number
+  saleReturnId: number
+  returnNumber: string
+  saleId: number
+  invoiceNumber: string
+}
+
 export interface NoInvoiceReturnLineDetail {
   noInvoiceReturnItemId: number
   variantId: number
@@ -2592,6 +2634,11 @@ export interface IpcContract {
     }
     output: PrintJobResult
   }
+  'exchanges:create': { input: ExchangeInput; output: ExchangeDetail }
+  'exchanges:find': {
+    input: { saleReturnId?: number | undefined; saleId?: number | undefined }
+    output: ExchangeLink | null
+  }
   'reports:sales': { input: { from: string; to: string }; output: SalesReport }
   'reports:top-products': {
     input: { from: string; to: string; rankBy: TopProductRank; limit?: number | undefined }
@@ -2781,6 +2828,8 @@ const channelRegistry: Record<IpcChannel, true> = {
   'returns:get-no-invoice': true,
   'returns:list-no-invoice': true,
   'returns:print-no-invoice-receipt': true,
+  'exchanges:create': true,
+  'exchanges:find': true,
   'reports:sales': true,
   'reports:top-products': true,
   'reports:stock': true,

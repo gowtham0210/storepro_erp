@@ -43,6 +43,7 @@ export function createRealIpc(bed: Testbed): IpcHarness & { handlers: HandlerMap
     customers: bed.customerService,
     credit: bed.creditService,
     returns: bed.returnService,
+    exchanges: bed.exchangeService,
     reports: bed.reportService,
     connectivity: new ConnectivityMonitor({
       isOnline: () => true,

@@ -102,6 +102,94 @@ export class ReturnService {
     })
   }
 
+  /**
+   * M16-13: what a return would refund, before anything is saved. The exchange uses it to work
+   * out the difference against the replacement bill. Applies every rule `create` does.
+   */
+  quoteRefund(
+    actor: Actor,
+    input: Omit<ReturnInput, 'refunds'>
+  ): { refundDueMinor: number; customerName: string | null } {
+    assertCan(actor, 'return.create')
+    const { quote, sale } = this.prepare(input)
+    return { refundDueMinor: quote.refundDueMinor, customerName: sale.customerName }
+  }
+
+  /** The checks and the money part of a return: the window, returnable products and the quote. */
+  private prepare(input: Omit<ReturnInput, 'refunds'>) {
+    const sale = this.deps.returns.getReturnableSale(input.saleId)
+    if (!sale) throw new AppError('NOT_FOUND', 'That invoice no longer exists.')
+    if (sale.isVoided) {
+      throw conflict(
+        'saleId',
+        `Invoice ${sale.invoiceNumber} was voided, so nothing can be returned against it.`
+      )
+    }
+
+    // M16-09: the return window. Past it, a manager must accept the return, if the store allows that.
+    const window = this.windowOf(sale.completedAt)
+    if (window.expired) {
+      const ago = `${window.daysSinceSale} days ago`
+      if (!window.canOverride) {
+        throw conflict(
+          'saleId',
+          `Invoice ${sale.invoiceNumber} was sold ${ago}. This store takes returns for ${window.windowDays} days after a sale, and doesn't accept later ones.`
+        )
+      }
+      if (!input.acceptLate) {
+        throw conflict(
+          'acceptLate',
+          `Invoice ${sale.invoiceNumber} was sold ${ago}, past the ${window.windowDays} day return window. A manager must accept this return.`
+        )
+      }
+    }
+
+    // One line per item and disposition: the same choice made twice is added together.
+    const merged = new Map<string, ReturnLineRequest>()
+    for (const line of input.lines) {
+      const key = `${line.saleItemId}:${line.disposition}`
+      const existing = merged.get(key)
+      merged.set(key, {
+        ...line,
+        quantityMilli: (existing?.quantityMilli ?? 0) + line.quantityMilli
+      })
+    }
+    const requested = [...merged.values()]
+
+    const facts = this.deps.returns.loadFacts(input.saleId)
+    requested.forEach((line, index) => {
+      const item = facts.find((f) => f.saleItemId === line.saleItemId)
+      // M16-08/09: a product marked as not returnable is never taken back, whatever the window.
+      if (item && !item.line.returnable) {
+        throw invalid(
+          `lines.${index}.saleItemId`,
+          `${item.line.description} is marked as not returnable.`
+        )
+      }
+      if (item && !item.line.allowsFraction && line.quantityMilli % QUANTITY_SCALE !== 0) {
+        throw invalid(
+          `lines.${index}.quantityMilli`,
+          `${item.line.description} is sold in whole numbers`
+        )
+      }
+    })
+
+    let quote
+    try {
+      quote = quoteReturn(facts, requested, sale.pricesIncludeTax)
+    } catch (error) {
+      if (error instanceof ReturnError) {
+        throw invalid(
+          error.line === null ? 'lines' : `lines.${error.line}.quantityMilli`,
+          error.message
+        )
+      }
+      throw error
+    }
+
+    return { sale, window, quote }
+  }
+
   /** M16-01: find an invoice to return against, with what can still come back. */
   findSale(actor: Actor, { invoiceNumber }: { invoiceNumber: string }): ReturnableSale | null {
     assertCan(actor, 'sale.view')
@@ -126,75 +214,7 @@ export class ReturnService {
     assertCan(actor, 'return.create')
     const { db, returns, payments, audit } = this.deps
     const saleReturnId = db.transaction(() => {
-      const sale = returns.getReturnableSale(input.saleId)
-      if (!sale) throw new AppError('NOT_FOUND', 'That invoice no longer exists.')
-      if (sale.isVoided) {
-        throw conflict(
-          'saleId',
-          `Invoice ${sale.invoiceNumber} was voided, so nothing can be returned against it.`
-        )
-      }
-
-      // M16-09: the return window. Past it, a manager must accept the return, if the store allows that.
-      const window = this.windowOf(sale.completedAt)
-      if (window.expired) {
-        const ago = `${window.daysSinceSale} days ago`
-        if (!window.canOverride) {
-          throw conflict(
-            'saleId',
-            `Invoice ${sale.invoiceNumber} was sold ${ago}. This store takes returns for ${window.windowDays} days after a sale, and doesn't accept later ones.`
-          )
-        }
-        if (!input.acceptLate) {
-          throw conflict(
-            'acceptLate',
-            `Invoice ${sale.invoiceNumber} was sold ${ago}, past the ${window.windowDays} day return window. A manager must accept this return.`
-          )
-        }
-      }
-
-      // One line per item and disposition: the same choice made twice is added together.
-      const merged = new Map<string, ReturnLineRequest>()
-      for (const line of input.lines) {
-        const key = `${line.saleItemId}:${line.disposition}`
-        const existing = merged.get(key)
-        merged.set(key, {
-          ...line,
-          quantityMilli: (existing?.quantityMilli ?? 0) + line.quantityMilli
-        })
-      }
-      const requested = [...merged.values()]
-
-      const facts = returns.loadFacts(input.saleId)
-      requested.forEach((line, index) => {
-        const item = facts.find((f) => f.saleItemId === line.saleItemId)
-        // M16-08/09: a product marked as not returnable is never taken back, whatever the window.
-        if (item && !item.line.returnable) {
-          throw invalid(
-            `lines.${index}.saleItemId`,
-            `${item.line.description} is marked as not returnable.`
-          )
-        }
-        if (item && !item.line.allowsFraction && line.quantityMilli % QUANTITY_SCALE !== 0) {
-          throw invalid(
-            `lines.${index}.quantityMilli`,
-            `${item.line.description} is sold in whole numbers`
-          )
-        }
-      })
-
-      let quote
-      try {
-        quote = quoteReturn(facts, requested, sale.pricesIncludeTax)
-      } catch (error) {
-        if (error instanceof ReturnError) {
-          throw invalid(
-            error.line === null ? 'lines' : `lines.${error.line}.quantityMilli`,
-            error.message
-          )
-        }
-        throw error
-      }
+      const { sale, window, quote } = this.prepare(input)
 
       // M17-12: on a credit sale, the refund goes back on the customer's account
       // first, up to what is still owed on this invoice. M16-10: any more of it

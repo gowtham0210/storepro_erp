@@ -313,6 +313,8 @@ export function describeAuditEntry(entry: AuditLogEntry): string {
         : ''
       return `${text(d['returnNumber'])} · no invoice${d['customer'] ? ` · ${text(d['customer'])}` : ''} · ${itemCount(d)} · refunded ${refunds || text(d['refundDue'])}${d['reason'] ? ` — ${text(d['reason'])}` : ''}`
     }
+    case 'exchange.created':
+      return `${text(d['returnNumber'])} returned (${text(d['goodsReturned'])}) for ${text(d['invoiceNumber'])} (${text(d['newBill'])}) · ${d['customerPaid'] ? `customer paid ${text(d['customerPaid'])}` : d['refunded'] ? `refunded ${text(d['refunded'])}` : 'even exchange'}`
     case 'return.printed':
     case 'return.reprinted':
       return d['invoiceNumber']

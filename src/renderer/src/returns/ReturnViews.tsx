@@ -33,12 +33,14 @@ export function ReturnsListDialog({
   onClose,
   onNew,
   onNewNoInvoice,
+  onNewExchange,
   onOpen,
   onOpenNoInvoice
 }: {
   onClose: () => void
   onNew: () => void
   onNewNoInvoice: () => void
+  onNewExchange: () => void
   onOpen: (saleReturnId: number) => void
   onOpenNoInvoice: (noInvoiceReturnId: number) => void
 }): React.JSX.Element {
@@ -96,6 +98,7 @@ export function ReturnsListDialog({
         <>
           <Button onClick={onClose}>Close window</Button>
           <Button onClick={onNewNoInvoice}>Return without an invoice</Button>
+          <Button onClick={onNewExchange}>Exchange goods</Button>
           <Button variant="primary" icon={<Plus />} onClick={onNew}>
             Take a return
           </Button>
@@ -190,6 +193,10 @@ export function ReturnDetailDialog({
   const detail = useQuery({
     queryKey: ['returns:get', { saleReturnId }],
     queryFn: () => invoke('returns:get', { saleReturnId })
+  })
+  const exchange = useQuery({
+    queryKey: ['exchanges:find', { saleReturnId }],
+    queryFn: () => invoke('exchanges:find', { saleReturnId })
   })
   const config = useQuery({
     queryKey: ['printers:get-config'],
@@ -354,6 +361,13 @@ export function ReturnDetailDialog({
               </li>
             ))}
           </ul>
+          {exchange.data && (
+            <p className="text-sm">
+              <span className="text-fg-muted">Exchange: </span>
+              replacement billed on invoice{' '}
+              <span className="font-mono">{exchange.data.invoiceNumber}</span>
+            </p>
+          )}
           {ret.reason && (
             <p className="text-sm">
               <span className="text-fg-muted">Reason: </span>

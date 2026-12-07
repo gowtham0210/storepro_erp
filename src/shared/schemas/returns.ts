@@ -9,6 +9,7 @@ import { z } from 'zod'
 import { QUANTITY_SCALE } from '../quantity'
 import { RETURN_DISPOSITIONS } from '../returns'
 import { optionalText, requiredText } from '../validation'
+import { checkoutLineSchema, checkoutPaymentSchema, discountSchema } from './sales'
 import { overrideId } from './users'
 
 const id = z.number().int().positive()
@@ -126,3 +127,29 @@ export const noInvoiceReceiptPrintSchema = noInvoiceReturnIdSchema.extend({
   isReprint: z.boolean().optional(),
   overrideId
 })
+
+/** M16-13: goods coming back and replacement goods billed in one step. */
+export const exchangeInputSchema = z.object({
+  checkoutKey: z.string().trim().min(1, 'A checkout idempotency key is required').max(120),
+  saleId: id,
+  reason: optionalText('the reason', 200),
+  returnLines: z
+    .array(returnLineSchema)
+    .min(1, 'Choose at least one item to return')
+    .max(200, 'At most 200 lines fit on one return'),
+  acceptLate: z.boolean().optional(),
+  customerId: id.nullable().optional(),
+  replacementLines: z
+    .array(checkoutLineSchema)
+    .min(1, 'Add at least one replacement item')
+    .max(200, 'At most 200 lines per bill'),
+  billDiscount: discountSchema.nullable().optional(),
+  settlement: z.array(checkoutPaymentSchema).max(6, 'At most 6 payment methods'),
+  overrideId
+})
+
+export const exchangeFindSchema = z
+  .object({ saleReturnId: id.optional(), saleId: id.optional() })
+  .refine((v) => (v.saleReturnId === undefined) !== (v.saleId === undefined), {
+    message: 'Give a return or an invoice'
+  })

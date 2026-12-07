@@ -41,6 +41,8 @@ import { ExpenseService } from './expenses/expenseService'
 import { ReportRepository } from './reports/reportRepository'
 import { createElectronFileSaver } from './reports/electronFileSaver'
 import { ReportService } from './reports/reportService'
+import { ExchangeRepository } from './returns/exchangeRepository'
+import { ExchangeService } from './returns/exchangeService'
 import { NoInvoiceReturnRepository } from './returns/noInvoiceReturnRepository'
 import { ReturnPolicyRepository } from './returns/returnPolicyRepository'
 import { ReturnRepository } from './returns/returnRepository'
@@ -279,6 +281,7 @@ function createServices(
   customers: CustomerService
   credit: CreditService
   returns: ReturnService
+  exchanges: ExchangeService
   reports: ReportService
 } {
   const clock = systemClock
@@ -450,6 +453,15 @@ function createServices(
     printing,
     clock
   })
+  const exchanges = new ExchangeService({
+    db,
+    exchanges: new ExchangeRepository(db, clock),
+    returns,
+    sales,
+    payments: paymentsRepository,
+    store: storeRepository,
+    audit
+  })
   const reports = new ReportService({
     reports: new ReportRepository(db, clock),
     store: storeRepository,
@@ -481,6 +493,7 @@ function createServices(
     customers,
     credit,
     returns,
+    exchanges,
     reports
   }
 }

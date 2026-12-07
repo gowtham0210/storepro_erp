@@ -282,6 +282,8 @@ class FakeBackend {
         return UNITS
       case 'tax:list-classes':
         return TAX_CLASSES
+      case 'exchanges:find':
+        return null
       case 'pricing:get-settings':
         return { roundingMinor: 1, maxDiscountBp: 1000, regime: 'gst', pricesIncludeTax: true }
       case 'products:list':

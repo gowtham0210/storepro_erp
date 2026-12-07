@@ -10,7 +10,7 @@ import type {
 } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
 import { DEFAULT_CURRENCY, formatMoney } from '@shared/money'
-import { calculateBill, PricingError, type BillInput } from '@shared/pricing'
+import { calculateBill, PricingError, type BillCalculation, type BillInput } from '@shared/pricing'
 import type { AuditLog } from '../audit/auditLog'
 import { assertCan, forbidden, type Actor } from '../auth/access'
 import { invalid } from '../catalog/catalogService'
@@ -77,59 +77,7 @@ export class SalesService {
         }
       }
 
-      const resolvedLines: Array<{
-        reqLine: CheckoutInput['lines'][number]
-        snapshot: CheckoutVariantSnapshot
-      }> = input.lines.map((line, index) => {
-        const variant = sales.findVariantForCheckout(line.variantId)
-        if (!variant) {
-          throw invalid(`lines.${index}.variantId`, 'One of the items on the bill no longer exists')
-        }
-        if (!variant.active) {
-          throw invalid(
-            `lines.${index}.variantId`,
-            `“${variant.name}” has been archived and cannot be sold`
-          )
-        }
-        if (!variant.allowsFraction && line.quantityMilli % 1000 !== 0) {
-          throw invalid(
-            `lines.${index}.quantityMilli`,
-            `“${variant.name}” is sold in whole ${variant.unitCode} only`
-          )
-        }
-        if (variant.mrpMinor !== null && line.unitPriceMinor > variant.mrpMinor) {
-          throw invalid(
-            `lines.${index}.unitPriceMinor`,
-            `Price for “${variant.name}” cannot exceed its MRP`
-          )
-        }
-        return { reqLine: line, snapshot: variant }
-      })
-
-      const rules = pricing.rules()
-      const billInput: BillInput = {
-        lines: resolvedLines.map(({ reqLine, snapshot }) => ({
-          quantityMilli: reqLine.quantityMilli,
-          unitPriceMinor: reqLine.unitPriceMinor,
-          discount: reqLine.discount ?? null,
-          tax: {
-            rateBp: snapshot.rateBp,
-            cessRateBp: snapshot.cessRateBp
-          }
-        })),
-        billDiscount: input.billDiscount ?? null
-      }
-
-      let calculated
-      try {
-        calculated = calculateBill(billInput, rules)
-      } catch (error) {
-        if (error instanceof PricingError) {
-          const path = error.line === null ? 'billDiscount' : `lines.${error.line}.discount`
-          throw invalid(path, error.message)
-        }
-        throw error
-      }
+      const { resolvedLines, rules, calculated } = this.priceBill(input)
 
       pricing.authorizeBill(
         actor,
@@ -248,6 +196,84 @@ export class SalesService {
     })
 
     return this.requireSale(saleId)
+  }
+
+  /**
+   * M16-13: what a bill comes to, before anything is saved. The exchange uses it to work out
+   * the difference against the goods coming back.
+   */
+  quote(
+    actor: Actor,
+    input: Pick<CheckoutInput, 'lines' | 'billDiscount'>
+  ): { payableMinor: number } {
+    assertCan(actor, 'sale.create')
+    return { payableMinor: this.priceBill(input).calculated.payableMinor }
+  }
+
+  /** Check the lines and work out the bill. Saves nothing. */
+  private priceBill(input: Pick<CheckoutInput, 'lines' | 'billDiscount'>): {
+    resolvedLines: Array<{
+      reqLine: CheckoutInput['lines'][number]
+      snapshot: CheckoutVariantSnapshot
+    }>
+    rules: ReturnType<PricingService['rules']>
+    calculated: BillCalculation
+  } {
+    const resolvedLines: Array<{
+      reqLine: CheckoutInput['lines'][number]
+      snapshot: CheckoutVariantSnapshot
+    }> = input.lines.map((line, index) => {
+      const variant = this.deps.sales.findVariantForCheckout(line.variantId)
+      if (!variant) {
+        throw invalid(`lines.${index}.variantId`, 'One of the items on the bill no longer exists')
+      }
+      if (!variant.active) {
+        throw invalid(
+          `lines.${index}.variantId`,
+          `“${variant.name}” has been archived and cannot be sold`
+        )
+      }
+      if (!variant.allowsFraction && line.quantityMilli % 1000 !== 0) {
+        throw invalid(
+          `lines.${index}.quantityMilli`,
+          `“${variant.name}” is sold in whole ${variant.unitCode} only`
+        )
+      }
+      if (variant.mrpMinor !== null && line.unitPriceMinor > variant.mrpMinor) {
+        throw invalid(
+          `lines.${index}.unitPriceMinor`,
+          `Price for “${variant.name}” cannot exceed its MRP`
+        )
+      }
+      return { reqLine: line, snapshot: variant }
+    })
+
+    const rules = this.deps.pricing.rules()
+    const billInput: BillInput = {
+      lines: resolvedLines.map(({ reqLine, snapshot }) => ({
+        quantityMilli: reqLine.quantityMilli,
+        unitPriceMinor: reqLine.unitPriceMinor,
+        discount: reqLine.discount ?? null,
+        tax: {
+          rateBp: snapshot.rateBp,
+          cessRateBp: snapshot.cessRateBp
+        }
+      })),
+      billDiscount: input.billDiscount ?? null
+    }
+
+    let calculated: BillCalculation
+    try {
+      calculated = calculateBill(billInput, rules)
+    } catch (error) {
+      if (error instanceof PricingError) {
+        const path = error.line === null ? 'billDiscount' : `lines.${error.line}.discount`
+        throw invalid(path, error.message)
+      }
+      throw error
+    }
+
+    return { resolvedLines, rules, calculated }
   }
 
   list(actor: Actor, filter: SaleListFilter): SaleListPage {

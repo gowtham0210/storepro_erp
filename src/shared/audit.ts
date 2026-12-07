@@ -70,6 +70,7 @@ export const AUDIT_CATEGORIES = [
       { code: 'sale.voided', label: 'Voided a sale' },
       { code: 'return.created', label: 'Took a return and refunded' },
       { code: 'return.created_no_invoice', label: 'Took a return without an invoice' },
+      { code: 'exchange.created', label: 'Exchanged goods (return and new bill)' },
       { code: 'return.printed', label: 'Printed a return receipt' },
       { code: 'return.reprinted', label: 'Reprinted a return receipt' },
       { code: 'sale.reprinted', label: 'Reprinted an invoice' }

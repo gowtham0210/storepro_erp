@@ -3,6 +3,7 @@ import { Ban, ChevronLeft, ChevronRight, Eye, Printer, ReceiptText, Undo2 } from
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import type {
+  ExchangeDetail,
   SaleDetail,
   SaleListFilter,
   SaleListItem,
@@ -11,6 +12,7 @@ import type {
 import { SALE_STATUS_FILTERS } from '@shared/schemas/sales'
 import { formatStoreTime } from '@shared/storeTime'
 import { useManagerApproval } from '../auth/ManagerApproval'
+import { ExchangeDialog, ExchangeDoneDialog } from '../returns/ExchangeDialog'
 import { NewReturnDialog } from '../returns/NewReturnDialog'
 import { NewNoInvoiceReturnDialog, NoInvoiceReturnDetailDialog } from '../returns/NoInvoiceReturns'
 import { ReturnDetailDialog, ReturnsListDialog } from '../returns/ReturnViews'
@@ -61,6 +63,8 @@ export default function SalesPage(): React.JSX.Element {
     | { kind: 'new'; invoiceNumber?: string | undefined }
     | { kind: 'view'; saleReturnId: number; justCreated: boolean }
     | { kind: 'new-no-invoice' }
+    | { kind: 'new-exchange' }
+    | { kind: 'exchange-done'; made: ExchangeDetail }
     | { kind: 'view-no-invoice'; noInvoiceReturnId: number; justCreated: boolean }
     | null
   >(null)
@@ -297,6 +301,7 @@ export default function SalesPage(): React.JSX.Element {
           onClose={() => setReturnsDialog(null)}
           onNew={() => setReturnsDialog({ kind: 'new' })}
           onNewNoInvoice={() => setReturnsDialog({ kind: 'new-no-invoice' })}
+          onNewExchange={() => setReturnsDialog({ kind: 'new-exchange' })}
           onOpen={(saleReturnId) =>
             setReturnsDialog({ kind: 'view', saleReturnId, justCreated: false })
           }
@@ -312,6 +317,29 @@ export default function SalesPage(): React.JSX.Element {
           onDone={(made) =>
             setReturnsDialog({ kind: 'view', saleReturnId: made.saleReturnId, justCreated: true })
           }
+        />
+      )}
+      {returnsDialog?.kind === 'new-exchange' && (
+        <ExchangeDialog
+          onClose={() => setReturnsDialog(null)}
+          onDone={(made) => setReturnsDialog({ kind: 'exchange-done', made })}
+        />
+      )}
+      {returnsDialog?.kind === 'exchange-done' && (
+        <ExchangeDoneDialog
+          made={returnsDialog.made}
+          onClose={() => setReturnsDialog(null)}
+          onViewReturn={() =>
+            setReturnsDialog({
+              kind: 'view',
+              saleReturnId: returnsDialog.made.returned.saleReturnId,
+              justCreated: true
+            })
+          }
+          onViewInvoice={() => {
+            setSelectedSaleId(returnsDialog.made.sale.saleId)
+            setReturnsDialog(null)
+          }}
         />
       )}
       {returnsDialog?.kind === 'new-no-invoice' && (

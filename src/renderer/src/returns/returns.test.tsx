@@ -921,3 +921,137 @@ describe('Returns without an invoice (M16-12)', () => {
     expect(await screen.findByRole('dialog', { name: 'Return CN000004' })).toBeTruthy()
   })
 })
+
+describe('Exchange in one step (M16-13)', () => {
+  const DAL = {
+    variantId: 20,
+    productId: 2,
+    name: 'Toor Dal 1 kg',
+    sku: 'DAL',
+    unitCode: 'pcs',
+    allowsFraction: false,
+    sellingPriceMinor: 15_000,
+    mrpMinor: null,
+    taxClassId: 1,
+    tracksInventory: true,
+    onHandMilli: 9000
+  }
+
+  async function openExchange(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByRole('button', { name: 'Returns' }))
+    const list = await screen.findByRole('dialog', { name: 'Returns' })
+    await user.click(within(list).getByRole('button', { name: 'Exchange goods' }))
+    return screen.findByRole('dialog', { name: 'Exchange goods' })
+  }
+
+  async function chooseGoods(user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement) {
+    await user.type(within(dialog).getByLabelText('Invoice number'), 'INV000001')
+    await user.click(within(dialog).getByRole('button', { name: 'Find invoice' }))
+    await within(dialog).findByRole('heading', { name: 'Goods coming back' })
+    // 1 of 2 bags from a line that cost ₹640.00 in all.
+    await user.type(within(dialog).getByLabelText('Quantity of Ponni Rice 5 kg coming back'), '1')
+    await user.click(within(dialog).getByRole('button', { name: 'Add an item' }))
+    const search = await screen.findByRole('dialog', { name: 'Find product' })
+    await user.type(within(search).getByLabelText('Search item'), 'dal')
+    await user.click(
+      await within(search).findByRole('button', { name: 'Add Toor Dal 1 kg to bill' })
+    )
+  }
+
+  function serve(): void {
+    fakeBackend.on('returns:list', () => ({ items: [], total: 0 }))
+    fakeBackend.on('returns:list-no-invoice', () => ({ items: [], total: 0 }))
+    fakeBackend.on('returns:find-sale', () => INVOICE)
+    fakeBackend.on('products:search', () => [DAL])
+  }
+
+  const MADE = {
+    exchangeId: 1,
+    createdAt: Date.UTC(2026, 9, 20, 6, 0),
+    returned: detailOf({
+      saleId: 101,
+      reason: null,
+      lines: [{ saleItemId: 1, quantityMilli: 1000, disposition: 'restock' }],
+      refunds: [{ paymentMethodId: 1, amountMinor: 32_000 }]
+    }),
+    sale: { saleId: 102, invoiceNumber: 'INV000002' } as SaleDetail,
+    differenceMinor: -17_000
+  }
+
+  it('shows the difference and refunds it once, sending the return and the bill together', async () => {
+    const user = userEvent.setup()
+    serve()
+    fakeBackend.on('exchanges:create', () => MADE)
+    renderApp('/sales')
+    const dialog = await openExchange(user)
+    await chooseGoods(user, dialog)
+
+    // Goods ₹320.00 back, ₹150.00 new: ₹170.00 is refunded.
+    expect(await within(dialog).findByText(/Refund to the customer/)).toBeTruthy()
+    expect(within(dialog).getAllByText('₹170.00').length).toBeGreaterThan(0)
+    await user.click(within(dialog).getByRole('button', { name: 'Record exchange' }))
+
+    await waitFor(() => expect(fakeBackend.callsTo('exchanges:create')).toHaveLength(1))
+    expect(fakeBackend.callsTo('exchanges:create')[0]).toMatchObject({
+      saleId: 101,
+      returnLines: [{ saleItemId: 1, quantityMilli: 1000, disposition: 'restock' }],
+      replacementLines: [{ variantId: 20, quantityMilli: 1000, unitPriceMinor: 15_000 }],
+      settlement: [{ paymentMethodId: 1, amountMinor: 17_000 }]
+    })
+    const done = await screen.findByRole('dialog', { name: 'Exchange recorded' })
+    expect(within(done).getByRole('button', { name: 'View return CN000001' })).toBeTruthy()
+    expect(within(done).getByRole('button', { name: 'View invoice INV000002' })).toBeTruthy()
+  })
+
+  it('needs both the goods and a replacement before it can be recorded', async () => {
+    const user = userEvent.setup()
+    serve()
+    renderApp('/sales')
+    const dialog = await openExchange(user)
+    await user.type(within(dialog).getByLabelText('Invoice number'), 'INV000001')
+    await user.click(within(dialog).getByRole('button', { name: 'Find invoice' }))
+    await within(dialog).findByRole('heading', { name: 'Goods coming back' })
+    expect(
+      (within(dialog).getByRole('button', { name: 'Record exchange' }) as HTMLButtonElement)
+        .disabled
+    ).toBe(true)
+    expect(
+      within(dialog).getByText('Choose the goods and the replacement to see the difference.')
+    ).toBeTruthy()
+  })
+
+  it('shows the exchange on the return it made', async () => {
+    const user = userEvent.setup()
+    fakeBackend.on('returns:list', () => ({
+      total: 1,
+      items: [
+        {
+          saleReturnId: 7,
+          returnNumber: 'CN000001',
+          saleId: 101,
+          invoiceNumber: 'INV000001',
+          returnedAt: Date.UTC(2026, 9, 20, 6, 0),
+          processedByName: 'Ravi Kumar',
+          customerName: null,
+          itemCount: 1,
+          refundDueMinor: 32_000
+        }
+      ]
+    }))
+    fakeBackend.on('returns:list-no-invoice', () => ({ items: [], total: 0 }))
+    fakeBackend.on('returns:get', () => MADE.returned)
+    fakeBackend.on('exchanges:find', () => ({
+      exchangeId: 1,
+      saleReturnId: 7,
+      returnNumber: 'CN000001',
+      saleId: 102,
+      invoiceNumber: 'INV000002'
+    }))
+    renderApp('/sales')
+    await user.click(await screen.findByRole('button', { name: 'Returns' }))
+    const list = await screen.findByRole('dialog', { name: 'Returns' })
+    await user.click(await within(list).findByText('CN000001'))
+    const detail = await screen.findByRole('dialog', { name: 'Return CN000001' })
+    expect(await within(detail).findByText('INV000002')).toBeTruthy()
+  })
+})
