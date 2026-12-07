@@ -305,6 +305,7 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
   'customers:get-credit-status': [{ customerId: 1 }],
   'customers:get-statement': [{ customerId: 1 }],
   'serials:get-settings': [{ productId: 1 }],
+  'serials:tracked-variants': [{ variantIds: [1] }],
   'serials:set-tracking': [{ productId: 1, tracksSerials: true, warrantyMonths: 12 }],
   'import:customers-template': [],
   'import:customers-preview': [{ csvText: 'name\nMeena' }],

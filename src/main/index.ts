@@ -432,7 +432,8 @@ function createServices(
     audit,
     currency: () => storeRepository.get()?.currency ?? DEFAULT_CURRENCY,
     timeZone: () => storeRepository.get()?.timeZone ?? 'Asia/Kolkata',
-    clock
+    clock,
+    serials
   })
   const supplierAccounts = new SupplierAccountService({
     db,

@@ -398,7 +398,8 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
       audit,
       currency: () => stores.get()?.currency ?? DEFAULT_CURRENCY,
       timeZone: () => stores.get()?.timeZone ?? 'Asia/Kolkata',
-      clock
+      clock,
+      serials: serialService
     }),
     taxClasses,
     catalog,

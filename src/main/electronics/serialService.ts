@@ -1,4 +1,8 @@
-import type { SerialSettings, SetSerialTracking as SetTrackingInput } from '@shared/ipc/contract'
+import type {
+  ReceiptSerialsInput,
+  SerialSettings,
+  SetSerialTracking as SetTrackingInput
+} from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
 import {
   isImeiShaped,
@@ -31,7 +35,7 @@ export interface SerialServiceDeps {
 /** One device on a line: its identifiers as typed, or `null` for a device with no serial. */
 export interface SerialEntry {
   serialPrimary: string | null
-  serialSecondary?: string | null
+  serialSecondary?: string | null | undefined
 }
 
 /** The document that brings the devices in: one goods-receipt line, or one adjustment line. */
@@ -68,6 +72,22 @@ export function serialAuditSummary(devices: readonly SerialDevice[]): {
     count: devices.length,
     serials: devices.slice(0, AUDIT_SERIAL_LIMIT).map((d) => d.serialPrimary)
   }
+}
+
+/** A validation error from `addDevices`, with its field paths placed under the receipt line. */
+function forLine(error: unknown, lineNumber: number): unknown {
+  if (
+    error instanceof AppError &&
+    error.code === 'VALIDATION_FAILED' &&
+    Array.isArray(error.details)
+  ) {
+    const details = (error.details as { path: string; message: string }[]).map((d) => ({
+      ...d,
+      path: `serials.lines.${lineNumber}.${d.path}`
+    }))
+    return new AppError('VALIDATION_FAILED', error.message, details)
+  }
+  return error
 }
 
 function describeHolder(holder: SerialHolder): string {
@@ -177,6 +197,82 @@ export class SerialService {
       })
     })
     return this.getSettings(actor, input.productId)
+  }
+
+  /** M25-04: which of these items carry serial numbers (so the receipt screen asks for them). */
+  trackedVariants(actor: Actor, variantIds: readonly number[]): number[] {
+    assertCan(actor, 'product.view')
+    if (!this.deps.modules.isEnabled('electronics')) return []
+    return variantIds.filter((id) => this.deps.serials.variantInfo(id)?.tracksSerials === true)
+  }
+
+  /**
+   * M25-04: bring in the devices of a goods receipt that is being posted. Every line of a
+   * tracked product needs one serial per unit; a line of any other product must have none.
+   * Call it inside the posting transaction, after the lines exist. With the module off it
+   * does nothing, and refuses serials that were sent anyway. Returns what the receipt's
+   * audit entry lists.
+   */
+  receiveOnPosting(
+    actor: Actor,
+    goodsReceiptId: number,
+    input: ReceiptSerialsInput | undefined
+  ): { item: string; count: number; serials: string[] }[] {
+    const { serials, modules } = this.deps
+    const given = new Map<number, ReceiptSerialsInput['lines'][number]['entries']>()
+    for (const line of input?.lines ?? []) {
+      if (given.has(line.lineNumber)) {
+        throw invalid('serials.lines', `Line ${line.lineNumber} has serial numbers twice`)
+      }
+      given.set(line.lineNumber, line.entries)
+    }
+    if (given.size > 0) modules.assertEnabled('electronics')
+    if (!modules.isEnabled('electronics')) return []
+
+    const items = serials.receiptItems(goodsReceiptId)
+    const known = new Set(items.map((i) => i.lineNumber))
+    for (const lineNumber of given.keys()) {
+      if (!known.has(lineNumber)) {
+        throw invalid('serials.lines', `Line ${lineNumber} is not on this receipt`)
+      }
+    }
+    const summary: { item: string; count: number; serials: string[] }[] = []
+    for (const item of items) {
+      const variant = serials.variantInfo(item.variantId)
+      const entries = given.get(item.lineNumber)
+      if (!variant?.tracksSerials) {
+        if (entries) {
+          throw invalid(
+            `serials.lines.${item.lineNumber}`,
+            `${variant?.name ?? 'This item'} does not track serial numbers`
+          )
+        }
+        continue
+      }
+      if (!entries) {
+        const units = item.quantityMilli / 1000
+        throw invalid(
+          `serials.lines.${item.lineNumber}`,
+          `${variant.name}: enter the serial number of each of the ${units} ${units === 1 ? 'device' : 'devices'}`
+        )
+      }
+      try {
+        const devices = this.addDevices(actor, {
+          source: { kind: 'receipt', goodsReceiptItemId: item.goodsReceiptItemId },
+          entries,
+          ...(input?.placeholderReason === undefined
+            ? {}
+            : { placeholderReason: input.placeholderReason }),
+          ...(input?.confirmImeiWarnings === undefined
+            ? {}
+            : { confirmImeiWarnings: input.confirmImeiWarnings })
+        })
+        summary.push({ item: variant.name, ...serialAuditSummary(devices) })
+      } catch (error) {
+        throw forLine(error, item.lineNumber)
+      }
+    }
+    return summary
   }
 
   /** Whether a product tracks serials now. False while the module is off (its rules do not run). */

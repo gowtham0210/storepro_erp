@@ -5,6 +5,7 @@ import type {
   GoodsReceiptListFilter,
   GoodsReceiptListPage,
   GoodsReceiptPostInput,
+  ReceiptSerialsInput,
   PurchaseLineInput,
   PurchaseOrderCancelInput,
   PurchaseOrderDetail,
@@ -35,6 +36,17 @@ export interface PurchaseServiceDeps {
   /** The store's time zone, for the day a bill is received (M15-15). */
   timeZone: () => string
   clock: Clock
+  /**
+   * M25-04: brings in the devices of a receipt that is being posted (Electronics). Called
+   * inside the posting transaction; with the module off it does nothing.
+   */
+  serials?: {
+    receiveOnPosting(
+      actor: Actor,
+      goodsReceiptId: number,
+      input: ReceiptSerialsInput | undefined
+    ): { item: string; count: number; serials: string[] }[]
+  }
 }
 
 const DEFAULT_COST_HISTORY_LIMIT = 50
@@ -273,6 +285,12 @@ export class PurchaseService {
       }
       const existing =
         input.goodsReceiptId === undefined ? null : this.requireReceipt(input.goodsReceiptId)
+      if (input.serials && !input.post) {
+        throw invalid(
+          'serials',
+          'Serial numbers are saved when the receipt is posted. Post it, or save the draft without them.'
+        )
+      }
       if (existing && existing.status !== 'draft') {
         throw new AppError(
           'CONFLICT',
@@ -349,7 +367,9 @@ export class PurchaseService {
           }
         })
       }
-      if (input.post) this.postInTransaction(actor, id, input.updateCosts === true)
+      if (input.post) {
+        this.postInTransaction(actor, id, input.updateCosts === true, input.serials)
+      }
       return id
     })
     return this.requireReceipt(goodsReceiptId)
@@ -359,7 +379,7 @@ export class PurchaseService {
   postReceipt(actor: Actor, input: GoodsReceiptPostInput): GoodsReceiptDetail {
     assertCan(actor, 'purchase.manage')
     this.deps.db.transaction(() =>
-      this.postInTransaction(actor, input.goodsReceiptId, input.updateCosts === true)
+      this.postInTransaction(actor, input.goodsReceiptId, input.updateCosts === true, input.serials)
     )
     return this.requireReceipt(input.goodsReceiptId)
   }
@@ -411,7 +431,12 @@ export class PurchaseService {
     })
   }
 
-  private postInTransaction(actor: Actor, goodsReceiptId: number, updateCosts: boolean): void {
+  private postInTransaction(
+    actor: Actor,
+    goodsReceiptId: number,
+    updateCosts: boolean,
+    serialsInput?: ReceiptSerialsInput
+  ): void {
     const { purchases, audit } = this.deps
     const receipt = this.requireReceipt(goodsReceiptId)
     if (receipt.status !== 'draft') {
@@ -451,6 +476,8 @@ export class PurchaseService {
       receipt.supplierInvoiceDate ?? businessDateOf(this.deps.clock.now(), this.deps.timeZone())
     const paymentDueDate = terms === null ? null : addDays(billDate, terms)
     purchases.postReceipt(goodsReceiptId, actor.userId, paymentDueDate)
+    // M25-04: one serial per unit of a tracked item, saved with the posting.
+    const devices = this.deps.serials?.receiveOnPosting(actor, goodsReceiptId, serialsInput) ?? []
 
     let orderClosed = false
     if (
@@ -491,6 +518,7 @@ export class PurchaseService {
                 : {})
             }
           : {}),
+        ...(devices.length > 0 ? { serials: devices } : {}),
         ...(orderClosed ? { orderClosed: true } : {})
       }
     })

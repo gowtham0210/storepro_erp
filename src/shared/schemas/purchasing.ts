@@ -9,6 +9,7 @@ import { z } from 'zod'
 import { QUANTITY_SCALE } from '../quantity'
 import { isBusinessDate } from '../storeTime'
 import { optionalEmail, optionalText, requiredText } from '../validation'
+import { receiptSerialsSchema } from './electronics'
 import { overrideId } from './users'
 
 const id = z.number().int().positive()
@@ -297,12 +298,14 @@ export const goodsReceiptInputSchema = z.object({
   /** Post now: adds the goods to stock. Otherwise the receipt is saved as a draft. */
   post: z.boolean(),
   /** On posting, set each item's cost price to what was paid. */
-  updateCosts: z.boolean().optional()
+  updateCosts: z.boolean().optional(),
+  serials: receiptSerialsSchema.optional()
 })
 
 export const goodsReceiptPostSchema = z.object({
   goodsReceiptId: id,
-  updateCosts: z.boolean().optional()
+  updateCosts: z.boolean().optional(),
+  serials: receiptSerialsSchema.optional()
 })
 
 export const goodsReceiptIdSchema = z.object({ goodsReceiptId: id })

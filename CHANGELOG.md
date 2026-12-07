@@ -27,6 +27,12 @@ warranty and device-return screens come in the next phases.
   **Serial numbers and warranty** section. Tracking can be switched on only at zero stock, for a
   product that tracks stock and is counted in whole units, and off only when no device is in stock
   or faulty. A tracked product must keep tracking stock and keep whole-number units.
+- Receiving stock with serial numbers (`M25-04`): with Electronics on, the goods-receipt screen asks
+  for one serial number per unit of a tracked product. Paste a list or scan one by one; a Dual-SIM
+  phone takes both IMEI numbers on one line; a lone `-` means no serial number and needs a reason
+  and the `serial.override` permission. The count must match the quantity. The devices are added in
+  the same step that adds the stock, so a refused serial adds nothing. A draft receipt keeps no
+  serial numbers; they are entered when the receipt is posted.
 - The Electronics module is now available (`R12-06`): an administrator can switch it on in
   **Settings → Modules**. Switching it off hides it and never deletes data.
 

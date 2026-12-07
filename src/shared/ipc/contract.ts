@@ -1384,6 +1384,23 @@ export interface PurchaseOrderCancelInput {
   reason?: string | null | undefined
 }
 
+/** M25-04: one device on a receipt line: its serial or IMEI as typed, or null for no serial. */
+export interface SerialEntryInput {
+  serialPrimary: string | null
+  /** The second IMEI of a Dual-SIM phone. */
+  serialSecondary?: string | null | undefined
+}
+
+/** M25-04: the serial numbers of the lines of a receipt that carry serials. */
+export interface ReceiptSerialsInput {
+  /** `lineNumber` is the receipt line (1 is the first). One entry per unit on the line. */
+  lines: { lineNumber: number; entries: SerialEntryInput[] }[]
+  /** Needed when an entry has no serial; also needs the `serial.override` permission. */
+  placeholderReason?: string | undefined
+  /** The person has seen the IMEI check-digit warnings and wants to go on. */
+  confirmImeiWarnings?: boolean | undefined
+}
+
 export interface GoodsReceiptInput {
   /** Leave out to start a new receipt; give a draft's id to replace its contents. */
   goodsReceiptId?: number | undefined
@@ -1398,11 +1415,15 @@ export interface GoodsReceiptInput {
   post: boolean
   /** On posting, set each item's cost price to what was paid (M15-05). */
   updateCosts?: boolean | undefined
+  /** M25-04: serial numbers for devices on the lines. Only with `post`; a draft keeps none. */
+  serials?: ReceiptSerialsInput | undefined
 }
 
 export interface GoodsReceiptPostInput {
   goodsReceiptId: number
   updateCosts?: boolean | undefined
+  /** M25-04: serial numbers for devices on the lines. */
+  serials?: ReceiptSerialsInput | undefined
 }
 
 export interface GoodsReceiptDetail {
@@ -3357,6 +3378,7 @@ export interface IpcContract {
   'import:customers-commit': { input: CustomerImportInput; output: CustomerImportCommitResult }
   'serials:get-settings': { input: { productId: number }; output: SerialSettings }
   'serials:set-tracking': { input: SetSerialTracking; output: SerialSettings }
+  'serials:tracked-variants': { input: { variantIds: number[] }; output: number[] }
 }
 
 export type IpcChannel = keyof IpcContract
@@ -3578,7 +3600,8 @@ const channelRegistry: Record<IpcChannel, true> = {
   'import:customers-preview': true,
   'import:customers-commit': true,
   'serials:get-settings': true,
-  'serials:set-tracking': true
+  'serials:set-tracking': true,
+  'serials:tracked-variants': true
 }
 
 export const IPC_CHANNELS = Object.keys(channelRegistry) as IpcChannel[]

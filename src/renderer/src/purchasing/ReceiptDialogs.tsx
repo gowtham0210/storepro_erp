@@ -25,9 +25,16 @@ import {
   useToast,
   type Column
 } from '../components/ui'
+import { ReceiptSerialsSection, type SerialLineInfo } from '../electronics/ReceiptSerialsSection'
+import {
+  buildReceiptSerials,
+  imeiWarningsFrom,
+  parseSerialText,
+  serialErrorsByLine
+} from '../electronics/serialEntry'
 import { invoke } from '../ipc/client'
 import { describeError, fieldErrorsFrom } from '../lib/describeError'
-import { useStoreTimeZone } from '../store/storeContext'
+import { useEnabledModules, useStoreTimeZone } from '../store/storeContext'
 import {
   draftTotal,
   ItemPicker,
@@ -113,9 +120,34 @@ export function GoodsReceiptDialog({
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<'draft' | 'post' | null>(null)
 
-  const save = async (post: boolean): Promise<void> => {
+  // M25-04: with Electronics on, lines of a tracked item need one serial number per unit.
+  const electronics = useEnabledModules().includes('electronics')
+  const variantIds = lines.map((l) => l.variantId)
+  const tracked = useQuery({
+    queryKey: ['serials:tracked-variants', variantIds],
+    queryFn: () => invoke('serials:tracked-variants', { variantIds }),
+    enabled: electronics && variantIds.length > 0
+  })
+  const [serialTexts, setSerialTexts] = useState<Record<number, string>>({})
+  const [serialReason, setSerialReason] = useState('')
+  const [serialErrors, setSerialErrors] = useState<Record<number, string>>({})
+  const serialLines: SerialLineInfo[] = lines.flatMap((l, index) =>
+    tracked.data?.includes(l.variantId)
+      ? [
+          {
+            lineNumber: index + 1,
+            variantId: l.variantId,
+            name: l.name,
+            units: Math.max(0, Math.round(Number(l.quantityText) || 0))
+          }
+        ]
+      : []
+  )
+
+  const save = async (post: boolean, confirmImeiWarnings = false): Promise<void> => {
     setError(null)
     setErrors({})
+    setSerialErrors({})
     if (!supplierId) {
       setErrors({ supplierId: 'Choose a supplier' })
       return
@@ -139,6 +171,33 @@ export function GoodsReceiptDialog({
     ) {
       return
     }
+    // Counts are checked before anything is sent; the main process checks everything again.
+    const serialLinesToSend = post ? serialLines : []
+    const typed = Object.fromEntries(
+      serialLinesToSend.map((l) => [l.lineNumber, serialTexts[l.variantId] ?? ''])
+    )
+    const wrong = serialLinesToSend.filter(
+      (l) => parseSerialText(typed[l.lineNumber] ?? '').length !== l.units
+    )
+    if (wrong.length > 0) {
+      setSerialErrors(
+        Object.fromEntries(
+          wrong.map((l) => {
+            const n = parseSerialText(typed[l.lineNumber] ?? '').length
+            return [
+              l.lineNumber,
+              `${l.units} ${l.units === 1 ? 'device needs' : 'devices need'} ${l.units} serial ${l.units === 1 ? 'number' : 'numbers'}, but ${n} ${n === 1 ? 'was' : 'were'} entered`
+            ]
+          })
+        )
+      )
+      return
+    }
+    const serials = buildReceiptSerials(
+      typed,
+      serialLinesToSend.map((l) => l.lineNumber),
+      { placeholderReason: serialReason, confirmImeiWarnings }
+    )
     setBusy(post ? 'post' : 'draft')
     try {
       const saved = await invoke('purchases:save-receipt', {
@@ -149,7 +208,8 @@ export function GoodsReceiptDialog({
         supplierInvoiceDate: billDate === '' ? null : billDate,
         lines: parsed.lines,
         post,
-        updateCosts: post && updateCosts
+        updateCosts: post && updateCosts,
+        ...(serials ? { serials } : {})
       })
       toast.success(
         post
@@ -159,13 +219,27 @@ export function GoodsReceiptDialog({
       await refreshPurchases(queryClient)
       onSaved(saved)
     } catch (failure) {
+      const warnings = imeiWarningsFrom(failure)
+      if (warnings && !confirmImeiWarnings) {
+        setBusy(null)
+        const keep = await confirm({
+          title: 'Keep these IMEI numbers?',
+          description: `${warnings.join('. ')}. They may have been typed wrongly. Keep them only if you have checked the numbers on the devices.`,
+          confirmLabel: 'Keep and post'
+        })
+        if (keep) await save(post, true)
+        return
+      }
       setLines(withServerLineErrors(lines, failure))
+      const bySerialLine = serialErrorsByLine(failure)
+      setSerialErrors(bySerialLine)
       const fields = fieldErrorsFrom(failure) ?? {}
       const own = Object.fromEntries(
-        Object.entries(fields).filter(([k]) => !k.startsWith('lines.'))
+        Object.entries(fields).filter(([k]) => !k.startsWith('lines.') && !k.startsWith('serials.'))
       )
       setErrors(own)
-      setError(Object.keys(own).length > 0 ? null : describeError(failure).message)
+      const shown = Object.keys(own).length > 0 || Object.keys(bySerialLine).length > 0
+      setError(shown ? null : describeError(failure).message)
     } finally {
       setBusy(null)
     }
@@ -267,6 +341,20 @@ export function GoodsReceiptDialog({
             />
           )}
           <LineEditor lines={lines} onChange={setLines} />
+          <ReceiptSerialsSection
+            lines={serialLines}
+            texts={serialTexts}
+            onText={(variantId, text) => setSerialTexts((c) => ({ ...c, [variantId]: text }))}
+            reason={serialReason}
+            onReason={setSerialReason}
+            errors={serialErrors}
+          />
+          {serialLines.length > 0 && (
+            <Alert tone="info">
+              Serial numbers are saved when you post. A draft keeps none, so enter them again before
+              posting.
+            </Alert>
+          )}
           {lines.length > 0 && (
             <p className="text-right text-lg">
               Receipt total <Money minor={total} className="font-semibold" />
@@ -306,8 +394,23 @@ export function GoodsReceiptDetailDialog({
     queryFn: () => invoke('purchases:get-receipt', { goodsReceiptId })
   })
   const receipt = detail.data
+  // M25-04: a draft with devices needs their serial numbers, which are entered when editing.
+  const electronics = useEnabledModules().includes('electronics')
+  const trackedLines = useQuery({
+    queryKey: ['serials:tracked-variants', receipt?.lines.map((l) => l.variantId) ?? []],
+    queryFn: () =>
+      invoke('serials:tracked-variants', {
+        variantIds: receipt?.lines.map((l) => l.variantId) ?? []
+      }),
+    enabled: electronics && receipt?.status === 'draft' && receipt.lines.length > 0
+  })
+  const needsSerials = (trackedLines.data?.length ?? 0) > 0
 
   const post = async (r: GoodsReceiptDetail): Promise<void> => {
+    if (needsSerials) {
+      onEdit(r)
+      return
+    }
     if (
       !(await confirm({
         title: `Add ${r.receiptNumber} to stock?`,
@@ -409,7 +512,7 @@ export function GoodsReceiptDetailDialog({
               loading={busy}
               onClick={() => void post(receipt)}
             >
-              Post and add to stock
+              {needsSerials ? 'Enter serial numbers and post' : 'Post and add to stock'}
             </Button>
           </>
         ) : undefined

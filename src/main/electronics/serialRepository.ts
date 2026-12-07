@@ -175,6 +175,32 @@ export class SerialRepository extends Repository {
     return row && this.line(row)
   }
 
+  /** The lines of a goods receipt, to match typed serials to them. */
+  receiptItems(goodsReceiptId: number): {
+    goodsReceiptItemId: number
+    lineNumber: number
+    variantId: number
+    quantityMilli: number
+  }[] {
+    return this.db
+      .all<{
+        goods_receipt_item_id: number
+        line_number: number
+        variant_id: number
+        quantity_milli: number
+      }>(
+        `SELECT goods_receipt_item_id, line_number, variant_id, quantity_milli
+         FROM goods_receipt_items WHERE goods_receipt_id = ? ORDER BY line_number`,
+        [goodsReceiptId]
+      )
+      .map((r) => ({
+        goodsReceiptItemId: r.goods_receipt_item_id,
+        lineNumber: r.line_number,
+        variantId: r.variant_id,
+        quantityMilli: r.quantity_milli
+      }))
+  }
+
   /** What a stock-adjustment line says, and how many devices already name it. */
   adjustmentLine(stockAdjustmentItemId: number): SerialLine | undefined {
     const row = this.db.get<{

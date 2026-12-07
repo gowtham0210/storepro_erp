@@ -1,8 +1,12 @@
-import { serialSettingsQuerySchema, setSerialTrackingSchema } from '@shared/schemas/electronics'
+import {
+  serialSettingsQuerySchema,
+  setSerialTrackingSchema,
+  trackedVariantsSchema
+} from '@shared/schemas/electronics'
 import type { SerialService } from '../../electronics/serialService'
 import type { HandlerDefinition } from '../serviceHost'
 
-type Channel = 'serials:get-settings' | 'serials:set-tracking'
+type Channel = 'serials:get-settings' | 'serials:set-tracking' | 'serials:tracked-variants'
 
 /** The Electronics module's requests. All are refused while the module is switched off. */
 export function createElectronicsHandlers(serials: SerialService): {
@@ -14,6 +18,11 @@ export function createElectronicsHandlers(serials: SerialService): {
       module: 'electronics',
       input: serialSettingsQuerySchema,
       handle: ({ productId }, { actor }) => serials.getSettings(actor, productId)
+    },
+    'serials:tracked-variants': {
+      access: 'product.view',
+      input: trackedVariantsSchema,
+      handle: ({ variantIds }, { actor }) => serials.trackedVariants(actor, variantIds)
     },
     'serials:set-tracking': {
       access: 'product.manage',
