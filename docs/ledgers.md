@@ -165,7 +165,7 @@ recorded when written), GST input credit, and merging duplicate parties.
 ## 12. Supplier account as built (migration `0009`, task `M15-08`)
 
 The tables and views for the supplier account exist. So far the opening balance (`M15-09`), payments (`M15-10`), their allocations to bills (`M15-11`)
-and payment reversals (`M15-12`) are written; see [`purchasing.md`](purchasing.md) §9 to §12. Credit notes come with `M15-13` and `M15-14`.
+and payment reversals (`M15-12`) are written; see [`purchasing.md`](purchasing.md) §9 to §12. Credit notes and purchase returns (`M15-13`, `M15-14`) are written too; see §17 of that file.
 
 | Object                         | What it is                                                                                                      |
 | ------------------------------ | --------------------------------------------------------------------------------------------------------------- |
@@ -190,9 +190,15 @@ Points that differ from, or add detail to, the sections above:
   again. A reversed payment cannot be allocated.
 - **Statement order** is `occurred_at`, then reversals after other entries of the same moment (a
   reversal never comes before what it reverses), then `source_table`, then `source_id`.
-- **Still to come:** the stock movement for goods on a credit note (`M15-13`), setting a credit
-  note against a bill (`M15-14`), and due dates (`M15-15`). Until `M15-14`, only payments change a bill's
-  `payment_status`.
+- **Credit notes (`M15-13`, `M15-14`, migration `0020`):** a return is a credit note of kind
+  `return` with goods lines, numbered `PRT`; a credit note with no goods is `SCN`. Goods lines
+  appear in `v_inventory_movements` as `purchase_return` (stock out), and as
+  `purchase_return_void` when reversed. `supplier_credit_note_allocations` sets a note against
+  bills, with triggers keeping a bill's total allocations within what is owed. Setting credit
+  against bills never changes the balance, only a bill's `payment_status`. `v_supplier_bills`
+  counts payments and credit notes together. `v_supplier_credit_notes` gives each note with its
+  allocated and available amounts. The audit codes are `supplier.credit_note_recorded`,
+  `supplier.credit_note_allocated` and `supplier.credit_note_reversed`. No tax is worked out.
 
 ## 13. Customer account as built (migration `0010`, task `M17-04`)
 

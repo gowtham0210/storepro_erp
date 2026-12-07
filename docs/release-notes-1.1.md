@@ -9,7 +9,7 @@ is in [../CHANGELOG.md](../CHANGELOG.md). How to use the new features is in
 
 **Supplier dues.** Record payments to suppliers by cash, UPI, bank transfer or cheque. Set payments
 against bills, part-pay, reverse a mistake, give each supplier payment terms so bills get due dates,
-and see a statement with a running balance. The supplier list shows what is owed and what is overdue.
+and see a statement with a running balance. The supplier list shows what is owed and what is overdue. Send goods back to a supplier, or record a credit note from them, and set that credit against bills.
 
 **Customer credit.** Allow chosen customers to buy "On account" with a credit limit. Enter opening
 balances (or import them from CSV), collect repayments and set them against invoices, and print
@@ -31,7 +31,7 @@ and the customer search) were fixed.
 
 ## Not in this release yet
 
-- Purchase returns and supplier credit notes. They wait for a decision on GST for purchase returns.
+- GST on supplier returns. Returns and credit notes are in, but they work out no tax. Keep the GST side with your accountant until it is confirmed.
 - A guide for first-time setup and everyday billing (`DOC-01`) is still to be written.
 - Real-printer and real-computer checks (Windows install, printers, scanners) are still to be done.
   See [planning/ACCEPTANCE_1_1.md](planning/ACCEPTANCE_1_1.md) for what has passed and what has not.

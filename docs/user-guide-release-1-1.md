@@ -13,14 +13,15 @@ open the **Stock** group in the left menu, then **Suppliers**.
 Each job needs a permission. The owner gives permissions by role under **Manage → Users**. If a
 button is missing for you, ask the owner. The full list is in [permissions.md](permissions.md).
 
-| Job                                           | Who has it at the start         |
-| --------------------------------------------- | ------------------------------- |
-| Sell on credit (**On account**)               | Administrator, manager, cashier |
-| Collect a repayment from a customer           | Administrator, manager, cashier |
-| Approve a sale over a customer's credit limit | Administrator, manager          |
-| Pay a supplier                                | Administrator, manager          |
-| Change price lists and offers                 | Administrator, manager          |
-| See the profit report                         | Administrator, manager          |
+| Job                                                 | Who has it at the start         |
+| --------------------------------------------------- | ------------------------------- |
+| Sell on credit (**On account**)                     | Administrator, manager, cashier |
+| Collect a repayment from a customer                 | Administrator, manager, cashier |
+| Approve a sale over a customer's credit limit       | Administrator, manager          |
+| Pay a supplier                                      | Administrator, manager          |
+| Send goods back to a supplier, record a credit note | Administrator, manager          |
+| Change price lists and offers                       | Administrator, manager          |
+| See the profit report                               | Administrator, manager          |
 
 ## 1. Pay a supplier
 
@@ -43,7 +44,23 @@ receive afterwards gets a due date, and **Stock → Purchases → Goods received
 overdue.
 
 **Money you already owed before using StorePro:** press **Opening balance** on the supplier's row
-and enter it once.
+and enter it once. It is under **More** (the three dots) on the row, with **Edit** and **Archive**.
+
+**Send goods back to a supplier:** press **Returns** on the supplier's row, then **Send goods back**.
+Type how many of each item go back and why. The goods leave your stock, and what you owe the
+supplier goes down by what they cost on the bill. Only goods from a received bill, and only what is
+still in stock, can go back.
+
+**Credit from a supplier with no goods going back** (a rate difference or a discount): press
+**Returns**, then **Add credit note**.
+
+**Use the credit on a bill:** open the return or credit note with **Details**, press **Use against
+bills**, and type how much goes to each bill. What you do not use stays as credit for later.
+
+**Entered one by mistake?** Open it with **Details** and press **Reverse**, with a reason. Goods come
+back into your stock and the bills show as unpaid again.
+
+**GST:** StorePro does not work out GST on supplier returns. Keep that with your accountant.
 
 ## 2. Allow a customer to buy on credit
 

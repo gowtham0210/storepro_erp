@@ -125,17 +125,16 @@ receipt of about 80 lines could not be posted at all.
 
 ## 7. Not done yet
 
-- **Purchase returns and supplier credit notes.**
-- **Supplier payments and outstanding balances** (P1).
+- **GST on supplier returns.** See §17.
 - **Printing** purchase orders or receipts, and emailing an order to the supplier.
-- **GST input credit** and tax on purchases.
+- **GST input credit** and tax on purchases, including on goods sent back.
 - **Purchase reports** by supplier and date (M19-07).
 - **Date filters** on the purchase lists. They search by number, supplier and bill.
 - **Batches and expiry** (pharmacy, M27).
 
 ## 8. Release 1.1 decision: supplier payments (R11-02)
 
-Decided 2026-10-22 for Release 1.1. Not built yet (tasks `M15-08` to `M15-19`). The design is in
+Decided 2026-10-22 for Release 1.1. Built in tasks `M15-08` to `M15-19`. The design is in
 [`ledgers.md`](ledgers.md).
 
 - **Methods:** cash, UPI, bank transfer and cheque. A cheque is recorded on the day it is written;
@@ -326,3 +325,49 @@ It is never edited or deleted.
   not audited; they show only what the statement screen shows.
 - **Channels:** `suppliers:print-payment-voucher` (`supplierPaymentId`) and
   `suppliers:print-statement` (`supplierId`, optional `from` and `to`).
+
+## 17. Purchase returns and supplier credit notes (M15-13, M15-14)
+
+Two ways the supplier gives you credit. Both lower what you owe. The ledger design is in
+[`ledgers.md`](ledgers.md); the tables and views come from migration `0020`.
+
+- **Where:** **Returns** on each row of **Stock → Suppliers**. The window lists every return and
+  credit note for that supplier, with how much credit is left to use.
+- **Purchase return (goods go back).** **Send goods back** lists the lines of the supplier's
+  posted bills. Type how many of each go back. The most that can go back is the smaller of what is
+  left of the bill line (received, less what already went back) and what is on the shelf now.
+  Whole-unit items accept whole numbers only. A reason is required; **Other** needs a note. The
+  date can't be in the future. Number: `PRT000001` onwards.
+  - Stock goes down by the quantities (a `purchase_return` movement). Reversing the return puts it
+    back (`purchase_return_void`).
+  - What you owe goes down by the cost on the bill, not today's cost.
+  - By default the value is set against the bills the goods came from. Untick **Take it off the
+    bills these goods came from** to keep it as credit for later.
+- **Supplier credit note (no goods).** **Add credit note** records a credit such as a rate
+  difference or a discount: a reason, a date, the supplier's own number if they sent one, and one
+  or more lines with an amount above zero. It never touches stock. Number: `SCN000001` onwards.
+- **Using credit.** Open a note with **Details**, then **Use against bills**. Type how much goes
+  to each unpaid bill. A bill can take what is still owed on it, and the total can't pass the
+  note. What is left stays as credit. Setting credit against bills never changes the balance;
+  only the paid state of the bills changes. Saving again replaces the earlier choice.
+- **Reversing.** **Reverse** on a note needs a reason. It adds the amount back to what you owe,
+  brings returned goods back into stock, and shows the bills it was set against as unpaid again.
+  The note stays in the statement, marked reversed. It can't be done twice. A manager's approval
+  is needed for someone without `purchase.return`.
+- **Safe to press twice.** Each form has a request key; a repeated save returns the note already
+  recorded and never makes a second one.
+- **Who:** `purchase.return` (administrator, manager) records, uses and reverses. Anyone with
+  `supplier.view` can read the list and the statement.
+- **Statement:** both kinds appear as credit notes. A `PRT` document is labelled **Purchase
+  return**.
+- **Audit:** `supplier.credit_note_recorded`, `supplier.credit_note_allocated` and
+  `supplier.credit_note_reversed`.
+- **GST:** no tax is worked out on a supplier return or credit note. StorePro 1.1 does not track
+  purchase GST or input credit ("Costs are recorded as paid"), so there is nothing to adjust.
+  The forms say that GST on supplier returns is kept outside StorePro until a GST practitioner
+  confirms how to treat it. The open decision now covers only the tax part.
+- **Channels:** `suppliers:list-returnable`, `suppliers:record-return`,
+  `suppliers:record-credit-note`, `suppliers:list-credit-notes`, `suppliers:get-credit-note`,
+  `suppliers:set-credit-note-allocations`, `suppliers:reverse-credit-note`.
+- **Code:** `supplierReturnService.ts` and `supplierReturnRepository.ts` (`src/main/purchasing`);
+  screens `SupplierReturnsDialog.tsx` and `SupplierReturnForms.tsx` (`src/renderer/src/purchasing`).

@@ -26,6 +26,11 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
   payment stays on record, marked reversed, and its bills show as unpaid again.
 - Supplier payment terms and due dates (`M15-15`): set the days a supplier gives to pay; each bill
   received gets a due date, and **Purchases → Goods received** shows bills that are overdue.
+- Supplier returns and credit notes (`M15-13`, `M15-14`): **Returns** on each row of
+  **Stock → Suppliers**. Send goods back from a received bill (stock goes down, what you owe goes
+  down by the bill cost), record a credit note with no goods, set the credit against bills, or
+  reverse it. No GST is worked out. **Opening balance**, **Edit** and **Archive** moved into a
+  **More** menu on the row. Migration `0020`.
 - Supplier statement (`M15-16`): **Statement** on each row of **Stock → Suppliers** lists the
   opening balance, bills, payments, credit notes and reversals for a range of dates, with the
   balance after each line, the balance brought forward and the closing balance.

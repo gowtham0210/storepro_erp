@@ -6,7 +6,7 @@
 **Task ID format:** `M<module>-<nn>`, with module numbers from MODULES.md. Numbers continue after the MVP tasks, so `M15-08` is the first new Suppliers & Purchases task (the MVP ended at `M15-07`). `R11-nn` is for release-wide work that belongs to no single module.
 **Size (rough estimate for one developer):** S = up to 1 day · M = 2–3 days · L = 4–5 days. Sizes are planning placeholders and should be re-estimated by the team.
 
-**Status (2026-12-07):** Phase 8 is done except the release branch (`R11-07`). Phase 9 is done except `M15-13` and `M15-14`: `M15-08` to `M15-12` and `M15-15` to `M15-19` are done; `M15-13` and `M15-14` wait for the GST answer. Phase 10 is done: `M17-04` to `M17-18`. Phase 11 is done: `M16-08` to `M16-16` and `M10-08` to `M10-17`. Phase 12 has started (`M19-10` to `M19-15` done, which finishes the reports; `M20-08`, `M30-11`, `M30-12`, `M30-13`, `M30-14` and `M30-15` done; the plan is in `docs/planning/ACCEPTANCE_1_1.md`; `DOC-03` and `DOC-04` are written; the `PILOT-02` plan is in `docs/planning/PILOT_1_1.md`, but the pilot has not started). The Phase 7 (MVP release readiness) tasks that are still open (M30-05, M30-10, DOC-01, PILOT-01 and the real code-signing certificate) are **on hold**, and are not part of this file. Release 1.1 is built on top of the MVP code in `main`.
+**Status (2026-12-07):** Phase 8 is done except the release branch (`R11-07`). Phase 9 is done: `M15-08` to `M15-19`. `M15-13` and `M15-14` are built without GST (see Open Decisions). Phase 10 is done: `M17-04` to `M17-18`. Phase 11 is done: `M16-08` to `M16-16` and `M10-08` to `M10-17`. Phase 12 has started (`M19-10` to `M19-15` done, which finishes the reports; `M20-08`, `M30-11`, `M30-12`, `M30-13`, `M30-14` and `M30-15` done; the plan is in `docs/planning/ACCEPTANCE_1_1.md`; `DOC-03` and `DOC-04` are written; the `PILOT-02` plan is in `docs/planning/PILOT_1_1.md`, but the pilot has not started). The Phase 7 (MVP release readiness) tasks that are still open (M30-05, M30-10, DOC-01, PILOT-01 and the real code-signing certificate) are **on hold**, and are not part of this file. Release 1.1 is built on top of the MVP code in `main`.
 
 ---
 
@@ -75,7 +75,7 @@ FR-064: track recorded supplier payments and outstanding balances. Built first b
 
 **Done when:** an owner can see who they owe, how much and since when, record a payment against a bill or on account, return goods to a supplier, and print a statement, with the balance always agreeing with the entries.
 
-**Status (2026-11-11):** `M15-08` to `M15-12` and `M15-15` to `M15-19` are done. `M15-13` and `M15-14` (purchase returns and credit notes) are paused until the GST question on purchase returns is answered (see Open Decisions).
+**Status (2026-11-11):** `M15-08` to `M15-12` and `M15-15` to `M15-19` are done. `M15-13` and `M15-14` (purchase returns and credit notes) were built on 2026-12-07 without any GST adjustment; see `docs/purchasing.md` §17.
 
 - **M15-08:** migration `0009` adds the five tables, their rules and the views, described in `docs/ledgers.md` §12. Tests are in `src/main/db/supplierLedger.test.ts`, with an upgrade test from schema 8 in `upgrade.test.ts`.
 - **M15-09:** an opening balance can be entered once per supplier from **Stock → Suppliers**, and removed with a reason so a corrected one can be entered (`docs/purchasing.md` §9). It needs `supplier.pay`. Removing it does not ask for a second person's approval, because only managers and administrators hold `supplier.pay`.
@@ -254,7 +254,7 @@ Tasks that can run in parallel once Phase 8 is done: Phase 9 and `M10-08` to `M1
 | Supplier payment methods and part-payment rules (`R11-02`) | M15-08 to M15-18 |
 | Return window, no-invoice returns, store credit (`R11-03`) | M16-08 to M16-16 |
 | Pricing scope: which of lists, slabs, dated prices and offers are really needed (`R11-04`) | M10-08 to M10-17 |
-| GST on purchase returns and credit notes, and input tax credit (PRD §15; still pending a GST practitioner) | M15-13, M15-14 |
+| GST on purchase returns and credit notes, and input tax credit (PRD §15; still pending a GST practitioner). The returns and credit notes are built and work out no tax; only the tax treatment is open | Tax part of M15-13, M15-14 |
 | Exact invoice wording for credit sales and for repayment receipts (M17-15 was built with working wording: "Payment received", "Not a tax invoice"; confirm or change) | M17-15, M16-13 |
 | Reference store size for the new reports (extends the MVP size-targets decision) | M30-14 |
 | Which of these P1 items the first pilot store will actually use | Order of Phases 9–11 |
