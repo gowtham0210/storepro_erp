@@ -99,6 +99,10 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
 - Keyboard-only test for the 1.1 counter jobs (`M30-12`): a credit sale to a customer with their own
   price list, choosing the customer and "On account" with Tab and Enter, then a full repayment and an
   exchange, with a check that no mouse or touch input was used.
+- Performance tests for 1.1 (`M30-14`): 20,000 customers with 200,000 account entries, a supplier
+  with 25,000 entries and customers on their own price lists. The price of each scanned item takes
+  under a millisecond. The test found two slow lookups and they are fixed: one customer's balance
+  (385 ms to 4 ms) and the customer search (340 ms to 30 ms).
 - Import customers from CSV (`M17-17`): **Customers → Import CSV** adds customers with their
   opening balances and credit settings, checking every row first and saving all or nothing.
 - Whole-account tests for customer credit (`M17-18`): the balance, statement, list and reports are

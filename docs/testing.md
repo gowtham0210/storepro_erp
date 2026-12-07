@@ -5,13 +5,13 @@ push. The release acceptance plan in the PRD (§12) builds on this.
 
 ## 1. Test layers
 
-| Layer           | Tool                             | Where                               | What it covers                                                                                                                     | Speed         |
-| --------------- | -------------------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| **Unit**        | Vitest (Node)                    | `src/**/*.test.ts` next to the code | Pure logic: money, quantities, validation, shortcuts parsing, redaction, window state                                              | ms            |
-| **Integration** | Vitest (Node) + real SQLite      | `src/main/**/*.test.ts`             | Services and repositories against a migrated database: constraints, triggers, views, migrations, integrity checks                  | ms per test   |
-| **Component**   | Vitest (jsdom) + Testing Library | `src/renderer/**/*.test.tsx`        | React components, forms, keyboard behaviour, focus, live regions, axe accessibility (without colour contrast)                      | ms            |
-| **End-to-end**  | Playwright + real Electron       | `e2e/*.spec.ts`                     | The built app: security boundaries, start-up and shutdown, crash recovery, navigation, axe accessibility including colour contrast | ~1 s per test |
-| **Performance** | Vitest (Node)                    | `src/**/*.perf.test.ts`             | PRD §11 targets on a 10,000-product store; the audit log viewer on 300,000 entries                                                 | ~20 s         |
+| Layer           | Tool                             | Where                               | What it covers                                                                                                                         | Speed         |
+| --------------- | -------------------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| **Unit**        | Vitest (Node)                    | `src/**/*.test.ts` next to the code | Pure logic: money, quantities, validation, shortcuts parsing, redaction, window state                                                  | ms            |
+| **Integration** | Vitest (Node) + real SQLite      | `src/main/**/*.test.ts`             | Services and repositories against a migrated database: constraints, triggers, views, migrations, integrity checks                      | ms per test   |
+| **Component**   | Vitest (jsdom) + Testing Library | `src/renderer/**/*.test.tsx`        | React components, forms, keyboard behaviour, focus, live regions, axe accessibility (without colour contrast)                          | ms            |
+| **End-to-end**  | Playwright + real Electron       | `e2e/*.spec.ts`                     | The built app: security boundaries, start-up and shutdown, crash recovery, navigation, axe accessibility including colour contrast     | ~1 s per test |
+| **Performance** | Vitest (Node)                    | `src/**/*.perf.test.ts`             | PRD §11 targets on a 10,000-product store; the audit log viewer on 300,000 entries; 1.1 credit on 20,000 customers and 200,000 entries | ~20 s         |
 
 Most tests are unit, integration or component tests: fast and precise. End-to-end tests are kept
 for what only the real app can show: Electron security settings, processes, the file system and

@@ -362,6 +362,35 @@ ledger's indexes. Written as a column that refers to the outer row, the same sub
 whole ledger for every row: 51 ms per scan, 225 ms per search and 153 ms per checkout, before the
 fix, and growing with history.
 
+### Release 1.1: customers, credit and price lists (`M30-14`)
+
+`src/main/releasePerformance.perf.test.ts` builds a store with 20,000 customers and 200,000
+entries on their accounts (opening balances, adjustments, repayments and credit sales), one
+supplier with 25,000 entries, 500 prices on a customer's own price list, and a customer with a
+5,000-entry account. Through the services the screens call, on the development machine:
+
+| Measurement                                               | Result  | Target (PRD, or provisional) |
+| --------------------------------------------------------- | ------- | ---------------------------- |
+| Price of a scanned item, customer's own list (worst 1000) | 0.1 ms  | < 100 ms (PRD scan target)   |
+| Price of a 30-line bill (worst of 100)                    | 5.6 ms  | < 100 ms                     |
+| Customer search over 20,000 customers (worst of 6)        | 30 ms   | < 300 ms                     |
+| Customers who owe / have overdue invoices (20,000)        | 1.0 s   | < 3 s (provisional)          |
+| One customer's credit position (worst of 200)             | 3.8 ms  | < 100 ms                     |
+| Customer statement, 5,000 entries                         | 42 ms   | < 1 s (provisional)          |
+| Supplier statement, 25,000 entries                        | 228 ms  | < 2 s (provisional)          |
+| Owed to us report, 20,000 customers, with ageing          | 2.0 s   | < 5 s (provisional)          |
+| We owe report                                             | 160 ms  | < 2 s (provisional)          |
+| Profit report, sales by cashier / category / customer     | < 100ms | < 3 s (provisional)          |
+| Collections, 5 days                                       | 370 ms  | < 3 s (provisional)          |
+| Credit sale for a customer with a 5,000-entry account     | 8 ms    | < 500 ms                     |
+
+The test found two slow queries, both the same mistake as the stock one above: a figure read from
+a view that works out every customer, then filtered to one. A customer's balance now reads the
+entries view bound to the customer (`WHERE customer_id = ?`), which took the credit position from
+385 ms to 4 ms. The customer list now picks its page of 20 customers first and works out each
+one's balance and overdue amount on its own, which took a search from 340 ms to 30 ms. The
+"owes" and "overdue" filters still work out every customer, because they must.
+
 Deriving stock costs about 0.4 s for a full-catalogue stock report at this volume, and grows with
 history. If a larger store needs it faster, the fix is a documented derived table maintained by
 triggers and verified by `checkIntegrity`, added in its own migration with a measured need (M14).

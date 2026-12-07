@@ -91,31 +91,62 @@ export class CustomerRepository extends Repository {
         : filter.dues === 'overdue'
           ? 'WHERE overdue_minor > 0'
           : ''
-    const listed = `
-      WITH listed AS (
-        ${CUSTOMER_SELECT.replace(
-          'FROM customers c',
-          `, coalesce((SELECT b.balance_minor FROM v_customer_balances b
-                       WHERE b.customer_id = c.customer_id), 0) AS balance_minor,
-             (SELECT coalesce(sum(i.outstanding_minor), 0) FROM v_customer_invoices i
-              WHERE i.customer_id = c.customer_id AND i.completed_at < ?
-                AND i.outstanding_minor > 0) AS overdue_minor
-           FROM customers c`
-        )}
-        ${whereSql}
-      )`
-    const total =
-      this.db.get<{ n: number }>(`${listed} SELECT count(*) AS n FROM listed ${duesSql}`, [
-        overdueBefore,
-        ...params
-      ])?.n ?? 0
-    const rows = this.db.all<CustomerRow & { balance_minor: number; overdue_minor: number }>(
-      `${listed}
-       SELECT * FROM listed ${duesSql}
-       ORDER BY name COLLATE NOCASE, customer_id
-       LIMIT ? OFFSET ?`,
-      [overdueBefore, ...params, filter.limit ?? DEFAULT_CUSTOMER_PAGE_SIZE, filter.offset ?? 0]
-    )
+    type Row = CustomerRow & { balance_minor: number; overdue_minor: number }
+    let total: number
+    let rows: Row[]
+    if (duesSql === '') {
+      // M30-14: pick the page first, then work out each of those customers' figures one at a
+      // time. (Done inside one query, the database builds the whole ledger for every search.)
+      total =
+        this.db.get<{ n: number }>(`SELECT count(*) AS n FROM customers c ${whereSql}`, params)
+          ?.n ?? 0
+      const page = this.db.all<CustomerRow>(
+        `${CUSTOMER_SELECT} ${whereSql}
+         ORDER BY c.name COLLATE NOCASE, c.customer_id LIMIT ? OFFSET ?`,
+        [...params, filter.limit ?? DEFAULT_CUSTOMER_PAGE_SIZE, filter.offset ?? 0]
+      )
+      rows = page.map((row) => ({
+        ...row,
+        balance_minor:
+          this.db.get<{ n: number }>(
+            'SELECT coalesce(sum(amount_minor), 0) AS n FROM v_customer_ledger_entries WHERE customer_id = ?',
+            [row.customer_id]
+          )?.n ?? 0,
+        overdue_minor:
+          this.db.get<{ n: number }>(
+            `SELECT coalesce(sum(outstanding_minor), 0) AS n FROM v_customer_invoices
+             WHERE customer_id = ? AND completed_at < ? AND outstanding_minor > 0`,
+            [row.customer_id, overdueBefore]
+          )?.n ?? 0
+      }))
+    } else {
+      // The "owes" and "overdue" filters need the figures for every customer first.
+      const listed = `
+        WITH listed AS (
+          ${CUSTOMER_SELECT.replace(
+            'FROM customers c',
+            `, coalesce((SELECT b.balance_minor FROM v_customer_balances b
+                         WHERE b.customer_id = c.customer_id), 0) AS balance_minor,
+               (SELECT coalesce(sum(i.outstanding_minor), 0) FROM v_customer_invoices i
+                WHERE i.customer_id = c.customer_id AND i.completed_at < ?
+                  AND i.outstanding_minor > 0) AS overdue_minor
+             FROM customers c`
+          )}
+          ${whereSql}
+        )`
+      total =
+        this.db.get<{ n: number }>(`${listed} SELECT count(*) AS n FROM listed ${duesSql}`, [
+          overdueBefore,
+          ...params
+        ])?.n ?? 0
+      rows = this.db.all<Row>(
+        `${listed}
+         SELECT * FROM listed ${duesSql}
+         ORDER BY name COLLATE NOCASE, customer_id
+         LIMIT ? OFFSET ?`,
+        [overdueBefore, ...params, filter.limit ?? DEFAULT_CUSTOMER_PAGE_SIZE, filter.offset ?? 0]
+      )
+    }
     return {
       total,
       items: rows.map((row): CustomerListItem => ({

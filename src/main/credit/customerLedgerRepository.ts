@@ -120,7 +120,9 @@ export class CustomerLedgerRepository extends Repository {
   balance(customerId: number): number {
     return (
       this.db.get<{ balance: number }>(
-        'SELECT balance_minor AS balance FROM v_customer_balances WHERE customer_id = ?',
+        // The entries view, not v_customer_balances: that one groups every customer,
+        // while this lets the database use each table's customer index (M30-14).
+        'SELECT coalesce(sum(amount_minor), 0) AS balance FROM v_customer_ledger_entries WHERE customer_id = ?',
         [customerId]
       )?.balance ?? 0
     )
