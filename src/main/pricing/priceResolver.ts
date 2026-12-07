@@ -1,8 +1,10 @@
 import type { ResolvedLinePrice } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
+import { chooseOffers } from '@shared/offers'
 import { resolveUnitPrice } from '@shared/pricing'
 import { businessDateOf } from '@shared/storeTime'
 import type { Clock } from '../lib/clock'
+import type { OfferRepository } from './offerRepository'
 import type { PriceListRepository } from './priceListRepository'
 
 /**
@@ -15,6 +17,7 @@ export class PriceResolver {
   constructor(
     private readonly deps: {
       lists: PriceListRepository
+      offers: OfferRepository
       clock: Clock
       timeZone: () => string
     }
@@ -33,19 +36,28 @@ export class PriceResolver {
     customerListId: number | null
   }): ResolvedLinePrice {
     const { lists } = this.deps
+    const today = this.today()
     const standardListId = lists.standardListId()
     const listIds = [standardListId, ...(line.customerListId === null ? [] : [line.customerListId])]
     const resolved = resolveUnitPrice({
       catalogueMinor: line.catalogueMinor,
       quantityMilli: line.quantityMilli,
-      onDate: this.today(),
+      onDate: today,
       customerListId: line.customerListId,
       standardListId,
       rules: lists.rulesFor(line.variantId, listIds)
     })
+    // M10-14: offers come off the price the lists gave.
+    const offered = chooseOffers(
+      resolved.unitPriceMinor,
+      this.deps.offers.rulesFor(line.variantId, today),
+      today
+    )
     return {
       variantId: line.variantId,
-      unitPriceMinor: resolved.unitPriceMinor,
+      unitPriceMinor: resolved.unitPriceMinor - offered.savingMinor,
+      listUnitPriceMinor: resolved.unitPriceMinor,
+      offers: offered.offers,
       source: resolved.source,
       priceListId: resolved.priceListId,
       priceListName:

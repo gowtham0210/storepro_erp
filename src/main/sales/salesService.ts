@@ -178,7 +178,18 @@ export class SalesService {
             unitCostMinor: snapshot.costPriceMinor,
             taxes: calcLine.taxes,
             priceSource: typedIn ? ('manual' as const) : price.source,
-            priceListId: typedIn ? null : price.priceListId
+            priceListId: typedIn ? null : price.priceListId,
+            // M10-14: the offers the price came with, unless the price was typed in.
+            offerId: typedIn ? null : (price.offers[0]?.offerId ?? null),
+            offerName:
+              typedIn || price.offers.length === 0
+                ? null
+                : price.offers.map((o) => o.name).join(' + '),
+            offerSavingMinor: typedIn
+              ? 0
+              : price.offers.length === 0
+                ? 0
+                : price.listUnitPriceMinor - price.unitPriceMinor
           }
         }),
         payments: validatedPayments,

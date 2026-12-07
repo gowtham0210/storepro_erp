@@ -13,6 +13,7 @@
  */
 
 import type { ModuleCode } from '../modules'
+import type { AppliedOffer, OfferKind } from '../offers'
 import type { PaymentKind } from '../payments'
 import type { Discount, TaxAmount, TaxRegime, TaxSummaryRow } from '../pricing'
 import type { ReturnDisposition, ReturnTaxShare, ReturnWindowStatus } from '../returns'
@@ -623,6 +624,9 @@ export interface SaleLineDetail {
   /** M10-11: where the unit price came from; null for sales made before price lists. */
   priceSource: PriceSource | null
   priceListName: string | null
+  /** M10-14: the offers the line was sold with, and what they took off each unit. */
+  offerName: string | null
+  offerSavingMinor: number
   grossMinor: number
   discountMinor: number
   netMinor: number
@@ -2506,7 +2510,11 @@ export type PriceSource = 'catalogue' | 'standard_list' | 'customer_list' | 'man
 /** What a line costs per unit for this customer, and why (M10-11). */
 export interface ResolvedLinePrice {
   variantId: number
+  /** What the line costs for each unit after any offers. */
   unitPriceMinor: number
+  /** M10-14: the price before offers. */
+  listUnitPriceMinor: number
+  offers: AppliedOffer[]
   source: Exclude<PriceSource, 'manual'>
   priceListId: number | null
   priceListName: string | null
@@ -2557,6 +2565,36 @@ export interface PriceListItemFilter {
   includeArchived?: boolean | undefined
   limit?: number | undefined
   offset?: number | undefined
+}
+
+/** M10-14: a date-limited offer on a product or a category. */
+export interface Offer {
+  offerId: number
+  name: string
+  kind: OfferKind
+  /** Basis points for a percentage, minor units for each unit for an amount. */
+  value: number
+  productId: number | null
+  productName: string | null
+  categoryId: number | null
+  categoryName: string | null
+  /** Store days, both included. */
+  validFrom: string
+  validTo: string
+  canCombine: boolean
+  archived: boolean
+  state: 'active' | 'upcoming' | 'ended' | 'archived'
+}
+
+export interface OfferInput {
+  name: string
+  kind: OfferKind
+  value: number
+  productId: number | null
+  categoryId: number | null
+  validFrom: string
+  validTo: string
+  canCombine: boolean
 }
 
 /** One "from this quantity, this price" step of a product's quantity prices (M10-12). */
@@ -2924,6 +2962,10 @@ export interface IpcContract {
   'price-lists:set-quantity-prices': { input: QuantityPricesInput; output: PriceListItem[] }
   'price-lists:schedule': { input: SchedulePriceInput; output: PriceListItem }
   'price-lists:history': { input: { variantId: number }; output: PriceHistoryEntry[] }
+  'offers:list': { input: { includeArchived?: boolean | undefined }; output: Offer[] }
+  'offers:create': { input: OfferInput; output: Offer }
+  'offers:update': { input: OfferInput & { offerId: number }; output: Offer }
+  'offers:set-archived': { input: { offerId: number; archived: boolean }; output: Offer }
   'price-lists:update-item': { input: PriceListItemUpdate; output: PriceListItem }
   'price-lists:remove-item': { input: { priceListItemId: number }; output: void }
   'price-lists:bulk-set': { input: PriceListBulkInput; output: PriceListBulkResult }
@@ -3140,6 +3182,10 @@ const channelRegistry: Record<IpcChannel, true> = {
   'price-lists:set-quantity-prices': true,
   'price-lists:schedule': true,
   'price-lists:history': true,
+  'offers:list': true,
+  'offers:create': true,
+  'offers:update': true,
+  'offers:set-archived': true,
   'price-lists:update-item': true,
   'price-lists:remove-item': true,
   'price-lists:bulk-set': true,

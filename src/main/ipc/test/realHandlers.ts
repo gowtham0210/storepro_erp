@@ -47,6 +47,7 @@ export function createRealIpc(bed: Testbed): IpcHarness & { handlers: HandlerMap
     returnReasons: bed.returnReasonService,
     priceLists: bed.priceListService,
     priceListImports: bed.priceListImportService,
+    offers: bed.offerService,
     priceResolver: bed.priceResolver,
     reports: bed.reportService,
     connectivity: new ConnectivityMonitor({

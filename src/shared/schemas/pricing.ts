@@ -179,3 +179,61 @@ export const priceListImportSchema = z.object({
   priceListId: id,
   csvText: z.string().max(5_000_000, 'The file is too large')
 })
+
+/* ------------------------------------------------------------------------- *
+ * Offers (M10-14)
+ * ------------------------------------------------------------------------- */
+
+const offerFields = {
+  name: requiredText('a name for the offer', 60),
+  kind: z.enum(['percent', 'amount']),
+  value: z
+    .number()
+    .int('Enter the offer in whole units')
+    .min(1, 'The offer must take something off')
+    .max(MAX_PRICE_MINOR, 'The offer is too large'),
+  productId: id.nullable(),
+  categoryId: id.nullable(),
+  validFrom: businessDate,
+  validTo: businessDate,
+  canCombine: z.boolean()
+}
+
+type OfferShape = {
+  kind: 'percent' | 'amount'
+  value: number
+  productId: number | null
+  categoryId: number | null
+  validFrom: string
+  validTo: string
+}
+
+function checkOffer(value: OfferShape, ctx: z.RefinementCtx): void {
+  if (value.kind === 'percent' && value.value > 10_000) {
+    ctx.addIssue({ code: 'custom', path: ['value'], message: 'A percentage cannot be over 100%' })
+  }
+  if ((value.productId === null) === (value.categoryId === null)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['productId'],
+      message: 'Choose one product or one category'
+    })
+  }
+  if (value.validFrom > value.validTo) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['validTo'],
+      message: 'The last day cannot be before the first day'
+    })
+  }
+}
+
+export const offerInputSchema = z.object(offerFields).superRefine(checkOffer)
+
+export const offerUpdateSchema = z
+  .object({ offerId: id, ...offerFields })
+  .superRefine(checkOffer)
+
+export const offerArchiveSchema = z.object({ offerId: id, archived: z.boolean() })
+
+export const offerFilterSchema = z.object({ includeArchived: z.boolean().optional() })

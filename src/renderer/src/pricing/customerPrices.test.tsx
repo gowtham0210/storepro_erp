@@ -76,6 +76,8 @@ describe('Customer price lists at the counter (M10-11)', () => {
       {
         variantId: RICE.variantId,
         unitPriceMinor: input.customerId === 1 ? 30_000 : 32_000,
+        listUnitPriceMinor: input.customerId === 1 ? 30_000 : 32_000,
+        offers: [],
         source: input.customerId === 1 ? 'customer_list' : 'catalogue',
         priceListId: input.customerId === 1 ? 7 : null,
         priceListName: input.customerId === 1 ? 'Wholesale' : null,
@@ -100,6 +102,8 @@ describe('Customer price lists at the counter (M10-11)', () => {
       {
         variantId: RICE.variantId,
         unitPriceMinor: 30_000,
+        listUnitPriceMinor: 30_000,
+        offers: [],
         source: 'customer_list',
         priceListId: 7,
         priceListName: 'Wholesale',
@@ -126,12 +130,48 @@ describe('Customer price lists at the counter (M10-11)', () => {
     expect(screen.queryByText('Overridden')).toBeNull()
   })
 
+  it('shows an offer on the line and sends the offer price at checkout', async () => {
+    const user = userEvent.setup()
+    fakeBackend.on('prices:resolve', () => [
+      {
+        variantId: RICE.variantId,
+        unitPriceMinor: 28_800,
+        listUnitPriceMinor: 32_000,
+        offers: [{ offerId: 1, name: 'Diwali', savingMinor: 3_200 }],
+        source: 'catalogue',
+        priceListId: null,
+        priceListName: null,
+        minQuantityMilli: 0,
+        validFrom: null,
+        validTo: null
+      }
+    ])
+    fakeBackend.on('sales:checkout', () => {
+      throw new Error('stop')
+    })
+    const table = await addRiceFor(user, null)
+    expect(await within(table).findByText('Diwali offer')).toBeTruthy()
+    expect(within(table).getAllByText('₹288.00').length).toBeGreaterThan(0)
+    fireEvent.keyDown(window, { key: 'F12', code: 'F12' })
+    const pay = await screen.findByRole('dialog', { name: 'Take payment' })
+    await user.click(within(pay).getByRole('button', { name: 'Complete sale' }))
+    await waitFor(() => expect(fakeBackend.callsTo('sales:checkout')).toHaveLength(1))
+    expect(fakeBackend.callsTo('sales:checkout')[0]).toEqual(
+      expect.objectContaining({
+        lines: [expect.objectContaining({ unitPriceMinor: 28_800 })]
+      })
+    )
+    expect(screen.queryByText('Overridden')).toBeNull()
+  })
+
   it('keeps the catalogue price for a walk-in customer', async () => {
     const user = userEvent.setup()
     fakeBackend.on('prices:resolve', () => [
       {
         variantId: RICE.variantId,
         unitPriceMinor: 32_000,
+        listUnitPriceMinor: 32_000,
+        offers: [],
         source: 'catalogue',
         priceListId: null,
         priceListName: null,

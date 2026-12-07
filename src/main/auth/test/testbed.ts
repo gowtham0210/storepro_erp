@@ -39,6 +39,8 @@ import { ReturnPolicyRepository } from '../../returns/returnPolicyRepository'
 import { ReturnRepository } from '../../returns/returnRepository'
 import { ExchangeRepository } from '../../returns/exchangeRepository'
 import { ExchangeService } from '../../returns/exchangeService'
+import { OfferRepository } from '../../pricing/offerRepository'
+import { OfferService } from '../../pricing/offerService'
 import { PriceListImportService } from '../../pricing/priceListImportService'
 import { PriceListRepository } from '../../pricing/priceListRepository'
 import { PriceListService } from '../../pricing/priceListService'
@@ -118,6 +120,7 @@ export interface Testbed {
   priceResolver: PriceResolver
   priceListService: PriceListService
   priceListImportService: PriceListImportService
+  offerService: OfferService
   reportService: ReportService
   /** Files an export "saved", in order. Set `cancelNextSave` to close the save dialog. */
   savedFiles: { suggestedName: string; fileName: string; content: string }[]
@@ -175,8 +178,10 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
   })
   const priceListRepository = new PriceListRepository(db, clock)
   const priceListCurrency = (): CurrencyFormat => stores.get()?.currency ?? DEFAULT_CURRENCY
+  const offerRepository = new OfferRepository(db, clock)
   const priceResolver = new PriceResolver({
     lists: priceListRepository,
+    offers: offerRepository,
     clock,
     timeZone: () => stores.get()?.timeZone ?? 'Asia/Kolkata'
   })
@@ -286,6 +291,13 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
       lists: priceListRepository,
       audit,
       currency: priceListCurrency
+    }),
+    offerService: new OfferService({
+      db,
+      offers: offerRepository,
+      audit,
+      currency: priceListCurrency,
+      today: () => priceResolver.today()
     }),
     customerRepository,
     customerService: new CustomerService({

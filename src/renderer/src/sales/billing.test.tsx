@@ -95,6 +95,8 @@ function makeSaleDetail(input: CheckoutInput): SaleDetail {
       quantityMilli: line.quantityMilli,
       unitPriceMinor: line.unitPriceMinor,
       priceSource: null,
+      offerName: null,
+      offerSavingMinor: 0,
       priceListName: null,
       grossMinor: line.unitPriceMinor,
       discountMinor: 0,

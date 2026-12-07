@@ -45,6 +45,8 @@ import { ExchangeRepository } from './returns/exchangeRepository'
 import { ExchangeService } from './returns/exchangeService'
 import { NoInvoiceReturnRepository } from './returns/noInvoiceReturnRepository'
 import { ReturnPolicyRepository } from './returns/returnPolicyRepository'
+import { OfferRepository } from './pricing/offerRepository'
+import { OfferService } from './pricing/offerService'
 import { PriceListImportService } from './pricing/priceListImportService'
 import { PriceListRepository } from './pricing/priceListRepository'
 import { PriceListService } from './pricing/priceListService'
@@ -291,6 +293,7 @@ function createServices(
   returnReasons: ReturnReasonService
   priceLists: PriceListService
   priceListImports: PriceListImportService
+  offers: OfferService
   priceResolver: PriceResolver
   reports: ReportService
 } {
@@ -372,8 +375,10 @@ function createServices(
   const priceListRepository = new PriceListRepository(db, clock)
   const priceListCurrency = (): CurrencyFormat =>
     storeRepository.get()?.currency ?? DEFAULT_CURRENCY
+  const offerRepository = new OfferRepository(db, clock)
   const priceResolver = new PriceResolver({
     lists: priceListRepository,
+    offers: offerRepository,
     clock,
     timeZone: () => storeRepository.get()?.timeZone ?? 'Asia/Kolkata'
   })
@@ -498,6 +503,13 @@ function createServices(
     audit,
     currency: priceListCurrency
   })
+  const offers = new OfferService({
+    db,
+    offers: offerRepository,
+    audit,
+    currency: priceListCurrency,
+    today: () => priceResolver.today()
+  })
   const reports = new ReportService({
     reports: new ReportRepository(db, clock),
     store: storeRepository,
@@ -533,6 +545,7 @@ function createServices(
     returnReasons,
     priceLists,
     priceListImports,
+    offers,
     priceResolver,
     reports
   }

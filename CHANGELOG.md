@@ -116,6 +116,9 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
   The bill tells the cashier which quantity price applied.
 - Scheduled price changes (`M10-13`): start a new price on a later day, see every price a product
   has had, and keep the old price in the history. Bills already made keep their prices.
+- Offers (`M10-14`, migration `0017`): on **Price lists → Offers**, take a percentage or an amount
+  off a product or a whole category for a few days. Offers do not stack unless marked "can
+  combine". The bill names the offer and the invoice keeps it.
 
 ### Changed
 

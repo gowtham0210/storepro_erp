@@ -60,6 +60,8 @@ const SAMPLE_SALE: SaleDetail = {
       quantityMilli: 1250,
       unitPriceMinor: 8_000,
       priceSource: null,
+      offerName: null,
+      offerSavingMinor: 0,
       priceListName: null,
       grossMinor: 10_000,
       discountMinor: 0,

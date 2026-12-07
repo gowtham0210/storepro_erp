@@ -163,14 +163,19 @@ export function applyResolvedPrices(
 
 /** The note under a line's price: which list or quantity price applied. Null for the catalogue price. */
 export function describePriceSource(price: ResolvedLinePrice | null): string | null {
-  if (!price || price.source === 'catalogue') return null
-  const quantity =
-    price.minQuantityMilli > 0 ? `${formatQuantity(price.minQuantityMilli)} or more` : null
-  if (price.source === 'customer_list') {
-    return `${price.priceListName ?? 'List'} price${quantity ? `, ${quantity}` : ''}`
+  if (!price) return null
+  const parts: string[] = []
+  if (price.source !== 'catalogue') {
+    const quantity =
+      price.minQuantityMilli > 0 ? `${formatQuantity(price.minQuantityMilli)} or more` : null
+    if (price.source === 'customer_list') {
+      parts.push(`${price.priceListName ?? 'List'} price${quantity ? `, ${quantity}` : ''}`)
+    } else if (quantity) parts.push(`Quantity price, ${quantity}`)
+    else parts.push(price.validFrom || price.validTo ? 'Special price' : 'Standard list price')
   }
-  if (quantity) return `Quantity price, ${quantity}`
-  return price.validFrom || price.validTo ? 'Special price' : 'Standard list price'
+  // M10-14: offers come off the list price.
+  if (price.offers.length > 0) parts.push(`${price.offers.map((o) => o.name).join(' + ')} offer`)
+  return parts.length === 0 ? null : parts.join(' · ')
 }
 
 export function removeLineFromCart(cart: CartState, variantId: number): CartState {

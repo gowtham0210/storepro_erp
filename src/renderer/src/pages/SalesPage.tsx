@@ -508,6 +508,11 @@ function SaleDetailDialog({
                       {line.priceSource === 'standard_list' && (
                         <div className="text-xs text-fg-muted">Standard list price</div>
                       )}
+                      {line.offerName && (
+                        <div className="text-xs text-fg-muted">
+                          {line.offerName} offer: <Money minor={line.offerSavingMinor} /> off each
+                        </div>
+                      )}
                       {line.priceSource === 'manual' && (
                         <div className="text-xs text-warning">Price changed at the counter</div>
                       )}

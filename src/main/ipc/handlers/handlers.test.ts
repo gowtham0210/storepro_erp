@@ -19,6 +19,7 @@ import type { SupplierAccountService } from '../../purchasing/supplierAccountSer
 import type { SupplierService } from '../../purchasing/supplierService'
 import type { ReportService } from '../../reports/reportService'
 import type { ExchangeService } from '../../returns/exchangeService'
+import type { OfferService } from '../../pricing/offerService'
 import type { PriceListImportService } from '../../pricing/priceListImportService'
 import type { PriceListService } from '../../pricing/priceListService'
 import type { PriceResolver } from '../../pricing/priceResolver'
@@ -80,6 +81,7 @@ function setup() {
     returnReasons: {} as ReturnReasonService,
     priceLists: {} as PriceListService,
     priceListImports: {} as PriceListImportService,
+    offers: {} as OfferService,
     priceResolver: {} as PriceResolver,
     reports: {} as ReportService
   })

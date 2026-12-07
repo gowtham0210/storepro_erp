@@ -74,6 +74,10 @@ export interface CreateSaleLineRecord {
   /** M10-11: where the unit price came from. */
   priceSource: PriceSource
   priceListId: number | null
+  /** M10-14: the offers the line was sold with. */
+  offerId: number | null
+  offerName: string | null
+  offerSavingMinor: number
 }
 
 export interface CreateSaleRecord {
@@ -121,6 +125,8 @@ interface SaleLineRow {
   quantity_milli: number
   unit_price_minor: number
   price_source: PriceSource | null
+  offer_name: string | null
+  offer_saving_minor: number
   price_list_name: string | null
   gross_minor: number
   discount_minor: number
@@ -307,7 +313,10 @@ export class SalesRepository extends Repository {
         discount_minor: line.discountMinor,
         unit_cost_minor: line.unitCostMinor,
         price_source: line.priceSource,
-        price_list_id: line.priceListId
+        price_list_id: line.priceListId,
+        offer_id: line.offerId,
+        offer_name: line.offerName,
+        offer_saving_minor: line.offerSavingMinor
       })
       for (const tax of line.taxes) {
         this.insert('sale_item_taxes', {
@@ -367,7 +376,7 @@ export class SalesRepository extends Repository {
       .all<SaleLineRow>(
         `SELECT si.sale_item_id, si.line_number, si.variant_id, si.description, v.sku,
                 si.hsn_code, si.unit_code, un.allows_fraction, si.quantity_milli,
-                si.unit_price_minor, si.price_source,
+                si.unit_price_minor, si.price_source, si.offer_name, si.offer_saving_minor,
                 (SELECT l.name FROM price_lists l WHERE l.price_list_id = si.price_list_id) AS price_list_name,
                 a.gross_minor, a.discount_minor, a.net_minor,
                 a.taxable_minor, a.tax_minor, a.total_minor
@@ -392,6 +401,8 @@ export class SalesRepository extends Repository {
         unitPriceMinor: row.unit_price_minor,
         priceSource: row.price_source,
         priceListName: row.price_list_name,
+        offerName: row.offer_name,
+        offerSavingMinor: row.offer_saving_minor,
         grossMinor: row.gross_minor,
         discountMinor: row.discount_minor,
         netMinor: row.net_minor,

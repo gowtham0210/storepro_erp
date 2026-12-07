@@ -406,6 +406,18 @@ describe('audit descriptions for purchases, expenses, customers and returns (M15
       'Ponni Rice 5 kg in Standard: ₹335.00, from 2026-12-20 (replaces ₹320.00)'
     ],
     [
+      'offer.created',
+      { name: 'Diwali', offer: '10% off on Ponni Rice 5 kg, 2026-11-01 to 2026-11-10' },
+      'Diwali: 10% off on Ponni Rice 5 kg, 2026-11-01 to 2026-11-10'
+    ],
+    [
+      'offer.updated',
+      { name: 'Diwali', changes: { offer: { from: '10% off', to: '12% off' } } },
+      'Diwali: offer from 10% off to 12% off'
+    ],
+    ['offer.archived', { name: 'Diwali' }, 'Diwali'],
+    ['offer.restored', { name: 'Diwali' }, 'Diwali'],
+    [
       'price_list.bulk_set',
       {
         list: 'Wholesale',

@@ -7,6 +7,8 @@ describe('what the cashier is told about a price (M10-12)', () => {
   const price = (over: Partial<ResolvedLinePrice>): ResolvedLinePrice => ({
     variantId: 1,
     unitPriceMinor: 290_00,
+    listUnitPriceMinor: 290_00,
+    offers: [],
     source: 'standard_list',
     priceListId: 1,
     priceListName: 'Standard',
@@ -34,5 +36,23 @@ describe('what the cashier is told about a price (M10-12)', () => {
 
   it('calls a price with days a special price', () => {
     expect(describePriceSource(price({ validFrom: '2026-11-01' }))).toBe('Special price')
+  })
+
+  it('names the offers a price came with, after the list it came from (M10-14)', () => {
+    const offer = (offerId: number, name: string) => ({ offerId, name, savingMinor: 10_00 })
+    expect(
+      describePriceSource(
+        price({ source: 'catalogue', priceListName: null, offers: [offer(1, 'Diwali')] })
+      )
+    ).toBe('Diwali offer')
+    expect(
+      describePriceSource(
+        price({
+          source: 'customer_list',
+          priceListName: 'Wholesale',
+          offers: [offer(1, 'Festival'), offer(2, 'Loyalty')]
+        })
+      )
+    ).toBe('Wholesale price · Festival + Loyalty offer')
   })
 })

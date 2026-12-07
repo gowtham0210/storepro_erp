@@ -360,6 +360,33 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
     { priceListId: 1, variantId: 1, priceMinor: 100, minQuantityMilli: 0, from: '2030-01-01' }
   ],
   'price-lists:history': [{ variantId: 1 }],
+  'offers:list': [{}],
+  'offers:create': [
+    {
+      name: 'Diwali',
+      kind: 'percent',
+      value: 1000,
+      productId: 1,
+      categoryId: null,
+      validFrom: '2030-01-01',
+      validTo: '2030-01-10',
+      canCombine: false
+    }
+  ],
+  'offers:update': [
+    {
+      offerId: 1,
+      name: 'Diwali',
+      kind: 'percent',
+      value: 1000,
+      productId: 1,
+      categoryId: null,
+      validFrom: '2030-01-01',
+      validTo: '2030-01-10',
+      canCombine: false
+    }
+  ],
+  'offers:set-archived': [{ offerId: 1, archived: true }],
   'price-lists:update-item': [
     { priceListItemId: 1, priceMinor: 100, minQuantityMilli: 0, validFrom: null, validTo: null }
   ],
