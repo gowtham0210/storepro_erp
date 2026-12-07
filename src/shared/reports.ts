@@ -62,6 +62,16 @@ export const REPORT_METRICS = {
     definition:
       'What was paid back on returns taken in the period, goods and their tax, counted on the day of the return.'
   },
+  returnsRefunded: {
+    label: 'Value refunded',
+    definition:
+      'What was refunded for goods that came back in the period, tax included, counted on the day of the return. It is the same money as Refunds on the sales report.'
+  },
+  goodsWrittenOff: {
+    label: 'Goods written off',
+    definition:
+      'The refund value of returned goods marked as written off, because they cannot be sold again. It is what the customer was refunded, not what the goods cost.'
+  },
   refundedTax: {
     label: 'Tax refunded',
     definition: 'The part of the refunds that is tax.'

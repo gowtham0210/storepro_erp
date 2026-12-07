@@ -70,6 +70,10 @@ export const stockMovementsReportSchema = z
   })
   .superRefine(checkRange)
 
+export const returnsReportSchema = z
+  .object({ from: businessDate, to: businessDate, ...page })
+  .superRefine(checkRange)
+
 const exportFilters = {
   search: z.string().max(200).optional(),
   categoryId: id.optional(),
@@ -109,7 +113,10 @@ export const reportExportSchema = z.discriminatedUnion('report', [
   z
     .object({ report: z.literal('expenses'), from: businessDate, to: businessDate })
     .superRefine(checkRange),
-  z.object({ report: z.literal('credit-reminders'), olderThanDays: z.lazy(() => olderThanDays) })
+  z.object({ report: z.literal('credit-reminders'), olderThanDays: z.lazy(() => olderThanDays) }),
+  z
+    .object({ report: z.literal('returns'), from: businessDate, to: businessDate })
+    .superRefine(checkRange)
 ])
 
 /** M17-16: owed for longer than this many days. */

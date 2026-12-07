@@ -2,7 +2,7 @@
 
 How StorePro reports on sales, stock, purchases and expenses, and saves reports as files (PRD FR-090
 to FR-096 in section 6.9; modules M19 and M22-03). **Manage → Reports** has seven tabs: Overview (the
-dashboard), Sales, Top items, Stock, Stock movements, Purchases and Expenses.
+dashboard), Sales, Top items, Stock, Stock movements, Purchases, Expenses and Returns.
 
 ## 1. What the figures mean (M19-02)
 
@@ -58,6 +58,7 @@ screen without asking; a period is at most 731 days.
 | Stock movements | Every movement across all items in the period, with the document behind it                                                                          | M19-06 |
 | Purchases       | Posted goods receipts by supplier and one by one. Drafts are not purchases                                                                          | M19-07 |
 | Expenses        | By category and by how it was paid, by the date spent; voided expenses on their own line                                                            | M19-08 |
+| Returns         | What came back, by reason, goods, cashier, item and day; value refunded and goods written off; every returned line                                  | M16-15 |
 
 - **Stock value** is on hand × cost price, rounded like an invoice line. Only stock above zero and with
   a cost price is valued; negative stock is not.
@@ -65,6 +66,12 @@ screen without asking; a period is at most 731 days.
 - **Top items:** quantities in different units (kg and pieces) aren't comparable, so rank by value to
   compare across them.
 - **Expenses** carry a business date, not a time, so they are matched on that date as entered.
+- **Returns** (M16-15) counts returns on invoices and returns without an invoice, on the day of the
+  return. *Value refunded* is the refund for the goods, tax included, and adds up to **Refunds** on the
+  sales report (a test checks it). *Goods written off* is the refund value of lines whose goods were
+  marked as written off; it is what the customer was refunded, not what the goods cost. A line with no
+  reason shows as *Not recorded*. An exchange's return is counted like any other return. The CSV
+  (`returns_…`) holds a table for each grouping and then every returned line.
 
 ## 3. How the numbers are kept right (M19-09)
 
@@ -100,7 +107,7 @@ closing the dialog writes nothing and isn't an error).
   a carriage return (a product named `=HYPERLINK(...)`) is written with a leading apostrophe so it stays
   text. Real numbers, including negative amounts, are left as they are.
 - **Files:** `sales_2026-10-19_to_2026-10-20.csv` (a single day: `sales_2026-10-19.csv`),
-  `top-items_…`, `stock_<today>.csv`, `stock-movements_…`, `purchases_…`, `expenses_…`. The sales,
+  `top-items_…`, `stock_<today>.csv`, `stock-movements_…`, `purchases_…`, `expenses_…`, `returns_…`. The sales,
   purchases and expenses files hold more than one table, each with its own header and Total row,
   separated by a blank row.
 - **Large exports.** Stock and movements include every row; an export of more than 500,000 rows is

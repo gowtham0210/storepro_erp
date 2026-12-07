@@ -4,6 +4,10 @@ import type {
   ExpensesReport,
   ReportExportRequest,
   ReportExportResult,
+  ReturnsReport,
+  ReturnsReportFilter,
+  ReturnsReportGroup,
+  ReturnsReportProduct,
   PurchasesReport,
   PurchasesReportFilter,
   StockMovementsFilter,
@@ -23,6 +27,7 @@ import {
   expensesCsvRows,
   movementsCsvRows,
   purchasesCsvRows,
+  returnsCsvRows,
   salesCsvRows,
   stockCsvRows,
   topProductsCsvRows,
@@ -35,7 +40,8 @@ import { assertCan, type Actor } from '../auth/access'
 import type { Clock } from '../lib/clock'
 import type { FileSaver } from './fileSaver'
 import type { StoreRepository } from '../store/storeRepository'
-import type { MethodMoney, ReportRepository } from './reportRepository'
+import type { MethodMoney, ReportRepository, ReturnLineFigures } from './reportRepository'
+import { RETURN_DISPOSITION_LABELS } from '@shared/returns'
 
 export interface ReportServiceDeps {
   reports: ReportRepository
@@ -55,7 +61,8 @@ const EXPORT_LABELS: Record<ReportExportRequest['report'], string> = {
   'stock-movements': 'Stock movements',
   purchases: 'Purchases',
   expenses: 'Expenses',
-  'credit-reminders': 'Credit reminders'
+  'credit-reminders': 'Credit reminders',
+  returns: 'Returns'
 }
 
 const DEFAULT_TOP_PRODUCTS = 20
@@ -182,6 +189,144 @@ export class ReportService {
       limit: filter.limit ?? DEFAULT_PAGE_SIZE
     })
     return { from: filter.from, to: filter.to, ...page }
+  }
+
+  /**
+   * M16-15: what came back in the period, by day, reason, goods, cashier and what became of the
+   * goods, with the value refunded and the value of goods written off. Counts returns on invoices
+   * and returns without one; a refund counts on the day of the return.
+   */
+  returns(actor: Actor, filter: ReturnsReportFilter): ReturnsReport {
+    assertCan(actor, 'report.view')
+    const timeZone = this.timeZone()
+    const { from, to } = businessDayRange(filter.from, filter.to, timeZone)
+    const lines = this.deps.reports.returnLines(from, to)
+    return this.returnsReport(filter, lines, timeZone, {
+      offset: filter.offset ?? 0,
+      limit: filter.limit ?? DEFAULT_PAGE_SIZE
+    })
+  }
+
+  private returnsReport(
+    range: { from: string; to: string },
+    lines: ReturnLineFigures[],
+    timeZone: string,
+    page: { offset: number; limit: number }
+  ): ReturnsReport {
+    const group = (keyOf: (l: ReturnLineFigures) => [string, string]): ReturnsReportGroup[] => {
+      const rows = new Map<string, ReturnsReportGroup & { numbers: Set<string> }>()
+      for (const line of lines) {
+        const [key, label] = keyOf(line)
+        let row = rows.get(key)
+        if (!row) {
+          row = {
+            key,
+            label,
+            returnCount: 0,
+            lineCount: 0,
+            refundedMinor: 0,
+            writtenOffMinor: 0,
+            numbers: new Set()
+          }
+          rows.set(key, row)
+        }
+        row.numbers.add(line.returnNumber)
+        row.lineCount += 1
+        row.refundedMinor += line.valueMinor
+        if (line.disposition === 'write_off') row.writtenOffMinor += line.valueMinor
+      }
+      return [...rows.values()].map(({ numbers, ...row }) => ({
+        ...row,
+        returnCount: numbers.size
+      }))
+    }
+    const byValue = (a: { refundedMinor: number; label?: string }, b: typeof a) =>
+      b.refundedMinor - a.refundedMinor || (a.label ?? '').localeCompare(b.label ?? '')
+
+    // One row for every date, so a quiet day shows as zeros instead of vanishing.
+    const found = new Map(
+      group((l) => [
+        businessDateOf(l.returnedAt, timeZone),
+        businessDateOf(l.returnedAt, timeZone)
+      ]).map((g) => [g.key, g])
+    )
+    const days: ReturnsReportGroup[] = []
+    for (let date = range.from; date <= range.to; date = addDays(date, 1)) {
+      days.push(
+        found.get(date) ?? {
+          key: date,
+          label: date,
+          returnCount: 0,
+          lineCount: 0,
+          refundedMinor: 0,
+          writtenOffMinor: 0
+        }
+      )
+    }
+
+    const products = new Map<number, ReturnsReportProduct>()
+    for (const line of lines) {
+      let row = products.get(line.variantId)
+      if (!row) {
+        row = {
+          variantId: line.variantId,
+          description: line.description,
+          sku: line.sku,
+          unitCode: line.unitCode,
+          quantityMilli: 0,
+          lineCount: 0,
+          refundedMinor: 0,
+          writtenOffMinor: 0
+        }
+        products.set(line.variantId, row)
+      }
+      row.quantityMilli += line.quantityMilli
+      row.lineCount += 1
+      row.refundedMinor += line.valueMinor
+      if (line.disposition === 'write_off') row.writtenOffMinor += line.valueMinor
+    }
+
+    const valueOf = (disposition: ReturnLineFigures['disposition']): number =>
+      lines.filter((l) => l.disposition === disposition).reduce((sum, l) => sum + l.valueMinor, 0)
+    const newestFirst = [...lines].reverse()
+    return {
+      from: range.from,
+      to: range.to,
+      summary: {
+        returnCount: new Set(lines.map((l) => l.returnNumber)).size,
+        withoutInvoiceCount: new Set(
+          lines.filter((l) => l.withoutInvoice).map((l) => l.returnNumber)
+        ).size,
+        lineCount: lines.length,
+        refundedMinor: lines.reduce((sum, l) => sum + l.valueMinor, 0),
+        restockedMinor: valueOf('restock'),
+        quarantinedMinor: valueOf('quarantine'),
+        writtenOffMinor: valueOf('write_off')
+      },
+      days,
+      byReason: group((l) => [l.reasonCode ?? '', l.reasonName ?? 'Not recorded']).sort(byValue),
+      byDisposition: group((l) => [l.disposition, RETURN_DISPOSITION_LABELS[l.disposition]]).sort(
+        byValue
+      ),
+      byCashier: group((l) => [String(l.userId), l.cashierName]).sort(byValue),
+      byProduct: [...products.values()].sort(
+        (a, b) => b.refundedMinor - a.refundedMinor || a.description.localeCompare(b.description)
+      ),
+      lines: newestFirst.slice(page.offset, page.offset + page.limit).map((l) => ({
+        returnNumber: l.returnNumber,
+        returnedAt: l.returnedAt,
+        invoiceNumber: l.invoiceNumber,
+        cashierName: l.cashierName,
+        description: l.description,
+        sku: l.sku,
+        unitCode: l.unitCode,
+        quantityMilli: l.quantityMilli,
+        disposition: l.disposition,
+        reasonName: l.reasonName,
+        valueMinor: l.valueMinor
+      })),
+      total: lines.length
+    }
   }
 
   /** M19-07: posted goods receipts in the period, by supplier and one by one. */
@@ -375,6 +520,21 @@ export class ReportService {
           fileName: `expenses_${span(request.from, request.to)}.csv`,
           rows: expensesCsvRows(report, ctx),
           dataRows: report.byCategory.length,
+          period: `${request.from} to ${request.to}`
+        }
+      }
+      case 'returns': {
+        const range = businessDayRange(request.from, request.to, ctx.timeZone)
+        const lines = reports.returnLines(range.from, range.to)
+        if (lines.length > MAX_EXPORT_ROWS) tooMany('returned lines')
+        const report = this.returnsReport(request, lines, ctx.timeZone, {
+          offset: 0,
+          limit: MAX_EXPORT_ROWS
+        })
+        return {
+          fileName: `returns_${span(request.from, request.to)}.csv`,
+          rows: returnsCsvRows(report, ctx),
+          dataRows: report.lines.length,
           period: `${request.from} to ${request.to}`
         }
       }

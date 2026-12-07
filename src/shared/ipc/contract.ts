@@ -2203,6 +2203,75 @@ export interface CreditRemindersReport {
   totalOlderMinor: number
 }
 
+/** M16-15: one returned line, from a return on an invoice or one without. */
+export interface ReturnsReportLine {
+  returnNumber: string
+  returnedAt: number
+  /** Null for a return without an invoice. */
+  invoiceNumber: string | null
+  cashierName: string
+  description: string
+  sku: string
+  unitCode: string
+  quantityMilli: number
+  disposition: ReturnDisposition
+  /** Null when no reason was recorded. */
+  reasonName: string | null
+  /** What was refunded for these goods, tax included. */
+  valueMinor: number
+}
+
+/** M16-15: returns grouped by one thing (reason, goods, cashier or day). */
+export interface ReturnsReportGroup {
+  key: string
+  label: string
+  returnCount: number
+  lineCount: number
+  refundedMinor: number
+  writtenOffMinor: number
+}
+
+export interface ReturnsReportProduct {
+  variantId: number
+  description: string
+  sku: string
+  unitCode: string
+  quantityMilli: number
+  lineCount: number
+  refundedMinor: number
+  writtenOffMinor: number
+}
+
+export interface ReturnsReport {
+  from: string
+  to: string
+  summary: {
+    returnCount: number
+    /** Of those, how many were taken without an invoice. */
+    withoutInvoiceCount: number
+    lineCount: number
+    refundedMinor: number
+    restockedMinor: number
+    quarantinedMinor: number
+    writtenOffMinor: number
+  }
+  days: ReturnsReportGroup[]
+  byReason: ReturnsReportGroup[]
+  byDisposition: ReturnsReportGroup[]
+  byCashier: ReturnsReportGroup[]
+  byProduct: ReturnsReportProduct[]
+  /** One page of the returned lines, newest first. */
+  lines: ReturnsReportLine[]
+  total: number
+}
+
+export interface ReturnsReportFilter {
+  from: string
+  to: string
+  offset?: number | undefined
+  limit?: number | undefined
+}
+
 export type ReportExportRequest =
   | { report: 'sales'; from: string; to: string }
   | { report: 'top-products'; from: string; to: string; rankBy: TopProductRank }
@@ -2216,6 +2285,7 @@ export type ReportExportRequest =
   | { report: 'purchases'; from: string; to: string; supplierId?: number | undefined }
   | { report: 'expenses'; from: string; to: string }
   | { report: 'credit-reminders'; olderThanDays: number }
+  | { report: 'returns'; from: string; to: string }
 
 export type ReportExportResult =
   /** The file was written; `rows` counts the data rows of its main table. */
@@ -2677,6 +2747,7 @@ export interface IpcContract {
   'reports:stock-movements': { input: StockMovementsFilter; output: StockMovementsReport }
   'reports:purchases': { input: PurchasesReportFilter; output: PurchasesReport }
   'reports:expenses': { input: { from: string; to: string }; output: ExpensesReport }
+  'reports:returns': { input: ReturnsReportFilter; output: ReturnsReport }
   'reports:credit-reminders': {
     input: { olderThanDays: number }
     output: CreditRemindersReport
@@ -2869,6 +2940,7 @@ const channelRegistry: Record<IpcChannel, true> = {
   'reports:stock-movements': true,
   'reports:purchases': true,
   'reports:expenses': true,
+  'reports:returns': true,
   'reports:credit-reminders': true,
   'reports:export': true,
   'backup:get-status': true,

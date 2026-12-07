@@ -6,6 +6,7 @@ import { OverviewTab } from '../reports/OverviewTab'
 import { ProductsTab } from '../reports/ProductsTab'
 import { PurchasesTab } from '../reports/PurchasesTab'
 import { RemindersTab } from '../reports/RemindersTab'
+import { ReturnsTab } from '../reports/ReturnsTab'
 import { ReportRange } from '../reports/ReportRange'
 import { SalesTab } from '../reports/SalesTab'
 import { StockTab } from '../reports/StockTab'
@@ -19,6 +20,7 @@ const TABS = [
   ['movements', 'Stock movements'],
   ['purchases', 'Purchases'],
   ['expenses', 'Expenses'],
+  ['returns', 'Returns'],
   ['reminders', 'Credit reminders']
 ] as const
 
@@ -72,6 +74,7 @@ export default function ReportsPage(): React.JSX.Element {
       {tab === 'movements' && <MovementsTab range={range} />}
       {tab === 'purchases' && <PurchasesTab range={range} />}
       {tab === 'expenses' && <ExpensesTab range={range} />}
+      {tab === 'returns' && <ReturnsTab range={range} />}
       {tab === 'reminders' && <RemindersTab />}
     </>
   )

@@ -60,6 +60,25 @@ export interface MethodMoney {
   amountMinor: number
 }
 
+/** One returned line, as the returns report reads it (M16-15). */
+export interface ReturnLineFigures {
+  returnNumber: string
+  returnedAt: number
+  invoiceNumber: string | null
+  userId: number
+  cashierName: string
+  variantId: number
+  description: string
+  sku: string
+  unitCode: string
+  quantityMilli: number
+  disposition: 'restock' | 'quarantine' | 'write_off'
+  reasonCode: string | null
+  reasonName: string | null
+  valueMinor: number
+  withoutInvoice: boolean
+}
+
 /**
  * Report queries (M19-01). Every period is a half-open range of instants
  * `[from, to)`, which the service works out from business dates in the store's
@@ -146,6 +165,79 @@ export class ReportRepository extends Repository {
         returnedAt: row.returned_at,
         refundDueMinor: row.refund_due_minor,
         taxMinor: row.tax_minor
+      }))
+  }
+
+  /**
+   * M16-15: every returned line in the period, from returns on invoices and
+   * returns without one, with what was refunded for it (tax included, as the
+   * return totals count it). Oldest first.
+   */
+  returnLines(from: number, to: number): ReturnLineFigures[] {
+    return this.db
+      .all<{
+        return_number: string
+        returned_at: number
+        invoice_number: string | null
+        user_id: number
+        cashier_name: string
+        variant_id: number
+        description: string
+        sku: string
+        unit_code: string
+        quantity_milli: number
+        disposition: ReturnLineFigures['disposition']
+        reason_name: string | null
+        reason_code: string | null
+        value_minor: number
+        no_invoice: number
+      }>(
+        `SELECT r.return_number, r.returned_at, s.invoice_number, r.processed_by_user_id AS user_id,
+                u.display_name AS cashier_name, si.variant_id AS variant_id, si.description, v.sku, si.unit_code,
+                ri.quantity_milli, ri.disposition, rr.name AS reason_name,
+                ri.return_reason_code AS reason_code,
+                CASE WHEN a.prices_include_tax = 1 THEN a.credit_amount_minor
+                     ELSE a.credit_amount_minor + a.tax_minor END AS value_minor,
+                0 AS no_invoice
+         FROM sale_return_items ri
+         JOIN sale_returns r ON r.sale_return_id = ri.sale_return_id
+         JOIN users u ON u.user_id = r.processed_by_user_id
+         JOIN sale_items si ON si.sale_item_id = ri.sale_item_id
+         JOIN sales s ON s.sale_id = si.sale_id
+         JOIN product_variants v ON v.variant_id = si.variant_id
+         JOIN v_sale_return_item_amounts a ON a.sale_return_item_id = ri.sale_return_item_id
+         LEFT JOIN return_reasons rr ON rr.return_reason_code = ri.return_reason_code
+         WHERE r.returned_at >= ?1 AND r.returned_at < ?2
+         UNION ALL
+         SELECT r.return_number, r.returned_at, NULL, r.processed_by_user_id,
+                u.display_name, i.variant_id, i.description, v.sku, i.unit_code,
+                i.quantity_milli, i.disposition, rr.name, i.return_reason_code,
+                i.credit_amount_minor, 1
+         FROM no_invoice_return_items i
+         JOIN no_invoice_returns r ON r.no_invoice_return_id = i.no_invoice_return_id
+         JOIN users u ON u.user_id = r.processed_by_user_id
+         JOIN product_variants v ON v.variant_id = i.variant_id
+         LEFT JOIN return_reasons rr ON rr.return_reason_code = i.return_reason_code
+         WHERE r.returned_at >= ?1 AND r.returned_at < ?2
+         ORDER BY returned_at, return_number, variant_id`,
+        [from, to]
+      )
+      .map((row) => ({
+        returnNumber: row.return_number,
+        returnedAt: row.returned_at,
+        invoiceNumber: row.invoice_number,
+        userId: row.user_id,
+        cashierName: row.cashier_name,
+        variantId: row.variant_id,
+        description: row.description,
+        sku: row.sku,
+        unitCode: row.unit_code,
+        quantityMilli: row.quantity_milli,
+        disposition: row.disposition,
+        reasonCode: row.reason_code,
+        reasonName: row.reason_name,
+        valueMinor: row.value_minor,
+        withoutInvoice: row.no_invoice === 1
       }))
   }
 

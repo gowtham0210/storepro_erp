@@ -11,6 +11,7 @@ import type {
   CreditRemindersReport,
   ExpensesReport,
   PurchasesReport,
+  ReturnsReport,
   SalesReport,
   StockMovementsReport,
   StockReportRow,
@@ -20,6 +21,7 @@ import type {
 import type { CsvCell } from './csv'
 import { toDecimalString } from './money'
 import { formatQuantity } from './quantity'
+import { RETURN_DISPOSITION_LABELS } from './returns'
 import { REPORT_METRICS } from './reports'
 import { businessDateOf, formatStoreTime } from './storeTime'
 
@@ -221,6 +223,82 @@ export function expensesCsvRows(report: ExpensesReport, ctx: CsvContext): Table 
     [
       ['Not counted', 'Expenses', 'Amount'],
       ['Voided', report.voidedCount, money(report.voidedMinor, ctx)]
+    ]
+  )
+}
+
+/**
+ * M16-15: returns by day, reason, goods, cashier and what became of the goods, then every
+ * returned line. The summary row is the one on screen.
+ */
+export function returnsCsvRows(report: ReturnsReport, ctx: CsvContext): Table {
+  const m = (minor: number) => money(minor, ctx)
+  const s = report.summary
+  const head = (first: string) => [
+    first,
+    'Returns',
+    'Lines',
+    REPORT_METRICS.returnsRefunded.label,
+    REPORT_METRICS.goodsWrittenOff.label
+  ]
+  const groupRows = (rows: ReturnsReport['byReason']) =>
+    rows.map((g) => [g.label, g.returnCount, g.lineCount, m(g.refundedMinor), m(g.writtenOffMinor)])
+  return sections(
+    [
+      head('Date'),
+      ...groupRows(report.days),
+      ['Total', s.returnCount, s.lineCount, m(s.refundedMinor), m(s.writtenOffMinor)]
+    ],
+    [head('Reason'), ...groupRows(report.byReason)],
+    [head('What became of the goods'), ...groupRows(report.byDisposition)],
+    [head('Cashier'), ...groupRows(report.byCashier)],
+    [
+      [
+        'Item',
+        'SKU',
+        'Unit',
+        'Quantity',
+        'Lines',
+        REPORT_METRICS.returnsRefunded.label,
+        REPORT_METRICS.goodsWrittenOff.label
+      ],
+      ...report.byProduct.map((p) => [
+        p.description,
+        p.sku,
+        p.unitCode,
+        formatQuantity(p.quantityMilli),
+        p.lineCount,
+        m(p.refundedMinor),
+        m(p.writtenOffMinor)
+      ])
+    ],
+    [
+      [
+        'Return',
+        'Date and time',
+        'Invoice',
+        'Cashier',
+        'Item',
+        'SKU',
+        'Unit',
+        'Quantity',
+        'Goods',
+        'Reason',
+        REPORT_METRICS.returnsRefunded.label
+      ],
+      ...report.lines.map((l) => [
+        l.returnNumber,
+        formatStoreTime(l.returnedAt, ctx.timeZone),
+        l.invoiceNumber ?? 'No invoice',
+        l.cashierName,
+        l.description,
+        l.sku,
+        l.unitCode,
+        formatQuantity(l.quantityMilli),
+        RETURN_DISPOSITION_LABELS[l.disposition],
+        l.reasonName ?? 'Not recorded',
+        m(l.valueMinor)
+      ])
     ]
   )
 }

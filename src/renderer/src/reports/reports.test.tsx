@@ -288,6 +288,83 @@ describe('Reports screen (M19)', () => {
     expect(screen.getByText(/1 voided expense/)).toBeTruthy()
   })
 
+  it('shows what came back, by reason, goods and cashier, and exports it (M16-15)', async () => {
+    const user = userEvent.setup()
+    const group = (key: string, label: string, refundedMinor: number, writtenOffMinor: number) => ({
+      key,
+      label,
+      returnCount: 1,
+      lineCount: 1,
+      refundedMinor,
+      writtenOffMinor
+    })
+    fakeBackend.on('reports:returns', ({ from, to }) => ({
+      from,
+      to,
+      summary: {
+        returnCount: 2,
+        withoutInvoiceCount: 1,
+        lineCount: 2,
+        refundedMinor: 62_000,
+        restockedMinor: 30_000,
+        quarantinedMinor: 0,
+        writtenOffMinor: 32_000
+      },
+      days: [group('2026-10-19', '2026-10-19', 62_000, 32_000)],
+      byReason: [group('damaged', 'Damaged', 32_000, 32_000), group('', 'Not recorded', 30_000, 0)],
+      byDisposition: [group('write_off', 'Write off (damaged or unsellable)', 32_000, 32_000)],
+      byCashier: [group('1', 'Ravi Kumar', 62_000, 32_000)],
+      byProduct: [
+        {
+          variantId: 10,
+          description: 'Ponni Rice 5 kg',
+          sku: 'RICE',
+          unitCode: 'pcs',
+          quantityMilli: 2000,
+          lineCount: 2,
+          refundedMinor: 62_000,
+          writtenOffMinor: 32_000
+        }
+      ],
+      lines: [
+        {
+          returnNumber: 'CN000002',
+          returnedAt: Date.UTC(2026, 9, 19, 6, 0),
+          invoiceNumber: null,
+          cashierName: 'Ravi Kumar',
+          description: 'Ponni Rice 5 kg',
+          sku: 'RICE',
+          unitCode: 'pcs',
+          quantityMilli: 1000,
+          disposition: 'restock',
+          reasonName: null,
+          valueMinor: 30_000
+        }
+      ],
+      total: 2
+    }))
+    fakeBackend.on('reports:export', () => ({ status: 'saved', fileName: 'returns.csv', rows: 2 }))
+    renderApp('/reports?tab=returns')
+
+    const byReason = await screen.findByRole('table', { name: 'By reason' })
+    expect(within(byReason).getByText('Damaged')).toBeTruthy()
+    expect(within(byReason).getByText('Not recorded')).toBeTruthy()
+    expect(screen.getAllByText('₹620.00').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('₹320.00').length).toBeGreaterThan(0)
+    expect(
+      within(screen.getByRole('table', { name: 'Returned lines' })).getByText('No invoice', {
+        exact: false
+      })
+    ).toBeTruthy()
+
+    await user.click(screen.getByRole('button', { name: 'Export CSV' }))
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('reports:export')).toEqual([
+        expect.objectContaining({ report: 'returns' })
+      ])
+    )
+  })
+
   it('is closed to someone without report.view', async () => {
     fakeBackend.authState = { status: 'signed-in', user: userWithRole('cashier') }
     renderApp('/reports')

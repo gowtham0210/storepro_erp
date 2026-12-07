@@ -98,6 +98,8 @@ plan is in `docs/planning/RELEASE_1_1_TASKS.md`.
 - Return reasons (`M16-14`): each returned item is given a reason (Damaged, Wrong item, Expired,
   Changed mind, Other to start). The list is changed in **Settings → Return reasons** (migration
   `0014`).
+- Returns report (`M16-15`): **Reports → Returns** shows what came back by reason, goods, cashier,
+  item and day, with the value refunded and the goods written off, and exports it as CSV.
 
 ### Changed
 
