@@ -1,0 +1,375 @@
+import { Repository } from '../db/repository'
+
+export type SerialStatus = 'IN_STOCK' | 'SOLD' | 'FAULTY' | 'WRITTEN_OFF'
+
+export type SerialEventType =
+  | 'RECEIVED'
+  | 'ADJUSTED_IN'
+  | 'SOLD'
+  | 'SALE_VOIDED'
+  | 'RETURNED_RESTOCK'
+  | 'RETURNED_FAULTY'
+  | 'RETURNED_WRITTEN_OFF'
+  | 'ADJUSTED_OUT'
+  | 'FAULTY_WRITTEN_OFF'
+  | 'SERIAL_CORRECTED'
+
+/** One physical device, with the identifiers it has now and where it is. */
+export interface SerialDevice {
+  serialUnitId: number
+  variantId: number
+  productId: number
+  productName: string
+  variantName: string | null
+  sku: string
+  serialPrimary: string
+  serialSecondary: string | null
+  /** True while it still has a `PENDING-SERIAL-` number (docs/electronics.md §7). */
+  isPlaceholder: boolean
+  status: SerialStatus
+  /** When the status last changed. */
+  statusAt: number
+  receivedAt: number
+}
+
+export interface SerialHistoryEntry {
+  serialEventId: number
+  eventType: SerialEventType
+  occurredAt: number
+  byUserName: string
+  approvedByUserName: string | null
+  /** The document that caused it, e.g. 'Goods receipt GRN000001'; null for write-offs and corrections. */
+  document: {
+    type: 'goods_receipt' | 'stock_adjustment' | 'sale' | 'sale_return'
+    number: string
+  } | null
+  returnCondition: 'sealed' | 'opened' | 'faulty' | null
+  newSerialPrimary: string | null
+  newSerialSecondary: string | null
+  reason: string | null
+}
+
+/** What a stock line says, for checking serials against it. */
+export interface SerialLine {
+  variantId: number
+  productId: number
+  /** Receipt quantity, or the adjustment's change (positive adds stock). */
+  quantityMilli: number
+  /** How many devices already name this line. */
+  deviceCount: number
+}
+
+export interface SerialVariantInfo {
+  variantId: number
+  productId: number
+  name: string
+  sku: string
+  tracksInventory: boolean
+  tracksSerials: boolean
+  warrantyMonths: number
+  allowsFraction: boolean
+}
+
+export interface SerialHolder {
+  serialUnitId: number
+  productName: string
+  variantName: string | null
+  serialPrimary: string
+  status: SerialStatus
+}
+
+interface DeviceRow {
+  serial_unit_id: number
+  variant_id: number
+  product_id: number
+  product_name: string
+  variant_name: string | null
+  sku: string
+  serial_primary: string
+  serial_secondary: string | null
+  status: SerialStatus
+  status_at: number
+  created_at: number
+}
+
+const DEVICE_SELECT = `
+  SELECT c.serial_unit_id, c.variant_id, p.product_id, p.name AS product_name, v.variant_name, v.sku,
+         c.serial_primary, c.serial_secondary, st.status, st.status_at, u.created_at
+  FROM v_serial_current c
+  JOIN serial_units u ON u.serial_unit_id = c.serial_unit_id
+  JOIN product_variants v ON v.variant_id = c.variant_id
+  JOIN products p ON p.product_id = v.product_id
+  JOIN v_serial_status st ON st.serial_unit_id = c.serial_unit_id`
+
+function toDevice(row: DeviceRow): SerialDevice {
+  return {
+    serialUnitId: row.serial_unit_id,
+    variantId: row.variant_id,
+    productId: row.product_id,
+    productName: row.product_name,
+    variantName: row.variant_name,
+    sku: row.sku,
+    serialPrimary: row.serial_primary,
+    serialSecondary: row.serial_secondary,
+    isPlaceholder: row.serial_primary.startsWith('PENDING-SERIAL-'),
+    status: row.status,
+    statusAt: row.status_at,
+    receivedAt: row.created_at
+  }
+}
+
+/**
+ * Devices, their history and their settings (M25-02). The only code that writes
+ * `serial_units`, `serial_events` and `serial_settings`. Rules live in SerialService;
+ * the database itself refuses an illegal step (migration 0022).
+ */
+export class SerialRepository extends Repository {
+  variantInfo(variantId: number): SerialVariantInfo | undefined {
+    const row = this.db.get<{
+      variant_id: number
+      product_id: number
+      name: string
+      variant_name: string | null
+      sku: string
+      tracks_inventory: number
+      tracks_serials: number | null
+      warranty_months: number | null
+      allows_fraction: number
+    }>(
+      `SELECT v.variant_id, p.product_id, p.name, v.variant_name, v.sku, p.tracks_inventory,
+              s.tracks_serials, s.warranty_months, u.allows_fraction
+       FROM product_variants v
+       JOIN products p ON p.product_id = v.product_id
+       JOIN units u ON u.unit_code = v.unit_code
+       LEFT JOIN serial_settings s ON s.product_id = p.product_id
+       WHERE v.variant_id = ?`,
+      [variantId]
+    )
+    if (!row) return undefined
+    return {
+      variantId: row.variant_id,
+      productId: row.product_id,
+      name: row.variant_name ? `${row.name} ${row.variant_name}` : row.name,
+      sku: row.sku,
+      tracksInventory: row.tracks_inventory === 1,
+      tracksSerials: row.tracks_serials === 1,
+      warrantyMonths: row.warranty_months ?? 0,
+      allowsFraction: row.allows_fraction === 1
+    }
+  }
+
+  /** What a goods-receipt line says, and how many devices already name it. */
+  receiptLine(goodsReceiptItemId: number): SerialLine | undefined {
+    const row = this.db.get<{
+      variant_id: number
+      product_id: number
+      quantity_milli: number
+      n: number
+    }>(
+      `SELECT gi.variant_id, v.product_id, gi.quantity_milli,
+              (SELECT count(*) FROM serial_events e WHERE e.goods_receipt_item_id = gi.goods_receipt_item_id) AS n
+       FROM goods_receipt_items gi JOIN product_variants v ON v.variant_id = gi.variant_id
+       WHERE gi.goods_receipt_item_id = ?`,
+      [goodsReceiptItemId]
+    )
+    return row && this.line(row)
+  }
+
+  /** What a stock-adjustment line says, and how many devices already name it. */
+  adjustmentLine(stockAdjustmentItemId: number): SerialLine | undefined {
+    const row = this.db.get<{
+      variant_id: number
+      product_id: number
+      quantity_milli: number
+      n: number
+    }>(
+      `SELECT ai.variant_id, v.product_id, ai.quantity_delta_milli AS quantity_milli,
+              (SELECT count(*) FROM serial_events e WHERE e.stock_adjustment_item_id = ai.stock_adjustment_item_id) AS n
+       FROM stock_adjustment_items ai JOIN product_variants v ON v.variant_id = ai.variant_id
+       WHERE ai.stock_adjustment_item_id = ?`,
+      [stockAdjustmentItemId]
+    )
+    return row && this.line(row)
+  }
+
+  private line(row: {
+    variant_id: number
+    product_id: number
+    quantity_milli: number
+    n: number
+  }): SerialLine {
+    return {
+      variantId: row.variant_id,
+      productId: row.product_id,
+      quantityMilli: row.quantity_milli,
+      deviceCount: row.n
+    }
+  }
+
+  nextUnitId(): number {
+    return (
+      this.db.get<{ n: number }>(
+        'SELECT coalesce(max(serial_unit_id), 0) + 1 AS n FROM serial_units'
+      )?.n ?? 1
+    )
+  }
+
+  insertUnit(unit: {
+    serialUnitId?: number
+    variantId: number
+    serialPrimary: string
+    serialSecondary: string | null
+  }): number {
+    return this.insert('serial_units', {
+      ...(unit.serialUnitId === undefined ? {} : { serial_unit_id: unit.serialUnitId }),
+      variant_id: unit.variantId,
+      serial_primary: unit.serialPrimary,
+      serial_secondary: unit.serialSecondary,
+      created_at: this.now()
+    })
+  }
+
+  insertEvent(event: {
+    serialUnitId: number
+    eventType: SerialEventType
+    byUserId: number
+    approvedByUserId?: number | null
+    goodsReceiptItemId?: number
+    stockAdjustmentItemId?: number
+    saleItemId?: number
+    saleReturnItemId?: number
+    returnCondition?: 'sealed' | 'opened' | 'faulty'
+    newSerialPrimary?: string
+    newSerialSecondary?: string | null
+    reason?: string | null
+  }): number {
+    return this.insert('serial_events', {
+      serial_unit_id: event.serialUnitId,
+      event_type: event.eventType,
+      occurred_at: this.now(),
+      by_user_id: event.byUserId,
+      approved_by_user_id: event.approvedByUserId ?? null,
+      goods_receipt_item_id: event.goodsReceiptItemId ?? null,
+      stock_adjustment_item_id: event.stockAdjustmentItemId ?? null,
+      sale_item_id: event.saleItemId ?? null,
+      sale_return_item_id: event.saleReturnItemId ?? null,
+      return_condition: event.returnCondition ?? null,
+      new_serial_primary: event.newSerialPrimary ?? null,
+      new_serial_secondary: event.newSerialSecondary ?? null,
+      reason: event.reason ?? null
+    })
+  }
+
+  findById(serialUnitId: number): SerialDevice | undefined {
+    const row = this.db.get<DeviceRow>(`${DEVICE_SELECT} WHERE c.serial_unit_id = ?`, [
+      serialUnitId
+    ])
+    return row && toDevice(row)
+  }
+
+  /** Every device that has `value` as a current identifier, in either slot. */
+  findByIdentifier(value: string): SerialDevice[] {
+    return this.db
+      .all<DeviceRow>(
+        `SELECT * FROM (
+           ${DEVICE_SELECT} WHERE c.serial_primary = ?1
+           UNION ALL
+           ${DEVICE_SELECT} WHERE c.serial_secondary = ?1
+         ) ORDER BY serial_unit_id`,
+        [value]
+      )
+      .map(toDevice)
+  }
+
+  /**
+   * The device that already holds `value`, if any. A 15-digit IMEI is unique across
+   * the store; any other value only within its product (docs/electronics.md §2.1).
+   * `exceptUnitId` leaves out the device being corrected.
+   */
+  findHolder(
+    value: string,
+    scope: { imei: true } | { imei: false; productId: number },
+    exceptUnitId?: number
+  ): SerialHolder | undefined {
+    const rows = this.db.all<DeviceRow>(
+      `${DEVICE_SELECT} WHERE c.serial_primary = ?1
+       UNION ALL
+       ${DEVICE_SELECT} WHERE c.serial_secondary = ?1`,
+      [value]
+    )
+    const row = rows.find(
+      (r) => r.serial_unit_id !== exceptUnitId && (scope.imei || r.product_id === scope.productId)
+    )
+    return (
+      row && {
+        serialUnitId: row.serial_unit_id,
+        productName: row.product_name,
+        variantName: row.variant_name,
+        serialPrimary: row.serial_primary,
+        status: row.status
+      }
+    )
+  }
+
+  history(serialUnitId: number): SerialHistoryEntry[] {
+    return this.db
+      .all<{
+        serial_event_id: number
+        event_type: SerialEventType
+        occurred_at: number
+        by_name: string
+        approved_by_name: string | null
+        receipt_number: string | null
+        adjustment_number: string | null
+        invoice_number: string | null
+        return_number: string | null
+        return_condition: 'sealed' | 'opened' | 'faulty' | null
+        new_serial_primary: string | null
+        new_serial_secondary: string | null
+        reason: string | null
+      }>(
+        `SELECT e.serial_event_id, e.event_type, e.occurred_at,
+                bu.display_name AS by_name, au.display_name AS approved_by_name,
+                gr.receipt_number, sa.adjustment_number,
+                coalesce(s.invoice_number, rs.invoice_number) AS invoice_number,
+                srt.return_number,
+                e.return_condition, e.new_serial_primary, e.new_serial_secondary, e.reason
+         FROM serial_events e
+         JOIN users bu ON bu.user_id = e.by_user_id
+         LEFT JOIN users au ON au.user_id = e.approved_by_user_id
+         LEFT JOIN goods_receipt_items gi ON gi.goods_receipt_item_id = e.goods_receipt_item_id
+         LEFT JOIN goods_receipts gr ON gr.goods_receipt_id = gi.goods_receipt_id
+         LEFT JOIN stock_adjustment_items ai ON ai.stock_adjustment_item_id = e.stock_adjustment_item_id
+         LEFT JOIN stock_adjustments sa ON sa.stock_adjustment_id = ai.stock_adjustment_id
+         LEFT JOIN sale_items si ON si.sale_item_id = e.sale_item_id
+         LEFT JOIN sales s ON s.sale_id = si.sale_id
+         LEFT JOIN sale_return_items sri ON sri.sale_return_item_id = e.sale_return_item_id
+         LEFT JOIN sale_returns srt ON srt.sale_return_id = sri.sale_return_id
+         LEFT JOIN sale_items rsi ON rsi.sale_item_id = sri.sale_item_id
+         LEFT JOIN sales rs ON rs.sale_id = rsi.sale_id
+         WHERE e.serial_unit_id = ?
+         ORDER BY e.serial_event_id`,
+        [serialUnitId]
+      )
+      .map((r) => ({
+        serialEventId: r.serial_event_id,
+        eventType: r.event_type,
+        occurredAt: r.occurred_at,
+        byUserName: r.by_name,
+        approvedByUserName: r.approved_by_name,
+        document: r.receipt_number
+          ? { type: 'goods_receipt' as const, number: r.receipt_number }
+          : r.adjustment_number
+            ? { type: 'stock_adjustment' as const, number: r.adjustment_number }
+            : r.return_number
+              ? { type: 'sale_return' as const, number: r.return_number }
+              : r.invoice_number
+                ? { type: 'sale' as const, number: r.invoice_number }
+                : null,
+        returnCondition: r.return_condition,
+        newSerialPrimary: r.new_serial_primary,
+        newSerialSecondary: r.new_serial_secondary,
+        reason: r.reason
+      }))
+  }
+}

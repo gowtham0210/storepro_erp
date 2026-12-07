@@ -19,6 +19,8 @@ import { CustomerImportService } from '../../customers/customerImportService'
 import { CustomerService } from '../../customers/customerService'
 import { ExpenseRepository } from '../../expenses/expenseRepository'
 import { ExpenseService } from '../../expenses/expenseService'
+import { SerialRepository } from '../../electronics/serialRepository'
+import { SerialService } from '../../electronics/serialService'
 import { InventoryRepository } from '../../inventory/inventoryRepository'
 import { InventoryService } from '../../inventory/inventoryService'
 import { PaymentRepository } from '../../payments/paymentRepository'
@@ -99,6 +101,7 @@ export interface Testbed {
   pricingService: PricingService
   inventory: InventoryRepository
   inventoryService: InventoryService
+  serialService: SerialService
   payments: PaymentRepository
   paymentService: PaymentService
   sales: SalesRepository
@@ -171,6 +174,12 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
   const moduleService = new ModuleService({ db, modules: new ModuleRepository(db, clock), audit })
   const pricingService = new PricingService({ db, store: stores, taxClasses, audit })
   const inventoryService = new InventoryService({ db, inventory, store: stores, audit })
+  const serialService = new SerialService({
+    db,
+    serials: new SerialRepository(db, clock),
+    modules: moduleService,
+    audit
+  })
   const paymentService = new PaymentService({ db, payments, audit })
   const customerRepository = new CustomerRepository(db, clock)
   const creditSettingsRepository = new CreditSettingsRepository(db, clock)
@@ -401,6 +410,7 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
     catalogService: new CatalogService({ db, catalog, taxClasses, audit }),
     pricingService,
     inventoryService,
+    serialService,
     paymentService,
     salesService,
     printingService,

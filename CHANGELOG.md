@@ -18,6 +18,11 @@ warranty and device-return screens come in the next phases.
   each device's status. Stock must equal the devices in stock, and the database itself refuses
   a double sale, a double return, a return on the wrong invoice and a duplicate serial.
   Nothing in the app uses them yet.
+- The serial service (`M25-02`): cleaning and checking of serial and IMEI numbers (a second IMEI for
+  Dual-SIM phones, the IMEI check digit as a warning, never an error), bringing devices in against a
+  goods-receipt or adjustment line, finding a device by either IMEI, and its history. A device with
+  no serial needs the `serial.override` permission and a reason. New audit entries are listed in
+  `docs/audit-log.md`.
 - The Electronics module is now available (`R12-06`): an administrator can switch it on in
   **Settings → Modules**. Switching it off hides it and never deletes data.
 

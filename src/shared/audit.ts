@@ -124,6 +124,17 @@ export const AUDIT_CATEGORIES = [
     ]
   },
   {
+    id: 'electronics',
+    label: 'Serial numbers',
+    actions: [
+      { code: 'serial.corrected', label: 'Corrected a serial number' },
+      { code: 'serial.placeholder_created', label: 'Brought in devices with no serial number' },
+      { code: 'serial.override_used', label: 'Used the no-serial-number override' },
+      { code: 'serial.written_off', label: 'Wrote off a faulty device' },
+      { code: 'serial.imei_warning_confirmed', label: 'Kept an IMEI that fails the check digit' }
+    ]
+  },
+  {
     id: 'customers',
     label: 'Customers',
     actions: [
