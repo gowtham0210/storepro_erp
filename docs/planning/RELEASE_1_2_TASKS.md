@@ -157,7 +157,7 @@ Rough total: about 10–12 weeks for one developer; 7–8 with two (receiving an
 | Enforce the IMEI check digit, or only warn? How to store a second IMEI? | Warn only. One device record with `serial_primary` and `serial_secondary`, found by either and handled together | `docs/electronics.md` §2.1 |
 | May a device be sold with no serial? | Blocked by default. `serial.override` with a reason, through a `PENDING-SERIAL-<id>` placeholder made when stock comes in | `docs/electronics.md` §7 |
 | Warranty: start, length, extended warranty | From the sale date; months set per product and copied onto the sale line; paid extended warranty is deferred | `docs/electronics.md` §2.2 |
-| Return window and condition rules for devices | The existing 7-day window; sealed or opened goes back into stock or to faulty (opened needs manager approval); faulty always goes to faulty | `docs/returns.md` §16 |
+| Return window and condition rules for devices | The existing 7-day window; sealed or opened goes back into stock or to faulty (no extra approval for opened: every return already needs a manager, who is recorded); faulty always goes to faulty | `docs/returns.md` §16 |
 | Are warranty claims needed in 1.2? | No. Lookup is enough; claims (`M25-15`) are deferred | Out of Release 1.2 Scope, below |
 
 ### Still open

@@ -277,12 +277,15 @@ the statuses and the tables are in [`electronics.md`](electronics.md).
   | Condition | Allowed choice for the goods                                                   |
   | --------- | ------------------------------------------------------------------------------ |
   | Sealed    | Back into stock, or set aside as faulty                                        |
-  | Opened    | Back into stock (**needs a manager's approval**), or set aside as faulty       |
+  | Opened    | Back into stock, or set aside as faulty                                        |
   | Faulty    | **Always set aside as faulty** (quarantine). A faulty device is never put back |
 
-  Write off (§1) is still allowed, with a reason, for a device that is beyond use. The approval for an
-  opened device that goes back into stock is the normal return approval (§4): the manager who took the
-  return, or who approved a cashier's. It is recorded with the return.
+  Write off (§1) is still allowed, with a reason, for a device that is beyond use. An opened device
+  that goes back into stock needs **no approval of its own**. Every return needs `return.create`,
+  which a cashier does not hold, so a manager takes the return or approves a cashier's (§4), and that
+  approval is recorded with the return. (The first plan asked for a separate manager approval for an
+  opened device. It was not built, because the return approval already puts a manager on every
+  device return. Add it only if a shop wants a second check.)
 
 - **Stock matches devices.** Stock is worked out from documents, so for a tracked product
   `v_stock_on_hand` must equal 1000 × the number of devices that are `IN_STOCK`
