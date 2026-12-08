@@ -105,6 +105,12 @@ Release 1.2.1 adds A4 bills for electronics stores. The plan is in
   **This is my only printer** on there is one button, and the receipt printed after **Collect
   payment** goes to A4. Each A4 print is recorded as `credit.repayment_receipt_printed` with the
   format `a4`. With this, every bill an electronics store makes has an A4 version.
+- Tests that guard the A4 feature as a whole (`A4-11`): every A4 channel is closed while Electronics
+  is off; a store that never turns A4 on has no invoice printer setting; turning it on leaves the
+  receipt printer setting untouched; the setting comes back after a backup and a restore; and a
+  200-line invoice builds in well under a second. Each document already has its own tests for a
+  printer that is off, missing or failing, for "only printer" mode and for stores without
+  Electronics.
 
 ## 1.2.0 (in progress)
 

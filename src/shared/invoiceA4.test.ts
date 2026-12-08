@@ -715,6 +715,15 @@ describe('A4 invoice, the page (A4-04)', () => {
     expect(html).toContain('Prices include tax.')
   })
 
+  it('builds and draws a 200-line invoice quickly, with one row per line', () => {
+    const started = performance.now()
+    const page = renderInvoiceA4Html(
+      build(saleOf(Array.from({ length: 200 }, (_, i) => line(i + 1))))
+    )
+    expect(page.match(/<tr class="item">/g)).toHaveLength(200)
+    expect(performance.now() - started).toBeLessThan(1000)
+  })
+
   it('prints a row for every line, for 1, 12 and 120 lines', () => {
     for (const count of [1, 12, 120]) {
       const page = renderInvoiceA4Html(
