@@ -208,4 +208,67 @@ describe('Invoice printer settings card (A4-02)', () => {
     // The form is inside a disabled group, so the printer choice cannot be changed.
     expect(screen.getByLabelText('Invoice printer').matches(':disabled')).toBe(true)
   })
+
+  describe('Store logo (A4-16)', () => {
+    const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB'
+
+    function pick(file: File): Promise<void> {
+      return userEvent.upload(screen.getByLabelText('Choose a logo picture'), file, {
+        applyAccept: false
+      })
+    }
+
+    it('shows that there is no logo yet', async () => {
+      serve({ electronics: true })
+      fakeBackend.on('invoices:get-logo', () => ({ dataUrl: null }))
+      await openSettings()
+
+      expect(await screen.findByText('No logo yet.')).toBeTruthy()
+      expect(screen.queryByRole('button', { name: 'Remove logo' })).toBeNull()
+    })
+
+    it('saves a chosen PNG', async () => {
+      serve({ electronics: true })
+      fakeBackend.on('invoices:get-logo', () => ({ dataUrl: null }))
+      fakeBackend.on('invoices:set-logo', (input) => input)
+      await openSettings()
+      await screen.findByText('No logo yet.')
+
+      await pick(new File(['x'], 'logo.png', { type: 'image/png' }))
+
+      await waitFor(() => expect(fakeBackend.callsTo('invoices:set-logo')).toHaveLength(1))
+      expect(fakeBackend.callsTo('invoices:set-logo')[0]).toMatchObject({
+        dataUrl: expect.stringMatching(/^data:image\/png;base64,/)
+      })
+      expect(await screen.findByAltText('Store logo')).toBeTruthy()
+    })
+
+    it('refuses a file that is not a PNG or JPEG, and a file that is too big', async () => {
+      serve({ electronics: true })
+      fakeBackend.on('invoices:get-logo', () => ({ dataUrl: null }))
+      await openSettings()
+      await screen.findByText('No logo yet.')
+
+      await pick(new File(['x'], 'logo.gif', { type: 'image/gif' }))
+      expect(await screen.findByText('Choose a PNG or JPEG picture.')).toBeTruthy()
+
+      await pick(new File([new Uint8Array(200 * 1024)], 'big.png', { type: 'image/png' }))
+      expect(await screen.findByText(/too big/)).toBeTruthy()
+      expect(fakeBackend.callsTo('invoices:set-logo')).toHaveLength(0)
+    })
+
+    it('removes the saved logo', async () => {
+      serve({ electronics: true })
+      fakeBackend.on('invoices:get-logo', () => ({ dataUrl: PNG }))
+      fakeBackend.on('invoices:set-logo', (input) => input)
+      await openSettings()
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Remove logo' }))
+
+      await waitFor(() =>
+        expect(fakeBackend.callsTo('invoices:set-logo').at(-1)).toEqual({ dataUrl: null })
+      )
+      expect(await screen.findByText('No logo yet.')).toBeTruthy()
+    })
+  })
 })

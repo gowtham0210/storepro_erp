@@ -359,6 +359,102 @@ describe('Printing the A4 invoice (A4-05)', () => {
     })
   })
 
+  describe('Store logo (A4-16)', () => {
+    const PNG =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
+    const JPEG = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBD'
+
+    it('has no logo until one is saved, and prints no picture', async () => {
+      expect(service.getStoreLogo(bed.actor())).toEqual({ dataUrl: null })
+
+      await service.printInvoiceA4(bed.actor(), { saleId })
+
+      expect(adapter.sent[0]!.html).not.toContain('store-logo"')
+    })
+
+    it('saves a PNG and prints it above the store name on the invoice', async () => {
+      expect(service.setStoreLogo(bed.actor(), { dataUrl: PNG })).toEqual({ dataUrl: PNG })
+      expect(service.getStoreLogo(bed.actor())).toEqual({ dataUrl: PNG })
+
+      await service.printInvoiceA4(bed.actor(), { saleId })
+
+      const html = adapter.sent[0]!.html
+      expect(html).toContain(
+        `<img class="store-logo" src="${PNG}" alt="" /><div class="store-name">`
+      )
+      expect(html.indexOf('<img class="store-logo"')).toBeLessThan(
+        html.indexOf('<div class="store-name">')
+      )
+    })
+
+    it('puts the logo on a saved PDF and on a reprint too', async () => {
+      service.setStoreLogo(bed.actor(), { dataUrl: JPEG })
+
+      await service.printInvoiceA4(bed.actor(), { saleId, pdf: true })
+      await service.printInvoiceA4(bed.actor(), { saleId, isReprint: true })
+
+      expect(adapter.saved[0]!.html).toContain(JPEG)
+      expect(adapter.sent[0]!.html).toContain(JPEG)
+    })
+
+    it('keeps the logo when the paper is A5', async () => {
+      service.setStoreLogo(bed.actor(), { dataUrl: PNG })
+      service.setInvoicePrinterConfig(bed.actor(), { ...LASER, paperSize: 'A5' })
+
+      await service.printInvoiceA4(bed.actor(), { saleId })
+
+      expect(adapter.sent[0]!.html).toContain(PNG)
+      expect(adapter.sent[0]!.html).toContain('size: A5 landscape;')
+    })
+
+    it('removes the logo', async () => {
+      service.setStoreLogo(bed.actor(), { dataUrl: PNG })
+      expect(service.setStoreLogo(bed.actor(), { dataUrl: null })).toEqual({ dataUrl: null })
+
+      await service.printInvoiceA4(bed.actor(), { saleId })
+
+      expect(adapter.sent[0]!.html).not.toContain('store-logo"')
+    })
+
+    it('records a change without writing the picture in the audit log', () => {
+      service.setStoreLogo(bed.actor(), { dataUrl: PNG })
+      service.setStoreLogo(bed.actor(), { dataUrl: PNG })
+      service.setStoreLogo(bed.actor(), { dataUrl: JPEG })
+      service.setStoreLogo(bed.actor(), { dataUrl: null })
+
+      const entries = bed.audit().filter((e) => e.action === 'printer.updated')
+      const changes = entries
+        .map((e) => JSON.parse(e.details!).changes.a4Logo)
+        .filter((change) => change !== undefined)
+      expect(changes).toEqual([
+        { from: 'none', to: 'set' },
+        { from: 'set', to: 'replaced' },
+        { from: 'set', to: 'removed' }
+      ])
+      expect(entries.map((e) => e.details).join('')).not.toContain('base64')
+    })
+
+    it('refuses a value that is not a PNG or JPEG picture', () => {
+      const repo = bed.printers
+      for (const bad of [
+        'data:image/svg+xml;base64,PHN2Zz4=',
+        'data:text/html;base64,PGgxPg==',
+        'data:image/png;base64,AAAA',
+        `${PNG}"><script>`,
+        'https://example.com/logo.png',
+        ''
+      ]) {
+        expect(() => repo.setStoreLogo(bad), bad).toThrow()
+      }
+      expect(service.getStoreLogo(bed.actor())).toEqual({ dataUrl: null })
+    })
+
+    it('refuses a picture over 150 KB', () => {
+      const big = `data:image/png;base64,iVBORw0KGgo${'A'.repeat(210_000)}`
+      expect(() => bed.printers.setStoreLogo(big)).toThrow()
+    })
+  })
+
   describe('Save as PDF (A4-14)', () => {
     it('saves the same page as a PDF named after the invoice, and prints nothing', async () => {
       const sale = bed.sales.get(saleId)!

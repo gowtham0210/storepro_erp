@@ -359,6 +359,9 @@ class FakeBackend {
           onlyPrinter: false,
           autoPrintAfterCheckout: 'none'
         }
+      case 'invoices:get-logo':
+      case 'invoices:set-logo':
+        return { dataUrl: null }
       case 'printers:test-invoice-print':
       case 'invoices:print':
         return { printed: true, printerName: 'A4-Laser', paperSize: 'A4' }

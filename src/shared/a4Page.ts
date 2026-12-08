@@ -22,6 +22,44 @@ export function forPaperSize(html: string, paper: A4PaperSize): string {
   return html.replaceAll('size: A4;', 'size: A5 landscape;')
 }
 
+/** A4-16: the biggest logo file the shop can add, and how it is kept (a PNG or JPEG data URL). */
+export const STORE_LOGO_MAX_BYTES = 150 * 1024
+export const STORE_LOGO_MAX_CHARS = Math.ceil((STORE_LOGO_MAX_BYTES * 4) / 3) + 64
+/** PNG and JPEG files begin with these characters once written in base64. */
+const LOGO_DATA_URL =
+  /^data:image\/(?:png;base64,iVBORw0KGgo|jpeg;base64,\/9j\/)[A-Za-z0-9+/]*={0,2}$/
+
+export function isStoreLogoDataUrl(text: string): boolean {
+  return text.length <= STORE_LOGO_MAX_CHARS && LOGO_DATA_URL.test(text)
+}
+
+function logoCss(paper: A4PaperSize): string {
+  // Half a sheet has little height, so its logo is smaller.
+  const height = paper === 'A5' ? 14 : 20
+  return `
+  .store-logo { display: block; max-width: 55mm; max-height: ${height}mm; object-fit: contain; margin: 0 0 1.5mm 0; }
+`
+}
+
+/**
+ * A4-16: puts the shop's logo above the store name of a finished page. Every A4 document shows
+ * its store name in a `store-name` block, so this reaches them all; a page without one (the
+ * printer test page) is returned as it is. A value that is not a PNG or JPEG data URL is ignored,
+ * so nothing but an image can be written into the page.
+ */
+export function withStoreLogo(
+  html: string,
+  logoDataUrl: string | null,
+  paper: A4PaperSize = 'A4'
+): string {
+  if (logoDataUrl === null || !isStoreLogoDataUrl(logoDataUrl)) return html
+  const anchor = '<div class="store-name">'
+  if (!html.includes(anchor) || !html.includes('</style>')) return html
+  return html
+    .replace('</style>', () => `${logoCss(paper)}</style>`)
+    .replace(anchor, () => `<img class="store-logo" src="${logoDataUrl}" alt="" />${anchor}`)
+}
+
 /** A4 in millimetres, and the margin every A4 document keeps. */
 export const A4_WIDTH_MM = 210
 export const A4_HEIGHT_MM = 297

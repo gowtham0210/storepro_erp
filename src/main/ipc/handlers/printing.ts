@@ -6,6 +6,7 @@ import {
   printLabelSchema,
   printInvoiceSchema,
   printReceiptSchema,
+  storeLogoSchema,
   weighBarcodeSettingsSchema
 } from '@shared/schemas/printing'
 import type { PrintingService } from '../../printing/printingService'
@@ -19,6 +20,8 @@ type Channel =
   | 'printers:get-invoice-config'
   | 'printers:set-invoice-config'
   | 'printers:test-invoice-print'
+  | 'invoices:get-logo'
+  | 'invoices:set-logo'
   | 'invoices:preview'
   | 'invoices:print'
   | 'receipts:preview'
@@ -69,6 +72,18 @@ export function createPrintingHandlers(printing: PrintingService): {
       module: 'electronics',
       input: z.void(),
       handle: (_, { actor }) => printing.testInvoicePrint(actor)
+    },
+    'invoices:get-logo': {
+      access: 'signed-in',
+      module: 'electronics',
+      input: z.void(),
+      handle: (_, { actor }) => printing.getStoreLogo(actor)
+    },
+    'invoices:set-logo': {
+      access: 'settings.edit',
+      module: 'electronics',
+      input: storeLogoSchema,
+      handle: (input, { actor }) => printing.setStoreLogo(actor, input)
     },
     'invoices:preview': {
       access: 'sale.view',

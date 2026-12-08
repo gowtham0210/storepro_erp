@@ -165,6 +165,8 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
     }
   ],
   'printers:test-invoice-print': [],
+  'invoices:get-logo': [],
+  'invoices:set-logo': [{ dataUrl: null }],
   'invoices:preview': [{ saleId: 1 }],
   'invoices:print': [{ saleId: 1 }],
   'receipts:preview': [{ saleId: 1 }],

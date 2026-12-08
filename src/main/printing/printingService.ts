@@ -18,10 +18,11 @@ import type {
   PrintLabelInput,
   PrintReceiptInput,
   ReceiptPreview,
+  StoreLogo,
   WeighBarcodeSettings
 } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
-import { forPaperSize, renderA4TestPageHtml } from '@shared/a4Page'
+import { forPaperSize, renderA4TestPageHtml, withStoreLogo } from '@shared/a4Page'
 import {
   buildCreditNoteA4,
   renderCreditNoteA4Html,
@@ -320,6 +321,41 @@ export class PrintingService {
     })
   }
 
+  /** A4-16: the shop's logo for A4 documents. Electronics stores only. */
+  getStoreLogo(_actor: Actor): StoreLogo {
+    this.deps.modules.assertEnabled('electronics')
+    return { dataUrl: this.deps.printers.getStoreLogo() }
+  }
+
+  /** Saves or removes the logo. The picture itself is not written to the audit log. */
+  setStoreLogo(actor: Actor, input: StoreLogo): StoreLogo {
+    assertCan(actor, 'settings.edit')
+    this.deps.modules.assertEnabled('electronics')
+    const { db, printers, audit } = this.deps
+    return db.transaction(() => {
+      const before = printers.getStoreLogo()
+      printers.setStoreLogo(input.dataUrl)
+      const saved = printers.getStoreLogo()
+      if (before !== saved) {
+        // The picture itself is never written to the log: only whether there is one.
+        audit.change({
+          action: 'printer.updated',
+          actor,
+          entity: { type: 'business', id: 1 },
+          details: {
+            changes: {
+              a4Logo: {
+                from: before === null ? 'none' : 'set',
+                to: saved === null ? 'removed' : before === null ? 'set' : 'replaced'
+              }
+            }
+          }
+        })
+      }
+      return { dataUrl: saved }
+    })
+  }
+
   /** Prints a test page on the saved invoice printer. It does not need A4 invoices to be switched on yet. */
   async testInvoicePrint(actor: Actor): Promise<InvoicePrintJobResult> {
     assertCan(actor, 'settings.edit')
@@ -439,10 +475,17 @@ export class PrintingService {
       if (!this.adapter.savePdf) {
         throw new AppError('INTERNAL', 'Saving as PDF is not available on this computer')
       }
-      const savedTo = await this.adapter.savePdf(forPaperSize(html, config.paperSize), {
-        suggestedName: pdfFileName(output.name),
-        paperSize: config.paperSize
-      })
+      const savedTo = await this.adapter.savePdf(
+        withStoreLogo(
+          forPaperSize(html, config.paperSize),
+          this.deps.printers.getStoreLogo(),
+          config.paperSize
+        ),
+        {
+          suggestedName: pdfFileName(output.name),
+          paperSize: config.paperSize
+        }
+      )
       return {
         printed: savedTo !== null,
         printerName: 'Save as PDF',
@@ -451,10 +494,17 @@ export class PrintingService {
       }
     }
     const printerName = requireInvoicePrinter(config)
-    await this.adapter.printHtml(forPaperSize(html, config.paperSize), {
-      printerName,
-      pageSize: config.paperSize
-    })
+    await this.adapter.printHtml(
+      withStoreLogo(
+        forPaperSize(html, config.paperSize),
+        this.deps.printers.getStoreLogo(),
+        config.paperSize
+      ),
+      {
+        printerName,
+        pageSize: config.paperSize
+      }
+    )
     return { printed: true, printerName, paperSize: config.paperSize }
   }
 

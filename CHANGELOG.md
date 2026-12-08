@@ -126,6 +126,12 @@ real printers (`A4-13`), and a GST practitioner has not yet reviewed the wording
   one page. The test page, every A4 document and Save as PDF follow the chosen paper. The change is
   recorded in the audit log as `a4Paper` and `a4Copies`.
 
+- Store logo (`A4-16`): **Manage → Settings → Invoice printer (A4) → Store logo** takes a PNG or JPEG
+  picture smaller than 150 KB. It prints above the shop name on every A4 page, including PDFs
+  and reprints (up to 55 × 20 mm; smaller on A5). The screen preview does not draw it. It is part of
+  a backup. Adding, replacing or removing it is recorded in the audit log (the picture itself is
+  not).
+
 ### Changed
 
 - The sale keeps the customer's name, address, phone and GSTIN as they were when it was made
@@ -138,7 +144,7 @@ real printers (`A4-13`), and a GST practitioner has not yet reviewed the wording
 
 ### Not in this release
 
-- A store logo, and A4 for stores without Electronics. These are in Phase B of the plan.
+- A4 for stores without Electronics. This is in Phase B of the plan.
 - E-invoicing (IRN and QR code), e-way bills and sending an invoice by email or WhatsApp.
 
 ## 1.2.0 (in progress)

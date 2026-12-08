@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Printer, Save, Scale } from 'lucide-react'
 import { useState } from 'react'
+import { STORE_LOGO_MAX_BYTES } from '@shared/a4Page'
 import type {
   InvoicePrinterConfig,
   PrinterConfig,
@@ -200,11 +201,7 @@ function ReceiptPrinterForm({
 
       {canEdit && (
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-          <Button
-            icon={<Printer />}
-            loading={testing}
-            onClick={() => void handleTestPrint()}
-          >
+          <Button icon={<Printer />} loading={testing} onClick={() => void handleTestPrint()}>
             Test print
           </Button>
           <div className="flex items-center gap-3">
@@ -229,11 +226,7 @@ function ReceiptPrinterForm({
  * A4-02: the separate A4 invoice printer of an electronics store. It sits beside the receipt
  * printer card and does not change it. Shown only while the Electronics module is on.
  */
-export function InvoicePrinterSection({
-  canEdit
-}: {
-  canEdit: boolean
-}): React.JSX.Element | null {
+export function InvoicePrinterSection({ canEdit }: { canEdit: boolean }): React.JSX.Element | null {
   const store = useStore()
   if (!store.enabledModules.includes('electronics')) return null
   return <InvoicePrinterCard canEdit={canEdit} />
@@ -257,7 +250,107 @@ function InvoicePrinterCard({ canEdit }: { canEdit: boolean }): React.JSX.Elemen
           canEdit={canEdit}
         />
       )}
+      {config.data && <StoreLogoSection canEdit={canEdit} />}
     </Card>
+  )
+}
+
+/** A4-16: the shop's logo, printed above the store name on every A4 page. */
+function StoreLogoSection({ canEdit }: { canEdit: boolean }): React.JSX.Element {
+  const queryClient = useQueryClient()
+  const toast = useToast()
+  const logo = useIpcQuery('invoices:get-logo')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const dataUrl = logo.data?.dataUrl ?? null
+
+  const save = async (value: string | null): Promise<void> => {
+    setError(null)
+    setBusy(true)
+    try {
+      const saved = await invoke('invoices:set-logo', { dataUrl: value })
+      queryClient.setQueryData(['invoices:get-logo'], saved)
+      toast.success(value === null ? 'Logo removed.' : 'Logo saved.')
+    } catch (failure) {
+      setError(describeError(failure).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleFile = async (file: File | undefined): Promise<void> => {
+    if (!file) return
+    setError(null)
+    if (file.type !== 'image/png' && file.type !== 'image/jpeg') {
+      setError('Choose a PNG or JPEG picture.')
+      return
+    }
+    if (file.size > STORE_LOGO_MAX_BYTES) {
+      setError('That picture is too big. Choose one smaller than 150 KB.')
+      return
+    }
+    const text = await new Promise<string | null>((resolve) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null)
+      reader.onerror = () => resolve(null)
+      reader.readAsDataURL(file)
+    })
+    if (text === null) {
+      setError('That picture could not be read.')
+      return
+    }
+    await save(text)
+  }
+
+  return (
+    <div className="mt-4 border-t border-border pt-4">
+      <h3 className="text-sm font-semibold text-fg">Store logo</h3>
+      <p className="mt-1 text-sm text-fg-muted">
+        Printed above the store name on every A4 page. Use a PNG or JPEG picture smaller than 150
+        KB. It is shown up to 55 × 20 mm.
+      </p>
+      {error && (
+        <div className="mt-2">
+          <Alert tone="danger">{error}</Alert>
+        </div>
+      )}
+      <div className="mt-3 flex flex-wrap items-center gap-4">
+        {dataUrl ? (
+          <img
+            src={dataUrl}
+            alt="Store logo"
+            className="max-h-20 max-w-[220px] rounded border border-border bg-white p-1 object-contain"
+          />
+        ) : (
+          <span className="text-sm text-fg-muted">No logo yet.</span>
+        )}
+        {canEdit && (
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex">
+              <span className="sr-only">Choose a logo picture</span>
+              <input
+                type="file"
+                accept="image/png,image/jpeg"
+                aria-label="Choose a logo picture"
+                disabled={busy}
+                className="text-sm"
+                onChange={(event) => {
+                  const input = event.currentTarget
+                  void handleFile(input.files?.[0]).finally(() => {
+                    input.value = ''
+                  })
+                }}
+              />
+            </label>
+            {dataUrl && (
+              <Button disabled={busy} onClick={() => void save(null)}>
+                Remove logo
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
   )
 }
 
@@ -410,7 +503,9 @@ function InvoicePrinterForm({
               setDraft((prev) => ({
                 ...prev,
                 onlyPrinter: event.target.checked,
-                autoPrintAfterCheckout: event.target.checked ? 'invoice' : prev.autoPrintAfterCheckout
+                autoPrintAfterCheckout: event.target.checked
+                  ? 'invoice'
+                  : prev.autoPrintAfterCheckout
               }))
             }
           />
@@ -550,14 +645,10 @@ function WeighBarcodeForm({
             type="checkbox"
             className="mt-0.5 h-4 w-4 rounded border-border"
             checked={draft.enabled}
-            onChange={(event) =>
-              setDraft((prev) => ({ ...prev, enabled: event.target.checked }))
-            }
+            onChange={(event) => setDraft((prev) => ({ ...prev, enabled: event.target.checked }))}
           />
           <span>
-            <span className="font-medium text-fg block">
-              Enable variable-weight scale barcodes
-            </span>
+            <span className="font-medium text-fg block">Enable variable-weight scale barcodes</span>
             <span className="text-fg-muted">
               Parses 13-digit EAN-13 scale barcodes (`PP IIIII VVVVV C`) into item code and weight
               in grams or total price.

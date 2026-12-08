@@ -935,6 +935,11 @@ export interface InvoicePrinterConfig {
   autoPrintAfterCheckout: InvoiceAutoPrint
 }
 
+/** A4-16: the shop's logo for A4 documents, a PNG or JPEG data URL under 150 KB; null when none. */
+export interface StoreLogo {
+  dataUrl: string | null
+}
+
 export interface InvoicePrintJobResult {
   /** False when the person closed the "Save as PDF" window without saving. */
   printed: boolean
@@ -3594,6 +3599,8 @@ export interface IpcContract {
   'printers:get-invoice-config': { input: void; output: InvoicePrinterConfig }
   'printers:set-invoice-config': { input: InvoicePrinterConfig; output: InvoicePrinterConfig }
   'printers:test-invoice-print': { input: void; output: InvoicePrintJobResult }
+  'invoices:get-logo': { input: void; output: StoreLogo }
+  'invoices:set-logo': { input: StoreLogo; output: StoreLogo }
   'invoices:preview': { input: PreviewInvoiceInput; output: InvoicePreview }
   'invoices:print': { input: PrintInvoiceInput; output: InvoicePrintJobResult }
   'receipts:preview': { input: PreviewReceiptInput; output: ReceiptPreview }
@@ -3959,6 +3966,8 @@ const channelRegistry: Record<IpcChannel, true> = {
   'printers:get-invoice-config': true,
   'printers:set-invoice-config': true,
   'printers:test-invoice-print': true,
+  'invoices:get-logo': true,
+  'invoices:set-logo': true,
   'invoices:preview': true,
   'invoices:print': true,
   'receipts:preview': true,

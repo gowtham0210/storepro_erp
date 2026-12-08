@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isStoreLogoDataUrl } from '../a4Page'
 
 export const printerConfigSchema = z.object({
   printerName: z
@@ -52,6 +53,14 @@ export const invoicePrinterConfigSchema = z
     autoPrintAfterCheckout: value.onlyPrinter ? ('invoice' as const) : value.autoPrintAfterCheckout
   }))
 
+/** A4-16: the shop's logo as a PNG or JPEG data URL under 150 KB, or null to remove it. */
+export const storeLogoSchema = z.object({
+  dataUrl: z
+    .string()
+    .refine(isStoreLogoDataUrl, 'Choose a PNG or JPEG picture smaller than 150 KB')
+    .nullable()
+})
+
 export const previewReceiptSchema = z.object({
   saleId: z.number().int().positive(),
   isReprint: z.boolean().optional()
@@ -87,6 +96,7 @@ export const PRINTER_FIELD_LABELS: Record<string, string> = {
   a4Printer: 'invoice printer',
   a4Paper: 'invoice paper size',
   a4Copies: 'invoice copies',
+  a4Logo: 'invoice logo',
   a4Only: 'A4 is the only printer',
   a4AutoPrint: 'auto-print invoice after checkout',
   enabled: 'scale barcodes enabled',

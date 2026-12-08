@@ -3,6 +3,7 @@ import type {
   PrinterConfig,
   WeighBarcodeSettings
 } from '@shared/ipc/contract'
+import { isStoreLogoDataUrl } from '@shared/a4Page'
 import { DEFAULT_WEIGH_BARCODE_CONFIG } from '@shared/scanner'
 import {
   invoicePrinterConfigSchema,
@@ -13,6 +14,7 @@ import { Repository } from '../db/repository'
 
 const PRINTER_CONFIG_KEY = 'printerconfig'
 const INVOICE_PRINTER_KEY = 'invoiceprinterconfig'
+const STORE_LOGO_KEY = 'storelogo'
 const WEIGH_BARCODE_KEY = 'weighbarcodeconfig'
 
 export const DEFAULT_PRINTER_CONFIG: PrinterConfig = {
@@ -91,6 +93,34 @@ export class PrinterRepository extends Repository {
       [INVOICE_PRINTER_KEY, JSON.stringify(clean), now]
     )
     return clean
+  }
+
+  /** A4-16: the logo for A4 documents; null when none is saved or the saved value is damaged. */
+  getStoreLogo(): string | null {
+    const row = this.db.get<{ setting_value: string }>(
+      'SELECT setting_value FROM app_settings WHERE setting_key = ?',
+      [STORE_LOGO_KEY]
+    )
+    return row && isStoreLogoDataUrl(row.setting_value) ? row.setting_value : null
+  }
+
+  /** Saves the logo, or removes it when `dataUrl` is null. A value that is not a PNG or JPEG is refused. */
+  setStoreLogo(dataUrl: string | null): void {
+    if (dataUrl === null) {
+      this.db.run('DELETE FROM app_settings WHERE setting_key = ?', [STORE_LOGO_KEY])
+      return
+    }
+    if (!isStoreLogoDataUrl(dataUrl)) {
+      throw new Error('The logo must be a PNG or JPEG picture smaller than 150 KB')
+    }
+    this.db.run(
+      `INSERT INTO app_settings (setting_key, setting_value, updated_at)
+       VALUES (?, ?, ?)
+       ON CONFLICT (setting_key) DO UPDATE SET
+         setting_value = excluded.setting_value,
+         updated_at = excluded.updated_at`,
+      [STORE_LOGO_KEY, dataUrl, this.now()]
+    )
   }
 
   getWeighBarcodeSettings(): WeighBarcodeSettings {

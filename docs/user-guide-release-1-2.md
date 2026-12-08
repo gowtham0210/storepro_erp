@@ -246,6 +246,9 @@ beside the thermal receipt printer or instead of it. This is off until you switc
    RECIPIENT**, **DUPLICATE FOR TRANSPORTER** and **TRIPLICATE FOR SUPPLIER**. Only a new invoice
    prints several copies. A reprint and a PDF are always one page.
 7. Press **Test print** to check the paper and margins, then **Save**.
+8. To print your logo on every A4 page, use **Store logo** under the form: choose a PNG or JPEG picture
+   smaller than 150 KB. It prints above the shop name, up to 55 × 20 mm (smaller on A5). **Remove logo**
+   takes it off. The picture shows on paper and in PDFs; the preview on the screen does not draw it.
 
 **What prints on A4.** Every bill the shop makes:
 

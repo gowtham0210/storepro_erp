@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { A4_MARGIN_MM, forPaperSize, renderA4DocumentHtml, renderA4TestPageHtml } from './a4Page'
+import {
+  A4_MARGIN_MM,
+  forPaperSize,
+  isStoreLogoDataUrl,
+  renderA4DocumentHtml,
+  renderA4TestPageHtml,
+  withStoreLogo
+} from './a4Page'
 
 describe('A4 test page (A4-02)', () => {
   const html = renderA4TestPageHtml({
@@ -73,5 +80,47 @@ describe('A5 sideways paper (A4-17)', () => {
     expect(html).toContain('A5 sideways (210 × 148 mm)')
     // 148 mm less two margins and 2 mm.
     expect(html).toContain('height: 122mm;')
+  })
+})
+
+describe('Store logo on a page (A4-16)', () => {
+  const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB'
+  const page = renderA4DocumentHtml({
+    title: 'Invoice',
+    pageLabel: 'Shop',
+    css: '',
+    bodyHtml: '<div class="store"><div class="store-name">Shop</div></div>'
+  })
+
+  it('puts the picture above the first store name and adds its size rule once', () => {
+    const html = withStoreLogo(page, PNG)
+    expect(html).toContain(`<img class="store-logo" src="${PNG}" alt="" /><div class="store-name">`)
+    expect(html.match(/\.store-logo \{/g)).toHaveLength(1)
+    expect(html.match(/<img /g)).toHaveLength(1)
+  })
+
+  it('makes the logo smaller on half a sheet', () => {
+    expect(withStoreLogo(page, PNG, 'A5')).toContain('max-height: 14mm')
+    expect(withStoreLogo(page, PNG)).toContain('max-height: 20mm')
+  })
+
+  it('leaves the page alone with no logo, or for a page with no store name', () => {
+    expect(withStoreLogo(page, null)).toBe(page)
+    const test = renderA4TestPageHtml({ storeName: 'S', printerName: 'P', printedAtText: 'now' })
+    expect(withStoreLogo(test, PNG)).toBe(test)
+  })
+
+  it('ignores anything that is not a PNG or JPEG picture', () => {
+    for (const bad of ['data:image/svg+xml;base64,PHN2Zz4=', `${PNG}" onerror="x`, 'x.png']) {
+      expect(isStoreLogoDataUrl(bad)).toBe(false)
+      expect(withStoreLogo(page, bad)).toBe(page)
+    }
+  })
+
+  it('accepts a JPEG, and refuses one over the size limit', () => {
+    expect(isStoreLogoDataUrl('data:image/jpeg;base64,/9j/4AAQ')).toBe(true)
+    expect(isStoreLogoDataUrl(`data:image/png;base64,iVBORw0KGgo${'A'.repeat(210_000)}`)).toBe(
+      false
+    )
   })
 })
