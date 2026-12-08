@@ -239,7 +239,13 @@ beside the thermal receipt printer or instead of it. This is off until you switc
    thermal receipt buttons are hidden, and the cash drawer does not open (it belongs to the receipt
    printer).
 4. Tick **Automatically print the invoice after checkout** if you want the invoice to print by itself.
-5. Press **Test print** to check the paper and margins, then **Save**.
+5. Choose the **Paper size**: **A4**, or **A5 sideways** (half a sheet, 210 × 148 mm) if your bill pad is
+   that size. A long bill runs onto more half sheets.
+6. Choose **Copies of a new invoice** if you keep more than one. With 2 copies, StorePro prints
+   **ORIGINAL FOR RECIPIENT** and **DUPLICATE FOR SUPPLIER**; with 3 it prints **ORIGINAL FOR
+   RECIPIENT**, **DUPLICATE FOR TRANSPORTER** and **TRIPLICATE FOR SUPPLIER**. Only a new invoice
+   prints several copies. A reprint and a PDF are always one page.
+7. Press **Test print** to check the paper and margins, then **Save**.
 
 **What prints on A4.** Every bill the shop makes:
 
@@ -279,7 +285,8 @@ approval. Every reprint is written in the audit log. A voided invoice says **VOI
 - A failed print never loses a sale or a return: the screen says what went wrong and you can print
   again.
 - Check the first pages on your own printer. Printers differ in their margins and page breaks.
-- A GST practitioner should confirm the invoice wording and the tax lines before you rely on them.
+- A GST practitioner should confirm the invoice wording, the copy names and the tax lines before you
+  rely on them.
 
 ## Common questions
 

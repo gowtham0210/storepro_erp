@@ -4,6 +4,7 @@ import type {
   InvoicePreview,
   NoInvoiceReturnDetail,
   ReturnDetail,
+  InvoicePaperSize,
   InvoicePrinterConfig,
   InvoicePrintJobResult,
   LabelPreview,
@@ -20,14 +21,19 @@ import type {
   WeighBarcodeSettings
 } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
-import { renderA4TestPageHtml } from '@shared/a4Page'
+import { forPaperSize, renderA4TestPageHtml } from '@shared/a4Page'
 import {
   buildCreditNoteA4,
   renderCreditNoteA4Html,
   type CreditNoteA4Document,
   type CreditNoteSource
 } from '@shared/creditNoteA4'
-import { buildInvoiceA4, renderInvoiceA4Html, type InvoiceCustomer } from '@shared/invoiceA4'
+import {
+  buildInvoiceA4,
+  invoiceCopyLabels,
+  renderInvoiceA4Html,
+  type InvoiceCustomer
+} from '@shared/invoiceA4'
 import { RETURN_DISPOSITION_LABELS } from '@shared/returns'
 import { buildPriceLabel } from '@shared/label'
 import { DEFAULT_CURRENCY } from '@shared/money'
@@ -52,7 +58,10 @@ import type { PrinterRepository } from './printerRepository'
 
 export interface PrinterAdapter {
   listPrinters(): Promise<PrinterDeviceInfo[]>
-  printHtml(html: string, options: { printerName: string | null; pageSize?: 'A4' }): Promise<void>
+  printHtml(
+    html: string,
+    options: { printerName: string | null; pageSize?: InvoicePaperSize }
+  ): Promise<void>
   printEscPos(
     bytes: Uint8Array,
     options: { printerName: string | null; fallbackHtml: string }
@@ -61,7 +70,10 @@ export interface PrinterAdapter {
    * A4-14: asks where to save the page and writes it there as an A4 PDF. Returns the path, or
    * null when the person closed the window without saving. Left out by adapters that cannot.
    */
-  savePdf?(html: string, options: { suggestedName: string }): Promise<string | null>
+  savePdf?(
+    html: string,
+    options: { suggestedName: string; paperSize?: InvoicePaperSize }
+  ): Promise<string | null>
 }
 
 /** A4-14: what to do with an A4 page: print it, or save it as a PDF with this file name. */
@@ -166,6 +178,7 @@ function readableInvoicePrinterConfig(config: InvoicePrinterConfig): Record<stri
     a4Enabled: config.enabled ? 'yes' : 'no',
     a4Printer: config.printerName ?? 'Not chosen',
     a4Paper: config.paperSize,
+    a4Copies: String(config.copies ?? 1),
     a4Only: config.onlyPrinter ? 'yes' : 'no',
     a4AutoPrint: config.autoPrintAfterCheckout === 'invoice' ? 'yes' : 'no'
   }
@@ -315,11 +328,12 @@ export class PrintingService {
     const printerName = requireInvoicePrinter(config)
     const profile = this.deps.store.get()
     const html = renderA4TestPageHtml({
+      paper: config.paperSize,
       storeName: profile?.name ?? 'StorePro',
       printerName,
       printedAtText: formatStoreTime(Date.now(), profile?.timeZone ?? 'Asia/Kolkata')
     })
-    await this.adapter.printHtml(html, { printerName, pageSize: 'A4' })
+    await this.adapter.printHtml(html, { printerName, pageSize: config.paperSize })
     return { printed: true, printerName, paperSize: config.paperSize }
   }
 
@@ -372,11 +386,24 @@ export class PrintingService {
       assertCan(actor, 'sale.create')
     }
 
-    const { sale, html } = this.buildSaleInvoice(input.saleId, isReprint)
-    const result = await this.printA4Html(html, {
-      pdf: input.pdf,
-      name: `Invoice ${sale.invoiceNumber}`
-    })
+    const { sale, doc, html } = this.buildSaleInvoice(input.saleId, isReprint)
+    const output = { pdf: input.pdf, name: `Invoice ${sale.invoiceNumber}` }
+
+    // A4-17: a new invoice prints once for each copy the shop wants, each marked for who keeps
+    // it. A reprint and a PDF are always one page, with no copy label.
+    const labels =
+      isReprint || input.pdf
+        ? []
+        : invoiceCopyLabels(this.deps.printers.getInvoicePrinterConfig().copies ?? 1)
+    let result: InvoicePrintJobResult
+    if (labels.length > 0) {
+      result = await this.printA4Html(renderInvoiceA4Html(doc, labels[0]), output)
+      for (const label of labels.slice(1)) {
+        result = await this.printA4Html(renderInvoiceA4Html(doc, label), output)
+      }
+    } else {
+      result = await this.printA4Html(html, output)
+    }
 
     // A PDF the person did not save is not a copy; nothing is recorded.
     if (isReprint && result.printed) {
@@ -412,7 +439,10 @@ export class PrintingService {
       if (!this.adapter.savePdf) {
         throw new AppError('INTERNAL', 'Saving as PDF is not available on this computer')
       }
-      const savedTo = await this.adapter.savePdf(html, { suggestedName: pdfFileName(output.name) })
+      const savedTo = await this.adapter.savePdf(forPaperSize(html, config.paperSize), {
+        suggestedName: pdfFileName(output.name),
+        paperSize: config.paperSize
+      })
       return {
         printed: savedTo !== null,
         printerName: 'Save as PDF',
@@ -421,7 +451,10 @@ export class PrintingService {
       }
     }
     const printerName = requireInvoicePrinter(config)
-    await this.adapter.printHtml(html, { printerName, pageSize: 'A4' })
+    await this.adapter.printHtml(forPaperSize(html, config.paperSize), {
+      printerName,
+      pageSize: config.paperSize
+    })
     return { printed: true, printerName, paperSize: config.paperSize }
   }
 

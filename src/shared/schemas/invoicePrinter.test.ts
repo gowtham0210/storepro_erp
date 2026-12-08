@@ -67,8 +67,18 @@ describe('invoice printer setting (A4-02)', () => {
     expect(saved.autoPrintAfterCheckout).toBe('invoice')
   })
 
-  it('refuses any paper size other than A4', () => {
-    expect(invoicePrinterConfigSchema.safeParse({ ...OFF, paperSize: 'A5' }).success).toBe(false)
+  it('accepts A4 and A5 and refuses any other paper size (A4-17)', () => {
+    expect(invoicePrinterConfigSchema.safeParse({ ...OFF, paperSize: 'A5' }).success).toBe(true)
+    expect(invoicePrinterConfigSchema.safeParse({ ...OFF, paperSize: 'A3' }).success).toBe(false)
     expect(invoicePrinterConfigSchema.safeParse({ ...OFF, paperSize: 80 }).success).toBe(false)
+  })
+
+  it('accepts one to three copies, or none, and refuses other numbers (A4-17)', () => {
+    for (const copies of [1, 2, 3, undefined]) {
+      expect(invoicePrinterConfigSchema.safeParse({ ...OFF, copies }).success).toBe(true)
+    }
+    for (const copies of [0, 4, 1.5, '2']) {
+      expect(invoicePrinterConfigSchema.safeParse({ ...OFF, copies }).success).toBe(false)
+    }
   })
 })

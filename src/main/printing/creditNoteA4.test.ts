@@ -35,7 +35,7 @@ describe('The A4 credit note (A4-08)', () => {
   let bed: Awaited<ReturnType<typeof setUpStore>>
   let printing: PrintingService
   let returns: ReturnService
-  let sent: { html: string; pageSize: 'A4' | undefined }[]
+  let sent: { html: string; pageSize: 'A4' | 'A5' | undefined }[]
   let saved: { html: string; suggestedName: string }[]
   let pdfPath: string | null
   let offline: boolean

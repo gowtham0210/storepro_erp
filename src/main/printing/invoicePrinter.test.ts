@@ -24,7 +24,7 @@ const DEVICES: PrinterDeviceInfo[] = [
 interface Sent {
   html: string
   printerName: string | null
-  pageSize: 'A4' | undefined
+  pageSize: 'A4' | 'A5' | undefined
 }
 
 /** A printer adapter that remembers what it was sent, and can be told to fail. */
@@ -104,6 +104,29 @@ describe('Invoice printer setting and test page (A4-02)', () => {
     // Saving the same thing again changes nothing, so nothing is recorded.
     await ipc.invoke('printers:set-invoice-config', LASER)
     expect(bed.audit().filter((e) => e.action === 'printer.updated')).toHaveLength(1)
+  })
+
+  it('accepts A5 and one to three copies, and refuses anything else (A4-17)', async () => {
+    const { ipc } = await setUpStore()
+    const saved = await ipc.invoke('printers:set-invoice-config', {
+      ...LASER,
+      paperSize: 'A5',
+      copies: 2
+    })
+    expect(saved).toMatchObject({ paperSize: 'A5', copies: 2 })
+    expect(await ipc.invoke('printers:get-invoice-config')).toMatchObject({
+      paperSize: 'A5',
+      copies: 2
+    })
+    for (const bad of [{ paperSize: 'A3' }, { copies: 0 }, { copies: 4 }, { copies: 1.5 }]) {
+      await expect(
+        ipc.invoke('printers:set-invoice-config', { ...LASER, ...bad } as never)
+      ).rejects.toThrow()
+    }
+    expect(await ipc.invoke('printers:get-invoice-config')).toMatchObject({
+      paperSize: 'A5',
+      copies: 2
+    })
   })
 
   it('leaves the receipt printer setting alone', async () => {

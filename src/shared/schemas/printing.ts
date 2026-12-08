@@ -26,7 +26,8 @@ export const invoicePrinterConfigSchema = z
       .max(200, 'Printer name must be 200 characters or fewer')
       .nullable()
       .transform((v) => (v === '' ? null : v)),
-    paperSize: z.literal('A4'),
+    paperSize: z.enum(['A4', 'A5']),
+    copies: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
     onlyPrinter: z.boolean(),
     autoPrintAfterCheckout: z.enum(['none', 'invoice'])
   })
@@ -85,6 +86,7 @@ export const PRINTER_FIELD_LABELS: Record<string, string> = {
   a4Enabled: 'A4 invoices',
   a4Printer: 'invoice printer',
   a4Paper: 'invoice paper size',
+  a4Copies: 'invoice copies',
   a4Only: 'A4 is the only printer',
   a4AutoPrint: 'auto-print invoice after checkout',
   enabled: 'scale barcodes enabled',

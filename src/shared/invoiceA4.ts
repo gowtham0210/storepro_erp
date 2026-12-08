@@ -417,6 +417,13 @@ export function buildInvoiceA4(
 /** The page rules the A4 documents share (the credit note and the statements reuse them). */
 export const INVOICE_CSS = `
   body { font-size: 9pt; }
+  .copy-label {
+    text-align: right;
+    margin: 0 0 1.5mm 0;
+    font-size: 8pt;
+    font-weight: 700;
+    letter-spacing: 0.3mm;
+  }
   .banner {
     margin: 0 0 3mm 0;
     padding: 1.5mm 0;
@@ -562,8 +569,20 @@ ${totalRow}
 </table>`
 }
 
-/** One A4 page for the printer, from a built invoice. */
-export function renderInvoiceA4Html(doc: InvoiceA4Document): string {
+/**
+ * A4-17: the line printed top right of each copy of a new invoice, for who keeps it. One copy
+ * carries no label. The GST practitioner confirms these words (A4-01).
+ */
+export function invoiceCopyLabels(copies: 1 | 2 | 3): string[] {
+  if (copies === 2) return ['ORIGINAL FOR RECIPIENT', 'DUPLICATE FOR SUPPLIER']
+  if (copies === 3) {
+    return ['ORIGINAL FOR RECIPIENT', 'DUPLICATE FOR TRANSPORTER', 'TRIPLICATE FOR SUPPLIER']
+  }
+  return []
+}
+
+/** One A4 page for the printer, from a built invoice. `copyLabel` marks one of several copies. */
+export function renderInvoiceA4Html(doc: InvoiceA4Document, copyLabel?: string): string {
   const e = escapeHtml
   const storeLines = [
     ...doc.store.addressLines.map((line) => `<div>${e(line)}</div>`),
@@ -620,6 +639,7 @@ export function renderInvoiceA4Html(doc: InvoiceA4Document): string {
       : ''
 
   const bodyHtml = `${watermark ? `<div class="watermark">${e(watermark)}</div>` : ''}
+${copyLabel ? `<div class="copy-label">${e(copyLabel)}</div>` : ''}
 ${banners}
 <div class="head">
   <div class="store">

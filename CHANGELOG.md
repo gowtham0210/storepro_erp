@@ -119,6 +119,13 @@ real printers (`A4-13`), and a GST practitioner has not yet reviewed the wording
   as a copy: it carries the DUPLICATE banner when it is a reprint, follows the same permission and
   manager-approval rules, and is recorded in the audit log with the output `pdf`.
 
+- A5 and copies (`A4-17`): the invoice printer setting has a **Paper size** of **A5 sideways** (half a
+  sheet, 210 × 148 mm) as well as A4, and **Copies of a new invoice** (1 to 3). With 2 copies a new
+  invoice prints as ORIGINAL FOR RECIPIENT and DUPLICATE FOR SUPPLIER; with 3, as ORIGINAL FOR
+  RECIPIENT, DUPLICATE FOR TRANSPORTER and TRIPLICATE FOR SUPPLIER. A reprint and a PDF are always
+  one page. The test page, every A4 document and Save as PDF follow the chosen paper. The change is
+  recorded in the audit log as `a4Paper` and `a4Copies`.
+
 ### Changed
 
 - The sale keeps the customer's name, address, phone and GSTIN as they were when it was made
@@ -131,8 +138,7 @@ real printers (`A4-13`), and a GST practitioner has not yet reviewed the wording
 
 ### Not in this release
 
-- A store logo, A5 and copies, and A4 for stores
-  without Electronics. These are in Phase B of the plan.
+- A store logo, and A4 for stores without Electronics. These are in Phase B of the plan.
 - E-invoicing (IRN and QR code), e-way bills and sending an invoice by email or WhatsApp.
 
 ## 1.2.0 (in progress)

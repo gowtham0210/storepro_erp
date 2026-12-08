@@ -346,8 +346,33 @@ function InvoicePrinterForm({
         <Field label="Paper size">
           <Select
             value={draft.paperSize}
-            onChange={() => undefined}
-            options={[{ value: 'A4', label: 'A4 (210 × 297 mm)' }]}
+            onChange={(event) =>
+              setDraft((prev) => ({
+                ...prev,
+                paperSize: event.target.value === 'A5' ? 'A5' : 'A4'
+              }))
+            }
+            options={[
+              { value: 'A4', label: 'A4 (210 × 297 mm)' },
+              { value: 'A5', label: 'A5 sideways, half a sheet (210 × 148 mm)' }
+            ]}
+          />
+        </Field>
+
+        <Field label="Copies of a new invoice">
+          <Select
+            value={String(draft.copies ?? 1)}
+            onChange={(event) =>
+              setDraft((prev) => ({
+                ...prev,
+                copies: event.target.value === '3' ? 3 : event.target.value === '2' ? 2 : 1
+              }))
+            }
+            options={[
+              { value: '1', label: '1 copy' },
+              { value: '2', label: '2 copies: original and duplicate' },
+              { value: '3', label: '3 copies: original, duplicate and triplicate' }
+            ]}
           />
         </Field>
       </fieldset>

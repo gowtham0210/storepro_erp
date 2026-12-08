@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { SaleDetail, SaleLineDetail, SaleLineSerial, StoreProfile } from './ipc/contract'
 import {
   buildInvoiceA4,
+  invoiceCopyLabels,
   renderInvoiceA4Html,
   type InvoiceA4Document,
   type InvoiceCustomer
@@ -734,5 +735,32 @@ describe('A4 invoice, the page (A4-04)', () => {
       // One bottom block, however long the table.
       expect(page.match(/<div class="closing">/g)).toHaveLength(1)
     }
+  })
+})
+
+describe('A4 invoice, copy labels (A4-17)', () => {
+  const doc = build(saleOf([line(1)]), BUYER)
+
+  it('names the copies for who keeps them', () => {
+    expect(invoiceCopyLabels(1)).toEqual([])
+    expect(invoiceCopyLabels(2)).toEqual(['ORIGINAL FOR RECIPIENT', 'DUPLICATE FOR SUPPLIER'])
+    expect(invoiceCopyLabels(3)).toEqual([
+      'ORIGINAL FOR RECIPIENT',
+      'DUPLICATE FOR TRANSPORTER',
+      'TRIPLICATE FOR SUPPLIER'
+    ])
+  })
+
+  it('prints the label top right of the page, and nothing when there is none', () => {
+    expect(renderInvoiceA4Html(doc, 'ORIGINAL FOR RECIPIENT')).toContain(
+      '<div class="copy-label">ORIGINAL FOR RECIPIENT</div>'
+    )
+    expect(renderInvoiceA4Html(doc)).not.toContain('<div class="copy-label">')
+  })
+
+  it('does not change the rest of the invoice', () => {
+    const plain = renderInvoiceA4Html(doc)
+    const labelled = renderInvoiceA4Html(doc, 'DUPLICATE FOR SUPPLIER')
+    expect(labelled.replace('<div class="copy-label">DUPLICATE FOR SUPPLIER</div>', '')).toBe(plain)
   })
 })

@@ -76,6 +76,39 @@ describe('Invoice printer settings card (A4-02)', () => {
     )
   })
 
+  it('saves A5 sideways paper and the number of copies (A4-17)', async () => {
+    serve({ electronics: true })
+    await openSettings()
+
+    await userEvent.selectOptions(screen.getByLabelText('Invoice printer'), 'HP LaserJet')
+    await userEvent.click(screen.getByLabelText(/Print A4 invoices/i))
+    await userEvent.selectOptions(screen.getByLabelText('Paper size'), 'A5')
+    await userEvent.selectOptions(screen.getByLabelText('Copies of a new invoice'), '3')
+    await userEvent.click(screen.getByRole('button', { name: 'Save invoice printer settings' }))
+
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('printers:set-invoice-config').at(-1)).toEqual({
+        enabled: true,
+        printerName: 'HP LaserJet',
+        paperSize: 'A5',
+        copies: 3,
+        onlyPrinter: false,
+        autoPrintAfterCheckout: 'none'
+      })
+    )
+  })
+
+  it('shows one copy when none is saved, and the saved paper size', async () => {
+    serve({
+      electronics: true,
+      config: { ...OFF, enabled: true, printerName: 'HP LaserJet', paperSize: 'A5', copies: 2 }
+    })
+    await openSettings()
+
+    expect((screen.getByLabelText('Paper size') as HTMLSelectElement).value).toBe('A5')
+    expect((screen.getByLabelText('Copies of a new invoice') as HTMLSelectElement).value).toBe('2')
+  })
+
   it('will not switch on without a printer, and says why', async () => {
     serve({ electronics: true })
     await openSettings()

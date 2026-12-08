@@ -29,7 +29,7 @@ interface SavedPdf {
 interface Sent {
   html: string
   printerName: string | null
-  pageSize: 'A4' | undefined
+  pageSize: 'A4' | 'A5' | undefined
 }
 
 /** A printer adapter that remembers what it was sent, and can be told to fail. */
@@ -267,6 +267,96 @@ describe('Printing the A4 invoice (A4-05)', () => {
       format: 'a4'
     })
     expect(reprints()[0]!.entity_id).toBe(saleId)
+  })
+
+  describe('Paper size and copies (A4-17)', () => {
+    it('prints on A5 sideways with the half-sheet page rule and the A5 paper size', async () => {
+      service.setInvoicePrinterConfig(bed.actor(), { ...LASER, paperSize: 'A5' })
+
+      const result = await service.printInvoiceA4(bed.actor(), { saleId })
+
+      expect(result.paperSize).toBe('A5')
+      expect(adapter.sent[0]!.pageSize).toBe('A5')
+      expect(adapter.sent[0]!.html).toContain('size: A5 landscape;')
+      expect(adapter.sent[0]!.html).not.toContain('size: A4;')
+    })
+
+    it('saves an A5 PDF with the A5 page rule', async () => {
+      service.setInvoicePrinterConfig(bed.actor(), { ...LASER, paperSize: 'A5' })
+
+      await service.printInvoiceA4(bed.actor(), { saleId, pdf: true })
+
+      expect(adapter.saved[0]!.html).toContain('size: A5 landscape;')
+    })
+
+    it('prints the A5 test page on the A5 size', async () => {
+      service.setInvoicePrinterConfig(bed.actor(), { ...LASER, paperSize: 'A5' })
+
+      const result = await service.testInvoicePrint(bed.actor())
+
+      expect(result.paperSize).toBe('A5')
+      expect(adapter.sent[0]).toMatchObject({ pageSize: 'A5' })
+      expect(adapter.sent[0]!.html).toContain('A5 sideways')
+    })
+
+    it('prints one page with no copy label by default', async () => {
+      await service.printInvoiceA4(bed.actor(), { saleId })
+
+      expect(adapter.sent).toHaveLength(1)
+      expect(adapter.sent[0]!.html).not.toContain('copy-label">')
+      expect(adapter.sent[0]!.html).not.toContain('ORIGINAL FOR RECIPIENT')
+    })
+
+    it('prints two copies, each marked for who keeps it', async () => {
+      service.setInvoicePrinterConfig(bed.actor(), { ...LASER, copies: 2 })
+
+      await service.printInvoiceA4(bed.actor(), { saleId })
+
+      expect(adapter.sent).toHaveLength(2)
+      expect(adapter.sent[0]!.html).toContain('ORIGINAL FOR RECIPIENT')
+      expect(adapter.sent[1]!.html).toContain('DUPLICATE FOR SUPPLIER')
+      expect(adapter.sent[1]!.html).not.toContain('ORIGINAL FOR RECIPIENT')
+    })
+
+    it('prints three copies: original, duplicate and triplicate', async () => {
+      service.setInvoicePrinterConfig(bed.actor(), { ...LASER, copies: 3 })
+
+      await service.printInvoiceA4(bed.actor(), { saleId })
+
+      expect(
+        adapter.sent.map((page) => /(ORIGINAL|DUPLICATE|TRIPLICATE) FOR \w+/.exec(page.html)?.[0])
+      ).toEqual(['ORIGINAL FOR RECIPIENT', 'DUPLICATE FOR TRANSPORTER', 'TRIPLICATE FOR SUPPLIER'])
+    })
+
+    it('prints a reprint as one DUPLICATE page whatever the copies setting', async () => {
+      service.setInvoicePrinterConfig(bed.actor(), { ...LASER, copies: 3 })
+
+      await service.printInvoiceA4(bed.actor(), { saleId, isReprint: true })
+
+      expect(adapter.sent).toHaveLength(1)
+      expect(adapter.sent[0]!.html).toContain('DUPLICATE / REPRINT')
+      expect(adapter.sent[0]!.html).not.toContain('ORIGINAL FOR RECIPIENT')
+      expect(reprints()).toHaveLength(1)
+    })
+
+    it('saves a PDF as one page whatever the copies setting', async () => {
+      service.setInvoicePrinterConfig(bed.actor(), { ...LASER, copies: 3 })
+
+      await service.printInvoiceA4(bed.actor(), { saleId, pdf: true })
+
+      expect(adapter.sent).toHaveLength(0)
+      expect(adapter.saved).toHaveLength(1)
+    })
+
+    it('records the new paper size and copies in the audit trail', () => {
+      service.setInvoicePrinterConfig(bed.actor(), { ...LASER, paperSize: 'A5', copies: 2 })
+
+      const entries = bed.audit().filter((e) => e.action === 'printer.updated')
+      expect(JSON.parse(entries.at(-1)!.details!).changes).toMatchObject({
+        a4Paper: { from: 'A4', to: 'A5' },
+        a4Copies: { from: '1', to: '2' }
+      })
+    })
   })
 
   describe('Save as PDF (A4-14)', () => {

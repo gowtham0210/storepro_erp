@@ -905,8 +905,13 @@ export interface PrinterConfig {
   openCashDrawer: boolean
 }
 
-/** A4-02: paper sizes for the invoice printer. Only A4 for now; the list is there so A5 can follow. */
-export type InvoicePaperSize = 'A4'
+/**
+ * A4-02 / A4-17: paper sizes for the invoice printer. A5 is a half sheet printed sideways
+ * (landscape, 210 × 148 mm), the size of a small shop's pad bill.
+ */
+export type InvoicePaperSize = 'A4' | 'A5'
+/** A4-17: how many copies of a new invoice print. */
+export type InvoiceCopies = 1 | 2 | 3
 export type InvoiceAutoPrint = 'none' | 'invoice'
 
 /**
@@ -919,6 +924,11 @@ export interface InvoicePrinterConfig {
   /** The OS printer for A4 paper. There is no "system default" for A4. */
   printerName: string | null
   paperSize: InvoicePaperSize
+  /**
+   * A4-17: copies of a new invoice, each marked for who keeps it. Left out means one. A reprint
+   * and a PDF are always one page.
+   */
+  copies?: InvoiceCopies | undefined
   /** This is the shop's only printer: every bill prints on A4 and thermal receipts are off. */
   onlyPrinter: boolean
   /** Print the invoice when checkout completes. Always `invoice` while `onlyPrinter` is on. */

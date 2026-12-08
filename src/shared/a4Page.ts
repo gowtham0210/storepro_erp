@@ -5,6 +5,23 @@
  * printer test page. The invoice and the other A4 documents are built on it (A4-04).
  */
 
+/** The paper an A4-style page is made for. A5 is a half sheet printed sideways. */
+export type A4PaperSize = 'A4' | 'A5'
+
+/** A4-17: A5 landscape in millimetres. */
+export const A5_LANDSCAPE_WIDTH_MM = 210
+export const A5_LANDSCAPE_HEIGHT_MM = 148
+
+/**
+ * Fits a finished page to the paper. Every document is written for A4; for A5 only the page
+ * rule changes (A5 landscape has the same width, so the columns stay as they are), and a long
+ * bill simply runs onto more half sheets.
+ */
+export function forPaperSize(html: string, paper: A4PaperSize): string {
+  if (paper === 'A4') return html
+  return html.replaceAll('size: A4;', 'size: A5 landscape;')
+}
+
 /** A4 in millimetres, and the margin every A4 document keeps. */
 export const A4_WIDTH_MM = 210
 export const A4_HEIGHT_MM = 297
@@ -92,6 +109,8 @@ ${input.bodyHtml}
 }
 
 export interface A4TestPageInput {
+  /** Left out means A4. */
+  paper?: A4PaperSize
   storeName: string
   printerName: string
   printedAtText: string
@@ -102,7 +121,14 @@ export interface A4TestPageInput {
  * frame at the page margins and a 10 cm ruler, so a shop can see that nothing is cut off.
  */
 export function renderA4TestPageHtml(input: A4TestPageInput): string {
-  return `<!DOCTYPE html>
+  const paper = input.paper ?? 'A4'
+  const heightMm = paper === 'A5' ? A5_LANDSCAPE_HEIGHT_MM : A4_HEIGHT_MM
+  const paperText =
+    paper === 'A5'
+      ? `A5 sideways (${A5_LANDSCAPE_WIDTH_MM} × ${A5_LANDSCAPE_HEIGHT_MM} mm)`
+      : `A4 (${A4_WIDTH_MM} × ${A4_HEIGHT_MM} mm)`
+  return forPaperSize(
+    `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
@@ -112,7 +138,7 @@ ${A4_PAGE_CSS}
   .frame {
     box-sizing: border-box;
     width: ${A4_WIDTH_MM - 2 * A4_MARGIN_MM}mm;
-    height: ${A4_HEIGHT_MM - 2 * A4_MARGIN_MM - 2}mm;
+    height: ${heightMm - 2 * A4_MARGIN_MM - 2}mm;
     border: 0.5mm solid #000000;
     padding: 8mm;
   }
@@ -131,7 +157,7 @@ ${A4_PAGE_CSS}
   <div class="store">${escapeHtml(input.storeName)}</div>
   <h1>*** INVOICE PRINTER TEST ***</h1>
   <dl>
-    <dt>Paper</dt><dd>A4 (${A4_WIDTH_MM} × ${A4_HEIGHT_MM} mm)</dd>
+    <dt>Paper</dt><dd>${paperText}</dd>
     <dt>Printer</dt><dd>${escapeHtml(input.printerName)}</dd>
     <dt>Printed at</dt><dd>${escapeHtml(input.printedAtText)}</dd>
   </dl>
@@ -141,5 +167,7 @@ ${A4_PAGE_CSS}
   <p>Invoice printer is ready.</p>
 </div>
 </body>
-</html>`
+</html>`,
+    paper
+  )
 }

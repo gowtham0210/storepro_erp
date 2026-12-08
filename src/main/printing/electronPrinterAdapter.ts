@@ -1,7 +1,7 @@
 import { writeFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { app, BrowserWindow, dialog } from 'electron'
-import type { PrinterDeviceInfo } from '@shared/ipc/contract'
+import type { InvoicePaperSize, PrinterDeviceInfo } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
 import type { PrinterAdapter } from './printingService'
 
@@ -32,13 +32,13 @@ async function queryOsPrinters(): Promise<PrinterDeviceInfo[]> {
 async function silentPrintHtmlWindow(
   html: string,
   deviceName: string,
-  pageSize?: 'A4'
+  pageSize?: InvoicePaperSize
 ): Promise<void> {
   const printWin = new BrowserWindow({
     show: false,
-    // An A4 page is 794 × 1123 CSS pixels; a receipt roll is narrow.
-    width: pageSize === 'A4' ? 794 : 360,
-    height: pageSize === 'A4' ? 1123 : 600,
+    // An A4 page is 794 × 1123 CSS pixels, A5 sideways 794 × 559; a receipt roll is narrow.
+    width: pageSize ? 794 : 360,
+    height: pageSize === 'A4' ? 1123 : pageSize === 'A5' ? 559 : 600,
     webPreferences: {
       sandbox: true,
       contextIsolation: true,
@@ -55,7 +55,7 @@ async function silentPrintHtmlWindow(
           silent: true,
           printBackground: true,
           deviceName,
-          ...(pageSize ? { pageSize } : {})
+          ...(pageSize ? { pageSize, landscape: pageSize === 'A5' } : {})
         },
         (success, failureReason) => {
           if (success) {
@@ -79,7 +79,11 @@ async function silentPrintHtmlWindow(
  * A4-14: asks where to save, then draws the page in a hidden window and writes it as an A4 PDF.
  * The page's own `@page` rules (margins, page numbers) are kept.
  */
-async function savePageAsPdf(html: string, suggestedName: string): Promise<string | null> {
+async function savePageAsPdf(
+  html: string,
+  suggestedName: string,
+  paperSize: InvoicePaperSize
+): Promise<string | null> {
   const parent = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
   const dialogOptions = {
     title: 'Save as PDF',
@@ -97,13 +101,14 @@ async function savePageAsPdf(html: string, suggestedName: string): Promise<strin
   const pdfWin = new BrowserWindow({
     show: false,
     width: 794,
-    height: 1123,
+    height: paperSize === 'A5' ? 559 : 1123,
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false }
   })
   try {
     await pdfWin.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
     const pdf = await pdfWin.webContents.printToPDF({
-      pageSize: 'A4',
+      pageSize: paperSize,
+      landscape: paperSize === 'A5',
       printBackground: true,
       preferCSSPageSize: true
     })
@@ -148,8 +153,8 @@ export function createElectronPrinterAdapter(): PrinterAdapter {
       await silentPrintHtmlWindow(html, matched.name, pageSize)
     },
 
-    savePdf(html, { suggestedName }): Promise<string | null> {
-      return savePageAsPdf(html, suggestedName)
+    savePdf(html, { suggestedName, paperSize }): Promise<string | null> {
+      return savePageAsPdf(html, suggestedName, paperSize ?? 'A4')
     },
 
     async printEscPos(_bytes, { printerName, fallbackHtml }): Promise<void> {

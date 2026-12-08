@@ -131,7 +131,7 @@ A new pure module `src/shared/invoiceA4.ts` for the sale invoice, and a small sh
 | A4-14 | **Done 2026-12-09.** **Save as PDF** (Electron `printToPDF` and a save dialog), so a shop can email an invoice and its warranty                                                           | M    |
 | A4-15 | **Done 2026-12-09** (new table `sale_customer_details`, migration 23; the credit note of an invoice return uses it too). **Copy the customer's name, address and GSTIN onto the sale** when it is made, so a reprint always matches the first print. A small database migration, new columns that are empty for old sales | M    |
 | A4-16 | Store **logo** on the documents (a new store setting and an image upload)                                                                                            | M    |
-| A4-17 | A5 and half-page sizes, and "Original / Duplicate / Triplicate" copies                                                                                               | S    |
+| A4-17 | **Done 2026-12-09.** A5 sideways (half a sheet) as a paper size, and 1 to 3 copies of a new invoice marked "Original / Duplicate / Triplicate" (the words await the GST practitioner, A4-01) | S    |
 | A4-18 | A4 for stores that are not electronics stores (for example a grocery store with wholesale customers), by letting the A4 setting follow a store setting instead of the module | S    |
 
 ## 6. Risks and things to check
