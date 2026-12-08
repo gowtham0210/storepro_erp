@@ -99,6 +99,12 @@ warranty and device-return screens come in the next phases.
   cannot be changed, and the restored store carries on selling and taking devices back. A second
   test restores a Release 1.1 backup into 1.2: every figure is kept, no device rows appear and
   Electronics stays off. The test store helper is now shared in `src/main/backup/test/`.
+- Keyboard-only test of the device flow (`M30-17`): receiving devices (open the order, type the serial
+  numbers, post and confirm), selling one by its serial number (scan, F12, complete), looking up its
+  warranty and history, and taking it back as faulty are each done with Tab, Enter and typing, with
+  no mouse click. No screen needed a change. The Tab-and-Enter helpers are in
+  `src/renderer/src/test/keyboard.ts`. In the test, choosing from a drop-down is sent as the change a
+  browser makes, because the test environment does not move a drop-down with the arrow keys.
 - Upgrade test from Release 1.1 (`M30-16`): a grocery store's 1.1 database (credit sales, a
   repayment, a return, a void, a held bill, a supplier bill, price lists and an offer) is opened by
   1.2. Only the two 1.2 migrations run, a safety backup of the 1.1 file is made first and is itself
