@@ -32,7 +32,7 @@ How StorePro formats and prints receipts, detects hardware barcode scanners, com
 - **Payment voucher:** store header, `*** PAYMENT VOUCHER ***`, voucher number and date, who was paid and how, the amount, the bills it settles and what stays on account, and a line for the supplier to sign. A reversed payment prints `*** REVERSED - NOT PAID ***` with the reason.
 - **Supplier statement:** the supplier, the period, the balance brought forward, each entry with the balance after it, the period's totals and the closing balance (`WE OWE`, or `ADVANCE WITH SUPPLIER`).
 
-The store's customer receipt header and footer are left off both. There is no A4 layout yet; see `docs/purchasing.md` §16.
+The store's customer receipt header and footer are left off both. There is no A4 layout yet; see `docs/purchasing.md` §16. An A4 invoice is planned in [`docs/planning/A4_INVOICE_PLAN.md`](planning/A4_INVOICE_PLAN.md).
 
 ---
 
