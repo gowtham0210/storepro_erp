@@ -84,6 +84,29 @@ export const returnsReportSchema = z
   .object({ from: businessDate, to: businessDate, ...page })
   .superRefine(checkRange)
 
+const DEVICE_STATUSES = ['all', 'IN_STOCK', 'SOLD', 'FAULTY', 'WRITTEN_OFF'] as const
+const deviceSearch = z.string().max(200).optional()
+/** The warranty report looks 30, 60 or 90 days ahead. */
+const warrantyDays = z.union([z.literal(30), z.literal(60), z.literal(90)], {
+  message: 'Choose 30, 60 or 90 days'
+})
+
+/** M19-16: devices in stock, or in another status. */
+export const devicesInStockSchema = z.object({
+  search: deviceSearch,
+  status: z.enum(DEVICE_STATUSES).optional(),
+  placeholdersOnly: z.boolean().optional(),
+  ...page
+})
+
+/** M19-17: warranties ending soon. */
+export const warrantyReportSchema = z.object({ withinDays: warrantyDays })
+
+/** M19-18: devices sold in a period. */
+export const devicesSoldSchema = z
+  .object({ from: businessDate, to: businessDate, search: deviceSearch, ...page })
+  .superRefine(checkRange)
+
 const exportFilters = {
   search: z.string().max(200).optional(),
   categoryId: id.optional(),
@@ -139,7 +162,22 @@ export const reportExportSchema = z.discriminatedUnion('report', [
     })
     .superRefine(checkRange),
   z.object({ report: z.literal('receivables') }),
-  z.object({ report: z.literal('payables') })
+  z.object({ report: z.literal('payables') }),
+  z.object({
+    report: z.literal('devices-in-stock'),
+    search: deviceSearch,
+    status: z.enum(DEVICE_STATUSES).optional(),
+    placeholdersOnly: z.boolean().optional()
+  }),
+  z.object({ report: z.literal('warranty'), withinDays: warrantyDays }),
+  z
+    .object({
+      report: z.literal('devices-sold'),
+      from: businessDate,
+      to: businessDate,
+      search: deviceSearch
+    })
+    .superRefine(checkRange)
 ])
 
 /** M17-16: owed for longer than this many days. */

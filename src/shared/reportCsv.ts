@@ -10,6 +10,10 @@
 import { AGEING_BUCKETS, type Ageing } from './ageing'
 import type {
   CreditRemindersReport,
+  DeviceSoldRow,
+  DeviceStockRow,
+  SerialStatusCode,
+  WarrantyReport,
   ExpensesReport,
   PayablesReport,
   ProfitReport,
@@ -450,5 +454,110 @@ export function salesBreakdownCsvRows(report: SalesBreakdownReport, ctx: CsvCont
         ]
       : []),
     row('Total', report.totals)
+  ]
+}
+
+const DEVICE_STATUS_LABELS: Record<SerialStatusCode, string> = {
+  IN_STOCK: 'In stock',
+  SOLD: 'Sold',
+  FAULTY: 'Faulty (set aside)',
+  WRITTEN_OFF: 'Written off'
+}
+
+/** M19-16: one row for each device, with when and from whom it came in. */
+export function devicesInStockCsvRows(items: readonly DeviceStockRow[], ctx: CsvContext): Table {
+  return [
+    [
+      'Product',
+      'Variant',
+      'SKU',
+      'Serial number',
+      'Second IMEI',
+      'Status',
+      'No real serial number yet',
+      'Received on',
+      'Supplier',
+      'Goods receipt',
+      'In this status since'
+    ],
+    ...items.map((r) => [
+      r.productName,
+      r.variantName ?? '',
+      r.sku,
+      r.serialPrimary,
+      r.serialSecondary ?? '',
+      DEVICE_STATUS_LABELS[r.status],
+      r.isPlaceholder ? 'Yes' : '',
+      r.receivedAt === null ? '' : businessDateOf(r.receivedAt, ctx.timeZone),
+      r.supplierName ?? '',
+      r.receiptNumber ?? '',
+      businessDateOf(r.statusAt, ctx.timeZone)
+    ])
+  ]
+}
+
+/** M19-17: warranties ending within the chosen days, soonest first. */
+export function warrantyCsvRows(report: WarrantyReport, ctx: CsvContext): Table {
+  return [
+    [
+      'Warranty ends',
+      'Days left',
+      'Product',
+      'Variant',
+      'Serial number',
+      'Second IMEI',
+      'Invoice',
+      'Sold on',
+      'Customer',
+      'Phone',
+      'Warranty (months)'
+    ],
+    ...report.items.map((r) => [
+      r.endsOn,
+      r.daysLeft,
+      r.productName,
+      r.variantName ?? '',
+      r.serialPrimary,
+      r.serialSecondary ?? '',
+      r.invoiceNumber,
+      businessDateOf(r.soldAt, ctx.timeZone),
+      r.customerName ?? '',
+      r.customerPhone ?? '',
+      r.warrantyMonths
+    ])
+  ]
+}
+
+/** M19-18: one row for each device sold in the period. */
+export function devicesSoldCsvRows(items: readonly DeviceSoldRow[], ctx: CsvContext): Table {
+  return [
+    [
+      'Date',
+      'Time',
+      'Invoice',
+      'Product',
+      'Variant',
+      'Serial number',
+      'Second IMEI',
+      'No real serial number yet',
+      'Customer',
+      'Phone',
+      'Warranty ends',
+      'Came back'
+    ],
+    ...items.map((r) => [
+      businessDateOf(r.soldAt, ctx.timeZone),
+      formatStoreTime(r.soldAt, ctx.timeZone, 'time'),
+      r.invoiceNumber,
+      r.productName,
+      r.variantName ?? '',
+      r.serialPrimary,
+      r.serialSecondary ?? '',
+      r.isPlaceholder ? 'Yes' : '',
+      r.customerName ?? '',
+      r.customerPhone ?? '',
+      r.warrantyEndsOn ?? '',
+      r.returned ? 'Yes' : ''
+    ])
   ]
 }

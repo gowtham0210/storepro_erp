@@ -82,6 +82,16 @@ warranty and device-return screens come in the next phases.
   (a cashier asks a manager). Shows up to 25 devices at a time. The end date is always worked out
   from the sale date and the months saved on the sale line (`M25-12`), so a later change to the
   product's warranty never changes a device already sold.
+- Device reports (`M19-16` to `M19-18`), on the **Reports** screen while Electronics is on:
+  **Devices in stock** lists each device with its serial number, the date it came in and the
+  supplier, with a filter for in stock, faulty (returned and set aside), written off, sold or every
+  device, a mark and a filter for devices still on a placeholder number, and totals by status.
+  **Warranty** lists warranties that end today or in the next 30, 60 or 90 days, soonest first, with
+  the customer and phone number, so the shop can call them. **Devices sold** lists the devices sold in
+  a period with the buyer, invoice and warranty end, and counts by day and by product; a voided sale
+  is left out and a device that came back is marked. All three save as CSV. A test (`M19-19`) checks
+  that in stock, sold, faulty and written-off devices add up to every device ever received, and that
+  the stock report equals the device report.
 - Devices on the customer's account (`M25-16`): the account page has a **Devices bought** table with
   each device's serial number, the invoice and date, and where its warranty stands (in warranty or
   expired with the end date, no warranty, or returned). The printed account statement ends with the

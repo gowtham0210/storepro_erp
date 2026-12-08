@@ -58,6 +58,8 @@ import { ReturnRepository } from './returns/returnRepository'
 import { ReturnService } from './returns/returnService'
 import { SerialRepository } from './electronics/serialRepository'
 import { SerialService } from './electronics/serialService'
+import { SerialReportRepository } from './electronics/serialReportRepository'
+import { DeviceReportService } from './electronics/serialReportService'
 import { SerialStockService } from './electronics/serialStockService'
 import { InventoryRepository } from './inventory/inventoryRepository'
 import { InventoryService } from './inventory/inventoryService'
@@ -287,6 +289,7 @@ function createServices(
   inventory: InventoryService
   serials: SerialService
   serialStock: SerialStockService
+  deviceReports: DeviceReportService
   payments: PaymentService
   sales: SalesService
   printing: PrintingService
@@ -565,11 +568,18 @@ function createServices(
     currency: priceListCurrency,
     today: () => priceResolver.today()
   })
+  const deviceReports = new DeviceReportService({
+    reports: new SerialReportRepository(db, clock),
+    modules,
+    store: storeRepository,
+    clock
+  })
   const reports = new ReportService({
     reports: new ReportRepository(db, clock),
     store: storeRepository,
     audit,
     clock,
+    devices: deviceReports,
     files: createElectronFileSaver()
   })
   return {
@@ -588,6 +598,7 @@ function createServices(
     inventory,
     serials,
     serialStock,
+    deviceReports,
     payments,
     sales,
     printing,

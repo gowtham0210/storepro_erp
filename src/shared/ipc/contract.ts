@@ -1573,6 +1573,128 @@ export interface CustomerDevice {
   warranty: SerialLookupWarranty
 }
 
+// ---------------------------------------------------------------------------
+// Device reports (M19-16 to M19-18)
+// ---------------------------------------------------------------------------
+
+export type DeviceStatusFilter = SerialStatusCode | 'all'
+
+/** M19-16: which devices to list; the default is the ones in stock. */
+export interface DevicesInStockFilter {
+  /** A serial number or IMEI, a product name or an SKU. */
+  search?: string | undefined
+  status?: DeviceStatusFilter | undefined
+  /** Only devices still on a `PENDING-SERIAL-` number. */
+  placeholdersOnly?: boolean | undefined
+  offset?: number | undefined
+  limit?: number | undefined
+}
+
+export interface DeviceStockRow {
+  serialUnitId: number
+  productName: string
+  variantName: string | null
+  sku: string
+  serialPrimary: string
+  serialSecondary: string | null
+  isPlaceholder: boolean
+  status: SerialStatusCode
+  /** When it reached this status. */
+  statusAt: number
+  /** When it first came into stock; null for a device with no such entry. */
+  receivedAt: number | null
+  /** The supplier on the goods receipt; null when it came in by a stock adjustment. */
+  supplierName: string | null
+  /** The goods receipt number, or null for a stock adjustment. */
+  receiptNumber: string | null
+}
+
+/** Every device the store has ever had, by status, whatever the filter. */
+export interface DevicesInStockTotals {
+  inStock: number
+  faulty: number
+  writtenOff: number
+  sold: number
+  /** Devices still on a placeholder number while in stock or sold. */
+  placeholdersOpen: number
+}
+
+export interface DevicesInStockReport {
+  items: DeviceStockRow[]
+  /** How many devices match the filter. */
+  total: number
+  totals: DevicesInStockTotals
+}
+
+export interface WarrantyReportFilter {
+  /** Warranties ending from today up to this many days ahead (30, 60 or 90). */
+  withinDays: number
+}
+
+export interface WarrantyReportRow {
+  serialUnitId: number
+  productName: string
+  variantName: string | null
+  serialPrimary: string
+  serialSecondary: string | null
+  isPlaceholder: boolean
+  saleId: number
+  invoiceNumber: string
+  soldAt: number
+  customerName: string | null
+  customerPhone: string | null
+  warrantyMonths: number
+  /** The last day covered (YYYY-MM-DD). */
+  endsOn: string
+  /** Days from today to the end date; 0 on the last day. */
+  daysLeft: number
+}
+
+export interface WarrantyReport {
+  /** Today, as the store counts it (YYYY-MM-DD). */
+  asOf: string
+  withinDays: number
+  items: WarrantyReportRow[]
+  /** How many warranties end within 30, 60 and 90 days. */
+  counts: { within30: number; within60: number; within90: number }
+}
+
+export interface DevicesSoldFilter {
+  from: string
+  to: string
+  search?: string | undefined
+  offset?: number | undefined
+  limit?: number | undefined
+}
+
+export interface DeviceSoldRow {
+  serialUnitId: number
+  productName: string
+  variantName: string | null
+  serialPrimary: string
+  serialSecondary: string | null
+  isPlaceholder: boolean
+  saleId: number
+  invoiceNumber: string
+  soldAt: number
+  customerName: string | null
+  customerPhone: string | null
+  /** The last day of the warranty; null when the sale gave none. */
+  warrantyEndsOn: string | null
+  /** True when the device came back from this sale. */
+  returned: boolean
+}
+
+export interface DevicesSoldReport {
+  from: string
+  to: string
+  items: DeviceSoldRow[]
+  total: number
+  totals: { sold: number; returned: number; placeholders: number }
+  byDay: { date: string; count: number }[]
+  byProduct: { productName: string; variantName: string | null; count: number }[]
+}
+
 /** M25-09: fix a mistyped serial number, or give a placeholder device its real one. */
 export interface CorrectSerialInput {
   serialUnitId: number
@@ -2876,6 +2998,14 @@ export type ReportExportRequest =
   | { report: 'profit'; from: string; to: string }
   | { report: 'sales-by'; by: SalesBreakdownDimension; from: string; to: string }
   | { report: 'payables' }
+  | {
+      report: 'devices-in-stock'
+      search?: string | undefined
+      status?: DeviceStatusFilter | undefined
+      placeholdersOnly?: boolean | undefined
+    }
+  | { report: 'warranty'; withinDays: number }
+  | { report: 'devices-sold'; from: string; to: string; search?: string | undefined }
 
 export type ReportExportResult =
   /** The file was written; `rows` counts the data rows of its main table. */
@@ -3633,6 +3763,9 @@ export interface IpcContract {
   'serials:correct': { input: CorrectSerialInput; output: CorrectedSerial }
   'serials:lookup': { input: { query: string }; output: SerialLookupResult }
   'serials:customer-devices': { input: { customerId: number }; output: CustomerDevice[] }
+  'reports:devices-in-stock': { input: DevicesInStockFilter; output: DevicesInStockReport }
+  'reports:warranty': { input: WarrantyReportFilter; output: WarrantyReport }
+  'reports:devices-sold': { input: DevicesSoldFilter; output: DevicesSoldReport }
   'serials:import-preview': { input: SerialImportInput; output: SerialImportPreview }
   'serials:import-commit': { input: SerialImportInput; output: SerialImportResult }
 }
@@ -3863,6 +3996,9 @@ const channelRegistry: Record<IpcChannel, true> = {
   'serials:correct': true,
   'serials:lookup': true,
   'serials:customer-devices': true,
+  'reports:devices-in-stock': true,
+  'reports:warranty': true,
+  'reports:devices-sold': true,
   'serials:import-preview': true,
   'serials:import-commit': true
 }

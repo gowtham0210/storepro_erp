@@ -103,10 +103,10 @@ The core of the release. Built in this order because each step needs the one bef
 
 | ID | Task | Depends on | Size |
 |---|---|---|---|
-| M19-16 | **Devices in stock** report: by product, with each serial, the date received and the supplier; a **status filter** that includes **Faulty** (returned and set aside, not sellable); a **placeholder indicator** on devices still on a `PENDING-SERIAL-` number; CSV export | M25-04 | S |
-| M19-17 | **Warranty report:** warranties ending in the next 30 / 60 / 90 days; CSV export | M25-12 | S |
-| M19-18 | **Devices sold** report: serial, buyer, invoice, date, warranty end; by day and by product; a **placeholder indicator** on devices sold under a `PENDING-SERIAL-` number; CSV export | M25-07 | S |
-| M19-19 | Reconciliation test: devices in stock, sold, returned and faulty add up to every device ever received; the stock report equals the serial report | M19-16, M19-18 | M |
+| M19-16 | **Devices in stock** report: by product, with each serial, the date received and the supplier; a **status filter** that includes **Faulty** (returned and set aside, not sellable); a **placeholder indicator** on devices still on a `PENDING-SERIAL-` number; CSV export. **Done 2026-12-08:** `DeviceReportService.inStock`, channel `reports:devices-in-stock`, **Devices in stock** tab | M25-04 | S |
+| M19-17 | **Warranty report:** warranties ending in the next 30 / 60 / 90 days; CSV export. **Done 2026-12-08:** `DeviceReportService.warranty`, channel `reports:warranty`, **Warranty** tab | M25-12 | S |
+| M19-18 | **Devices sold** report: serial, buyer, invoice, date, warranty end; by day and by product; a **placeholder indicator** on devices sold under a `PENDING-SERIAL-` number; CSV export. **Done 2026-12-08:** `DeviceReportService.sold`, channel `reports:devices-sold`, **Devices sold** tab; voided sales are left out and a device that came back is marked | M25-07 | S |
+| M19-19 | Reconciliation test: devices in stock, sold, returned and faulty add up to every device ever received; the stock report equals the serial report. **Done 2026-12-08:** `serialReconciliation.test.ts` | M19-16, M19-18 | M |
 
 ### M20 · Backup & Restore (Release 1.2 scope)
 

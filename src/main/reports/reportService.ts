@@ -31,7 +31,7 @@ import type {
   TopProductsReport
 } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
-import { toCsv } from '@shared/csv'
+import { toCsv, type CsvCell } from '@shared/csv'
 import {
   creditRemindersCsvRows,
   expensesCsvRows,
@@ -69,6 +69,29 @@ export interface ReportServiceDeps {
   audit: AuditLog
   clock: Clock
   files: FileSaver
+  /** M19-16 to M19-18: the Electronics module's device reports; absent without it. */
+  devices?: DeviceReportHooks | undefined
+}
+
+/**
+ * The device reports can be saved as CSV like any other, but their data belongs to the
+ * Electronics module, so the core report service asks it for the table. It refuses while
+ * the module is off.
+ */
+export interface DeviceReportHooks {
+  exportDevices(
+    actor: Actor,
+    request: Extract<
+      ReportExportRequest,
+      { report: 'devices-in-stock' | 'warranty' | 'devices-sold' }
+    >,
+    ctx: CsvContext
+  ): {
+    fileName: string
+    rows: CsvCell[][]
+    dataRows: number
+    period: string | undefined
+  }
 }
 
 /** The most rows one export will gather; a longer period must be split. */
@@ -86,7 +109,10 @@ const EXPORT_LABELS: Record<ReportExportRequest['report'], string> = {
   receivables: 'Receivables',
   profit: 'Profit and margin',
   'sales-by': 'Sales breakdown',
-  payables: 'Payables'
+  payables: 'Payables',
+  'devices-in-stock': 'Devices in stock',
+  warranty: 'Warranty',
+  'devices-sold': 'Devices sold'
 }
 
 const DEFAULT_TOP_PRODUCTS = 20
@@ -943,6 +969,14 @@ export class ReportService {
           dataRows: report.items.length,
           period: undefined
         }
+      }
+      case 'devices-in-stock':
+      case 'warranty':
+      case 'devices-sold': {
+        if (!this.deps.devices) {
+          throw new AppError('CONFLICT', 'The Electronics module is not available.')
+        }
+        return this.deps.devices.exportDevices(actor, request, ctx)
       }
       case 'payables': {
         const report = this.payables(actor)

@@ -1,6 +1,10 @@
 import { useSearchParams } from 'react-router'
 import { useCan } from '../auth/permissions'
 import { Button, PageHeader } from '../components/ui'
+import { DevicesInStockTab } from '../electronics/DevicesInStockTab'
+import { DevicesSoldTab } from '../electronics/DevicesSoldTab'
+import { WarrantyTab } from '../electronics/WarrantyTab'
+import { useEnabledModules } from '../store/storeContext'
 import { ExpensesTab } from '../reports/ExpensesTab'
 import { MovementsTab } from '../reports/MovementsTab'
 import { PayablesTab } from '../reports/PayablesTab'
@@ -30,13 +34,26 @@ const TABS = [
   ['profit', 'Profit'],
   ['reminders', 'Credit reminders'],
   ['receivables', 'Owed to us'],
-  ['payables', 'We owe']
+  ['payables', 'We owe'],
+  ['devicesInStock', 'Devices in stock'],
+  ['warranty', 'Warranty'],
+  ['devicesSold', 'Devices sold']
 ] as const
+
+/** M19-16 to M19-18: these belong to the Electronics module. */
+const DEVICE_TABS: TabId[] = ['devicesInStock', 'warranty', 'devicesSold']
 
 type TabId = (typeof TABS)[number][0]
 
 /** These show things as they stand today, so they have no period. */
-const AS_OF_NOW: TabId[] = ['stock', 'reminders', 'receivables', 'payables']
+const AS_OF_NOW: TabId[] = [
+  'stock',
+  'reminders',
+  'receivables',
+  'payables',
+  'devicesInStock',
+  'warranty'
+]
 
 /** M19: the dashboard and reports. Each figure's meaning is defined in `src/shared/reports.ts`. */
 export default function ReportsPage(): React.JSX.Element {
@@ -44,7 +61,11 @@ export default function ReportsPage(): React.JSX.Element {
   const range = useReportRange()
   const can = useCan()
   // Profit is for people who may see it; the others never see the tab.
-  const tabs = TABS.filter(([id]) => id !== 'profit' || can('report.profit'))
+  const electronics = useEnabledModules().includes('electronics')
+  const tabs = TABS.filter(
+    ([id]) =>
+      (id !== 'profit' || can('report.profit')) && (electronics || !DEVICE_TABS.includes(id))
+  )
   const requested = params.get('tab')
   const tab: TabId = tabs.some(([id]) => id === requested) ? (requested as TabId) : 'overview'
   // Stock is as of now, so it has no period.
@@ -95,6 +116,9 @@ export default function ReportsPage(): React.JSX.Element {
       {tab === 'reminders' && <RemindersTab />}
       {tab === 'receivables' && <ReceivablesTab />}
       {tab === 'payables' && <PayablesTab />}
+      {tab === 'devicesInStock' && <DevicesInStockTab />}
+      {tab === 'warranty' && <WarrantyTab />}
+      {tab === 'devicesSold' && <DevicesSoldTab range={range} />}
     </>
   )
 }

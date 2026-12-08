@@ -21,6 +21,8 @@ import { ExpenseRepository } from '../../expenses/expenseRepository'
 import { ExpenseService } from '../../expenses/expenseService'
 import { SerialRepository } from '../../electronics/serialRepository'
 import { SerialService } from '../../electronics/serialService'
+import { SerialReportRepository } from '../../electronics/serialReportRepository'
+import { DeviceReportService } from '../../electronics/serialReportService'
 import { SerialStockService } from '../../electronics/serialStockService'
 import { InventoryRepository } from '../../inventory/inventoryRepository'
 import { InventoryService } from '../../inventory/inventoryService'
@@ -104,6 +106,7 @@ export interface Testbed {
   inventoryService: InventoryService
   serialService: SerialService
   serialStockService: SerialStockService
+  deviceReportService: DeviceReportService
   payments: PaymentRepository
   paymentService: PaymentService
   sales: SalesRepository
@@ -190,6 +193,12 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
     store: stores,
     audit,
     serials: serialService
+  })
+  const deviceReportService = new DeviceReportService({
+    reports: new SerialReportRepository(db, clock),
+    modules: moduleService,
+    store: stores,
+    clock
   })
   const serialStockService = new SerialStockService({
     db,
@@ -286,6 +295,7 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
       store: stores,
       audit,
       clock,
+      devices: deviceReportService,
       files: {
         async saveText(suggestedName, content) {
           if (fileDialog.cancelNextSave) {
@@ -438,6 +448,7 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
     inventoryService,
     serialService,
     serialStockService,
+    deviceReportService,
     paymentService,
     salesService,
     printingService,

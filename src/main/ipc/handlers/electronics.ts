@@ -9,6 +9,12 @@ import {
   setSerialTrackingSchema,
   trackedVariantsSchema
 } from '@shared/schemas/electronics'
+import {
+  devicesInStockSchema,
+  devicesSoldSchema,
+  warrantyReportSchema
+} from '@shared/schemas/reports'
+import type { DeviceReportService } from '../../electronics/serialReportService'
 import type { SerialService } from '../../electronics/serialService'
 import type { SerialStockService } from '../../electronics/serialStockService'
 import type { HandlerDefinition } from '../serviceHost'
@@ -22,13 +28,17 @@ type Channel =
   | 'serials:correct'
   | 'serials:lookup'
   | 'serials:customer-devices'
+  | 'reports:devices-in-stock'
+  | 'reports:warranty'
+  | 'reports:devices-sold'
   | 'serials:import-preview'
   | 'serials:import-commit'
 
 /** The Electronics module's requests. All are refused while the module is switched off. */
 export function createElectronicsHandlers(
   serials: SerialService,
-  serialStock: SerialStockService
+  serialStock: SerialStockService,
+  deviceReports: DeviceReportService
 ): {
   [C in Channel]: HandlerDefinition<C>
 } {
@@ -69,6 +79,25 @@ export function createElectronicsHandlers(
       module: 'electronics',
       input: customerDevicesSchema,
       handle: ({ customerId }, { actor }) => serials.customerDevices(actor, customerId)
+    },
+    // M19-16 to M19-18: the device reports, in the Reports screen when the module is on.
+    'reports:devices-in-stock': {
+      access: 'report.view',
+      module: 'electronics',
+      input: devicesInStockSchema,
+      handle: (input, { actor }) => deviceReports.inStock(actor, input)
+    },
+    'reports:warranty': {
+      access: 'report.view',
+      module: 'electronics',
+      input: warrantyReportSchema,
+      handle: (input, { actor }) => deviceReports.warranty(actor, input)
+    },
+    'reports:devices-sold': {
+      access: 'report.view',
+      module: 'electronics',
+      input: devicesSoldSchema,
+      handle: (input, { actor }) => deviceReports.sold(actor, input)
     },
     'serials:lookup': {
       access: 'inventory.view',
