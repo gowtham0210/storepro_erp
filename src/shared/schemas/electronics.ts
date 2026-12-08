@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { overrideId } from './users'
 
 const id = z.number().int().positive()
 
@@ -78,5 +79,9 @@ export const correctSerialSchema = z.object({
   serialPrimary: z.string().min(1).max(100),
   serialSecondary: z.string().max(100).nullish(),
   reason: z.string().max(300).optional(),
-  confirmImeiWarnings: z.boolean().optional()
+  confirmImeiWarnings: z.boolean().optional(),
+  overrideId
 })
+
+/** M25-11: a serial, IMEI, invoice number or customer phone typed on the lookup screen. */
+export const serialLookupSchema = z.object({ query: z.string().trim().min(1).max(100) })

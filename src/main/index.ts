@@ -335,7 +335,9 @@ function createServices(
     db,
     serials: serialRepository,
     modules,
-    audit
+    audit,
+    store: storeRepository,
+    clock
   })
   const productRepository = new ProductRepository(db, clock)
   const printerRepository = new PrinterRepository(db, clock)

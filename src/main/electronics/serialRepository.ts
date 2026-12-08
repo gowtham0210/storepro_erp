@@ -237,6 +237,94 @@ export class SerialRepository extends Repository {
       }))
   }
 
+  /**
+   * M25-11: the sale a device was last sold on, who bought it, and whether that sale still
+   * gives a warranty (it does not once the sale is voided or the device comes back).
+   */
+  lastSale(serialUnitId: number):
+    | {
+        saleId: number
+        invoiceNumber: string
+        soldAt: number
+        customerName: string | null
+        customerPhone: string | null
+        warrantyMonths: number
+        endedBy: 'voided' | 'returned' | null
+      }
+    | undefined {
+    const row = this.db.get<{
+      sale_id: number
+      invoice_number: string
+      sold_at: number
+      customer_name: string | null
+      customer_phone: string | null
+      warranty_months: number | null
+      ended_by: string | null
+    }>(
+      `SELECT s.sale_id, s.invoice_number, s.completed_at AS sold_at,
+              c.name AS customer_name, c.phone AS customer_phone,
+              w.warranty_months,
+              (SELECT CASE later.event_type WHEN 'SALE_VOIDED' THEN 'voided' ELSE 'returned' END
+               FROM serial_events later
+               WHERE later.serial_unit_id = e.serial_unit_id
+                 AND later.serial_event_id > e.serial_event_id
+                 AND later.event_type IN ('SALE_VOIDED', 'RETURNED_RESTOCK',
+                                          'RETURNED_FAULTY', 'RETURNED_WRITTEN_OFF')
+               ORDER BY later.serial_event_id LIMIT 1) AS ended_by
+       FROM serial_events e
+       JOIN sale_items si ON si.sale_item_id = e.sale_item_id
+       JOIN sales s ON s.sale_id = si.sale_id
+       LEFT JOIN customers c ON c.customer_id = s.customer_id
+       LEFT JOIN sale_item_warranties w ON w.sale_item_id = e.sale_item_id
+       WHERE e.serial_unit_id = ? AND e.event_type = 'SOLD'
+       ORDER BY e.serial_event_id DESC LIMIT 1`,
+      [serialUnitId]
+    )
+    if (!row) return undefined
+    return {
+      saleId: row.sale_id,
+      invoiceNumber: row.invoice_number,
+      soldAt: row.sold_at,
+      customerName: row.customer_name,
+      customerPhone: row.customer_phone,
+      warrantyMonths: row.warranty_months ?? 0,
+      endedBy: row.ended_by === null ? null : (row.ended_by as 'voided' | 'returned')
+    }
+  }
+
+  /** M25-11: the devices ever sold on an invoice (any case of the number). */
+  devicesOnInvoice(invoiceNumber: string): number[] {
+    return this.db
+      .all<{ id: number }>(
+        `SELECT DISTINCT e.serial_unit_id AS id
+         FROM serial_events e
+         JOIN sale_items si ON si.sale_item_id = e.sale_item_id
+         JOIN sales s ON s.sale_id = si.sale_id
+         WHERE e.event_type = 'SOLD' AND upper(s.invoice_number) = upper(?)
+         ORDER BY id`,
+        [invoiceNumber]
+      )
+      .map((r) => r.id)
+  }
+
+  /** M25-11: the devices sold to customers whose phone number contains these digits. */
+  devicesSoldToPhone(digits: string): number[] {
+    return this.db
+      .all<{ id: number }>(
+        `SELECT DISTINCT e.serial_unit_id AS id
+         FROM serial_events e
+         JOIN sale_items si ON si.sale_item_id = e.sale_item_id
+         JOIN sales s ON s.sale_id = si.sale_id
+         JOIN customers c ON c.customer_id = s.customer_id
+         WHERE e.event_type = 'SOLD'
+           AND replace(replace(replace(replace(replace(c.phone, ' ', ''), '-', ''), '+', ''), '(', ''), ')', '')
+               LIKE '%' || ? || '%'
+         ORDER BY id`,
+        [digits]
+      )
+      .map((r) => r.id)
+  }
+
   /** M25-08: the serial numbers sold on a sale, with the warranty months of each line. */
   soldIdentifiers(saleId: number): {
     saleItemId: number

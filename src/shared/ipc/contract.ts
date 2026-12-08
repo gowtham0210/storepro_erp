@@ -1483,6 +1483,81 @@ export interface EnableSerialTrackingInput {
   confirmImeiWarnings?: boolean | undefined
 }
 
+export type SerialStatusCode = 'IN_STOCK' | 'SOLD' | 'FAULTY' | 'WRITTEN_OFF'
+
+export type SerialEventCode =
+  | 'RECEIVED'
+  | 'ADJUSTED_IN'
+  | 'SOLD'
+  | 'SALE_VOIDED'
+  | 'RETURNED_RESTOCK'
+  | 'RETURNED_FAULTY'
+  | 'RETURNED_WRITTEN_OFF'
+  | 'ADJUSTED_OUT'
+  | 'FAULTY_WRITTEN_OFF'
+  | 'SERIAL_CORRECTED'
+
+/** M25-11: one step in a device's history. */
+export interface SerialLookupEvent {
+  serialEventId: number
+  eventType: SerialEventCode
+  occurredAt: number
+  byUserName: string
+  approvedByUserName: string | null
+  /** The document that caused it, e.g. a goods receipt or an invoice. */
+  document: {
+    type: 'goods_receipt' | 'stock_adjustment' | 'sale' | 'sale_return'
+    number: string
+  } | null
+  returnCondition: 'sealed' | 'opened' | 'faulty' | null
+  newSerialPrimary: string | null
+  newSerialSecondary: string | null
+  reason: string | null
+}
+
+export interface SerialLookupSale {
+  saleId: number
+  invoiceNumber: string
+  soldAt: number
+  customerName: string | null
+  customerPhone: string | null
+}
+
+/**
+ * Where a device stands on its warranty. `ended` is a sale that was voided or a device that
+ * came back: there is no warranty to claim. `none` is a sale with 0 warranty months.
+ */
+export interface SerialLookupWarranty {
+  state: 'in_warranty' | 'expired' | 'none' | 'ended'
+  months: number
+  /** The last day covered (YYYY-MM-DD); null when there is no warranty. */
+  endsOn: string | null
+  /** Why there is no active warranty, for `ended`. */
+  note: string | null
+}
+
+export interface SerialLookupDevice {
+  serialUnitId: number
+  productName: string
+  variantName: string | null
+  sku: string
+  serialPrimary: string
+  serialSecondary: string | null
+  isPlaceholder: boolean
+  status: SerialStatusCode
+  statusAt: number
+  /** The sale the device was last sold on; null if it was never sold. */
+  sale: SerialLookupSale | null
+  warranty: SerialLookupWarranty | null
+  history: SerialLookupEvent[]
+}
+
+export interface SerialLookupResult {
+  devices: SerialLookupDevice[]
+  /** More devices matched than are shown. */
+  truncated: boolean
+}
+
 /** M25-09: fix a mistyped serial number, or give a placeholder device its real one. */
 export interface CorrectSerialInput {
   serialUnitId: number
@@ -1493,6 +1568,7 @@ export interface CorrectSerialInput {
   reason?: string | undefined
   /** The person has seen the IMEI check-digit warning and wants to keep the number. */
   confirmImeiWarnings?: boolean | undefined
+  overrideId?: string | undefined
 }
 
 export interface CorrectedSerial {
@@ -3515,6 +3591,7 @@ export interface IpcContract {
   'serials:enable-tracking': { input: EnableSerialTrackingInput; output: SerialSettings }
   'serials:find-for-sale': { input: { text: string }; output: SaleSerialMatch[] }
   'serials:correct': { input: CorrectSerialInput; output: CorrectedSerial }
+  'serials:lookup': { input: { query: string }; output: SerialLookupResult }
   'serials:import-preview': { input: SerialImportInput; output: SerialImportPreview }
   'serials:import-commit': { input: SerialImportInput; output: SerialImportResult }
 }
@@ -3743,6 +3820,7 @@ const channelRegistry: Record<IpcChannel, true> = {
   'serials:enable-tracking': true,
   'serials:find-for-sale': true,
   'serials:correct': true,
+  'serials:lookup': true,
   'serials:import-preview': true,
   'serials:import-commit': true
 }

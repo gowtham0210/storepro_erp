@@ -4,14 +4,20 @@ import type {
   HeldBillSerial,
   ReceiptSerialsInput,
   SaleSerialMatch,
+  SerialLookupDevice,
+  SerialLookupResult,
+  SerialLookupWarranty,
   SerialSettings,
   StockSerialsInput,
   SetSerialTracking as SetTrackingInput
 } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
+import { businessDateOf } from '@shared/storeTime'
 import {
   isImeiShaped,
   checkIdentifiers,
+  warrantyEndDate,
+  warrantyStatus,
   cleanIdentifier,
   isPlaceholder,
   placeholderSerial
@@ -21,7 +27,9 @@ import { assertCan, can, forbidden, type Actor } from '../auth/access'
 import { invalid } from '../catalog/catalogService'
 import type { Database } from '../db/database'
 import type { TrackedGoodsAction, TrackedGoodsGuard } from '../inventory/trackedGoodsGuard'
+import type { Clock } from '../lib/clock'
 import type { ModuleService } from '../modules/moduleService'
+import type { StoreRepository } from '../store/storeRepository'
 import type {
   SerialDevice,
   SerialHistoryEntry,
@@ -36,7 +44,13 @@ export interface SerialServiceDeps {
   serials: SerialRepository
   modules: ModuleService
   audit: AuditLog
+  /** M25-11: the store's time zone, to work out warranty end dates and today. */
+  store: StoreRepository
+  clock: Clock
 }
+
+/** The most devices one lookup shows. */
+export const LOOKUP_LIMIT = 25
 
 /** One device on a line: its identifiers as typed, or `null` for a device with no serial. */
 export interface SerialEntry {
@@ -832,6 +846,81 @@ export class SerialService implements TrackedGoodsGuard {
     assertCan(actor, 'inventory.view')
     this.deps.modules.assertEnabled('electronics')
     return this.require(serialUnitId)
+  }
+
+  /**
+   * M25-11: find devices by a serial or IMEI, an invoice number, or a customer phone number.
+   * Each device comes with its history, who bought it, and where its warranty stands.
+   */
+  lookup(actor: Actor, query: string): SerialLookupResult {
+    assertCan(actor, 'inventory.view')
+    this.deps.modules.assertEnabled('electronics')
+    const { serials, store, clock } = this.deps
+    const text = query.trim()
+    if (text === '') return { devices: [], truncated: false }
+
+    const ids: number[] = []
+    const add = (list: readonly number[]): void => {
+      for (const id of list) if (!ids.includes(id)) ids.push(id)
+    }
+    add(this.find(actor, text).map((d) => d.serialUnitId))
+    add(serials.devicesOnInvoice(text))
+    const digits = text.replace(/[\s+()-]/g, '')
+    if (/^\d{4,}$/.test(digits)) add(serials.devicesSoldToPhone(digits))
+
+    const timeZone = store.get()?.timeZone ?? 'UTC'
+    const today = businessDateOf(clock.now(), timeZone)
+    const devices = ids.slice(0, LOOKUP_LIMIT).map((id): SerialLookupDevice => {
+      const device = this.require(id)
+      const sale = serials.lastSale(id)
+      let warranty: SerialLookupWarranty | null = null
+      if (sale) {
+        const endsOn = warrantyEndDate(sale.soldAt, sale.warrantyMonths, timeZone)
+        if (sale.endedBy) {
+          warranty = {
+            state: 'ended',
+            months: sale.warrantyMonths,
+            endsOn,
+            note:
+              sale.endedBy === 'voided'
+                ? `Invoice ${sale.invoiceNumber} was voided`
+                : `The device was returned from invoice ${sale.invoiceNumber}`
+          }
+        } else if (endsOn === null) {
+          warranty = { state: 'none', months: 0, endsOn: null, note: null }
+        } else {
+          warranty = {
+            state: warrantyStatus(endsOn, today),
+            months: sale.warrantyMonths,
+            endsOn,
+            note: null
+          }
+        }
+      }
+      return {
+        serialUnitId: device.serialUnitId,
+        productName: device.productName,
+        variantName: device.variantName,
+        sku: device.sku,
+        serialPrimary: device.serialPrimary,
+        serialSecondary: device.serialSecondary,
+        isPlaceholder: device.isPlaceholder,
+        status: device.status,
+        statusAt: device.statusAt,
+        sale: sale
+          ? {
+              saleId: sale.saleId,
+              invoiceNumber: sale.invoiceNumber,
+              soldAt: sale.soldAt,
+              customerName: sale.customerName,
+              customerPhone: sale.customerPhone
+            }
+          : null,
+        warranty,
+        history: serials.history(id)
+      }
+    })
+    return { devices, truncated: ids.length > LOOKUP_LIMIT }
   }
 
   /** A device's history, oldest first. */

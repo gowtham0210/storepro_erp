@@ -180,7 +180,9 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
     db,
     serials: serialRepository,
     modules: moduleService,
-    audit
+    audit,
+    store: stores,
+    clock
   })
   const inventoryService = new InventoryService({
     db,

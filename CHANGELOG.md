@@ -73,6 +73,15 @@ warranty and device-return screens come in the next phases.
   Products with no serial numbers, and stores with Electronics off, are not affected. New tests cover
   receive, sell, void, adjust, count, enable tracking and CSV import, double sales, failed saves,
   permissions and the module off.
+- Warranty lookup (`M25-11`): the **Stock → Serial numbers** screen finds a device by its serial or
+  IMEI number, an invoice number, or the customer's phone number (4 digits or more). For each device
+  it shows the product, where it is (in stock, sold, faulty, written off), the invoice, date and
+  buyer, and **In warranty** or **Expired** with the last covered day (that day still counts). A
+  voided sale or a returned device says why it has no active warranty. Its full history can be
+  opened, and the serial number can be corrected, or filled in for a device with a temporary number
+  (a cashier asks a manager). Shows up to 25 devices at a time. The end date is always worked out
+  from the sale date and the months saved on the sale line (`M25-12`), so a later change to the
+  product's warranty never changes a device already sold.
 - The Electronics module is now available (`R12-06`): an administrator can switch it on in
   **Settings → Modules**. Switching it off hides it and never deletes data.
 

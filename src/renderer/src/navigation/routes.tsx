@@ -29,6 +29,7 @@ const ExpensesPage = lazy(() => import('../pages/ExpensesPage'))
 const CustomersPage = lazy(() => import('../pages/CustomersPage'))
 const ReportsPage = lazy(() => import('../pages/ReportsPage'))
 const PriceListsPage = lazy(() => import('../pages/PriceListsPage'))
+const SerialsPage = lazy(() => import('../pages/SerialsPage'))
 
 /** Screens that exist; every other navigation item shows its placeholder. */
 const SCREENS: Partial<Record<string, ReactNode>> = {
@@ -42,6 +43,7 @@ const SCREENS: Partial<Record<string, ReactNode>> = {
   customers: <CustomersPage />,
   reports: <ReportsPage />,
   suppliers: <SuppliersPage />,
+  serials: <SerialsPage />,
   users: <UsersPage />,
   audit: <AuditLogPage />,
   settings: <SettingsPage />

@@ -2,6 +2,7 @@ import {
   correctSerialSchema,
   enableSerialTrackingSchema,
   findForSaleSchema,
+  serialLookupSchema,
   serialImportSchema,
   serialSettingsQuerySchema,
   setSerialTrackingSchema,
@@ -18,6 +19,7 @@ type Channel =
   | 'serials:enable-tracking'
   | 'serials:find-for-sale'
   | 'serials:correct'
+  | 'serials:lookup'
   | 'serials:import-preview'
   | 'serials:import-commit'
 
@@ -58,6 +60,12 @@ export function createElectronicsHandlers(
       module: 'electronics',
       input: findForSaleSchema,
       handle: ({ text }, { actor }) => serials.findForSale(actor, text)
+    },
+    'serials:lookup': {
+      access: 'inventory.view',
+      module: 'electronics',
+      input: serialLookupSchema,
+      handle: ({ query }, { actor }) => serials.lookup(actor, query)
     },
     // A cashier can ask a manager to approve it; the approver is saved on the history entry.
     'serials:correct': {

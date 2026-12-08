@@ -179,3 +179,11 @@ export function withSaleSerials(
     })
   }
 }
+
+/** Whether a warranty still covers the device on `today` (a business date). The end day counts. */
+export function warrantyStatus(
+  endsOn: BusinessDate,
+  today: BusinessDate
+): 'in_warranty' | 'expired' {
+  return today <= endsOn ? 'in_warranty' : 'expired'
+}
