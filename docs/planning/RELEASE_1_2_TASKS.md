@@ -123,7 +123,7 @@ The core of the release. Built in this order because each step needs the one bef
 | M30-18 | Failure-scenario tests: crash mid receipt with serials, mid sale with serials, mid return; nothing half-saved. **Done 2026-12-08:** `serialFailures.test.ts` | M30-13, M25-07 | M |
 | M30-19 | Performance: 50,000 serials; serial lookup, billing by serial and the stock report stay within the PRD §11 targets. **Done 2026-12-08:** `serialPerformance.perf.test.ts` | M30-14, M25-11 | M |
 | M30-20 | Acceptance test plan for Release 1.2 (extends PRD §12 and `ACCEPTANCE_1_1.md`). **Done 2026-12-08:** [`ACCEPTANCE_1_2.md`](ACCEPTANCE_1_2.md) | All | M |
-| DOC-05 | User guide: receiving devices, selling by serial, warranty lookup, device returns | All | M |
+| DOC-05 | User guide: receiving devices, selling by serial, warranty lookup, device returns. **Done 2026-12-08:** [`user-guide-release-1-2.md`](../user-guide-release-1-2.md) | All | M |
 | DOC-06 | Release notes: what changed, how to switch the module on, how to enter serials for stock already on the shelf, how to roll back | M30-16 | S |
 | DEMO-01 | A demo data script for an electronics shop (phones, a TV, accessories, sales, a return), like `release11Store.seed.ts` | M25-17 | S |
 | PILOT-03 | Pilot in one electronics or mobile shop; consented feedback and stock-accuracy checks (count the shelf against **Devices in stock** each week) | All | L |

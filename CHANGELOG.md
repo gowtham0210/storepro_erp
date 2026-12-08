@@ -99,6 +99,12 @@ warranty and device-return screens come in the next phases.
   cannot be changed, and the restored store carries on selling and taking devices back. A second
   test restores a Release 1.1 backup into 1.2: every figure is kept, no device rows appear and
   Electronics stays off. The test store helper is now shared in `src/main/backup/test/`.
+- User guide for electronics shops (`DOC-05`, `docs/user-guide-release-1-2.md`): switching Electronics
+  on, setting a product to track serial numbers, going live with stock already on the shelf (enter or
+  import the serial numbers), receiving devices, selling by serial number, the warranty lookup,
+  correcting a serial number, taking a device back and exchanging it, the three device reports, and
+  checking the shelf against StorePro each week. Every button and message in it was checked against
+  the screens.
 - Release 1.2 acceptance test plan (`M30-20`, `docs/planning/ACCEPTANCE_1_2.md`): 17 areas (serial
   tracking, serial and IMEI rules, receiving, selling, printing, warranty lookup, device returns and
   exchanges, reports, stock equals devices, backup and upgrade, failures, keyboard and speed,
