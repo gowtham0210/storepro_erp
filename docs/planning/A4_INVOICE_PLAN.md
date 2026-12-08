@@ -97,7 +97,7 @@ A new pure module `src/shared/invoiceA4.ts` for the sale invoice, and a small sh
 
 - The completed-sale dialog and the sale detail on **Sell → Sales** get **Print A4 invoice**. The return screen, the customer statement window and the supplier statement window and **Pay** dialog print on A4 when the A4 printer is on.
 - In **only printer** mode the buttons say **Print** and the thermal receipt button is not shown.
-- The preview is a page-shaped frame (`iframe` with `srcDoc`), so the cashier sees the page before it prints.
+- The preview is a small white page drawn by the screen itself from the invoice document (`InvoicePagePreview`), so the cashier sees the page before it prints. It is not a frame: the app's security rules allow no frames and no inline styles.
 - All of it works from the keyboard, like the rest of billing.
 
 ## 5. Tasks
@@ -111,7 +111,7 @@ A new pure module `src/shared/invoiceA4.ts` for the sale invoice, and a small sh
 | A4-03 | **Done 2026-12-08.** **Amount in words** helper (lakh and crore, paise, other currencies) with tests                                                                                                                            | none         | S    |
 | A4-04 | **Done 2026-12-08.** **A4 page shell and sale invoice builder** (`a4Page.ts`, `invoiceA4.ts`): all sections in 4.2, repeating headings, page numbers, tax summary by HSN, DUPLICATE and VOIDED banners, tests with 1, 12 and 120 lines | A4-03        | L    |
 | A4-05 | **Done 2026-12-08.** **Printing service and adapter:** `invoices:preview` and `invoices:print`, customer lookup, the format choice (`resolveBillFormat()` and `printA4Html()`; each later A4 document switches on it when it is built, because `printDocument` returns a receipt result) (the page size for the adapter and the printer-name check are already done in A4-02), permissions, reprint rule, audit, tests with the fake adapter | A4-02, A4-04 | M    |
-| A4-06 | **Sale screens:** **Print A4 invoice** on the completed-sale dialog and on **Sell → Sales**, page preview, retry on failure, auto-print choice, **only printer** behaviour, keyboard tests                    | A4-05        | M    |
+| A4-06 | **Done 2026-12-08.** **Sale screens:** **Print A4 invoice** on the completed-sale dialog and on **Sell → Sales**, page preview, retry on failure, auto-print choice, **only printer** behaviour, keyboard tests                    | A4-05        | M    |
 | A4-07 | **Devices on the invoice:** serial or IMEI, second IMEI and warranty end date under each device line. Test with a bill of 12 phones that spans two pages, and with an exchange                              | A4-04        | S    |
 | A4-08 | **Return credit note on A4** (with serial numbers of the returned devices), and the print button on the return screens                                                                                      | A4-05        | M    |
 | A4-09 | **Customer statement on A4**, with **Devices bought**                                                                                                                                                       | A4-05        | M    |
@@ -141,7 +141,7 @@ A new pure module `src/shared/invoiceA4.ts` for the sale invoice, and a small sh
 - **Tax wording.** An invoice is a legal paper. The layout and wording need a GST practitioner's review (A4-01) before a shop relies on it. StorePro shows what the tax engine worked out. It must never invent a tax part of its own.
 - **Reprints and edited customers.** Until A4-15, a reprint shows the customer's current address and GSTIN, not the ones at the time of sale. The user guide says so.
 - **Page breaks differ between printers.** Silent printing from a hidden window can ignore a driver's own margins. A4-13 on real paper is the only way to be sure. Do not call the feature finished before it.
-- **Preview in a frame.** Check that the app's content security rules allow an `iframe` with `srcDoc`. If not, show the preview as an image or in a plain new window.
+- **Preview in a frame.** Checked in A4-06: the app's content security rules (`frame-src 'none'`, no inline styles) do not allow an `iframe` with `srcDoc`. The preview is drawn on the screen from the same invoice document instead. The layout rules (page breaks, margins) are only in the printed HTML, so the preview shows the text, not the exact page breaks.
 - **No change for others.** A4 is off by default, follows the Electronics module, adds no database migration in Phase A and does not touch `printerconfig`. A test in A4-11 proves a store that never uses it sees nothing different.
 
 ## 7. Not in this plan

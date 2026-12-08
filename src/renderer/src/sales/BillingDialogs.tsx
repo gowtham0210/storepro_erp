@@ -44,6 +44,7 @@ import {
 import { refreshInventory } from '../inventory/InventoryDialogs'
 import { invoke } from '../ipc/client'
 import { describeError } from '../lib/describeError'
+import { InvoicePagePreview, useInvoicePrinting } from '../printing/invoiceA4'
 import { useStoreTimeZone } from '../store/storeContext'
 import { toCheckoutInput, toHoldBillInput, type CartLine, type CartState } from './cart'
 
@@ -1057,6 +1058,13 @@ export function CompletedSaleDialog({
   const [printError, setPrintError] = useState<string | null>(null)
   const [printedOnce, setPrintedOnce] = useState(false)
   const autoPrintTriggeredRef = useRef(false)
+  // A4-06: the A4 invoice, for electronics stores that switched the invoice printer on.
+  const a4 = useInvoicePrinting()
+  const [invoicePrinting, setInvoicePrinting] = useState(false)
+  const [invoiceError, setInvoiceError] = useState<string | null>(null)
+  const [invoicePrintedOnce, setInvoicePrintedOnce] = useState(false)
+  const [invoicePreviewOpen, setInvoicePreviewOpen] = useState(false)
+  const invoiceAutoPrintRef = useRef(false)
 
   const printerConfig = useQuery({
     queryKey: ['printers:get-config'],
@@ -1066,6 +1074,12 @@ export function CompletedSaleDialog({
   const preview = useQuery({
     queryKey: ['receipts:preview', sale.saleId, false],
     queryFn: () => invoke('receipts:preview', { saleId: sale.saleId, isReprint: false })
+  })
+
+  const invoicePreview = useQuery({
+    queryKey: ['invoices:preview', sale.saleId, false],
+    queryFn: () => invoke('invoices:preview', { saleId: sale.saleId, isReprint: false }),
+    enabled: a4.enabled && invoicePreviewOpen
   })
 
   const handlePrint = useCallback(async (): Promise<void> => {
@@ -1082,12 +1096,40 @@ export function CompletedSaleDialog({
     }
   }, [sale.saleId, sale.invoiceNumber, toast])
 
+  const handlePrintInvoice = useCallback(async (): Promise<void> => {
+    setInvoiceError(null)
+    setInvoicePrinting(true)
+    try {
+      await invoke('invoices:print', { saleId: sale.saleId, isReprint: false })
+      setInvoicePrintedOnce(true)
+      toast.success(`Printed invoice ${sale.invoiceNumber} on A4.`)
+    } catch (failure) {
+      setInvoiceError(describeError(failure).message)
+    } finally {
+      setInvoicePrinting(false)
+    }
+  }, [sale.saleId, sale.invoiceNumber, toast])
+
+  // The receipt waits until we know whether A4 is the shop's only printer: then there is no receipt.
+  const receiptsOff = a4.enabled && a4.onlyPrinter
   useEffect(() => {
-    if (printerConfig.data?.autoPrintReceipt && !autoPrintTriggeredRef.current) {
+    if (
+      printerConfig.data?.autoPrintReceipt &&
+      a4.settled &&
+      !receiptsOff &&
+      !autoPrintTriggeredRef.current
+    ) {
       autoPrintTriggeredRef.current = true
       void handlePrint()
     }
-  }, [printerConfig.data?.autoPrintReceipt, handlePrint])
+  }, [printerConfig.data?.autoPrintReceipt, a4.settled, receiptsOff, handlePrint])
+
+  useEffect(() => {
+    if (a4.enabled && a4.autoPrint && !invoiceAutoPrintRef.current) {
+      invoiceAutoPrintRef.current = true
+      void handlePrintInvoice()
+    }
+  }, [a4.enabled, a4.autoPrint, handlePrintInvoice])
 
   return (
     <Dialog
@@ -1109,7 +1151,23 @@ export function CompletedSaleDialog({
           </Alert>
         )}
 
-        {printError && (
+        {invoiceError && (
+          <Alert tone="warning" title="Sale is saved, but the invoice did not print">
+            <div className="space-y-2">
+              <p>{invoiceError}</p>
+              <Button
+                size="sm"
+                icon={<RotateCcw />}
+                loading={invoicePrinting}
+                onClick={() => void handlePrintInvoice()}
+              >
+                Try again
+              </Button>
+            </div>
+          </Alert>
+        )}
+
+        {printError && !receiptsOff && (
           <Alert tone="warning" title="Sale is saved, but receipt printing failed">
             <div className="space-y-2">
               <p>{printError}</p>
@@ -1148,7 +1206,27 @@ export function CompletedSaleDialog({
           ))}
         </div>
 
-        {preview.data && (
+        {a4.enabled && (
+          <details
+            className="rounded-md border border-border bg-surface-subtle p-3 text-xs"
+            onToggle={(event) => {
+              if ((event.currentTarget as HTMLDetailsElement).open) setInvoicePreviewOpen(true)
+            }}
+          >
+            <summary className="cursor-pointer font-medium text-fg">A4 invoice preview</summary>
+            <div className="mt-2">
+              {invoicePreview.data ? (
+                <InvoicePagePreview invoice={invoicePreview.data.document} />
+              ) : invoicePreview.isError ? (
+                <Alert tone="danger">{describeError(invoicePreview.error).message}</Alert>
+              ) : (
+                <Spinner label="Loading invoice preview" />
+              )}
+            </div>
+          </details>
+        )}
+
+        {preview.data && !receiptsOff && (
           <details className="rounded-md border border-border bg-surface-subtle p-3 text-xs">
             <summary className="cursor-pointer font-medium text-fg">
               Receipt preview ({preview.data.paperWidthMm} mm)
@@ -1163,9 +1241,28 @@ export function CompletedSaleDialog({
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-          <Button icon={<Printer />} loading={printing} onClick={() => void handlePrint()}>
-            {printedOnce ? 'Print again' : 'Print receipt'}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {!receiptsOff && (
+              <Button icon={<Printer />} loading={printing} onClick={() => void handlePrint()}>
+                {printedOnce ? 'Print again' : 'Print receipt'}
+              </Button>
+            )}
+            {a4.enabled && (
+              <Button
+                icon={<Printer />}
+                loading={invoicePrinting}
+                onClick={() => void handlePrintInvoice()}
+              >
+                {a4.onlyPrinter
+                  ? invoicePrintedOnce
+                    ? 'Print again'
+                    : 'Print'
+                  : invoicePrintedOnce
+                    ? 'Print A4 invoice again'
+                    : 'Print A4 invoice'}
+              </Button>
+            )}
+          </div>
           <Button variant="primary" icon={<CheckCircle2 />} onClick={onDone} autoFocus>
             Start next bill
           </Button>

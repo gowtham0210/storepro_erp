@@ -37,6 +37,7 @@ import {
 } from '../components/ui'
 import { invoke } from '../ipc/client'
 import { describeError } from '../lib/describeError'
+import { InvoicePagePreview, useInvoicePrinting } from '../printing/invoiceA4'
 import { refreshSalesAndInventory } from '../sales/BillingDialogs'
 import { SaleLineSerials } from '../electronics/SaleLineSerials'
 import { useStoreTimeZone } from '../store/storeContext'
@@ -401,6 +402,10 @@ function SaleDetailDialog({
   const [reprinting, setReprinting] = useState(false)
   const [reprintError, setReprintError] = useState<string | null>(null)
   const [showReprintPreview, setShowReprintPreview] = useState(false)
+  // A4-06: reprint on the A4 invoice printer, for electronics stores that switched it on.
+  const a4 = useInvoicePrinting()
+  const [reprintingInvoice, setReprintingInvoice] = useState(false)
+  const [showInvoicePreview, setShowInvoicePreview] = useState(false)
 
   const detail = useQuery({
     queryKey: ['sales:get', saleId],
@@ -413,7 +418,35 @@ function SaleDetailDialog({
     enabled: showReprintPreview
   })
 
+  const invoicePreview = useQuery({
+    queryKey: ['invoices:preview', saleId, true],
+    queryFn: () => invoke('invoices:preview', { saleId, isReprint: true }),
+    enabled: a4.enabled && showInvoicePreview
+  })
+
   const sale = detail.data
+
+  const handleReprintInvoice = async (): Promise<void> => {
+    if (!sale) return
+    setReprintError(null)
+    setReprintingInvoice(true)
+    try {
+      const result = await withApproval((overrideId) =>
+        invoke('invoices:print', {
+          saleId: sale.saleId,
+          isReprint: true,
+          ...(overrideId === undefined ? {} : { overrideId })
+        })
+      )
+      if (!result) return
+      setShowInvoicePreview(true)
+      toast.success(`Reprinted invoice ${sale.invoiceNumber} on A4 (Duplicate).`)
+    } catch (failure) {
+      setReprintError(describeError(failure).message)
+    } finally {
+      setReprintingInvoice(false)
+    }
+  }
 
   const handleReprint = async (): Promise<void> => {
     if (!sale) return
@@ -600,7 +633,26 @@ function SaleDetailDialog({
 
           {reprintError && <Alert tone="danger">{reprintError}</Alert>}
 
-          {showReprintPreview && reprintPreview.data && (
+          {a4.enabled && showInvoicePreview && (
+            <div className="rounded-md border border-border bg-surface-subtle p-3 space-y-2">
+              <div className="flex items-center justify-between text-xs font-semibold text-fg">
+                <span>Duplicate / Reprint A4 invoice</span>
+                <Badge tone="warning">DUPLICATE / REPRINT</Badge>
+              </div>
+              {invoicePreview.data ? (
+                <InvoicePagePreview
+                  invoice={invoicePreview.data.document}
+                  label="Duplicate A4 invoice preview"
+                />
+              ) : invoicePreview.isError ? (
+                <Alert tone="danger">{describeError(invoicePreview.error).message}</Alert>
+              ) : (
+                <Spinner label="Loading invoice preview" />
+              )}
+            </div>
+          )}
+
+          {showReprintPreview && reprintPreview.data && !(a4.enabled && a4.onlyPrinter) && (
             <div className="rounded-md border border-border bg-surface-subtle p-3 space-y-2">
               <div className="flex items-center justify-between text-xs font-semibold text-fg">
                 <span>Duplicate / Reprint receipt ({reprintPreview.data.paperWidthMm} mm)</span>
@@ -617,9 +669,24 @@ function SaleDetailDialog({
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
             <div className="flex flex-wrap gap-2">
-              <Button icon={<Printer />} loading={reprinting} onClick={() => void handleReprint()}>
-                Reprint receipt
-              </Button>
+              {!(a4.enabled && a4.onlyPrinter) && (
+                <Button
+                  icon={<Printer />}
+                  loading={reprinting}
+                  onClick={() => void handleReprint()}
+                >
+                  Reprint receipt
+                </Button>
+              )}
+              {a4.enabled && (
+                <Button
+                  icon={<Printer />}
+                  loading={reprintingInvoice}
+                  onClick={() => void handleReprintInvoice()}
+                >
+                  {a4.onlyPrinter ? 'Reprint' : 'Reprint A4 invoice'}
+                </Button>
+              )}
               {!sale.voidInfo && (
                 <Button icon={<Undo2 />} onClick={() => onReturn(sale.invoiceNumber)}>
                   Return items

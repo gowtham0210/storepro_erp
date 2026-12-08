@@ -368,6 +368,40 @@ class FakeBackend {
           invoiceNumber: 'INV000001',
           isReprint: false,
           isVoided: false,
+          document: {
+            title: 'INVOICE',
+            isReprint: false,
+            isVoided: false,
+            store: {
+              name: 'Test Store',
+              addressLines: [],
+              contactLine: '',
+              taxIdLabel: 'GSTIN',
+              taxId: null,
+              headerNote: null
+            },
+            invoiceNumber: 'INV000001',
+            dateText: '7 Dec 2026',
+            cashierName: 'Cashier',
+            placeOfSupply: null,
+            billTo: {
+              name: 'Walk-in customer',
+              isWalkIn: true,
+              addressLines: [],
+              phone: null,
+              taxId: null
+            },
+            showTax: false,
+            lines: [],
+            taxSummary: null,
+            pricesIncludeTax: true,
+            totals: [],
+            amountInWords: '',
+            payments: [],
+            refunds: [],
+            notes: [],
+            signatory: 'Test Store'
+          },
           html: '<!DOCTYPE html><html><body>A4 invoice</body></html>'
         }
       case 'printers:test-print':

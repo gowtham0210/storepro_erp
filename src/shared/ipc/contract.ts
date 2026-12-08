@@ -13,6 +13,7 @@
  */
 
 import type { Ageing } from '../ageing'
+import type { InvoiceA4Document } from '../invoiceA4'
 import type { ModuleCode } from '../modules'
 import type { AppliedOffer, OfferKind } from '../offers'
 import type { PaymentKind } from '../payments'
@@ -974,7 +975,9 @@ export interface InvoicePreview {
   invoiceNumber: string
   isReprint: boolean
   isVoided: boolean
-  /** One A4 page of HTML, ready to show in a frame or send to the printer. */
+  /** The invoice as ready-to-show text, for the on-screen preview (the app cannot show HTML frames). */
+  document: InvoiceA4Document
+  /** The same invoice as one A4 page of HTML, as the printer receives it. */
   html: string
 }
 

@@ -291,6 +291,7 @@ export class PrintingService {
       invoiceNumber: sale.invoiceNumber,
       isReprint: doc.isReprint,
       isVoided: doc.isVoided,
+      document: doc,
       html
     }
   }

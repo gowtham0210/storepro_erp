@@ -41,6 +41,17 @@ Release 1.2.1 adds A4 bills for electronics stores. The plan is in
   whether bills print as receipts or on A4 (A4 only when "this is my only printer" is on), and
   `printA4Html()` prints any A4 page, ready for the return credit note and the statements.
   Nothing on screen uses it yet: the buttons come in A4-06.
+- The A4 invoice on the sale screens (`A4-06`): while Electronics is on and A4 invoices are on, the
+  completed-sale dialog has **Print A4 invoice** beside **Print receipt**, and the sale detail on
+  **Sell → Sales** has **Reprint A4 invoice** beside **Reprint receipt**. A reprint asks a cashier
+  for a manager's approval, as before, and shows the DUPLICATE / REPRINT page. **A4 invoice
+  preview** shows the page before it prints. If the invoice does not print, the dialog says the
+  sale is saved and offers **Try again**. With **Print after checkout** set to the invoice, it
+  prints by itself. With **This is my only printer** on, there is one button (**Print**, **Print
+  again**, **Reprint**), the receipt button and receipt preview are gone, and the receipt never
+  prints by itself. A store without Electronics sees no change and never asks for the setting.
+  The preview is drawn on the screen from the invoice document, not in a frame, because the
+  app's security rules allow no frames.
 
 ## 1.2.0 (in progress)
 

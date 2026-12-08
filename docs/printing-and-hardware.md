@@ -76,7 +76,7 @@ The store's customer receipt header and footer are left off both. There is no A4
 
 ### 3.2a Invoice printer for A4 paper (`A4-02`)
 
-Electronics stores can add a second, separate printer for A4 paper. The plan is in [`docs/planning/A4_INVOICE_PLAN.md`](planning/A4_INVOICE_PLAN.md). Only the setting and a test page exist so far; no bill prints on A4 yet.
+Electronics stores can add a second, separate printer for A4 paper. The plan is in [`docs/planning/A4_INVOICE_PLAN.md`](planning/A4_INVOICE_PLAN.md). The setting, the test page, the sale invoice and the sale screens exist so far; the other documents come later.
 
 - **Where:** **Manage → Settings → Invoice printer (A4)**, shown only while the Electronics module is on. Administrators change it (`settings.edit`); anyone signed in can read it.
 - **Saved as:** a device setting in `app_settings` under the key `invoiceprinterconfig`. The receipt printer setting (`printerconfig`) is not touched, and there is no database migration.
@@ -92,6 +92,7 @@ Electronics stores can add a second, separate printer for A4 paper. The plan is 
 - **What it reads:** the sale and its devices, the store profile, the buyer's name, address, phone and GSTIN from the customer record **at the time of printing** (a reprint shows the customer's current details), and the return window from the return policy.
 - **When it refuses:** A4 invoices are switched off ("Switch on A4 invoices in Settings first"), or no printer is chosen ("Choose the invoice printer first"). A printer that fails changes nothing: the sale is already saved, and a failed reprint is not audited.
 - **Which format bills use (`PrintingService.resolveBillFormat()`):** `a4` only while Electronics is on, A4 invoices are on and **This is my only printer** is on; otherwise `receipt`. `printA4Html()` prints any A4 page on the invoice printer, for the return credit note and the statements (`A4-08` to `A4-10`).
+- **Screens (`A4-06`):** `useInvoicePrinting()` (`src/renderer/src/printing/invoiceA4.tsx`) reads the setting only while Electronics is on. The completed-sale dialog shows **Print A4 invoice** (and a retry on failure, and an auto-print when `autoPrintAfterCheckout` is `invoice`); the sale detail on **Sell → Sales** shows **Reprint A4 invoice** with the manager-approval step. In **only printer** mode the receipt button, receipt preview and receipt auto-print are removed and the one button says **Print** or **Reprint**. The preview (`InvoicePagePreview`) is drawn from `InvoicePreview.document`, because the app's security rules allow no frames.
 - **Audit:** a change is recorded as `printer.updated`, like the receipt printer.
 - **Page size:** `PrinterAdapter.printHtml` takes an optional `pageSize: 'A4'`, passed to Electron's `webContents.print`. The page rules are in `src/shared/a4Page.ts`.
 
