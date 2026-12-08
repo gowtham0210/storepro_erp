@@ -18,6 +18,8 @@ type Channel =
   | 'printers:get-invoice-config'
   | 'printers:set-invoice-config'
   | 'printers:test-invoice-print'
+  | 'invoices:preview'
+  | 'invoices:print'
   | 'receipts:preview'
   | 'receipts:print'
   | 'labels:preview'
@@ -66,6 +68,19 @@ export function createPrintingHandlers(
       module: 'electronics',
       input: z.void(),
       handle: (_, { actor }) => printing.testInvoicePrint(actor)
+    },
+    'invoices:preview': {
+      access: 'sale.view',
+      module: 'electronics',
+      input: previewReceiptSchema,
+      handle: (input, { actor }) => printing.previewInvoiceA4(actor, input)
+    },
+    'invoices:print': {
+      access: 'sale.view',
+      module: 'electronics',
+      overridable: true,
+      input: printReceiptSchema,
+      handle: (input, { actor }) => printing.printInvoiceA4(actor, input)
     },
     'receipts:preview': {
       access: 'sale.view',

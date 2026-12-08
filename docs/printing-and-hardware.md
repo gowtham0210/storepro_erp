@@ -87,7 +87,11 @@ Electronics stores can add a second, separate printer for A4 paper. The plan is 
   - `onlyPrinter`: this is the shop's only printer. It needs `enabled`. Every bill and slip then prints on A4, the thermal receipt buttons are hidden, and the cash drawer does not open.
   - `autoPrintAfterCheckout`: `none` or `invoice`. It is always `invoice` while `onlyPrinter` is on.
 - **Test page:** **Test invoice print** (`printers:test-invoice-print`) prints an A4 page with a frame at the margins and a 10 cm ruler, on the saved printer. It refuses with "Choose the invoice printer first" when none is saved, and it works before A4 invoices are switched on.
-- **Channels:** `printers:get-invoice-config`, `printers:set-invoice-config`, `printers:test-invoice-print`. All three need the Electronics module.
+- **Channels:** `printers:get-invoice-config`, `printers:set-invoice-config`, `printers:test-invoice-print`, `invoices:preview` and `invoices:print`. All need the Electronics module.
+- **The invoice (`A4-04`, `A4-05`):** `invoices:preview` returns the A4 page as HTML (`src/shared/invoiceA4.ts`). `invoices:print` sends it to the invoice printer with `pageSize: 'A4'`. Both take the same input as a receipt, and need `sale.view` or `sale.create`. A reprint (`isReprint`) needs `sale.reprint` (a cashier asks a manager, as for a receipt), prints **DUPLICATE / REPRINT** and is audited as `sale.reprinted` with `format: 'a4'`.
+- **What it reads:** the sale and its devices, the store profile, the buyer's name, address, phone and GSTIN from the customer record **at the time of printing** (a reprint shows the customer's current details), and the return window from the return policy.
+- **When it refuses:** A4 invoices are switched off ("Switch on A4 invoices in Settings first"), or no printer is chosen ("Choose the invoice printer first"). A printer that fails changes nothing: the sale is already saved, and a failed reprint is not audited.
+- **Which format bills use (`PrintingService.resolveBillFormat()`):** `a4` only while Electronics is on, A4 invoices are on and **This is my only printer** is on; otherwise `receipt`. `printA4Html()` prints any A4 page on the invoice printer, for the return credit note and the statements (`A4-08` to `A4-10`).
 - **Audit:** a change is recorded as `printer.updated`, like the receipt printer.
 - **Page size:** `PrinterAdapter.printHtml` takes an optional `pageSize: 'A4'`, passed to Electron's `webContents.print`. The page rules are in `src/shared/a4Page.ts`.
 

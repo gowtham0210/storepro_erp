@@ -237,7 +237,7 @@ export function describeAuditEntry(entry: AuditLogEntry): string {
       return `${text(d['invoiceNumber'] ?? subject)}${total} — ${text(d['reason'])}${offAccount}`
     }
     case 'sale.reprinted':
-      return text(d['invoiceNumber'] ?? subject)
+      return `${text(d['invoiceNumber'] ?? subject)}${d['format'] === 'a4' ? ' (A4 invoice)' : ''}`
     case 'product.created': {
       const items = Array.isArray(d['items']) ? (d['items'] as unknown[]).map(text) : []
       return [text(d['name']), items.join(', ')].filter(Boolean).join(': ')

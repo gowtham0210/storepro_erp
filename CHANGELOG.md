@@ -30,6 +30,17 @@ Release 1.2.1 adds A4 bills for electronics stores. The plan is in
   and a voided sale shows VOIDED, as a banner and a faint mark across the page. The device wording
   is shared with the receipt. Nothing prints it yet: the printing and the buttons come in A4-05 and
   A4-06.
+- Printing the A4 invoice (`A4-05`): two new channels, `invoices:preview` (the page, for a preview
+  frame) and `invoices:print` (sends it to the invoice printer as A4), both for electronics
+  stores. They need the same permission as a receipt, and a reprint needs `sale.reprint` and
+  prints DUPLICATE / REPRINT. A reprint is recorded as `sale.reprinted` with the format `a4`, and
+  the audit viewer shows "(A4 invoice)". The buyer's address and GSTIN are read from the
+  customer record when the invoice prints, and the return window comes from the return policy.
+  A print refuses with a plain message when A4 invoices are off or no printer is chosen, and a
+  printer that fails never changes the saved sale. `PrintingService.resolveBillFormat()` says
+  whether bills print as receipts or on A4 (A4 only when "this is my only printer" is on), and
+  `printA4Html()` prints any A4 page, ready for the return credit note and the statements.
+  Nothing on screen uses it yet: the buttons come in A4-06.
 
 ## 1.2.0 (in progress)
 

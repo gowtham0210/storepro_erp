@@ -360,7 +360,16 @@ class FakeBackend {
           autoPrintAfterCheckout: 'none'
         }
       case 'printers:test-invoice-print':
+      case 'invoices:print':
         return { printed: true, printerName: 'A4-Laser', paperSize: 'A4' }
+      case 'invoices:preview':
+        return {
+          saleId: 1,
+          invoiceNumber: 'INV000001',
+          isReprint: false,
+          isVoided: false,
+          html: '<!DOCTYPE html><html><body>A4 invoice</body></html>'
+        }
       case 'printers:test-print':
       case 'receipts:print':
       case 'labels:print':

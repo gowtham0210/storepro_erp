@@ -1,0 +1,400 @@
+import type { InvoicePrinterConfig, PrinterDeviceInfo } from '@shared/ipc/contract'
+import { AppError } from '@shared/ipc/errors'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { useMigratedDb } from '../db/test/testDb'
+import { createRealIpc } from '../ipc/test/realHandlers'
+import { ReturnPolicyRepository } from '../returns/returnPolicyRepository'
+import { rejection, setUpStore, taxClassId, variant } from '../test/store'
+import { PrintingService, type PrinterAdapter } from './printingService'
+
+const OFF: InvoicePrinterConfig = {
+  enabled: false,
+  printerName: null,
+  paperSize: 'A4',
+  onlyPrinter: false,
+  autoPrintAfterCheckout: 'none'
+}
+const LASER: InvoicePrinterConfig = { ...OFF, enabled: true, printerName: 'HP LaserJet' }
+
+const DEVICES: PrinterDeviceInfo[] = [
+  { name: 'HP LaserJet', displayName: 'HP LaserJet', isDefault: false },
+  { name: 'EPSON-TM-T82', displayName: 'Epson TM-T82', isDefault: true }
+]
+
+interface Sent {
+  html: string
+  printerName: string | null
+  pageSize: 'A4' | undefined
+}
+
+/** A printer adapter that remembers what it was sent, and can be told to fail. */
+function recordingAdapter(): PrinterAdapter & { sent: Sent[]; offline: boolean } {
+  const adapter = {
+    sent: [] as Sent[],
+    offline: false,
+    async listPrinters() {
+      return DEVICES
+    },
+    async printHtml(
+      html: string,
+      options: { printerName: string | null; pageSize?: 'A4' }
+    ): Promise<void> {
+      if (adapter.offline) throw new AppError('INTERNAL', 'Printer failed: paper jam')
+      adapter.sent.push({ html, printerName: options.printerName, pageSize: options.pageSize })
+    },
+    async printEscPos(): Promise<void> {
+      throw new Error('ESC/POS is never used for A4')
+    }
+  }
+  return adapter
+}
+
+/** The A4 invoice of an electronics store: a bought phone, a named customer, a printer on hand. */
+describe('Printing the A4 invoice (A4-05)', () => {
+  const getDb = useMigratedDb()
+  let bed: Awaited<ReturnType<typeof setUpStore>>
+  let adapter: ReturnType<typeof recordingAdapter>
+  let service: PrintingService
+  let saleId: number
+  let walkInSaleId: number
+  let meena: number
+  let phone: number
+  let cash: number
+  let key = 0
+
+  const reprints = () => bed.audit().filter((e) => e.action === 'sale.reprinted')
+
+  function serviceFor(a: PrinterAdapter): PrintingService {
+    return new PrintingService({
+      db: getDb(),
+      printers: bed.printers,
+      sales: bed.sales,
+      customers: bed.customerRepository,
+      returnPolicy: new ReturnPolicyRepository(getDb(), bed.clock),
+      serials: bed.serialService,
+      products: bed.products,
+      store: bed.stores,
+      modules: bed.moduleService,
+      audit: bed.auditLog,
+      adapter: a
+    })
+  }
+
+  const sellPhone = (serial: string, customerId: number | null, secondary?: string) => {
+    bed.inventoryService.adjust(bed.actor(), {
+      reasonCode: 'opening_stock',
+      notes: null,
+      items: [{ variantId: phone, quantityDeltaMilli: 1000 }],
+      serials: {
+        lines: [
+          {
+            variantId: phone,
+            add: [{ serialPrimary: serial, ...(secondary ? { serialSecondary: secondary } : {}) }]
+          }
+        ]
+      }
+    })
+    const unit = bed.serialService.find(bed.actor(), serial)[0]!.serialUnitId
+    return bed.salesService.checkout(bed.actor(), {
+      checkoutKey: `chk-${++key}`,
+      ...(customerId === null ? {} : { customerId }),
+      lines: [
+        {
+          variantId: phone,
+          quantityMilli: 1000,
+          unitPriceMinor: 4_250_000,
+          serialUnitIds: [unit]
+        }
+      ],
+      payments: [{ paymentMethodId: cash, amountMinor: 4_250_000, tenderedMinor: 4_250_000 }]
+    })
+  }
+
+  beforeEach(async () => {
+    key = 0
+    bed = await setUpStore(getDb())
+    bed.moduleService.setEnabled(bed.actor(), { code: 'electronics', enabled: true })
+    const created = bed.productService.create(bed.actor(), {
+      name: 'Phone X',
+      categoryId: null,
+      taxClassId: taxClassId(bed, 'GST 18%'),
+      hsnCode: '8517',
+      tracksInventory: true,
+      variants: [
+        variant({
+          sku: 'PHONE-X',
+          unitCode: 'pcs',
+          sellingPriceMinor: 4_250_000,
+          mrpMinor: 4_250_000
+        })
+      ]
+    })
+    bed.serialService.setTracking(bed.actor(), {
+      productId: created.productId,
+      tracksSerials: true,
+      warrantyMonths: 12
+    })
+    phone = created.variants[0]!.variantId
+    cash = bed.paymentService.listMethods().find((m) => m.methodCode === 'cash')!.paymentMethodId
+    meena = bed.customerService.create(bed.actor(), {
+      name: 'Meena Stores',
+      phone: '+91 98765 43210',
+      email: null,
+      address: '7 Temple Street\nChennai 600001',
+      taxRegistrationNumber: '33AAPFU0939F1ZV'
+    }).customerId
+    saleId = sellPhone('490154203237518', meena, '490154203237526').saleId
+    walkInSaleId = sellPhone('WALKIN-001', null).saleId
+    adapter = recordingAdapter()
+    service = serviceFor(adapter)
+    service.setInvoicePrinterConfig(bed.actor(), LASER)
+  })
+
+  it('previews the invoice with the buyer, the device, the warranty and the return window', () => {
+    const preview = service.previewInvoiceA4(bed.actor(), { saleId })
+
+    expect(preview).toMatchObject({ saleId, isReprint: false, isVoided: false })
+    expect(preview.invoiceNumber).toMatch(/^INV/)
+    expect(preview.html).toContain('TAX INVOICE')
+    expect(preview.html).toContain('Meena Stores')
+    expect(preview.html).toContain('7 Temple Street')
+    expect(preview.html).toContain('GSTIN: 33AAPFU0939F1ZV')
+    expect(preview.html).toContain('IMEI: 490154203237518 / 490154203237526')
+    expect(preview.html).toMatch(/Warranty: 12 months, till/)
+    expect(preview.html).toContain('within 7 days')
+    expect(preview.html).toContain('Rupees Forty-Two Thousand Five Hundred Only')
+    // A preview only shows the page. It prints nothing.
+    expect(adapter.sent).toHaveLength(0)
+  })
+
+  it('prints a sale with no customer as a walk-in sale', () => {
+    const { html } = service.previewInvoiceA4(bed.actor(), { saleId: walkInSaleId })
+    expect(html).toContain('Walk-in customer')
+    expect(html).not.toContain('Meena Stores')
+  })
+
+  it("shows the customer's current address on a reprint, as the plan says", () => {
+    bed.customerService.update(bed.actor(), {
+      customerId: meena,
+      name: 'Meena Stores',
+      phone: '+91 98765 43210',
+      email: null,
+      address: '99 New Road\nMadurai 625001',
+      taxRegistrationNumber: '33AAPFU0939F1ZV'
+    })
+    const { html } = service.previewInvoiceA4(bed.actor(), { saleId, isReprint: true })
+    expect(html).toContain('99 New Road')
+    expect(html).not.toContain('7 Temple Street')
+  })
+
+  it('prints the invoice on the invoice printer as A4, with no audit entry for an original', async () => {
+    const result = await service.printInvoiceA4(bed.actor(), { saleId })
+
+    expect(result).toEqual({ printed: true, printerName: 'HP LaserJet', paperSize: 'A4' })
+    expect(adapter.sent).toHaveLength(1)
+    expect(adapter.sent[0]).toMatchObject({ printerName: 'HP LaserJet', pageSize: 'A4' })
+    expect(adapter.sent[0]!.html).toContain('Meena Stores')
+    expect(adapter.sent[0]!.html).not.toContain('DUPLICATE')
+    expect(reprints()).toHaveLength(0)
+  })
+
+  it('marks a reprint DUPLICATE and records it once, with the A4 format', async () => {
+    const sale = bed.sales.get(saleId)!
+    await service.printInvoiceA4(bed.actor(), { saleId, isReprint: true })
+
+    expect(adapter.sent[0]!.html).toContain('DUPLICATE / REPRINT')
+    expect(reprints()).toHaveLength(1)
+    expect(JSON.parse(reprints()[0]!.details!)).toEqual({
+      invoiceNumber: sale.invoiceNumber,
+      format: 'a4'
+    })
+    expect(reprints()[0]!.entity_id).toBe(saleId)
+  })
+
+  it('refuses a reprint to someone without the reprint permission, and prints nothing', async () => {
+    await bed.signInAs('cashier')
+    const error = await rejection(service.printInvoiceA4(bed.actor(), { saleId, isReprint: true }))
+    expect(error.code).toBe('FORBIDDEN')
+    expect(adapter.sent).toHaveLength(0)
+    expect(reprints()).toHaveLength(0)
+  })
+
+  it('lets a cashier print an original invoice', async () => {
+    await bed.signInAs('cashier')
+    await service.printInvoiceA4(bed.actor(), { saleId })
+    expect(adapter.sent).toHaveLength(1)
+  })
+
+  it('refuses someone who may not see sales', async () => {
+    const nobody = { ...bed.actor(), permissions: new Set<never>() }
+    expect((await rejection(service.printInvoiceA4(nobody, { saleId }))).code).toBe('FORBIDDEN')
+    expect((await rejection(() => service.previewInvoiceA4(nobody, { saleId }))).code).toBe(
+      'FORBIDDEN'
+    )
+    expect(adapter.sent).toHaveLength(0)
+  })
+
+  it('refuses to print while A4 invoices are off, but still previews', async () => {
+    service.setInvoicePrinterConfig(bed.actor(), OFF)
+
+    const error = await rejection(service.printInvoiceA4(bed.actor(), { saleId }))
+    expect(error).toMatchObject({
+      code: 'SETUP_REQUIRED',
+      message: 'Switch on A4 invoices in Settings first'
+    })
+    expect(adapter.sent).toHaveLength(0)
+    expect(service.previewInvoiceA4(bed.actor(), { saleId }).html).toContain('TAX INVOICE')
+  })
+
+  it('refuses to print when a printer is chosen but the switch is off', async () => {
+    bed.printers.setInvoicePrinterConfig({ ...OFF, printerName: 'HP LaserJet' })
+    const error = await rejection(service.printInvoiceA4(bed.actor(), { saleId }))
+    expect(error.code).toBe('SETUP_REQUIRED')
+    expect(adapter.sent).toHaveLength(0)
+  })
+
+  it('keeps the sale, and records no reprint, when the printer fails', async () => {
+    const before = bed.sales.get(saleId)
+    adapter.offline = true
+
+    await expect(service.printInvoiceA4(bed.actor(), { saleId, isReprint: true })).rejects.toThrow(
+      'paper jam'
+    )
+
+    expect(reprints()).toHaveLength(0)
+    expect(bed.sales.get(saleId)).toEqual(before)
+    // Trying again once the printer is back works.
+    adapter.offline = false
+    await service.printInvoiceA4(bed.actor(), { saleId, isReprint: true })
+    expect(reprints()).toHaveLength(1)
+  })
+
+  it('shows VOIDED on a voided sale', () => {
+    bed.salesService.voidSale(bed.actor(), { saleId: walkInSaleId, reason: 'Wrong bill' })
+    const preview = service.previewInvoiceA4(bed.actor(), { saleId: walkInSaleId })
+    expect(preview.isVoided).toBe(true)
+    expect(preview.html).toContain('VOIDED INVOICE')
+  })
+
+  it('says so when the sale does not exist', async () => {
+    const error = await rejection(service.printInvoiceA4(bed.actor(), { saleId: 9999 }))
+    expect(error).toMatchObject({ code: 'NOT_FOUND' })
+    expect(() => service.previewInvoiceA4(bed.actor(), { saleId: 9999 })).toThrow(
+      /could not be found/
+    )
+  })
+
+  it('leaves the return line out when the store has no return window', () => {
+    new ReturnPolicyRepository(getDb(), bed.clock).set({
+      windowDays: null,
+      managerCanOverride: true,
+      noInvoiceLimitMinor: null
+    })
+    expect(service.previewInvoiceA4(bed.actor(), { saleId }).html).not.toContain('can be returned')
+  })
+
+  it('does nothing while Electronics is off', async () => {
+    bed.moduleService.setEnabled(bed.actor(), { code: 'electronics', enabled: false })
+    expect(() => service.previewInvoiceA4(bed.actor(), { saleId })).toThrow(/Electronics/i)
+    await expect(service.printInvoiceA4(bed.actor(), { saleId })).rejects.toThrow(/Electronics/i)
+    await expect(service.printA4Html('<html></html>')).rejects.toThrow(/Electronics/i)
+    expect(adapter.sent).toHaveLength(0)
+  })
+
+  it('prints any other A4 page on the invoice printer, and refuses it when A4 is off', async () => {
+    const result = await service.printA4Html('<html>credit note</html>')
+    expect(result).toEqual({ printed: true, printerName: 'HP LaserJet', paperSize: 'A4' })
+    expect(adapter.sent[0]).toMatchObject({ html: '<html>credit note</html>', pageSize: 'A4' })
+
+    service.setInvoicePrinterConfig(bed.actor(), OFF)
+    await expect(service.printA4Html('<html>x</html>')).rejects.toMatchObject({
+      code: 'SETUP_REQUIRED'
+    })
+  })
+})
+
+describe('Which format bills print in (A4-05)', () => {
+  const getDb = useMigratedDb()
+
+  it('is A4 only when Electronics is on, A4 is on and it is the only printer', async () => {
+    const bed = await setUpStore(getDb())
+    const service = bed.printingService
+    const only: InvoicePrinterConfig = {
+      ...LASER,
+      onlyPrinter: true,
+      autoPrintAfterCheckout: 'invoice'
+    }
+
+    // A store that never switched Electronics on prints receipts, whatever is saved.
+    bed.printers.setInvoicePrinterConfig(only)
+    expect(service.resolveBillFormat()).toBe('receipt')
+
+    bed.moduleService.setEnabled(bed.actor(), { code: 'electronics', enabled: true })
+    expect(service.resolveBillFormat()).toBe('a4')
+
+    // A4 beside the receipt printer: the receipt stays the normal format.
+    bed.printers.setInvoicePrinterConfig(LASER)
+    expect(service.resolveBillFormat()).toBe('receipt')
+    bed.printers.setInvoicePrinterConfig(OFF)
+    expect(service.resolveBillFormat()).toBe('receipt')
+
+    // Switching Electronics off puts receipts back at once.
+    bed.printers.setInvoicePrinterConfig(only)
+    bed.moduleService.setEnabled(bed.actor(), { code: 'electronics', enabled: false })
+    expect(service.resolveBillFormat()).toBe('receipt')
+  })
+})
+
+describe('The invoice channels (A4-05)', () => {
+  const getDb = useMigratedDb()
+
+  it('previews and prints through the app channels, and are closed while Electronics is off', async () => {
+    const bed = await setUpStore(getDb())
+    const ipc = createRealIpc(bed)
+    const cash = bed.paymentService.listMethods().find((m) => m.methodCode === 'cash')!
+    const created = bed.productService.create(bed.actor(), {
+      name: 'Charger',
+      categoryId: null,
+      taxClassId: taxClassId(bed, 'GST 18%'),
+      hsnCode: '8504',
+      tracksInventory: false,
+      variants: [
+        variant({ sku: 'CHG-1', unitCode: 'pcs', sellingPriceMinor: 59_900, mrpMinor: 59_900 })
+      ]
+    })
+    const sale = bed.salesService.checkout(bed.actor(), {
+      checkoutKey: 'chk-channel',
+      lines: [
+        { variantId: created.variants[0]!.variantId, quantityMilli: 1000, unitPriceMinor: 59_900 }
+      ],
+      payments: [
+        { paymentMethodId: cash.paymentMethodId, amountMinor: 59_900, tenderedMinor: 59_900 }
+      ]
+    })
+
+    // Electronics is off: both channels refuse, and nothing says A4 exists.
+    await expect(ipc.invoke('invoices:preview', { saleId: sale.saleId })).rejects.toThrow(
+      /Electronics/i
+    )
+    await expect(ipc.invoke('invoices:print', { saleId: sale.saleId })).rejects.toThrow(
+      /Electronics/i
+    )
+
+    bed.moduleService.setEnabled(bed.actor(), { code: 'electronics', enabled: true })
+    await ipc.invoke('printers:set-invoice-config', {
+      ...LASER,
+      printerName: 'System Default Printer'
+    })
+
+    const preview = await ipc.invoke('invoices:preview', { saleId: sale.saleId })
+    expect(preview.html).toContain('Charger')
+    expect(await ipc.invoke('invoices:print', { saleId: sale.saleId })).toEqual({
+      printed: true,
+      printerName: 'System Default Printer',
+      paperSize: 'A4'
+    })
+
+    await ipc.invoke('invoices:print', { saleId: sale.saleId, isReprint: true })
+    expect(bed.audit().filter((e) => e.action === 'sale.reprinted')).toHaveLength(1)
+  })
+})

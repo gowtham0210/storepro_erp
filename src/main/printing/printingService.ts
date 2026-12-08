@@ -1,8 +1,13 @@
 import { encodeEscPosReceipt } from '@shared/escpos'
 import type {
+  CustomerSummary,
+  InvoicePreview,
   InvoicePrinterConfig,
   InvoicePrintJobResult,
   LabelPreview,
+  PreviewInvoiceInput,
+  PrintInvoiceInput,
+  ReturnPolicy,
   PreviewReceiptInput,
   PrinterConfig,
   PrinterDeviceInfo,
@@ -14,6 +19,7 @@ import type {
 } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
 import { renderA4TestPageHtml } from '@shared/a4Page'
+import { buildInvoiceA4, renderInvoiceA4Html, type InvoiceCustomer } from '@shared/invoiceA4'
 import { buildPriceLabel } from '@shared/label'
 import { DEFAULT_CURRENCY } from '@shared/money'
 import { withSaleSerials, type SoldDevice } from '@shared/serials'
@@ -77,6 +83,10 @@ export interface PrintingServiceDeps {
   db: Database
   printers: PrinterRepository
   sales: SalesRepository
+  /** A4-05: the buyer's address and GSTIN for the A4 invoice, read when it is printed. */
+  customers?: { find(customerId: number): CustomerSummary | null }
+  /** A4-05: the return window printed on the A4 invoice. */
+  returnPolicy?: { get(): ReturnPolicy }
   /** M25-08: the devices sold on a sale, so the receipt can show them. */
   serials?: { forSale(saleId: number): SoldDevice[] }
   products: ProductRepository
@@ -258,6 +268,81 @@ export class PrintingService {
     return { printed: true, printerName, paperSize: config.paperSize }
   }
 
+  /**
+   * A4-05: how bills print right now. A4 only when the Electronics module is on, A4 invoices
+   * are switched on and the shop says the invoice printer is its only printer. Every other
+   * case keeps the thermal receipt, exactly as before.
+   */
+  resolveBillFormat(): 'receipt' | 'a4' {
+    if (!this.deps.modules.isEnabled('electronics')) return 'receipt'
+    const config = this.deps.printers.getInvoicePrinterConfig()
+    return config.enabled && config.onlyPrinter && config.printerName !== null ? 'a4' : 'receipt'
+  }
+
+  /** The A4 invoice of a sale as a page, for the preview frame. Nothing is printed. */
+  previewInvoiceA4(actor: Actor, input: PreviewInvoiceInput): InvoicePreview {
+    this.deps.modules.assertEnabled('electronics')
+    if (!actor.permissions.has('sale.view') && !actor.permissions.has('sale.create')) {
+      assertCan(actor, 'sale.view')
+    }
+    const { sale, doc, html } = this.buildSaleInvoice(input.saleId, Boolean(input.isReprint))
+    return {
+      saleId: sale.saleId,
+      invoiceNumber: sale.invoiceNumber,
+      isReprint: doc.isReprint,
+      isVoided: doc.isVoided,
+      html
+    }
+  }
+
+  /**
+   * Prints the A4 invoice of a sale on the invoice printer. The sale is already saved, so a
+   * printer that fails changes nothing. A reprint needs `sale.reprint` and is audited, like a
+   * receipt reprint.
+   */
+  async printInvoiceA4(actor: Actor, input: PrintInvoiceInput): Promise<InvoicePrintJobResult> {
+    this.deps.modules.assertEnabled('electronics')
+    const isReprint = Boolean(input.isReprint)
+    if (isReprint) {
+      if (!actor.permissions.has('sale.reprint')) {
+        throw forbidden('sale.reprint', true)
+      }
+    } else if (!actor.permissions.has('sale.create') && !actor.permissions.has('sale.view')) {
+      assertCan(actor, 'sale.create')
+    }
+
+    const { sale, html } = this.buildSaleInvoice(input.saleId, isReprint)
+    const result = await this.printA4Html(html)
+
+    if (isReprint) {
+      this.deps.db.transaction(() => {
+        this.deps.audit.change({
+          action: 'sale.reprinted',
+          actor,
+          entity: { type: 'sale', id: sale.saleId },
+          details: { invoiceNumber: sale.invoiceNumber, format: 'a4' }
+        })
+      })
+    }
+    return result
+  }
+
+  /**
+   * Sends one A4 page to the invoice printer. It refuses, with a plain message, when A4 invoices
+   * are off or no printer is chosen: an A4 print never goes nowhere without saying so. Other A4
+   * documents (return credit note, statements) print through this too.
+   */
+  async printA4Html(html: string): Promise<InvoicePrintJobResult> {
+    this.deps.modules.assertEnabled('electronics')
+    const config = this.deps.printers.getInvoicePrinterConfig()
+    if (!config.enabled) {
+      throw new AppError('SETUP_REQUIRED', 'Switch on A4 invoices in Settings first')
+    }
+    const printerName = requireInvoicePrinter(config)
+    await this.adapter.printHtml(html, { printerName, pageSize: 'A4' })
+    return { printed: true, printerName, paperSize: config.paperSize }
+  }
+
   previewReceipt(actor: Actor, input: PreviewReceiptInput): ReceiptPreview {
     if (!actor.permissions.has('sale.view') && !actor.permissions.has('sale.create')) {
       assertCan(actor, 'sale.view')
@@ -384,6 +469,33 @@ export class PrintingService {
     })
     const html = renderReceiptHtml(doc)
     return { sale, config, doc, html }
+  }
+
+  private buildSaleInvoice(saleId: number, isReprint: boolean) {
+    const found = this.deps.sales.get(saleId)
+    if (!found) {
+      throw new AppError('NOT_FOUND', 'That sale invoice could not be found')
+    }
+    const store = this.deps.store.get()
+    if (!store) {
+      throw new AppError('SETUP_REQUIRED', 'Set up the store before printing invoices')
+    }
+    const sale = withSaleSerials(found, this.deps.serials?.forSale(saleId) ?? [], store.timeZone)
+    const record =
+      sale.customerId === null ? null : (this.deps.customers?.find(sale.customerId) ?? null)
+    const customer: InvoiceCustomer | null = record
+      ? {
+          name: record.name,
+          phone: record.phone,
+          address: record.address,
+          taxRegistrationNumber: record.taxRegistrationNumber
+        }
+      : null
+    const doc = buildInvoiceA4(store, sale, customer, {
+      isReprint,
+      returnWindowDays: this.deps.returnPolicy?.get().windowDays ?? null
+    })
+    return { sale, doc, html: renderInvoiceA4Html(doc) }
   }
 
   private buildVariantLabel(input: PrintLabelInput): LabelPreview {

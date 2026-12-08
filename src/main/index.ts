@@ -428,6 +428,8 @@ function createServices(
     db,
     printers: printerRepository,
     sales: salesRepository,
+    customers: customerRepository,
+    returnPolicy: new ReturnPolicyRepository(db, clock),
     serials,
     products: productRepository,
     store: storeRepository,

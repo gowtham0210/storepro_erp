@@ -236,6 +236,13 @@ describe('describeAuditEntry', () => {
       ],
       [
         {
+          action: 'sale.reprinted',
+          details: { invoiceNumber: 'INV000001', format: 'a4' }
+        },
+        'INV000001 (A4 invoice)'
+      ],
+      [
+        {
           action: 'printer.updated',
           details: {
             changes: {

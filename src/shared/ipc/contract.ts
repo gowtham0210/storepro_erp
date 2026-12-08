@@ -965,6 +965,19 @@ export interface ReceiptPreview {
   html: string
 }
 
+/** A4-05: the same request as a receipt, for the A4 invoice of a sale. */
+export type PreviewInvoiceInput = PreviewReceiptInput
+export type PrintInvoiceInput = PrintReceiptInput
+
+export interface InvoicePreview {
+  saleId: number
+  invoiceNumber: string
+  isReprint: boolean
+  isVoided: boolean
+  /** One A4 page of HTML, ready to show in a frame or send to the printer. */
+  html: string
+}
+
 export interface PrintLabelInput {
   variantId: number
   copies?: number | undefined
@@ -3538,6 +3551,8 @@ export interface IpcContract {
   'printers:get-invoice-config': { input: void; output: InvoicePrinterConfig }
   'printers:set-invoice-config': { input: InvoicePrinterConfig; output: InvoicePrinterConfig }
   'printers:test-invoice-print': { input: void; output: InvoicePrintJobResult }
+  'invoices:preview': { input: PreviewInvoiceInput; output: InvoicePreview }
+  'invoices:print': { input: PrintInvoiceInput; output: InvoicePrintJobResult }
   'receipts:preview': { input: PreviewReceiptInput; output: ReceiptPreview }
   'receipts:print': { input: PrintReceiptInput; output: PrintJobResult }
   'labels:preview': { input: PrintLabelInput; output: LabelPreview }
@@ -3883,6 +3898,8 @@ const channelRegistry: Record<IpcChannel, true> = {
   'printers:get-invoice-config': true,
   'printers:set-invoice-config': true,
   'printers:test-invoice-print': true,
+  'invoices:preview': true,
+  'invoices:print': true,
   'receipts:preview': true,
   'receipts:print': true,
   'labels:preview': true,
