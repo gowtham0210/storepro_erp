@@ -1,9 +1,18 @@
-import type { PrinterConfig, WeighBarcodeSettings } from '@shared/ipc/contract'
+import type {
+  InvoicePrinterConfig,
+  PrinterConfig,
+  WeighBarcodeSettings
+} from '@shared/ipc/contract'
 import { DEFAULT_WEIGH_BARCODE_CONFIG } from '@shared/scanner'
-import { printerConfigSchema, weighBarcodeSettingsSchema } from '@shared/schemas/printing'
+import {
+  invoicePrinterConfigSchema,
+  printerConfigSchema,
+  weighBarcodeSettingsSchema
+} from '@shared/schemas/printing'
 import { Repository } from '../db/repository'
 
 const PRINTER_CONFIG_KEY = 'printerconfig'
+const INVOICE_PRINTER_KEY = 'invoiceprinterconfig'
 const WEIGH_BARCODE_KEY = 'weighbarcodeconfig'
 
 export const DEFAULT_PRINTER_CONFIG: PrinterConfig = {
@@ -12,6 +21,15 @@ export const DEFAULT_PRINTER_CONFIG: PrinterConfig = {
   printMode: 'driver',
   autoPrintReceipt: false,
   openCashDrawer: false
+}
+
+/** A4-02: the A4 invoice printer is off until an administrator chooses a printer and switches it on. */
+export const DEFAULT_INVOICE_PRINTER_CONFIG: InvoicePrinterConfig = {
+  enabled: false,
+  printerName: null,
+  paperSize: 'A4',
+  onlyPrinter: false,
+  autoPrintAfterCheckout: 'none'
 }
 
 /**
@@ -43,6 +61,34 @@ export class PrinterRepository extends Repository {
          setting_value = excluded.setting_value,
          updated_at = excluded.updated_at`,
       [PRINTER_CONFIG_KEY, JSON.stringify(clean), now]
+    )
+    return clean
+  }
+
+  getInvoicePrinterConfig(): InvoicePrinterConfig {
+    const row = this.db.get<{ setting_value: string }>(
+      'SELECT setting_value FROM app_settings WHERE setting_key = ?',
+      [INVOICE_PRINTER_KEY]
+    )
+    if (!row) return { ...DEFAULT_INVOICE_PRINTER_CONFIG }
+    try {
+      const parsed = invoicePrinterConfigSchema.safeParse(JSON.parse(row.setting_value))
+      return parsed.success ? parsed.data : { ...DEFAULT_INVOICE_PRINTER_CONFIG }
+    } catch {
+      return { ...DEFAULT_INVOICE_PRINTER_CONFIG }
+    }
+  }
+
+  setInvoicePrinterConfig(config: InvoicePrinterConfig): InvoicePrinterConfig {
+    const clean = invoicePrinterConfigSchema.parse(config)
+    const now = this.now()
+    this.db.run(
+      `INSERT INTO app_settings (setting_key, setting_value, updated_at)
+       VALUES (?, ?, ?)
+       ON CONFLICT (setting_key) DO UPDATE SET
+         setting_value = excluded.setting_value,
+         updated_at = excluded.updated_at`,
+      [INVOICE_PRINTER_KEY, JSON.stringify(clean), now]
     )
     return clean
   }

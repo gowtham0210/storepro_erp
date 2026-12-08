@@ -37,7 +37,11 @@ import {
   type StoreFormValues
 } from '../setup/storeForm'
 import { PricingPolicySection, TaxRatesSection } from '../pricing/PricingSettings'
-import { ReceiptPrinterSection, WeighBarcodeSection } from '../printing/PrintingSettings'
+import {
+  InvoicePrinterSection,
+  ReceiptPrinterSection,
+  WeighBarcodeSection
+} from '../printing/PrintingSettings'
 import { BackupSection } from '../backup/BackupSettings'
 import { CreditSettingsSection } from '../credit/CreditSettings'
 import { ReturnPolicySection, ReturnReasonsSection } from '../returns/ReturnPolicySettings'
@@ -111,6 +115,7 @@ export default function SettingsPage(): React.JSX.Element {
           {(form) => <ReceiptFields form={form} storeName={profile.name} />}
         </Section>
         <ReceiptPrinterSection canEdit={canEdit} />
+        <InvoicePrinterSection canEdit={canEdit} />
         <WeighBarcodeSection canEdit={canEdit} />
         <Section
           title="Stock"

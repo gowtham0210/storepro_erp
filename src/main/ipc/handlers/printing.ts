@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import {
+  invoicePrinterConfigSchema,
   previewReceiptSchema,
   printerConfigSchema,
   printLabelSchema,
@@ -14,6 +15,9 @@ type Channel =
   | 'printers:get-config'
   | 'printers:set-config'
   | 'printers:test-print'
+  | 'printers:get-invoice-config'
+  | 'printers:set-invoice-config'
+  | 'printers:test-invoice-print'
   | 'receipts:preview'
   | 'receipts:print'
   | 'labels:preview'
@@ -44,6 +48,24 @@ export function createPrintingHandlers(
       access: 'settings.edit',
       input: z.void(),
       handle: (_, { actor }) => printing.testPrint(actor)
+    },
+    'printers:get-invoice-config': {
+      access: 'signed-in',
+      module: 'electronics',
+      input: z.void(),
+      handle: (_, { actor }) => printing.getInvoicePrinterConfig(actor)
+    },
+    'printers:set-invoice-config': {
+      access: 'settings.edit',
+      module: 'electronics',
+      input: invoicePrinterConfigSchema,
+      handle: (input, { actor }) => printing.setInvoicePrinterConfig(actor, input)
+    },
+    'printers:test-invoice-print': {
+      access: 'settings.edit',
+      module: 'electronics',
+      input: z.void(),
+      handle: (_, { actor }) => printing.testInvoicePrint(actor)
     },
     'receipts:preview': {
       access: 'sale.view',

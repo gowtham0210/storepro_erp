@@ -1,8 +1,17 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Printer, Save, Scale } from 'lucide-react'
 import { useState } from 'react'
-import type { PrinterConfig, PrinterDeviceInfo, WeighBarcodeSettings } from '@shared/ipc/contract'
-import { printerConfigSchema, weighBarcodeSettingsSchema } from '@shared/schemas/printing'
+import type {
+  InvoicePrinterConfig,
+  PrinterConfig,
+  PrinterDeviceInfo,
+  WeighBarcodeSettings
+} from '@shared/ipc/contract'
+import {
+  invoicePrinterConfigSchema,
+  printerConfigSchema,
+  weighBarcodeSettingsSchema
+} from '@shared/schemas/printing'
 import { Alert, Button, Card, Field, Select, Spinner, TextInput, useToast } from '../components/ui'
 import { invoke } from '../ipc/client'
 import { useIpcQuery } from '../ipc/hooks'
@@ -208,6 +217,233 @@ function ReceiptPrinterForm({
               disabled={!changed}
             >
               Save printer settings
+            </Button>
+          </div>
+        </div>
+      )}
+    </form>
+  )
+}
+
+/**
+ * A4-02: the separate A4 invoice printer of an electronics store. It sits beside the receipt
+ * printer card and does not change it. Shown only while the Electronics module is on.
+ */
+export function InvoicePrinterSection({
+  canEdit
+}: {
+  canEdit: boolean
+}): React.JSX.Element | null {
+  const store = useStore()
+  if (!store.enabledModules.includes('electronics')) return null
+  return <InvoicePrinterCard canEdit={canEdit} />
+}
+
+function InvoicePrinterCard({ canEdit }: { canEdit: boolean }): React.JSX.Element {
+  const printers = useIpcQuery('printers:list')
+  const config = useIpcQuery('printers:get-invoice-config')
+
+  return (
+    <Card title="Invoice printer (A4)">
+      {config.error ? (
+        <Alert tone="danger">{describeError(config.error).message}</Alert>
+      ) : !config.data ? (
+        <Spinner label="Loading invoice printer settings" />
+      ) : (
+        <InvoicePrinterForm
+          key={JSON.stringify(config.data)}
+          current={config.data}
+          devices={printers.data ?? []}
+          canEdit={canEdit}
+        />
+      )}
+    </Card>
+  )
+}
+
+function InvoicePrinterForm({
+  current,
+  devices,
+  canEdit
+}: {
+  current: InvoicePrinterConfig
+  devices: readonly PrinterDeviceInfo[]
+  canEdit: boolean
+}): React.JSX.Element {
+  const queryClient = useQueryClient()
+  const toast = useToast()
+  const [draft, setDraft] = useState<InvoicePrinterConfig>(current)
+  const [saving, setSaving] = useState(false)
+  const [testing, setTesting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const changed = JSON.stringify(draft) !== JSON.stringify(current)
+
+  const printerOptions = [
+    { value: '', label: 'Choose a printer' },
+    ...devices.map((d) => ({
+      value: d.name,
+      label: d.isDefault ? `${d.displayName} (Default)` : d.displayName
+    }))
+  ]
+
+  const handleSave = async (event: React.FormEvent): Promise<void> => {
+    event.preventDefault()
+    setError(null)
+    const parsed = invoicePrinterConfigSchema.safeParse(draft)
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message ?? 'Invalid invoice printer settings')
+      return
+    }
+    setSaving(true)
+    try {
+      const saved = await invoke('printers:set-invoice-config', parsed.data)
+      queryClient.setQueryData(['printers:get-invoice-config'], saved)
+      toast.success('Invoice printer settings saved.')
+    } catch (failure) {
+      setError(describeError(failure).message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleTestPrint = async (): Promise<void> => {
+    setError(null)
+    setTesting(true)
+    try {
+      const result = await invoke('printers:test-invoice-print')
+      toast.success(`Test page sent to ${result.printerName} (${result.paperSize}).`)
+    } catch (failure) {
+      setError(describeError(failure).message)
+    } finally {
+      setTesting(false)
+    }
+  }
+
+  return (
+    <form noValidate onSubmit={(event) => void handleSave(event)} className="space-y-4">
+      {error && <Alert tone="danger">{error}</Alert>}
+
+      <p className="text-sm text-fg-muted">
+        Print bills on A4 paper with a normal office printer. This does not change the receipt
+        printer above.
+      </p>
+
+      <fieldset disabled={!canEdit} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Field label="Invoice printer" hint="The printer that holds A4 paper">
+          <Select
+            value={draft.printerName ?? ''}
+            onChange={(event) =>
+              setDraft((prev) => ({
+                ...prev,
+                printerName: event.target.value ? event.target.value : null
+              }))
+            }
+            options={printerOptions}
+          />
+        </Field>
+
+        <Field label="Paper size">
+          <Select
+            value={draft.paperSize}
+            onChange={() => undefined}
+            options={[{ value: 'A4', label: 'A4 (210 × 297 mm)' }]}
+          />
+        </Field>
+      </fieldset>
+
+      <fieldset disabled={!canEdit} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <label className="flex items-start gap-2.5 rounded-md border border-border p-3 text-sm cursor-pointer">
+          <input
+            type="checkbox"
+            className="mt-0.5 h-4 w-4 rounded border-border"
+            checked={draft.enabled}
+            onChange={(event) =>
+              setDraft((prev) => {
+                const enabled = event.target.checked
+                return enabled
+                  ? { ...prev, enabled }
+                  : { ...prev, enabled, onlyPrinter: false, autoPrintAfterCheckout: 'none' }
+              })
+            }
+          />
+          <span>
+            <span className="font-medium text-fg block">Print A4 invoices</span>
+            <span className="text-fg-muted">
+              Adds the A4 print buttons to bills. You must choose the invoice printer first.
+            </span>
+          </span>
+        </label>
+
+        <label className="flex items-start gap-2.5 rounded-md border border-border p-3 text-sm cursor-pointer">
+          <input
+            type="checkbox"
+            className="mt-0.5 h-4 w-4 rounded border-border"
+            checked={draft.onlyPrinter}
+            disabled={!draft.enabled}
+            onChange={(event) =>
+              setDraft((prev) => ({
+                ...prev,
+                onlyPrinter: event.target.checked,
+                autoPrintAfterCheckout: event.target.checked ? 'invoice' : prev.autoPrintAfterCheckout
+              }))
+            }
+          />
+          <span>
+            <span className="font-medium text-fg block">This is my only printer</span>
+            <span className="text-fg-muted">
+              Every bill and slip prints on A4 and the thermal receipt buttons are hidden. The cash
+              drawer belongs to the receipt printer, so it will not open.
+            </span>
+          </span>
+        </label>
+
+        <label className="flex items-start gap-2.5 rounded-md border border-border p-3 text-sm cursor-pointer sm:col-span-2">
+          <input
+            type="checkbox"
+            className="mt-0.5 h-4 w-4 rounded border-border"
+            checked={draft.autoPrintAfterCheckout === 'invoice'}
+            disabled={!draft.enabled || draft.onlyPrinter}
+            onChange={(event) =>
+              setDraft((prev) => ({
+                ...prev,
+                autoPrintAfterCheckout: event.target.checked ? 'invoice' : 'none'
+              }))
+            }
+          />
+          <span>
+            <span className="font-medium text-fg block">
+              Automatically print the invoice after checkout
+            </span>
+            <span className="text-fg-muted">
+              {draft.onlyPrinter
+                ? 'Always on while this is your only printer.'
+                : 'Sends the A4 invoice to the invoice printer as soon as payment is completed.'}
+            </span>
+          </span>
+        </label>
+      </fieldset>
+
+      {canEdit && (
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <Button
+            icon={<Printer />}
+            loading={testing}
+            disabled={current.printerName === null}
+            onClick={() => void handleTestPrint()}
+          >
+            Test invoice print
+          </Button>
+          <div className="flex items-center gap-3">
+            {changed && <span className="text-sm text-fg-muted">Unsaved changes</span>}
+            <Button
+              type="submit"
+              variant="primary"
+              icon={<Save />}
+              loading={saving}
+              disabled={!changed}
+            >
+              Save invoice printer settings
             </Button>
           </div>
         </div>

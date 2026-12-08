@@ -154,6 +154,17 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
     }
   ],
   'printers:test-print': [],
+  'printers:get-invoice-config': [],
+  'printers:set-invoice-config': [
+    {
+      enabled: false,
+      printerName: null,
+      paperSize: 'A4',
+      onlyPrinter: false,
+      autoPrintAfterCheckout: 'none'
+    }
+  ],
+  'printers:test-invoice-print': [],
   'receipts:preview': [{ saleId: 1 }],
   'receipts:print': [{ saleId: 1 }],
   'labels:preview': [{ variantId: 1 }],

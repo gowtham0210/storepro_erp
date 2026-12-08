@@ -1,5 +1,7 @@
 import { encodeEscPosReceipt } from '@shared/escpos'
 import type {
+  InvoicePrinterConfig,
+  InvoicePrintJobResult,
   LabelPreview,
   PreviewReceiptInput,
   PrinterConfig,
@@ -11,6 +13,7 @@ import type {
   WeighBarcodeSettings
 } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
+import { renderA4TestPageHtml } from '@shared/a4Page'
 import { buildPriceLabel } from '@shared/label'
 import { DEFAULT_CURRENCY } from '@shared/money'
 import { withSaleSerials, type SoldDevice } from '@shared/serials'
@@ -34,7 +37,7 @@ import type { PrinterRepository } from './printerRepository'
 
 export interface PrinterAdapter {
   listPrinters(): Promise<PrinterDeviceInfo[]>
-  printHtml(html: string, options: { printerName: string | null }): Promise<void>
+  printHtml(html: string, options: { printerName: string | null; pageSize?: 'A4' }): Promise<void>
   printEscPos(
     bytes: Uint8Array,
     options: { printerName: string | null; fallbackHtml: string }
@@ -91,6 +94,27 @@ function readablePrinterConfig(config: PrinterConfig): Record<string, string> {
     autoPrint: config.autoPrintReceipt ? 'yes' : 'no',
     cashDrawer: config.openCashDrawer ? 'yes' : 'no'
   }
+}
+
+function readableInvoicePrinterConfig(config: InvoicePrinterConfig): Record<string, string> {
+  return {
+    a4Enabled: config.enabled ? 'yes' : 'no',
+    a4Printer: config.printerName ?? 'Not chosen',
+    a4Paper: config.paperSize,
+    a4Only: config.onlyPrinter ? 'yes' : 'no',
+    a4AutoPrint: config.autoPrintAfterCheckout === 'invoice' ? 'yes' : 'no'
+  }
+}
+
+/**
+ * An A4 print always goes to a chosen printer. There is no "system default" for A4, so a
+ * missing choice is refused instead of printing nowhere.
+ */
+export function requireInvoicePrinter(config: InvoicePrinterConfig): string {
+  if (config.printerName === null) {
+    throw new AppError('SETUP_REQUIRED', 'Choose the invoice printer first')
+  }
+  return config.printerName
 }
 
 function readableWeighConfig(config: WeighBarcodeSettings): Record<string, string> {
@@ -187,6 +211,51 @@ export class PrintingService {
     }
 
     return this.dispatchReceiptPrint(doc, config, false)
+  }
+
+  /** A4-02: the invoice printer setting. Electronics stores only; `settings.edit` to change it. */
+  getInvoicePrinterConfig(_actor: Actor): InvoicePrinterConfig {
+    this.deps.modules.assertEnabled('electronics')
+    return this.deps.printers.getInvoicePrinterConfig()
+  }
+
+  setInvoicePrinterConfig(actor: Actor, input: InvoicePrinterConfig): InvoicePrinterConfig {
+    assertCan(actor, 'settings.edit')
+    this.deps.modules.assertEnabled('electronics')
+    const { db, printers, audit } = this.deps
+    return db.transaction(() => {
+      const before = printers.getInvoicePrinterConfig()
+      const saved = printers.setInvoicePrinterConfig(input)
+      const changes = changesBetween(
+        readableInvoicePrinterConfig(before),
+        readableInvoicePrinterConfig(saved)
+      )
+      if (changes) {
+        audit.change({
+          action: 'printer.updated',
+          actor,
+          entity: { type: 'business', id: 1 },
+          details: { changes }
+        })
+      }
+      return saved
+    })
+  }
+
+  /** Prints a test page on the saved invoice printer. It does not need A4 invoices to be switched on yet. */
+  async testInvoicePrint(actor: Actor): Promise<InvoicePrintJobResult> {
+    assertCan(actor, 'settings.edit')
+    this.deps.modules.assertEnabled('electronics')
+    const config = this.deps.printers.getInvoicePrinterConfig()
+    const printerName = requireInvoicePrinter(config)
+    const profile = this.deps.store.get()
+    const html = renderA4TestPageHtml({
+      storeName: profile?.name ?? 'StorePro',
+      printerName,
+      printedAtText: formatStoreTime(Date.now(), profile?.timeZone ?? 'Asia/Kolkata')
+    })
+    await this.adapter.printHtml(html, { printerName, pageSize: 'A4' })
+    return { printed: true, printerName, paperSize: config.paperSize }
   }
 
   previewReceipt(actor: Actor, input: PreviewReceiptInput): ReceiptPreview {

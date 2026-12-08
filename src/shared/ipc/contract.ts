@@ -903,6 +903,32 @@ export interface PrinterConfig {
   openCashDrawer: boolean
 }
 
+/** A4-02: paper sizes for the invoice printer. Only A4 for now; the list is there so A5 can follow. */
+export type InvoicePaperSize = 'A4'
+export type InvoiceAutoPrint = 'none' | 'invoice'
+
+/**
+ * A4-02: the separate invoice printer of an electronics store (docs/planning/A4_INVOICE_PLAN.md §4.1).
+ * Device-local, saved in `app_settings`. The receipt printer setting is not changed by it.
+ */
+export interface InvoicePrinterConfig {
+  /** Switches the A4 invoice printer on. It needs a printer to be chosen. */
+  enabled: boolean
+  /** The OS printer for A4 paper. There is no "system default" for A4. */
+  printerName: string | null
+  paperSize: InvoicePaperSize
+  /** This is the shop's only printer: every bill prints on A4 and thermal receipts are off. */
+  onlyPrinter: boolean
+  /** Print the invoice when checkout completes. Always `invoice` while `onlyPrinter` is on. */
+  autoPrintAfterCheckout: InvoiceAutoPrint
+}
+
+export interface InvoicePrintJobResult {
+  printed: boolean
+  printerName: string
+  paperSize: InvoicePaperSize
+}
+
 export interface PrinterDeviceInfo {
   name: string
   displayName: string
@@ -3509,6 +3535,9 @@ export interface IpcContract {
   'printers:get-config': { input: void; output: PrinterConfig }
   'printers:set-config': { input: PrinterConfig; output: PrinterConfig }
   'printers:test-print': { input: void; output: PrintJobResult }
+  'printers:get-invoice-config': { input: void; output: InvoicePrinterConfig }
+  'printers:set-invoice-config': { input: InvoicePrinterConfig; output: InvoicePrinterConfig }
+  'printers:test-invoice-print': { input: void; output: InvoicePrintJobResult }
   'receipts:preview': { input: PreviewReceiptInput; output: ReceiptPreview }
   'receipts:print': { input: PrintReceiptInput; output: PrintJobResult }
   'labels:preview': { input: PrintLabelInput; output: LabelPreview }
@@ -3851,6 +3880,9 @@ const channelRegistry: Record<IpcChannel, true> = {
   'printers:get-config': true,
   'printers:set-config': true,
   'printers:test-print': true,
+  'printers:get-invoice-config': true,
+  'printers:set-invoice-config': true,
+  'printers:test-invoice-print': true,
   'receipts:preview': true,
   'receipts:print': true,
   'labels:preview': true,

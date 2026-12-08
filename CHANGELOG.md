@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.2.1 (planned)
+
+Release 1.2.1 adds A4 bills for electronics stores. The plan is in
+`docs/planning/A4_INVOICE_PLAN.md`.
+
+### Added
+
+- The invoice printer setting (`A4-02`): while Electronics is on, **Manage → Settings → Invoice
+  printer (A4)** lets an administrator choose a separate printer for A4 paper, switch A4 invoices
+  on, say that it is the shop's only printer (every bill then prints on A4 and the thermal receipt
+  is off), and print a test page that shows the page margins and a 10 cm ruler. A shop cannot
+  switch A4 on without choosing a printer. The receipt printer setting is not changed, nothing
+  is added to the database, and a store without Electronics sees nothing new. No bill prints on
+  A4 yet: the invoice itself comes in the next tasks.
+
 ## 1.2.0 (in progress)
 
 Release 1.2 adds the Electronics module: serial and IMEI numbers, warranty and device returns. The

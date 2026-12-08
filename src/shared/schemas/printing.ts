@@ -13,6 +13,44 @@ export const printerConfigSchema = z.object({
   openCashDrawer: z.boolean()
 })
 
+/**
+ * A4-02: the invoice printer setting. A shop cannot switch it on without choosing a printer,
+ * and "only printer" needs it on. While it is the only printer, checkout always prints the invoice.
+ */
+export const invoicePrinterConfigSchema = z
+  .object({
+    enabled: z.boolean(),
+    printerName: z
+      .string()
+      .trim()
+      .max(200, 'Printer name must be 200 characters or fewer')
+      .nullable()
+      .transform((v) => (v === '' ? null : v)),
+    paperSize: z.literal('A4'),
+    onlyPrinter: z.boolean(),
+    autoPrintAfterCheckout: z.enum(['none', 'invoice'])
+  })
+  .superRefine((value, ctx) => {
+    if (value.enabled && value.printerName === null) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['printerName'],
+        message: 'Choose the invoice printer before you switch A4 invoices on'
+      })
+    }
+    if (value.onlyPrinter && !value.enabled) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['onlyPrinter'],
+        message: 'Switch A4 invoices on before you make this the only printer'
+      })
+    }
+  })
+  .transform((value) => ({
+    ...value,
+    autoPrintAfterCheckout: value.onlyPrinter ? ('invoice' as const) : value.autoPrintAfterCheckout
+  }))
+
 export const previewReceiptSchema = z.object({
   saleId: z.number().int().positive(),
   isReprint: z.boolean().optional()
@@ -41,6 +79,11 @@ export const PRINTER_FIELD_LABELS: Record<string, string> = {
   mode: 'print mode',
   autoPrint: 'auto-print receipt',
   cashDrawer: 'cash drawer kick',
+  a4Enabled: 'A4 invoices',
+  a4Printer: 'invoice printer',
+  a4Paper: 'invoice paper size',
+  a4Only: 'A4 is the only printer',
+  a4AutoPrint: 'auto-print invoice after checkout',
   enabled: 'scale barcodes enabled',
   weightPrefix: 'weight prefix',
   pricePrefix: 'price prefix'

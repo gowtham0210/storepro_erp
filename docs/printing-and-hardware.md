@@ -74,6 +74,23 @@ The store's customer receipt header and footer are left off both. There is no A4
   - Generates standard ESC/POS command sequences: `ESC @` (`0x1b 0x40`) init, optional `ESC p 0 25 250` (`0x1b 0x70 0x00 0x19 0xfa`) RJ-11 cash-drawer kick pulse on cash sales, bold emphasis (`ESC E`) on store title/banners/total, ASCII-safe line conversion (`₹` → `Rs.`), line feeds, and `GS V 66 3` (`0x1d 0x56 0x42 0x03`) partial paper cut.
 - **Settings UI (`PrintingSettings.tsx`, `M21-03`):** under **Manage → Settings → Receipt printer**, administrators can choose the printer, paper width, print mode, auto-print and cash-drawer options, and click **Test print** (`printers:test-print`).
 
+### 3.2a Invoice printer for A4 paper (`A4-02`)
+
+Electronics stores can add a second, separate printer for A4 paper. The plan is in [`docs/planning/A4_INVOICE_PLAN.md`](planning/A4_INVOICE_PLAN.md). Only the setting and a test page exist so far; no bill prints on A4 yet.
+
+- **Where:** **Manage → Settings → Invoice printer (A4)**, shown only while the Electronics module is on. Administrators change it (`settings.edit`); anyone signed in can read it.
+- **Saved as:** a device setting in `app_settings` under the key `invoiceprinterconfig`. The receipt printer setting (`printerconfig`) is not touched, and there is no database migration.
+- **Fields (`InvoicePrinterConfig`):**
+  - `enabled`: switches A4 invoices on. It cannot be switched on without a chosen printer.
+  - `printerName`: the printer for A4 paper. There is no "system default" for A4.
+  - `paperSize`: `A4` only for now.
+  - `onlyPrinter`: this is the shop's only printer. It needs `enabled`. Every bill and slip then prints on A4, the thermal receipt buttons are hidden, and the cash drawer does not open.
+  - `autoPrintAfterCheckout`: `none` or `invoice`. It is always `invoice` while `onlyPrinter` is on.
+- **Test page:** **Test invoice print** (`printers:test-invoice-print`) prints an A4 page with a frame at the margins and a 10 cm ruler, on the saved printer. It refuses with "Choose the invoice printer first" when none is saved, and it works before A4 invoices are switched on.
+- **Channels:** `printers:get-invoice-config`, `printers:set-invoice-config`, `printers:test-invoice-print`. All three need the Electronics module.
+- **Audit:** a change is recorded as `printer.updated`, like the receipt printer.
+- **Page size:** `PrinterAdapter.printHtml` takes an optional `pageSize: 'A4'`, passed to Electron's `webContents.print`. The page rules are in `src/shared/a4Page.ts`.
+
 ### 3.3 Supported-Device Matrix (`M21-05`)
 
 | Device Category | Supported Interface / Protocol | Tested / Reference Models | Paper / Format | Notes |

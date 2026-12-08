@@ -1,0 +1,87 @@
+/**
+ * A4 page shell for bills and slips printed on a normal office printer (A4-02).
+ *
+ * Pure and dependency-free, like `receipt.ts`. Today it holds the page rules and the
+ * printer test page. The invoice and the other A4 documents are built on it (A4-04).
+ */
+
+/** A4 in millimetres, and the margin every A4 document keeps. */
+export const A4_WIDTH_MM = 210
+export const A4_HEIGHT_MM = 297
+export const A4_MARGIN_MM = 12
+
+function escapeHtml(text: string): string {
+  return text
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;')
+}
+
+/** The page rules every A4 document shares. */
+export const A4_PAGE_CSS = `
+  @page { size: A4; margin: ${A4_MARGIN_MM}mm; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #ffffff;
+    color: #000000;
+    font-family: "Segoe UI", Arial, Helvetica, sans-serif;
+    font-size: 10pt;
+    line-height: 1.35;
+  }
+`
+
+export interface A4TestPageInput {
+  storeName: string
+  printerName: string
+  printedAtText: string
+}
+
+/**
+ * A page for checking the invoice printer: it names the printer and paper, and draws a
+ * frame at the page margins and a 10 cm ruler, so a shop can see that nothing is cut off.
+ */
+export function renderA4TestPageHtml(input: A4TestPageInput): string {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Invoice printer test</title>
+<style>
+${A4_PAGE_CSS}
+  .frame {
+    box-sizing: border-box;
+    width: ${A4_WIDTH_MM - 2 * A4_MARGIN_MM}mm;
+    height: ${A4_HEIGHT_MM - 2 * A4_MARGIN_MM - 2}mm;
+    border: 0.5mm solid #000000;
+    padding: 8mm;
+  }
+  h1 { font-size: 16pt; margin: 0 0 4mm 0; }
+  .store { font-size: 12pt; font-weight: 600; text-transform: uppercase; margin-bottom: 6mm; }
+  dl { display: grid; grid-template-columns: 38mm 1fr; gap: 2mm 4mm; margin: 0 0 8mm 0; }
+  dt { font-weight: 600; }
+  dd { margin: 0; }
+  .ruler { width: 100mm; height: 6mm; border: 0.3mm solid #000000; background:
+    repeating-linear-gradient(90deg, #000000 0, #000000 0.3mm, transparent 0.3mm, transparent 10mm); }
+  p { margin: 3mm 0; }
+</style>
+</head>
+<body>
+<div class="frame">
+  <div class="store">${escapeHtml(input.storeName)}</div>
+  <h1>*** INVOICE PRINTER TEST ***</h1>
+  <dl>
+    <dt>Paper</dt><dd>A4 (${A4_WIDTH_MM} × ${A4_HEIGHT_MM} mm)</dd>
+    <dt>Printer</dt><dd>${escapeHtml(input.printerName)}</dd>
+    <dt>Printed at</dt><dd>${escapeHtml(input.printedAtText)}</dd>
+  </dl>
+  <p>The ruler below is 10 cm long. If it measures 10 cm, the page is printed at full size.</p>
+  <div class="ruler"></div>
+  <p>The black frame follows the page margin. If any side of the frame is cut off, check the printer's paper size and margins.</p>
+  <p>Invoice printer is ready.</p>
+</div>
+</body>
+</html>`
+}

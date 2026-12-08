@@ -27,11 +27,16 @@ async function queryOsPrinters(): Promise<PrinterDeviceInfo[]> {
   }
 }
 
-async function silentPrintHtmlWindow(html: string, deviceName: string): Promise<void> {
+async function silentPrintHtmlWindow(
+  html: string,
+  deviceName: string,
+  pageSize?: 'A4'
+): Promise<void> {
   const printWin = new BrowserWindow({
     show: false,
-    width: 360,
-    height: 600,
+    // An A4 page is 794 × 1123 CSS pixels; a receipt roll is narrow.
+    width: pageSize === 'A4' ? 794 : 360,
+    height: pageSize === 'A4' ? 1123 : 600,
     webPreferences: {
       sandbox: true,
       contextIsolation: true,
@@ -47,7 +52,8 @@ async function silentPrintHtmlWindow(html: string, deviceName: string): Promise<
         {
           silent: true,
           printBackground: true,
-          deviceName
+          deviceName,
+          ...(pageSize ? { pageSize } : {})
         },
         (success, failureReason) => {
           if (success) {
@@ -81,7 +87,7 @@ export function createElectronPrinterAdapter(): PrinterAdapter {
       return osPrinters
     },
 
-    async printHtml(html, { printerName }): Promise<void> {
+    async printHtml(html, { printerName, pageSize }): Promise<void> {
       if (printerName === null || printerName === FALLBACK_DEFAULT_PRINTER.name) {
         return
       }
@@ -93,7 +99,7 @@ export function createElectronPrinterAdapter(): PrinterAdapter {
           `Printer “${printerName}” is not available on this computer`
         )
       }
-      await silentPrintHtmlWindow(html, matched.name)
+      await silentPrintHtmlWindow(html, matched.name, pageSize)
     },
 
     async printEscPos(_bytes, { printerName, fallbackHtml }): Promise<void> {

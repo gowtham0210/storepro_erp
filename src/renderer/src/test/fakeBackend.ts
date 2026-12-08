@@ -350,6 +350,17 @@ class FakeBackend {
           autoPrintReceipt: false,
           openCashDrawer: false
         }
+      case 'printers:get-invoice-config':
+      case 'printers:set-invoice-config':
+        return {
+          enabled: false,
+          printerName: null,
+          paperSize: 'A4',
+          onlyPrinter: false,
+          autoPrintAfterCheckout: 'none'
+        }
+      case 'printers:test-invoice-print':
+        return { printed: true, printerName: 'A4-Laser', paperSize: 'A4' }
       case 'printers:test-print':
       case 'receipts:print':
       case 'labels:print':
