@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { TEST_STORE } from '@shared/test/stores'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { createTestbed, OWNER } from '../auth/test/testbed'
 import { Database } from '../db/database'
 import {
@@ -15,10 +15,8 @@ import {
 import { checkIntegrity } from '../db/integrity'
 import { migrate } from '../db/migrator'
 import { migrations } from '../db/migrations'
-import { fixedClock } from '../db/test/testDb'
-import { createTestLogger, useTempDir } from '../test/helpers'
-import { BackupRepository } from './backupRepository'
-import { BackupService } from './backupService'
+import { useTempDir } from '../test/helpers'
+import { type FileBackedStore, migrateOpts, openFileBackedStore } from './test/fileBackedStore'
 
 /**
  * M20-08: backup → restore → consistency, for the Release 1.1 data: customer and supplier ledgers,
@@ -26,54 +24,7 @@ import { BackupService } from './backupService'
  * backup made by the MVP (schema 7) into 1.1, which must keep every balance and figure.
  */
 
-const migrateOpts = () => ({
-  appVersion: '1.1.0',
-  backupDir: null,
-  clock: fixedClock,
-  logger: createTestLogger()
-})
-
-function openFileBackedStore(dir: string, filename: string) {
-  const dbPath = join(dir, filename)
-  let activeDb = Database.open(dbPath)
-  migrate(activeDb, migrations, migrateOpts())
-  let bed = createTestbed(activeDb)
-  const relaunchApp = vi.fn()
-  const service = () =>
-    new BackupService({
-      db: () => activeDb,
-      onDatabaseReplaced: (newDb) => {
-        activeDb = newDb
-        bed = createTestbed(activeDb)
-      },
-      backups: new BackupRepository(activeDb, bed.clock),
-      store: bed.stores,
-      audit: bed.auditLog,
-      clock: bed.clock,
-      logger: createTestLogger(),
-      defaultBackupDir: join(dir, 'backups'),
-      appVersion: '1.1.0',
-      adapter: {
-        pickFolder: async (path: string) => path,
-        pickBackupFile: async () => null,
-        relaunchApp
-      }
-    })
-  return {
-    get db() {
-      return activeDb
-    },
-    get bed() {
-      return bed
-    },
-    get backups() {
-      return service()
-    },
-    close: () => activeDb.close()
-  }
-}
-
-type Env = ReturnType<typeof openFileBackedStore>
+type Env = FileBackedStore
 
 /** Everything the 1.1 features keep, as the app reads it: raw rows, ledger views and reports. */
 function snapshot(env: Env) {

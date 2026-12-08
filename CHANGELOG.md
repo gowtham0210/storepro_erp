@@ -92,6 +92,13 @@ warranty and device-return screens come in the next phases.
   is left out and a device that came back is marked. All three save as CSV. A test (`M19-19`) checks
   that in stock, sold, faulty and written-off devices add up to every device ever received, and that
   the stock report equals the device report.
+- Backup and restore tests for devices (`M20-09`): a store with a full device history (receiving,
+  sales, sealed and faulty returns, a void, an exchange, a write-off, a placeholder device, a
+  corrected serial number and a held bill) is backed up and restored onto a blank store. Every
+  device row, its history, its warranty and every device report come back exactly, the history still
+  cannot be changed, and the restored store carries on selling and taking devices back. A second
+  test restores a Release 1.1 backup into 1.2: every figure is kept, no device rows appear and
+  Electronics stays off. The test store helper is now shared in `src/main/backup/test/`.
 - Devices on the customer's account (`M25-16`): the account page has a **Devices bought** table with
   each device's serial number, the invoice and date, and where its warranty stands (in warranty or
   expired with the end date, no warranty, or returned). The printed account statement ends with the

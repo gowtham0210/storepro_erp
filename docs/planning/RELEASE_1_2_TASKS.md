@@ -112,7 +112,7 @@ The core of the release. Built in this order because each step needs the one bef
 
 | ID | Task | Depends on | Size |
 |---|---|---|---|
-| M20-09 | Extend the backup → restore → consistency test to include serial history; restore a 1.1 backup into 1.2 and keep every figure | M20-08, M25-01 | S |
+| M20-09 | Extend the backup → restore → consistency test to include serial history; restore a 1.1 backup into 1.2 and keep every figure. **Done 2026-12-08:** `backupRelease12.test.ts` | M20-08, M25-01 | S |
 
 ### M30 · QA & Release
 
