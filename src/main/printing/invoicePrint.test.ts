@@ -173,17 +173,58 @@ describe('Printing the A4 invoice (A4-05)', () => {
     expect(html).not.toContain('Meena Stores')
   })
 
-  it("shows the customer's current address on a reprint, as the plan says", () => {
+  const changeMeena = () =>
     bed.customerService.update(bed.actor(), {
       customerId: meena,
-      name: 'Meena Stores',
+      name: 'Meena Stores Pvt Ltd',
       phone: '+91 98765 43210',
       email: null,
       address: '99 New Road\nMadurai 625001',
-      taxRegistrationNumber: '33AAPFU0939F1ZV'
+      taxRegistrationNumber: '33AAPFU0939F9ZZ'
     })
+
+  it("keeps the customer's details from the time of sale, so a reprint matches (A4-15)", () => {
+    const first = service.previewInvoiceA4(bed.actor(), { saleId }).html
+    changeMeena()
+    const { html } = service.previewInvoiceA4(bed.actor(), { saleId, isReprint: true })
+    expect(html).toContain('7 Temple Street')
+    expect(html).toContain('Meena Stores')
+    expect(html).toContain('33AAPFU0939F1ZV')
+    expect(html).not.toContain('99 New Road')
+    expect(html).not.toContain('Pvt Ltd')
+    // The sale is the same bill either way.
+    expect(html).toContain(first.match(/INV\d+/)![0])
+    expect(
+      getDb().get('SELECT customer_name, address FROM sale_customer_details WHERE sale_id = ?', [
+        saleId
+      ])
+    ).toEqual({ customer_name: 'Meena Stores', address: '7 Temple Street\nChennai 600001' })
+  })
+
+  it('keeps nothing for a sale without a customer', () => {
+    expect(
+      getDb().get('SELECT count(*) AS n FROM sale_customer_details WHERE sale_id = ?', [
+        walkInSaleId
+      ])
+    ).toEqual({ n: 0 })
+  })
+
+  it('cannot change or remove the kept details', () => {
+    expect(() =>
+      getDb().run("UPDATE sale_customer_details SET address = 'x' WHERE sale_id = ?", [saleId])
+    ).toThrow(/immutable/)
+    expect(() =>
+      getDb().run('DELETE FROM sale_customer_details WHERE sale_id = ?', [saleId])
+    ).toThrow(/immutable/)
+  })
+
+  it("shows the customer's current details for a sale made before the details were kept", () => {
+    getDb().exec('DROP TRIGGER sale_customer_details_immutable_delete')
+    getDb().run('DELETE FROM sale_customer_details WHERE sale_id = ?', [saleId])
+    changeMeena()
     const { html } = service.previewInvoiceA4(bed.actor(), { saleId, isReprint: true })
     expect(html).toContain('99 New Road')
+    expect(html).toContain('Meena Stores Pvt Ltd')
     expect(html).not.toContain('7 Temple Street')
   })
 

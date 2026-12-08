@@ -21,6 +21,7 @@ import heldPrices from './0019_held_prices.sql?raw'
 import purchaseReturns from './0020_purchase_returns.sql?raw'
 import electronicsPermissions from './0021_electronics_permissions.sql?raw'
 import electronicsSerials from './0022_electronics_serials.sql?raw'
+import saleCustomerDetails from './0023_sale_customer_details.sql?raw'
 
 /**
  * Every schema change, in order. Rules:
@@ -53,5 +54,6 @@ export const migrations: readonly Migration[] = [
   { version: 19, name: 'held_prices', sql: heldPrices },
   { version: 20, name: 'purchase_returns', sql: purchaseReturns },
   { version: 21, name: 'electronics_permissions', sql: electronicsPermissions },
-  { version: 22, name: 'electronics_serials', sql: electronicsSerials }
+  { version: 22, name: 'electronics_serials', sql: electronicsSerials },
+  { version: 23, name: 'sale_customer_details', sql: saleCustomerDetails }
 ]

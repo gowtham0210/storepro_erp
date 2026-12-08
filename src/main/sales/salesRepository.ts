@@ -300,6 +300,17 @@ export class SalesRepository extends Repository {
       round_off_minor: input.roundOffMinor
     })
 
+    // A4-15: keep the customer's details as they are now, so a reprint of the invoice matches.
+    if (input.customerId !== null) {
+      this.db.run(
+        `INSERT INTO sale_customer_details
+           (sale_id, customer_name, phone, address, tax_registration_number)
+         SELECT ?, name, phone, address, tax_registration_number
+         FROM customers WHERE customer_id = ?`,
+        [saleId, input.customerId]
+      )
+    }
+
     input.lines.forEach((line, index) => {
       const saleItemId = this.insert('sale_items', {
         sale_id: saleId,
@@ -335,6 +346,36 @@ export class SalesRepository extends Repository {
     }
 
     return saleId
+  }
+
+  /**
+   * A4-15: the customer's details as they were when the sale was made, or null for a sale without
+   * a customer and for a sale made before the details were kept.
+   */
+  customerDetailsOf(saleId: number): {
+    name: string
+    phone: string | null
+    address: string | null
+    taxRegistrationNumber: string | null
+  } | null {
+    const row = this.db.get<{
+      customer_name: string
+      phone: string | null
+      address: string | null
+      tax_registration_number: string | null
+    }>(
+      `SELECT customer_name, phone, address, tax_registration_number
+       FROM sale_customer_details WHERE sale_id = ?`,
+      [saleId]
+    )
+    return row
+      ? {
+          name: row.customer_name,
+          phone: row.phone,
+          address: row.address,
+          taxRegistrationNumber: row.tax_registration_number
+        }
+      : null
   }
 
   get(saleId: number): SaleDetail | null {

@@ -25,6 +25,7 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
   const RELEASE_11_SCHEMA = 20
   const NEW_TABLES = [
     'held_bill_item_serials',
+    'sale_customer_details',
     'sale_item_warranties',
     'serial_events',
     'serial_settings',
@@ -81,7 +82,7 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
     }
   }
 
-  it('runs both 1.2 migrations, makes a safety backup first, and changes no existing figure', async () => {
+  it('runs the 1.2 and 1.2.1 migrations, makes a safety backup first, and changes no existing figure', async () => {
     const userData = getTempDir()
     const dbPath = join(userData, 'data', 'storepro.db')
     const backupDir = join(userData, 'backups')
@@ -95,6 +96,11 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
       clock: fixedClock,
       logger: createTestLogger()
     })
+    // Today's checkout also keeps the buyer's details (1.2.1, migration 23). Release 1.1 had no such
+    // table, so it is made for the length of the trading and dropped before the old figures are taken.
+    old.exec(`CREATE TABLE sale_customer_details (
+      sale_id INTEGER PRIMARY KEY REFERENCES sales (sale_id), customer_name TEXT NOT NULL,
+      phone TEXT, address TEXT, tax_registration_number TEXT) STRICT`)
     const oldBed = createTestbed(old)
     await oldBed.storeService.completeSetup({
       store: { ...TEST_STORE, name: 'Kaveri Kirana' },
@@ -214,6 +220,7 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
       canCombine: false
     })
 
+    old.exec('DROP TABLE sale_customer_details')
     const oldTables = tablesOf(old)
     const oldViews = viewsOf(old)
     const before = everything(old, oldTables, oldViews)
@@ -245,12 +252,12 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
       expect(migration.fromVersion).toBe(RELEASE_11_SCHEMA)
       expect(migration.toVersion).toBe(migrations.at(-1)!.version)
       expect(migration.applied).toEqual(migrations.slice(RELEASE_11_SCHEMA).map((m) => m.version))
-      expect(migration.applied).toEqual([21, 22])
+      expect(migration.applied).toEqual([21, 22, 23])
 
       // The safety backup was made first. It is the 1.1 database, unchanged, and could take the
       // shop back to 1.1.
       expect(migration.backupPath).toBeTruthy()
-      expect(migration.backupPath).toContain('pre-migration-v20-to-v22')
+      expect(migration.backupPath).toContain('pre-migration-v20-to-v23')
       expect(existsSync(migration.backupPath!)).toBe(true)
       const safety = Database.open(migration.backupPath!)
       try {
@@ -265,7 +272,8 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
       // No existing row or view changed.
       expect(everything(db, oldTables, oldViews)).toEqual(before)
 
-      // What 1.2 adds is exactly the device tables, and they start empty.
+      // What 1.2 and 1.2.1 add is exactly the device tables and the sale's kept buyer details, and
+      // they start empty.
       expect(tablesOf(db).filter((t) => !oldTables.includes(t))).toEqual(NEW_TABLES)
       for (const table of NEW_TABLES) {
         expect(db.get(`SELECT count(*) AS n FROM ${table}`)).toEqual({ n: 0 })

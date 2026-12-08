@@ -507,6 +507,25 @@ export class PrintingService {
     return { sale, config, doc, html }
   }
 
+  /**
+   * The buyer as the invoice shows them (A4-15): the details kept when the sale was made, so a
+   * reprint matches the first print. A sale from before they were kept reads the customer's record
+   * as it is now.
+   */
+  private buyerOf(saleId: number | null, customerId: number | null): InvoiceCustomer | null {
+    const kept = saleId === null ? null : this.deps.sales.customerDetailsOf(saleId)
+    if (kept) return kept
+    const record = customerId === null ? null : (this.deps.customers?.find(customerId) ?? null)
+    return record
+      ? {
+          name: record.name,
+          phone: record.phone,
+          address: record.address,
+          taxRegistrationNumber: record.taxRegistrationNumber
+        }
+      : null
+  }
+
   private buildSaleInvoice(saleId: number, isReprint: boolean) {
     const found = this.deps.sales.get(saleId)
     if (!found) {
@@ -517,16 +536,7 @@ export class PrintingService {
       throw new AppError('SETUP_REQUIRED', 'Set up the store before printing invoices')
     }
     const sale = withSaleSerials(found, this.deps.serials?.forSale(saleId) ?? [], store.timeZone)
-    const record =
-      sale.customerId === null ? null : (this.deps.customers?.find(sale.customerId) ?? null)
-    const customer: InvoiceCustomer | null = record
-      ? {
-          name: record.name,
-          phone: record.phone,
-          address: record.address,
-          taxRegistrationNumber: record.taxRegistrationNumber
-        }
-      : null
+    const customer = this.buyerOf(sale.saleId, sale.customerId)
     const doc = buildInvoiceA4(store, sale, customer, {
       isReprint,
       returnWindowDays: this.deps.returnPolicy?.get().windowDays ?? null,
@@ -550,12 +560,14 @@ export class PrintingService {
     const missing = new AppError('NOT_FOUND', 'That return no longer exists.')
     let source: CreditNoteSource
     let customerId: number | null
+    let invoiceSaleId: number | null = null
     if ('saleReturnId' in ref) {
       const ret = this.deps.returns?.get(ref.saleReturnId)
       if (!ret) throw missing
       const sale = this.deps.sales.get(ret.saleId)
       const devices = this.deps.serials?.forReturn?.(ret.saleReturnId) ?? []
       customerId = sale?.customerId ?? null
+      invoiceSaleId = ret.saleId
       source = {
         returnNumber: ret.returnNumber,
         invoiceNumber: ret.invoiceNumber,
@@ -614,15 +626,7 @@ export class PrintingService {
         refunds: found.refunds
       }
     }
-    const record = customerId === null ? null : (this.deps.customers?.find(customerId) ?? null)
-    const customer: InvoiceCustomer | null = record
-      ? {
-          name: record.name,
-          phone: record.phone,
-          address: record.address,
-          taxRegistrationNumber: record.taxRegistrationNumber
-        }
-      : null
+    const customer = this.buyerOf(invoiceSaleId, customerId)
     const doc = buildCreditNoteA4(store, source, customer, { isReprint })
     return { doc, html: renderCreditNoteA4Html(doc) }
   }

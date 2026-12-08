@@ -203,6 +203,24 @@ describe('The A4 credit note (A4-08)', () => {
     expect(doc.notes).toContain('Reason: Customer changed their mind')
   })
 
+  it('credits the customer as on the invoice, even if their details changed since (A4-15)', () => {
+    const sale = sell([imei(1)])
+    const back = takeBack(sale, [{ serial: imei(1), condition: 'sealed' }])
+    bed.customerService.update(bed.actor(), {
+      customerId: meena,
+      name: 'Meena Stores Pvt Ltd',
+      phone: '+91 98765 43210',
+      email: null,
+      address: '99 New Road\nMadurai 625001',
+      taxRegistrationNumber: '33AAPFU0939F9ZZ'
+    })
+    expect(note(back.saleReturnId).document.creditTo).toMatchObject({
+      name: 'Meena Stores',
+      addressLines: ['7 Temple Street', 'Chennai 600001'],
+      taxId: '33AAPFU0939F1ZV'
+    })
+  })
+
   it('names the device that came back, its condition and what happens to the goods', () => {
     const sale = sell([imei(1)])
     const back = takeBack(sale, [{ serial: imei(1), condition: 'sealed' }])

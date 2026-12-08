@@ -266,8 +266,10 @@ approval. Every reprint is written in the audit log. A voided invoice says **VOI
 
 **Good to know.**
 
-- The customer's address and GSTIN are read when the page is printed. If you change a customer's
-  details, an old invoice reprinted later shows the new details.
+- The invoice keeps the customer's name, address, phone and GSTIN as they were when the sale was
+  made, so a reprint matches the first print even if you change the customer later. Invoices made
+  before Release 1.2.1 show the customer's current details. Statements and receipts always show the
+  current details.
 - A failed print never loses a sale or a return: the screen says what went wrong and you can print
   again.
 - Check the first pages on your own printer. Printers differ in their margins and page breaks.

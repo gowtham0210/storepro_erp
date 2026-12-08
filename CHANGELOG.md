@@ -115,12 +115,17 @@ real printers (`A4-13`), and a GST practitioner has not yet reviewed the wording
 
 ### Changed
 
+- The sale keeps the customer's name, address, phone and GSTIN as they were when it was made
+  (`A4-15`, a new table `sale_customer_details`, database migration 23). An A4 invoice, and the
+  credit note of a return on that invoice, show these details, so a reprint matches the first print
+  even if the customer's record is changed later. A sale made before 1.2.1 has none kept and shows
+  the customer's current details. The table starts empty and is only added to; a store that never
+  prints on A4 sees no change.
 - The app version is 1.2.1.
 
 ### Not in this release
 
-- Save as PDF, copying the customer's details onto the sale at the time of sale (until then a
-  reprint shows the customer's current details), a store logo, A5 and copies, and A4 for stores
+- Save as PDF, a store logo, A5 and copies, and A4 for stores
   without Electronics. These are in Phase B of the plan.
 - E-invoicing (IRN and QR code), e-way bills and sending an invoice by email or WhatsApp.
 
