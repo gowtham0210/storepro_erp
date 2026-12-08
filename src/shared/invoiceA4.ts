@@ -144,12 +144,12 @@ function exchangeCreditUsed(
   return usedMinor > 0 ? { returnNumber: exchange.returnNumber, usedMinor } : null
 }
 
-function formatRate(rateBp: number): string {
+export function formatRate(rateBp: number): string {
   return `${(rateBp / 100).toFixed(rateBp % 100 === 0 ? 0 : 2)}%`
 }
 
 /** An amount with Indian-style grouping and no currency sign, for table cells. */
-function plainMoney(minor: number, currency: CurrencyFormat): string {
+export function plainMoney(minor: number, currency: CurrencyFormat): string {
   const formatter = new Intl.NumberFormat('en-IN', {
     minimumFractionDigits: currency.minorUnits,
     maximumFractionDigits: currency.minorUnits
@@ -157,12 +157,12 @@ function plainMoney(minor: number, currency: CurrencyFormat): string {
   return formatter.format(toDecimalString(minor, currency.minorUnits) as unknown as number)
 }
 
-function nonEmpty(text: string | null | undefined): string | null {
+export function nonEmpty(text: string | null | undefined): string | null {
   const trimmed = text?.trim() ?? ''
   return trimmed === '' ? null : trimmed
 }
 
-function storeAddressLines(store: StoreProfile): string[] {
+export function storeAddressLines(store: StoreProfile): string[] {
   const street = [store.addressLine1, store.addressLine2]
     .map(nonEmpty)
     .filter((part): part is string => part !== null)
@@ -174,7 +174,10 @@ function storeAddressLines(store: StoreProfile): string[] {
 }
 
 /** The state a sale is made in: the buyer's, when their GSTIN names it, else the store's. */
-function placeOfSupplyOf(store: StoreProfile, customer: InvoiceCustomer | null): string | null {
+export function placeOfSupplyOf(
+  store: StoreProfile,
+  customer: InvoiceCustomer | null
+): string | null {
   if (store.countryCode !== 'IN' || store.taxRegistrationNumber === null) return null
   const buyerCode = customer?.taxRegistrationNumber?.trim().slice(0, 2) ?? ''
   const state =
@@ -411,7 +414,8 @@ export function buildInvoiceA4(
   }
 }
 
-const INVOICE_CSS = `
+/** The page rules the A4 documents share (the credit note and the statements reuse them). */
+export const INVOICE_CSS = `
   body { font-size: 9pt; }
   .banner {
     margin: 0 0 3mm 0;

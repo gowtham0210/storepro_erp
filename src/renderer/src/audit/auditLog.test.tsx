@@ -243,6 +243,20 @@ describe('describeAuditEntry', () => {
       ],
       [
         {
+          action: 'return.reprinted',
+          details: { returnNumber: 'CN000004', invoiceNumber: 'INV000001', format: 'a4' }
+        },
+        'CN000004 · invoice INV000001 (A4 credit note)'
+      ],
+      [
+        {
+          action: 'return.printed',
+          details: { returnNumber: 'CN000005', format: 'a4' }
+        },
+        'CN000005 · no invoice (A4 credit note)'
+      ],
+      [
+        {
           action: 'printer.updated',
           details: {
             changes: {

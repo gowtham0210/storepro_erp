@@ -373,6 +373,8 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
   'returns:get': [{ saleReturnId: 1 }],
   'returns:preview-receipt': [{ saleReturnId: 1 }],
   'returns:print-receipt': [{ saleReturnId: 1 }],
+  'returns:preview-credit-note': [{ saleReturnId: 1 }],
+  'returns:print-credit-note': [{ saleReturnId: 1 }],
   'returns:create-no-invoice': [
     {
       customerId: null,

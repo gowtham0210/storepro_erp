@@ -60,6 +60,21 @@ Release 1.2.1 adds A4 bills for electronics stores. The plan is in
   and the invoice would otherwise say the customer paid more cash than they did. If the new phone
   costs less, the credit covers the whole bill and no cash line is shown. The original invoice
   still lists the device that came back, with the refund line.
+- The return credit note on A4 (`A4-08`, `src/shared/creditNoteA4.ts`): two new channels,
+  `returns:preview-credit-note` and `returns:print-credit-note`, for electronics stores. The page
+  has the store and GSTIN, CREDIT NOTE, the credit note number, the invoice it is against and its
+  date, who handled it and who approved it, a "Credit to" box with the customer's current address,
+  each returned item with its IMEI or serial number, its condition and what happens to the goods
+  (back into stock, set aside, written off), the reason, the tax credited, the total credit in
+  words, how it was refunded (cash, UPI, or credited to the account) and a signature line. It works
+  for a return on an invoice and for one without an invoice. A duplicate (asked for, or any print
+  after the first 15 minutes) shows DUPLICATE / REPRINT and needs the reprint permission; every
+  print is recorded as `return.printed` or `return.reprinted` with the format `a4`. On the return
+  screens, **Print A4 credit note** and **Reprint A4 credit note** sit beside the receipt button,
+  with **Show A4 credit note** to preview it; if it does not print the screen says the return is
+  saved and offers another try. With **This is my only printer** on there is one button (**Print**
+  or **Reprint**), the receipt is hidden, and the credit note prints by itself after a return is
+  recorded. A store without Electronics sees no change.
 
 ## 1.2.0 (in progress)
 

@@ -356,9 +356,11 @@ export function describeAuditEntry(entry: AuditLogEntry): string {
       return `${text(d['returnNumber'])} returned (${text(d['goodsReturned'])}) for ${text(d['invoiceNumber'])} (${text(d['newBill'])}) · ${d['customerPaid'] ? `customer paid ${text(d['customerPaid'])}` : d['refunded'] ? `refunded ${text(d['refunded'])}` : 'even exchange'}`
     case 'return.printed':
     case 'return.reprinted':
-      return d['invoiceNumber']
-        ? `${text(d['returnNumber'])} · invoice ${text(d['invoiceNumber'])}`
-        : `${text(d['returnNumber'])} · no invoice`
+      return `${
+        d['invoiceNumber']
+          ? `${text(d['returnNumber'])} · invoice ${text(d['invoiceNumber'])}`
+          : `${text(d['returnNumber'])} · no invoice`
+      }${d['format'] === 'a4' ? ' (A4 credit note)' : ''}`
     case 'report.exported':
       return `${text(d['report'])}${d['period'] ? ` ${text(d['period'])}` : ''} · ${text(d['rows'])} rows · ${text(d['file'])}`
     case 'supplier.created':

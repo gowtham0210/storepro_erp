@@ -13,6 +13,7 @@
  */
 
 import type { Ageing } from '../ageing'
+import type { CreditNoteA4Document } from '../creditNoteA4'
 import type { InvoiceA4Document } from '../invoiceA4'
 import type { ModuleCode } from '../modules'
 import type { AppliedOffer, OfferKind } from '../offers'
@@ -2566,6 +2567,26 @@ export interface ReturnReceiptPrintInput extends ReturnReceiptInput {
   overrideId?: string | undefined
 }
 
+/** A4-08: which return a credit note is for: one on an invoice, or one without. Exactly one id. */
+export interface CreditNoteInput {
+  saleReturnId?: number | undefined
+  noInvoiceReturnId?: number | undefined
+  isReprint?: boolean | undefined
+}
+
+export interface CreditNotePrintInput extends CreditNoteInput {
+  overrideId?: string | undefined
+}
+
+export interface CreditNotePreview {
+  returnNumber: string
+  isReprint: boolean
+  /** The credit note as ready-to-show text, for the on-screen preview. */
+  document: CreditNoteA4Document
+  /** The same credit note as one A4 page of HTML, as the printer receives it. */
+  html: string
+}
+
 export interface ReturnReceiptPreview {
   saleReturnId: number
   returnNumber: string
@@ -3707,6 +3728,8 @@ export interface IpcContract {
   'returns:get': { input: { saleReturnId: number }; output: ReturnDetail }
   'returns:preview-receipt': { input: ReturnReceiptInput; output: ReturnReceiptPreview }
   'returns:print-receipt': { input: ReturnReceiptPrintInput; output: PrintJobResult }
+  'returns:preview-credit-note': { input: CreditNoteInput; output: CreditNotePreview }
+  'returns:print-credit-note': { input: CreditNotePrintInput; output: InvoicePrintJobResult }
   'returns:create-no-invoice': { input: NoInvoiceReturnInput; output: NoInvoiceReturnDetail }
   'returns:get-no-invoice': { input: { noInvoiceReturnId: number }; output: NoInvoiceReturnDetail }
   'returns:list-no-invoice': { input: ReturnListFilter; output: NoInvoiceReturnListPage }
@@ -3982,6 +4005,8 @@ const channelRegistry: Record<IpcChannel, true> = {
   'returns:get': true,
   'returns:preview-receipt': true,
   'returns:print-receipt': true,
+  'returns:preview-credit-note': true,
+  'returns:print-credit-note': true,
   'returns:create-no-invoice': true,
   'returns:get-no-invoice': true,
   'returns:list-no-invoice': true,

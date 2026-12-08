@@ -35,6 +35,8 @@ import {
 } from '../components/ui'
 import { invoke } from '../ipc/client'
 import { describeError, fieldErrorsFrom } from '../lib/describeError'
+import { CreditNotePreviewSection, useCreditNoteA4 } from '../printing/creditNoteA4'
+import { useInvoicePrinting } from '../printing/invoiceA4'
 import { useStoreTimeZone } from '../store/storeContext'
 import { ItemPicker } from '../purchasing/LineEditor'
 import { ReasonSelect, REASON_REQUIRED } from './ReasonSelect'
@@ -431,6 +433,15 @@ export function NoInvoiceReturnDetailDialog({
   })
   const ret = detail.data
   const asReprint = !(justCreated && !printedOriginal)
+  // A4-08: with the A4 printer on there is a credit note on A4; as the only printer it is the only one.
+  const a4 = useInvoicePrinting()
+  const receiptsOff = a4.enabled && a4.onlyPrinter
+  const note = useCreditNoteA4({
+    target: { noInvoiceReturnId },
+    returnNumber: ret?.returnNumber,
+    asReprint,
+    onOriginalPrinted: () => setPrintedOriginal(true)
+  })
 
   const print = async (): Promise<void> => {
     if (!ret) return
@@ -512,15 +523,34 @@ export function NoInvoiceReturnDetailDialog({
       footer={
         <>
           <Button onClick={onClose}>Close window</Button>
-          <Button
-            variant="primary"
-            icon={<Printer />}
-            loading={printing}
-            disabled={!ret}
-            onClick={() => void print()}
-          >
-            {asReprint ? 'Reprint receipt' : 'Print receipt'}
-          </Button>
+          {!receiptsOff && (
+            <Button
+              variant="primary"
+              icon={<Printer />}
+              loading={printing}
+              disabled={!ret}
+              onClick={() => void print()}
+            >
+              {asReprint ? 'Reprint receipt' : 'Print receipt'}
+            </Button>
+          )}
+          {a4.enabled && (
+            <Button
+              variant={receiptsOff ? 'primary' : 'secondary'}
+              icon={<Printer />}
+              loading={note.printing}
+              disabled={!ret}
+              onClick={() => void note.print()}
+            >
+              {receiptsOff
+                ? asReprint
+                  ? 'Reprint'
+                  : 'Print'
+                : asReprint
+                  ? 'Reprint A4 credit note'
+                  : 'Print A4 credit note'}
+            </Button>
+          )}
         </>
       }
     >
@@ -531,7 +561,8 @@ export function NoInvoiceReturnDetailDialog({
       ) : (
         <div className="space-y-4">
           {justCreated && <Alert tone="success" title="Return recorded" />}
-          {printError && <Alert tone="danger">{printError}</Alert>}
+          {printError && !receiptsOff && <Alert tone="danger">{printError}</Alert>}
+          {note.error && <Alert tone="danger">{note.error}</Alert>}
           <p className="text-sm text-fg-muted">
             {formatStoreTime(ret.returnedAt, timeZone)} · handled by {ret.processedByName}
             {ret.customerName ? ` · ${ret.customerName}` : ''}
@@ -561,6 +592,7 @@ export function NoInvoiceReturnDetailDialog({
           <p className="text-lg">
             Total refund <Money minor={ret.refundDueMinor} className="font-semibold" />
           </p>
+          {a4.enabled && <CreditNotePreviewSection state={note} />}
         </div>
       )}
     </Dialog>

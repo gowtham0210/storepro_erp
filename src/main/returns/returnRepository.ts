@@ -243,6 +243,25 @@ export class ReturnRepository extends Repository {
     return saleReturnId
   }
 
+  /**
+   * A4-08: the manager who approved a return when it was saved, from the audit entry of its
+   * creation; null when nobody had to approve it.
+   */
+  approverOf(entityType: 'sale_return' | 'no_invoice_return', entityId: number): string | null {
+    return (
+      this.db.get<{ display_name: string }>(
+        `SELECT u.display_name
+         FROM audit_logs a
+         JOIN users u ON u.user_id = a.approved_by_user_id
+         WHERE a.entity_type = ? AND a.entity_id = ?
+           AND a.action IN ('return.created', 'return.created_no_invoice')
+         ORDER BY a.audit_log_id
+         LIMIT 1`,
+        [entityType, entityId]
+      )?.display_name ?? null
+    )
+  }
+
   get(saleReturnId: number): ReturnDetail | null {
     const header = this.db.get<{
       sale_return_id: number

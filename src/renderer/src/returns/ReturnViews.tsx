@@ -22,6 +22,8 @@ import {
 } from '../components/ui'
 import { invoke } from '../ipc/client'
 import { describeError } from '../lib/describeError'
+import { CreditNotePreviewSection, useCreditNoteA4 } from '../printing/creditNoteA4'
+import { useInvoicePrinting } from '../printing/invoiceA4'
 import { useSettled } from '../lib/useSettled'
 import { NoInvoiceReturnsTable } from './NoInvoiceReturns'
 import { useStoreTimeZone } from '../store/storeContext'
@@ -205,6 +207,15 @@ export function ReturnDetailDialog({
   const ret: ReturnDetail | undefined = detail.data
   // The first print of a new return is the original; every later one is a duplicate.
   const asReprint = !(justCreated && !printedOriginal)
+  // A4-08: with the A4 printer on there is a credit note on A4; as the only printer it is the only one.
+  const a4 = useInvoicePrinting()
+  const receiptsOff = a4.enabled && a4.onlyPrinter
+  const note = useCreditNoteA4({
+    target: { saleReturnId },
+    returnNumber: ret?.returnNumber,
+    asReprint,
+    onOriginalPrinted: () => setPrintedOriginal(true)
+  })
 
   const preview = useQuery({
     queryKey: ['returns:preview-receipt', { saleReturnId, asReprint }],
@@ -242,12 +253,19 @@ export function ReturnDetailDialog({
   // Print straight away when the store has asked for receipts to print by themselves.
   const autoPrinted = useRef(false)
   useEffect(() => {
-    if (justCreated && ret && config.data?.autoPrintReceipt && !autoPrinted.current) {
-      autoPrinted.current = true
-      void print()
+    if (justCreated && ret && a4.settled && !autoPrinted.current) {
+      if (receiptsOff) {
+        // The A4 printer is the only one: the credit note prints by itself, the receipt never does.
+        autoPrinted.current = true
+        void note.print()
+      } else if (config.data?.autoPrintReceipt) {
+        autoPrinted.current = true
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- starts one print when the return first loads
+        void print()
+      }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when both have loaded
-  }, [justCreated, ret, config.data?.autoPrintReceipt])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when everything has loaded
+  }, [justCreated, ret, config.data?.autoPrintReceipt, a4.settled, receiptsOff])
 
   const columns: Column<ReturnLineDetail>[] = [
     {
@@ -297,7 +315,7 @@ export function ReturnDetailDialog({
       footer={
         <>
           <Button onClick={onClose}>{justCreated ? 'Done' : 'Close window'}</Button>
-          {ret && (
+          {ret && !receiptsOff && (
             <Button
               variant={justCreated && !printedOriginal ? 'primary' : 'secondary'}
               icon={<Printer />}
@@ -305,6 +323,22 @@ export function ReturnDetailDialog({
               onClick={() => void print()}
             >
               {asReprint ? 'Reprint receipt' : 'Print receipt'}
+            </Button>
+          )}
+          {ret && a4.enabled && (
+            <Button
+              variant={receiptsOff && justCreated && !printedOriginal ? 'primary' : 'secondary'}
+              icon={<Printer />}
+              loading={note.printing}
+              onClick={() => void note.print()}
+            >
+              {receiptsOff
+                ? asReprint
+                  ? 'Reprint'
+                  : 'Print'
+                : asReprint
+                  ? 'Reprint A4 credit note'
+                  : 'Print A4 credit note'}
             </Button>
           )}
         </>
@@ -322,7 +356,8 @@ export function ReturnDetailDialog({
               <Money minor={ret.refundDueMinor} className="font-semibold" />.
             </Alert>
           )}
-          {printError && <Alert tone="danger">{printError}</Alert>}
+          {printError && !receiptsOff && <Alert tone="danger">{printError}</Alert>}
+          {note.error && <Alert tone="danger">{note.error}</Alert>}
           <DataTable
             caption={`Items on return ${ret.returnNumber}`}
             columns={columns}
@@ -380,24 +415,27 @@ export function ReturnDetailDialog({
             </p>
           )}
 
-          <div>
-            <Button size="sm" variant="ghost" onClick={() => setShowPreview((shown) => !shown)}>
-              {showPreview ? 'Hide receipt' : 'Show receipt'}
-            </Button>
-            {showPreview &&
-              (preview.data ? (
-                <pre
-                  aria-label="Return receipt preview"
-                  className="mt-2 max-h-72 overflow-auto rounded bg-surface-muted p-3 font-mono text-xs leading-snug"
-                >
-                  {preview.data.lines.join('\n')}
-                </pre>
-              ) : preview.error ? (
-                <Alert tone="danger">{describeError(preview.error).message}</Alert>
-              ) : (
-                <Spinner label="Loading receipt" />
-              ))}
-          </div>
+          {!receiptsOff && (
+            <div>
+              <Button size="sm" variant="ghost" onClick={() => setShowPreview((shown) => !shown)}>
+                {showPreview ? 'Hide receipt' : 'Show receipt'}
+              </Button>
+              {showPreview &&
+                (preview.data ? (
+                  <pre
+                    aria-label="Return receipt preview"
+                    className="mt-2 max-h-72 overflow-auto rounded bg-surface-muted p-3 font-mono text-xs leading-snug"
+                  >
+                    {preview.data.lines.join('\n')}
+                  </pre>
+                ) : preview.error ? (
+                  <Alert tone="danger">{describeError(preview.error).message}</Alert>
+                ) : (
+                  <Spinner label="Loading receipt" />
+                ))}
+            </div>
+          )}
+          {a4.enabled && <CreditNotePreviewSection state={note} />}
         </div>
       )}
     </Dialog>

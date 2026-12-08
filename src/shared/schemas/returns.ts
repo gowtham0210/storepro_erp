@@ -106,6 +106,25 @@ export const returnReceiptSchema = z.object({
 
 export const returnReceiptPrintSchema = returnReceiptSchema.extend({ overrideId })
 
+/** A4-08: the A4 credit note of a return on an invoice, or of one without. Exactly one id. */
+const creditNoteBase = z.object({
+  saleReturnId: id.optional(),
+  noInvoiceReturnId: id.optional(),
+  isReprint: z.boolean().optional()
+})
+const namesOneReturn = (input: {
+  saleReturnId?: number | undefined
+  noInvoiceReturnId?: number | undefined
+}): boolean => (input.saleReturnId === undefined) !== (input.noInvoiceReturnId === undefined)
+const NAME_ONE_RETURN = {
+  message: 'Name the return: either one on an invoice or one without an invoice'
+}
+
+export const creditNoteSchema = creditNoteBase.refine(namesOneReturn, NAME_ONE_RETURN)
+export const creditNotePrintSchema = creditNoteBase
+  .extend({ overrideId })
+  .refine(namesOneReturn, NAME_ONE_RETURN)
+
 /** M16-12: goods taken back with no invoice. The rules that need the database are checked again by ReturnService. */
 export const noInvoiceReturnLineSchema = z.object({
   variantId: id,

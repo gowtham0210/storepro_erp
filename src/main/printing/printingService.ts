@@ -2,6 +2,8 @@ import { encodeEscPosReceipt } from '@shared/escpos'
 import type {
   CustomerSummary,
   InvoicePreview,
+  NoInvoiceReturnDetail,
+  ReturnDetail,
   InvoicePrinterConfig,
   InvoicePrintJobResult,
   LabelPreview,
@@ -19,7 +21,14 @@ import type {
 } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
 import { renderA4TestPageHtml } from '@shared/a4Page'
+import {
+  buildCreditNoteA4,
+  renderCreditNoteA4Html,
+  type CreditNoteA4Document,
+  type CreditNoteSource
+} from '@shared/creditNoteA4'
 import { buildInvoiceA4, renderInvoiceA4Html, type InvoiceCustomer } from '@shared/invoiceA4'
+import { RETURN_DISPOSITION_LABELS } from '@shared/returns'
 import { buildPriceLabel } from '@shared/label'
 import { DEFAULT_CURRENCY } from '@shared/money'
 import { withSaleSerials, type SoldDevice } from '@shared/serials'
@@ -79,6 +88,14 @@ export function createNoopPrinterAdapter(
   }
 }
 
+/** A device that came back on a return (A4-08). */
+interface ReturnedDeviceRow {
+  saleReturnItemId: number
+  serialPrimary: string
+  serialSecondary: string | null
+  condition: 'sealed' | 'opened' | 'faulty'
+}
+
 export interface PrintingServiceDeps {
   db: Database
   printers: PrinterRepository
@@ -89,11 +106,19 @@ export interface PrintingServiceDeps {
   returnPolicy?: { get(): ReturnPolicy }
   /** A4-07: the replacement bill of an exchange shows the credit for the goods that came back. */
   exchanges?: { findBySale(saleId: number): { saleReturnId: number } | null }
+  /** A4-07, A4-08: saved returns, and who approved them, for exchanges and the credit note. */
   returns?: {
-    get(saleReturnId: number): { returnNumber: string; refundDueMinor: number } | null
+    get(saleReturnId: number): ReturnDetail | null
+    approverOf(entityType: 'sale_return' | 'no_invoice_return', entityId: number): string | null
   }
+  /** A4-08: returns taken without an invoice. */
+  noInvoiceReturns?: { get(noInvoiceReturnId: number): NoInvoiceReturnDetail | null }
   /** M25-08: the devices sold on a sale, so the receipt can show them. */
-  serials?: { forSale(saleId: number): SoldDevice[] }
+  serials?: {
+    forSale(saleId: number): SoldDevice[]
+    /** A4-08: the devices that came back on a return. */
+    forReturn?(saleReturnId: number): ReturnedDeviceRow[]
+  }
   products: ProductRepository
   store: StoreRepository
   modules: ModuleService
@@ -282,6 +307,11 @@ export class PrintingService {
     if (!this.deps.modules.isEnabled('electronics')) return 'receipt'
     const config = this.deps.printers.getInvoicePrinterConfig()
     return config.enabled && config.onlyPrinter && config.printerName !== null ? 'a4' : 'receipt'
+  }
+
+  /** Refuses unless the Electronics module is on, for A4 documents printed by other services. */
+  assertElectronicsOn(): void {
+    this.deps.modules.assertEnabled('electronics')
   }
 
   /** The A4 invoice of a sale as a page, for the preview frame. Nothing is printed. */
@@ -503,6 +533,98 @@ export class PrintingService {
       exchangeCredit: this.exchangeCreditOf(saleId)
     })
     return { sale, doc, html: renderInvoiceA4Html(doc) }
+  }
+
+  /**
+   * A4-08: the A4 credit note of a return, with the customer's address read now and the devices
+   * that came back. Builds the page only: the caller decides whether it is a duplicate, checks
+   * the permission, prints it with `printA4Html` and writes the audit entry.
+   */
+  buildCreditNoteA4(
+    ref: { saleReturnId: number } | { noInvoiceReturnId: number },
+    isReprint: boolean
+  ): { doc: CreditNoteA4Document; html: string } {
+    const store = this.deps.store.get()
+    if (!store)
+      throw new AppError('SETUP_REQUIRED', 'Set up the store before printing credit notes')
+    const missing = new AppError('NOT_FOUND', 'That return no longer exists.')
+    let source: CreditNoteSource
+    let customerId: number | null
+    if ('saleReturnId' in ref) {
+      const ret = this.deps.returns?.get(ref.saleReturnId)
+      if (!ret) throw missing
+      const sale = this.deps.sales.get(ret.saleId)
+      const devices = this.deps.serials?.forReturn?.(ret.saleReturnId) ?? []
+      customerId = sale?.customerId ?? null
+      source = {
+        returnNumber: ret.returnNumber,
+        invoiceNumber: ret.invoiceNumber,
+        invoiceDate: sale?.completedAt ?? null,
+        returnedAt: ret.returnedAt,
+        processedByName: ret.processedByName,
+        approvedByName: this.deps.returns?.approverOf('sale_return', ret.saleReturnId) ?? null,
+        customerName: ret.customerName,
+        reason: ret.reason,
+        pricesIncludeTax: ret.pricesIncludeTax,
+        lines: ret.lines.map((line) => ({
+          description: line.description,
+          quantityMilli: line.quantityMilli,
+          unitCode: line.unitCode,
+          unitPriceMinor: line.unitPriceMinor,
+          taxMinor: line.taxMinor,
+          creditMinor: line.creditMinor,
+          goods: RETURN_DISPOSITION_LABELS[line.disposition],
+          why: line.returnReasonName,
+          devices: devices.filter((d) => d.saleReturnItemId === line.saleReturnItemId)
+        })),
+        creditMinor: ret.creditMinor,
+        taxSummary: ret.taxSummary,
+        refundDueMinor: ret.refundDueMinor,
+        refunds: ret.refunds
+      }
+    } else {
+      const found = this.deps.noInvoiceReturns?.get(ref.noInvoiceReturnId)
+      if (!found) throw missing
+      customerId = found.customerId
+      source = {
+        returnNumber: found.returnNumber,
+        invoiceNumber: null,
+        invoiceDate: null,
+        returnedAt: found.returnedAt,
+        processedByName: found.processedByName,
+        approvedByName:
+          this.deps.returns?.approverOf('no_invoice_return', found.noInvoiceReturnId) ?? null,
+        customerName: found.customerName,
+        reason: found.reason,
+        pricesIncludeTax: false,
+        lines: found.lines.map((line) => ({
+          description: line.description,
+          quantityMilli: line.quantityMilli,
+          unitCode: line.unitCode,
+          unitPriceMinor: line.catalogueUnitPriceMinor,
+          taxMinor: null,
+          creditMinor: line.creditMinor,
+          goods: RETURN_DISPOSITION_LABELS[line.disposition],
+          why: line.returnReasonName,
+          devices: []
+        })),
+        creditMinor: found.refundDueMinor,
+        taxSummary: [],
+        refundDueMinor: found.refundDueMinor,
+        refunds: found.refunds
+      }
+    }
+    const record = customerId === null ? null : (this.deps.customers?.find(customerId) ?? null)
+    const customer: InvoiceCustomer | null = record
+      ? {
+          name: record.name,
+          phone: record.phone,
+          address: record.address,
+          taxRegistrationNumber: record.taxRegistrationNumber
+        }
+      : null
+    const doc = buildCreditNoteA4(store, source, customer, { isReprint })
+    return { doc, html: renderCreditNoteA4Html(doc) }
   }
 
   /** The credit note of the goods handed back, when this sale is the replacement bill of an exchange. */

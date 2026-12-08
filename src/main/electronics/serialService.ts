@@ -908,6 +908,12 @@ export class SerialService implements TrackedGoodsGuard {
     return this.deps.serials.soldIdentifiers(saleId)
   }
 
+  /** A4-08: the devices that came back on a return, for the credit note. None while Electronics is off. */
+  forReturn(saleReturnId: number): ReturnType<SerialRepository['returnedDevices']> {
+    if (!this.deps.modules.isEnabled('electronics')) return []
+    return this.deps.serials.returnedDevices(saleReturnId)
+  }
+
   /**
    * M25-06: keep the devices picked so far on a held bill that was just saved. Holding
    * reserves nothing: the devices are checked again when the bill is resumed and again at

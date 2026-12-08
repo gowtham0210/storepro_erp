@@ -432,6 +432,7 @@ function createServices(
     returnPolicy: new ReturnPolicyRepository(db, clock),
     exchanges: new ExchangeRepository(db, clock),
     returns: new ReturnRepository(db, clock, paymentsRepository),
+    noInvoiceReturns: new NoInvoiceReturnRepository(db, clock),
     serials,
     products: productRepository,
     store: storeRepository,

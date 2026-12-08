@@ -413,6 +413,37 @@ export class SerialRepository extends Repository {
       .map((r) => r.id)
   }
 
+  /** A4-08: the devices that came back on a return, with the condition each was in. */
+  returnedDevices(saleReturnId: number): {
+    saleReturnItemId: number
+    serialPrimary: string
+    serialSecondary: string | null
+    condition: 'sealed' | 'opened' | 'faulty'
+  }[] {
+    return this.db
+      .all<{
+        sale_return_item_id: number
+        serial_primary: string
+        serial_secondary: string | null
+        return_condition: 'sealed' | 'opened' | 'faulty'
+      }>(
+        `SELECT e.sale_return_item_id, c.serial_primary, c.serial_secondary, e.return_condition
+         FROM serial_events e
+         JOIN sale_return_items sri ON sri.sale_return_item_id = e.sale_return_item_id
+         JOIN v_serial_current c ON c.serial_unit_id = e.serial_unit_id
+         WHERE sri.sale_return_id = ?
+           AND e.event_type IN ('RETURNED_RESTOCK', 'RETURNED_FAULTY', 'RETURNED_WRITTEN_OFF')
+         ORDER BY e.serial_event_id`,
+        [saleReturnId]
+      )
+      .map((r) => ({
+        saleReturnItemId: r.sale_return_item_id,
+        serialPrimary: r.serial_primary,
+        serialSecondary: r.serial_secondary,
+        condition: r.return_condition
+      }))
+  }
+
   /** M25-08: the serial numbers sold on a sale, with the warranty months of each line. */
   soldIdentifiers(saleId: number): {
     saleItemId: number

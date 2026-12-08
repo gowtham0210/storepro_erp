@@ -255,6 +255,7 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
     returnPolicy: new ReturnPolicyRepository(db, clock),
     exchanges: new ExchangeRepository(db, clock),
     returns: new ReturnRepository(db, clock, payments),
+    noInvoiceReturns: new NoInvoiceReturnRepository(db, clock),
     serials: serialService,
     products,
     store: stores,

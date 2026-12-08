@@ -404,6 +404,47 @@ class FakeBackend {
           },
           html: '<!DOCTYPE html><html><body>A4 invoice</body></html>'
         }
+      case 'returns:print-credit-note':
+        return { printed: true, printerName: 'A4-Laser', paperSize: 'A4' }
+      case 'returns:preview-credit-note':
+        return {
+          returnNumber: 'RET000001',
+          isReprint: false,
+          document: {
+            title: 'CREDIT NOTE',
+            isReprint: false,
+            store: {
+              name: 'Test Store',
+              addressLines: [],
+              contactLine: '',
+              taxIdLabel: 'GSTIN',
+              taxId: null,
+              headerNote: null
+            },
+            creditNoteNumber: 'RET000001',
+            dateText: '7 Dec 2026',
+            againstText: 'INV000001, 7 Dec 2026',
+            handledBy: 'Cashier',
+            approvedBy: null,
+            placeOfSupply: null,
+            creditTo: {
+              name: 'Walk-in customer',
+              isWalkIn: true,
+              addressLines: [],
+              phone: null,
+              taxId: null
+            },
+            showTax: false,
+            lines: [],
+            pricesIncludeTax: true,
+            totals: [],
+            amountInWords: '',
+            refunds: [],
+            notes: [],
+            signatory: 'For Test Store'
+          },
+          html: '<!DOCTYPE html><html><body>A4 credit note</body></html>'
+        }
       case 'printers:test-print':
       case 'receipts:print':
       case 'labels:print':

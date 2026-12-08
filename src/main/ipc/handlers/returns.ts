@@ -7,6 +7,8 @@ import {
   returnInputSchema,
   returnListFilterSchema,
   returnPolicySchema,
+  creditNotePrintSchema,
+  creditNoteSchema,
   returnReceiptPrintSchema,
   returnReceiptSchema
 } from '@shared/schemas/returns'
@@ -27,6 +29,8 @@ type Channel =
   | 'returns:get'
   | 'returns:preview-receipt'
   | 'returns:print-receipt'
+  | 'returns:preview-credit-note'
+  | 'returns:print-credit-note'
 
 export function createReturnHandlers(returns: ReturnService): {
   [C in Channel]: HandlerDefinition<C>
@@ -96,6 +100,19 @@ export function createReturnHandlers(returns: ReturnService): {
       overridable: true,
       input: returnReceiptPrintSchema,
       handle: (input, { actor }) => returns.printReceipt(actor, input)
+    },
+    'returns:preview-credit-note': {
+      access: 'sale.view',
+      module: 'electronics',
+      input: creditNoteSchema,
+      handle: (input, { actor }) => returns.previewCreditNoteA4(actor, input)
+    },
+    'returns:print-credit-note': {
+      access: 'sale.view',
+      module: 'electronics',
+      overridable: true,
+      input: creditNotePrintSchema,
+      handle: (input, { actor }) => returns.printCreditNoteA4(actor, input)
     }
   }
 }

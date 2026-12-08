@@ -9,6 +9,10 @@ import type {
   ReturnInput,
   ReturnListFilter,
   ReturnListPage,
+  CreditNoteInput,
+  CreditNotePreview,
+  CreditNotePrintInput,
+  InvoicePrintJobResult,
   ReturnReceiptInput,
   ReturnReceiptPreview,
   ReturnReceiptPrintInput,
@@ -693,10 +697,86 @@ export class ReturnService {
     return result
   }
 
+  // ---- A4 credit note (A4-08) ----------------------------------------------
+
+  /** The A4 credit note as a page, for the preview. Nothing is printed. */
+  previewCreditNoteA4(actor: Actor, input: CreditNoteInput): CreditNotePreview {
+    assertCan(actor, 'sale.view')
+    const { ref, returnedAt } = this.creditNoteTarget(input)
+    const { doc, html } = this.deps.printing.buildCreditNoteA4(
+      ref,
+      this.isDuplicate({ returnedAt }, Boolean(input.isReprint))
+    )
+    return { returnNumber: doc.creditNoteNumber, isReprint: doc.isReprint, document: doc, html }
+  }
+
+  /**
+   * Print the A4 credit note on the invoice printer. The same rules as the receipt: printing
+   * never changes the return, a duplicate (asked for, or after the first few minutes) needs
+   * `sale.reprint`, and every print is audited, now with the format `a4`.
+   */
+  async printCreditNoteA4(
+    actor: Actor,
+    input: CreditNotePrintInput
+  ): Promise<InvoicePrintJobResult> {
+    this.deps.printing.assertElectronicsOn()
+    const { ref, returnedAt, returnNumber, entity, invoiceNumber } = this.creditNoteTarget(input)
+    const isReprint = this.isDuplicate({ returnedAt }, Boolean(input.isReprint))
+    if (isReprint) {
+      if (!actor.permissions.has('sale.reprint')) throw forbidden('sale.reprint', true)
+    } else {
+      assertCan(actor, 'sale.view')
+    }
+    const { html } = this.deps.printing.buildCreditNoteA4(ref, isReprint)
+    const result = await this.deps.printing.printA4Html(html)
+    const entry = {
+      actor,
+      entity,
+      details: {
+        returnNumber,
+        ...(invoiceNumber === null ? {} : { invoiceNumber }),
+        format: 'a4'
+      }
+    }
+    if (isReprint) {
+      this.deps.db.transaction(() =>
+        this.deps.audit.change({ action: 'return.reprinted', ...entry })
+      )
+    } else {
+      this.deps.audit.event({ action: 'return.printed', ...entry })
+    }
+    return result
+  }
+
+  /** The return a credit note is asked for: on an invoice, or without one. */
+  private creditNoteTarget(input: CreditNoteInput) {
+    if ((input.saleReturnId === undefined) === (input.noInvoiceReturnId === undefined)) {
+      throw invalid('saleReturnId', 'Name one return: either on an invoice or without an invoice')
+    }
+    if (input.saleReturnId !== undefined) {
+      const found = this.require(input.saleReturnId)
+      return {
+        ref: { saleReturnId: found.saleReturnId },
+        returnedAt: found.returnedAt,
+        returnNumber: found.returnNumber,
+        invoiceNumber: found.invoiceNumber as string | null,
+        entity: { type: 'sale_return', id: found.saleReturnId }
+      }
+    }
+    const found = this.requireNoInvoice(input.noInvoiceReturnId as number)
+    return {
+      ref: { noInvoiceReturnId: found.noInvoiceReturnId },
+      returnedAt: found.returnedAt,
+      returnNumber: found.returnNumber,
+      invoiceNumber: null as string | null,
+      entity: { type: 'no_invoice_return', id: found.noInvoiceReturnId }
+    }
+  }
+
   // ---- Internals -----------------------------------------------------------
 
   /** A receipt is a duplicate when one is asked for, or once the original's window has passed. */
-  private isDuplicate(ret: ReturnDetail, asked: boolean): boolean {
+  private isDuplicate(ret: { returnedAt: number }, asked: boolean): boolean {
     return asked || this.deps.clock.now() - ret.returnedAt > ORIGINAL_RECEIPT_WINDOW_MS
   }
 
