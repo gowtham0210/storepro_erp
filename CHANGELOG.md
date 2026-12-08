@@ -99,6 +99,12 @@ warranty and device-return screens come in the next phases.
   cannot be changed, and the restored store carries on selling and taking devices back. A second
   test restores a Release 1.1 backup into 1.2: every figure is kept, no device rows appear and
   Electronics stays off. The test store helper is now shared in `src/main/backup/test/`.
+- Release 1.2 acceptance test plan (`M30-20`, `docs/planning/ACCEPTANCE_1_2.md`): 17 areas (serial
+  tracking, serial and IMEI rules, receiving, selling, printing, warranty lookup, device returns and
+  exchanges, reports, stock equals devices, backup and upgrade, failures, keyboard and speed,
+  permissions, a shop without Electronics, installation, the pilot) with each case marked Auto
+  (named test file) or Manual. Every automated case passes; the manual cases, the pilot, and the
+  owner's invoice wording are still open.
 - Speed test with 50,000 devices (`M30-19`, `npm run test:perf`): 20 tracked products, 500 goods
   receipts, 5,000 invoices to 200 customers, and 500 returns. On the development machine finding a
   device while billing takes under 1 ms (target 100 ms), a warranty lookup by serial, IMEI, invoice
