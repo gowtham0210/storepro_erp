@@ -1,9 +1,10 @@
 # Changelog
 
-## 1.2.1 (planned)
+## 1.2.1 (2026-12-09, waiting for the pilot print test)
 
 Release 1.2.1 adds A4 bills for electronics stores. The plan is in
-`docs/planning/A4_INVOICE_PLAN.md`.
+`docs/planning/A4_INVOICE_PLAN.md`. The pages have been checked on screen and as PDF, but not yet on
+real printers (`A4-13`), and a GST practitioner has not yet reviewed the wording (`A4-01`).
 
 ### Added
 
@@ -111,6 +112,17 @@ Release 1.2.1 adds A4 bills for electronics stores. The plan is in
   200-line invoice builds in well under a second. Each document already has its own tests for a
   printer that is off, missing or failing, for "only printer" mode and for stores without
   Electronics.
+
+### Changed
+
+- The app version is 1.2.1.
+
+### Not in this release
+
+- Save as PDF, copying the customer's details onto the sale at the time of sale (until then a
+  reprint shows the customer's current details), a store logo, A5 and copies, and A4 for stores
+  without Electronics. These are in Phase B of the plan.
+- E-invoicing (IRN and QR code), e-way bills and sending an invoice by email or WhatsApp.
 
 ## 1.2.0 (in progress)
 

@@ -1,6 +1,6 @@
 # StorePro — A4 Bills for Electronics Stores: Plan
 
-**Status (2026-12-08):** the decisions are answered (section 3). Nothing is built yet. The plan answers one request from the pilot work: _"An electronics shop wants to print its bill on an A4 sheet. Is that possible?"_ Today it is not. It will be part of **Release 1.2.1**.
+**Status (2026-12-09):** the decisions are answered (section 3). **Phase A is built (A4-02 to A4-12). Still to do: the pilot print test on real printers (A4-13) and the GST practitioner's review (A4-01).** The plan answers one request from the pilot work: _"An electronics shop wants to print its bill on an A4 sheet. Is that possible?"_ Today it is not. It will be part of **Release 1.2.1**.
 
 **Source:** `docs/printing-and-hardware.md` §1 and §3, `docs/purchasing.md` §16 (says "no A4 layout yet"), `RELEASE_1_1_TASKS.md` M15-18, `RELEASE_1_2_TASKS.md` M25-08 (serial and warranty on "the A4 invoice if present"; there was none).
 
@@ -117,7 +117,7 @@ A new pure module `src/shared/invoiceA4.ts` for the sale invoice, and a small sh
 | A4-09 | **Done 2026-12-08.** **Customer statement on A4**, with **Devices bought**                                                                                                                                                       | A4-05        | M    |
 | A4-10 | **Done 2026-12-09.** **Supplier voucher and supplier statement on A4**                                                                                                                                                           | A4-05        | M    |
 | A4-11 | **Done 2026-12-09.** **Failure and regression tests:** printer off, printer missing, no printer chosen, sale unaffected; Electronics off hides everything; a grocery store sees nothing new; **only printer** mode for each document; backup and restore keep the setting; a 200-line invoice builds quickly | A4-06, A4-10 | S    |
-| A4-12 | **Release 1.2.1:** version, `CHANGELOG.md`, `docs/printing-and-hardware.md`, the user guide for 1.2, remove "no A4 layout yet" from `docs/purchasing.md` §16 and `RELEASE_1_1_TASKS.md`                      | A4-11        | S    |
+| A4-12 | **Done 2026-12-09.** **Release 1.2.1:** version, `CHANGELOG.md`, `docs/printing-and-hardware.md`, the user guide for 1.2, remove "no A4 layout yet" from `docs/purchasing.md` §16 and `RELEASE_1_1_TASKS.md`                      | A4-11        | S    |
 | A4-13 | **Pilot print test** on a real laser printer and an inkjet printer: margins, page breaks, a long bill, Indian-language store names, the rupee sign. Needs a real shop and a real printer, so it cannot be done on this machine | A4-12        | S    |
 
 **Done when:** an electronics shop can switch on the A4 printer (alone or beside a thermal printer), print every bill on A4 with devices, serial numbers, warranty and tax detail, see "DUPLICATE" on a reprint, and a failed print never loses a sale. A4-13 is checked on real paper.

@@ -5,7 +5,7 @@ number of every phone, TV or laptop, selling a device by its number, finding out
 warranty, and taking it back. Billing, stock, credit, price lists, suppliers and reports work as
 before (see the [Release 1.1 guide](user-guide-release-1-1.md)).
 
-A shop that does not switch the module on sees nothing new. Things without a serial number (cables,
+A shop that does not switch the module on sees nothing new. Release 1.2.1 adds printing on A4 paper (section 12). Things without a serial number (cables,
 cases, chargers) are sold exactly as before, also in an electronics shop.
 
 Names in **bold** are the words you see on the screen. A path such as **Stock → Serial numbers** means:
@@ -225,6 +225,53 @@ Backups work as before and now include every device and its history. See
 [backup-and-recovery.md](backup-and-recovery.md). When 1.2 first opens a 1.1 store it makes a **safety
 backup first**. If you must go back to 1.1, restore that safety backup. Anything sold or received in 1.2
 after the upgrade is not in it.
+
+## 12. Print bills on A4 paper (Release 1.2.1)
+
+An electronics shop can print its bills on a normal A4 sheet from an office laser or inkjet printer,
+beside the thermal receipt printer or instead of it. This is off until you switch it on.
+
+**Set it up.** An administrator opens **Manage → Settings → Invoice printer (A4)**:
+
+1. Under **Invoice printer**, choose the printer that holds the A4 paper.
+2. Tick **Print A4 invoices**.
+3. Tick **This is my only printer** if you have no thermal printer. Every bill then prints on A4, the
+   thermal receipt buttons are hidden, and the cash drawer does not open (it belongs to the receipt
+   printer).
+4. Tick **Automatically print the invoice after checkout** if you want the invoice to print by itself.
+5. Press **Test print** to check the paper and margins, then **Save**.
+
+**What prints on A4.** Every bill the shop makes:
+
+| Bill                                            | Where the button is                                                   |
+| ----------------------------------------------- | --------------------------------------------------------------------- |
+| Sale invoice (TAX INVOICE)                      | **Print A4 invoice** when a sale is done, and on **Sell → Sales**     |
+| Return credit note                              | **Print A4 credit note** on the return screens                        |
+| Customer account statement, with devices bought | **Print A4 statement** in the customer's account                      |
+| Repayment receipt ("Payment received")          | **A4 receipt** on the repayment in the customer's account             |
+| Supplier payment voucher and supplier statement | **A4 voucher** and **Print A4 statement** in the supplier's statement |
+
+With **This is my only printer** ticked there is just one button for each, named **Print** or **Print
+statement**, and it prints on A4.
+
+**What is on the sale invoice.** The shop's name, address and GSTIN; the customer's name, address, phone
+and GSTIN; the place of supply; each item with its HSN, quantity, rate and tax; the serial or IMEI
+number and the warranty end date under each device; a tax summary by HSN; the total in words; the
+payments; and a line for the signature. Long bills run over several pages with the headings repeated and
+page numbers.
+
+**Reprints.** A second print of an invoice says **DUPLICATE / REPRINT**. Within 15 minutes of the sale
+the first print can be repeated; after that a reprint needs the reprint permission, or a manager's
+approval. Every reprint is written in the audit log. A voided invoice says **VOIDED INVOICE**.
+
+**Good to know.**
+
+- The customer's address and GSTIN are read when the page is printed. If you change a customer's
+  details, an old invoice reprinted later shows the new details.
+- A failed print never loses a sale or a return: the screen says what went wrong and you can print
+  again.
+- Check the first pages on your own printer. Printers differ in their margins and page breaks.
+- A GST practitioner should confirm the invoice wording and the tax lines before you rely on them.
 
 ## Common questions
 
