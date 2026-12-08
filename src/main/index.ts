@@ -430,6 +430,8 @@ function createServices(
     sales: salesRepository,
     customers: customerRepository,
     returnPolicy: new ReturnPolicyRepository(db, clock),
+    exchanges: new ExchangeRepository(db, clock),
+    returns: new ReturnRepository(db, clock, paymentsRepository),
     serials,
     products: productRepository,
     store: storeRepository,

@@ -87,6 +87,11 @@ export interface PrintingServiceDeps {
   customers?: { find(customerId: number): CustomerSummary | null }
   /** A4-05: the return window printed on the A4 invoice. */
   returnPolicy?: { get(): ReturnPolicy }
+  /** A4-07: the replacement bill of an exchange shows the credit for the goods that came back. */
+  exchanges?: { findBySale(saleId: number): { saleReturnId: number } | null }
+  returns?: {
+    get(saleReturnId: number): { returnNumber: string; refundDueMinor: number } | null
+  }
   /** M25-08: the devices sold on a sale, so the receipt can show them. */
   serials?: { forSale(saleId: number): SoldDevice[] }
   products: ProductRepository
@@ -494,9 +499,19 @@ export class PrintingService {
       : null
     const doc = buildInvoiceA4(store, sale, customer, {
       isReprint,
-      returnWindowDays: this.deps.returnPolicy?.get().windowDays ?? null
+      returnWindowDays: this.deps.returnPolicy?.get().windowDays ?? null,
+      exchangeCredit: this.exchangeCreditOf(saleId)
     })
     return { sale, doc, html: renderInvoiceA4Html(doc) }
+  }
+
+  /** The credit note of the goods handed back, when this sale is the replacement bill of an exchange. */
+  private exchangeCreditOf(saleId: number): { returnNumber: string; goodsMinor: number } | null {
+    const link = this.deps.exchanges?.findBySale(saleId)
+    const returned = link ? this.deps.returns?.get(link.saleReturnId) : null
+    return returned
+      ? { returnNumber: returned.returnNumber, goodsMinor: returned.refundDueMinor }
+      : null
   }
 
   private buildVariantLabel(input: PrintLabelInput): LabelPreview {

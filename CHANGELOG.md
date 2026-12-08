@@ -52,6 +52,14 @@ Release 1.2.1 adds A4 bills for electronics stores. The plan is in
   prints by itself. A store without Electronics sees no change and never asks for the setting.
   The preview is drawn on the screen from the invoice document, not in a frame, because the
   app's security rules allow no frames.
+- Devices on the A4 invoice (`A4-07`): tests with a bill of 12 dual-SIM phones (every IMEI and
+  warranty line appears once, the amounts add up, and printed on paper it runs to two pages with the
+  column headings repeated and the totals together) and with exchanges. The replacement bill of an
+  exchange now shows **Credit: goods returned (CN…)** for what the returned device was worth and
+  **Paid** only for the difference, because the books record the whole replacement bill as paid
+  and the invoice would otherwise say the customer paid more cash than they did. If the new phone
+  costs less, the credit covers the whole bill and no cash line is shown. The original invoice
+  still lists the device that came back, with the refund line.
 
 ## 1.2.0 (in progress)
 

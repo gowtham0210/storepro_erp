@@ -29,6 +29,12 @@ export interface InvoiceA4Options {
   isReprint?: boolean
   /** The store's return window in days; null or left out prints no return line. */
   returnWindowDays?: number | null
+  /**
+   * Set when this bill is the replacement bill of an exchange (A4-07): the credit note of the
+   * goods that came back, and what they were worth. The books record the whole bill as paid, but
+   * the customer only paid the difference, so the invoice shows the credit as its own line.
+   */
+  exchangeCredit?: { returnNumber: string; goodsMinor: number } | null
 }
 
 export interface InvoiceA4Line {
@@ -121,6 +127,22 @@ export interface InvoiceA4Document {
 }
 
 const COMPONENT_ORDER: readonly TaxComponentCode[] = ['CGST', 'SGST', 'IGST', 'CESS', 'TAX']
+
+/**
+ * How much of an exchange's replacement bill the returned goods covered: their value, but never
+ * more than the bill's own payments (the customer is refunded the rest on the credit note).
+ */
+function exchangeCreditUsed(
+  sale: SaleDetail,
+  exchange: { returnNumber: string; goodsMinor: number } | null
+): { returnNumber: string; usedMinor: number } | null {
+  if (!exchange || exchange.goodsMinor <= 0) return null
+  const paidMinor = sale.payments
+    .filter((p) => p.kind !== 'credit')
+    .reduce((sum, p) => sum + p.amountMinor, 0)
+  const usedMinor = Math.min(exchange.goodsMinor, paidMinor)
+  return usedMinor > 0 ? { returnNumber: exchange.returnNumber, usedMinor } : null
+}
 
 function formatRate(rateBp: number): string {
   return `${(rateBp / 100).toFixed(rateBp % 100 === 0 ? 0 : 2)}%`
@@ -292,15 +314,31 @@ export function buildInvoiceA4(
     strong: true
   })
 
-  const payments: InvoiceA4Payment[] = sale.payments.map((p) => ({
-    label: `Paid: ${p.methodName}${p.reference ? ` (${p.reference})` : ''}`,
-    value: formatMoney(p.amountMinor, currency),
-    note:
-      p.verificationNotice ??
-      (p.tenderedMinor !== null && p.tenderedMinor > p.amountMinor
-        ? `Cash tendered ${formatMoney(p.tenderedMinor, currency)}`
-        : null)
-  }))
+  const credit = exchangeCreditUsed(sale, options.exchangeCredit ?? null)
+  const payments: InvoiceA4Payment[] = []
+  if (credit !== null) {
+    payments.push({
+      label: `Credit: goods returned (${credit.returnNumber})`,
+      value: formatMoney(credit.usedMinor, currency),
+      note: null
+    })
+  }
+  let toTakeOff = credit?.usedMinor ?? 0
+  for (const p of sale.payments) {
+    const takenOff = p.kind === 'credit' ? 0 : Math.min(toTakeOff, p.amountMinor)
+    toTakeOff -= takenOff
+    const paidMinor = p.amountMinor - takenOff
+    if (paidMinor === 0 && takenOff > 0) continue
+    payments.push({
+      label: `Paid: ${p.methodName}${p.reference ? ` (${p.reference})` : ''}`,
+      value: formatMoney(paidMinor, currency),
+      note:
+        p.verificationNotice ??
+        (takenOff === 0 && p.tenderedMinor !== null && p.tenderedMinor > p.amountMinor
+          ? `Cash tendered ${formatMoney(p.tenderedMinor, currency)}`
+          : null)
+    })
+  }
   if (sale.changeMinor > 0) {
     payments.push({
       label: 'Change returned',

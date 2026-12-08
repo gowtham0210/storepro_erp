@@ -504,6 +504,93 @@ describe('A4 invoice, totals and payments (A4-04)', () => {
   })
 })
 
+describe('A4 invoice, the replacement bill of an exchange (A4-07)', () => {
+  const credit = { returnNumber: 'CN000007', goodsMinor: 6_000 }
+  const paymentOf = (
+    base: SaleDetail,
+    amountMinor: number,
+    extra: Partial<SaleDetail['payments'][number]> = {}
+  ) => ({
+    ...base.payments[0]!,
+    amountMinor,
+    tenderedMinor: amountMinor,
+    ...extra
+  })
+
+  it('shows the credit first and takes it off the payment', () => {
+    const base = saleOf([line(1, { unitMinor: 20_000 })])
+    const doc = build(base, null, { exchangeCredit: credit })
+    expect(doc.payments).toEqual([
+      { label: 'Credit: goods returned (CN000007)', value: '₹60.00', note: null },
+      { label: 'Paid: Cash', value: '₹140.00', note: null }
+    ])
+  })
+
+  it('takes the credit off the payments in order, and drops a payment it covers fully', () => {
+    const base = saleOf([line(1, { unitMinor: 13_000 })])
+    const doc = build(
+      {
+        ...base,
+        payments: [
+          paymentOf(base, 5_000),
+          paymentOf(base, 8_000, {
+            salePaymentId: 2,
+            methodName: 'UPI',
+            kind: 'upi',
+            tenderedMinor: null
+          })
+        ]
+      },
+      null,
+      { exchangeCredit: credit }
+    )
+    expect(doc.payments.map((p) => [p.label, p.value])).toEqual([
+      ['Credit: goods returned (CN000007)', '₹60.00'],
+      ['Paid: UPI', '₹70.00']
+    ])
+  })
+
+  it('shows only the credit when it covers the whole bill, and never more than the bill', () => {
+    const base = saleOf([line(1, { unitMinor: 4_000 })])
+    const doc = build(base, null, { exchangeCredit: credit })
+    expect(doc.payments).toEqual([
+      { label: 'Credit: goods returned (CN000007)', value: '₹40.00', note: null }
+    ])
+  })
+
+  it('leaves store credit payments alone', () => {
+    const base = saleOf([line(1, { unitMinor: 10_000 })])
+    const doc = build(
+      {
+        ...base,
+        payments: [
+          paymentOf(base, 4_000, {
+            methodName: 'Store credit',
+            kind: 'credit',
+            tenderedMinor: null
+          }),
+          paymentOf(base, 6_000, { salePaymentId: 2 })
+        ]
+      },
+      null,
+      { exchangeCredit: credit }
+    )
+    expect(doc.payments.map((p) => [p.label, p.value])).toEqual([
+      ['Credit: goods returned (CN000007)', '₹60.00'],
+      ['Paid: Store credit', '₹40.00']
+    ])
+  })
+
+  it('changes nothing for a bill that is not an exchange', () => {
+    const base = saleOf([line(1, { unitMinor: 20_000 })])
+    const plain = build(base).payments
+    expect(build(base, null, { exchangeCredit: null }).payments).toEqual(plain)
+    expect(
+      build(base, null, { exchangeCredit: { returnNumber: 'CN1', goodsMinor: 0 } }).payments
+    ).toEqual(plain)
+  })
+})
+
 describe('A4 invoice, the notes (A4-04)', () => {
   it('prints the return window, the warranty line and the store footer', () => {
     const doc = build(saleOf([line(1, { serials: PHONE_SERIALS })]), null, {
