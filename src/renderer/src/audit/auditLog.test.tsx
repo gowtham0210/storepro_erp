@@ -243,6 +243,26 @@ describe('describeAuditEntry', () => {
       ],
       [
         {
+          action: 'sale.reprinted',
+          details: { invoiceNumber: 'INV000001', format: 'a4', output: 'pdf' }
+        },
+        'INV000001 (A4 invoice, PDF)'
+      ],
+      [
+        {
+          action: 'supplier.voucher_printed',
+          details: {
+            paymentNumber: 'PV000001',
+            supplier: 'Anand',
+            amount: '₹10.00',
+            format: 'a4',
+            output: 'pdf'
+          }
+        },
+        'PV000001 · Anand · ₹10.00 (A4 voucher, PDF)'
+      ],
+      [
+        {
           action: 'return.reprinted',
           details: { returnNumber: 'CN000004', invoiceNumber: 'INV000001', format: 'a4' }
         },

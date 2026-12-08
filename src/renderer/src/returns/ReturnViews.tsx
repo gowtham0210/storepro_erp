@@ -341,6 +341,16 @@ export function ReturnDetailDialog({
                   : 'Print A4 credit note'}
             </Button>
           )}
+          {ret && a4.enabled && (
+            <Button
+              variant="secondary"
+              loading={note.savingPdf}
+              aria-label="Save credit note as PDF"
+              onClick={() => void note.savePdf()}
+            >
+              Save as PDF
+            </Button>
+          )}
         </>
       }
     >

@@ -131,6 +131,10 @@ const allocationList = z
   })
 
 export const customerReceiptIdSchema = z.object({ customerReceiptId: id })
+/** A4-14: the A4 receipt can also be saved as a PDF file. */
+export const customerReceiptA4Schema = customerReceiptIdSchema.extend({
+  pdf: z.boolean().optional()
+})
 
 export const customerReceiptAllocationSchema = z.object({
   customerReceiptId: id,
@@ -155,14 +159,25 @@ const statementDate = z
   .refine((value) => isBusinessDate(value), 'Enter a real date')
 
 /** M17-13: a customer's account for a range of business dates, both ends included. */
-export const customerStatementSchema = z
-  .object({ customerId: id, from: statementDate.optional(), to: statementDate.optional() })
-  .superRefine((range, ctx) => {
-    if (range.from !== undefined && range.to !== undefined && range.from > range.to) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['to'],
-        message: 'The end date is before the start date'
-      })
-    }
-  })
+const customerStatementBase = z.object({
+  customerId: id,
+  from: statementDate.optional(),
+  to: statementDate.optional()
+})
+const checkStatementRange = (
+  range: { from?: string | undefined; to?: string | undefined },
+  ctx: z.RefinementCtx
+): void => {
+  if (range.from !== undefined && range.to !== undefined && range.from > range.to) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['to'],
+      message: 'The end date is before the start date'
+    })
+  }
+}
+export const customerStatementSchema = customerStatementBase.superRefine(checkStatementRange)
+/** A4-14: the A4 statement can also be saved as a PDF file. */
+export const customerStatementA4Schema = customerStatementBase
+  .extend({ pdf: z.boolean().optional() })
+  .superRefine(checkStatementRange)

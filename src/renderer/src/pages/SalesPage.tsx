@@ -405,6 +405,7 @@ function SaleDetailDialog({
   // A4-06: reprint on the A4 invoice printer, for electronics stores that switched it on.
   const a4 = useInvoicePrinting()
   const [reprintingInvoice, setReprintingInvoice] = useState(false)
+  const [savingPdf, setSavingPdf] = useState(false)
   const [showInvoicePreview, setShowInvoicePreview] = useState(false)
 
   const detail = useQuery({
@@ -426,25 +427,34 @@ function SaleDetailDialog({
 
   const sale = detail.data
 
-  const handleReprintInvoice = async (): Promise<void> => {
+  const handleReprintInvoice = async (pdf = false): Promise<void> => {
     if (!sale) return
     setReprintError(null)
-    setReprintingInvoice(true)
+    if (pdf) setSavingPdf(true)
+    else setReprintingInvoice(true)
     try {
       const result = await withApproval((overrideId) =>
         invoke('invoices:print', {
           saleId: sale.saleId,
           isReprint: true,
+          ...(pdf ? { pdf: true } : {}),
           ...(overrideId === undefined ? {} : { overrideId })
         })
       )
       if (!result) return
       setShowInvoicePreview(true)
-      toast.success(`Reprinted invoice ${sale.invoiceNumber} on A4 (Duplicate).`)
+      if (pdf) {
+        // A closed save window saves nothing and says nothing.
+        if (result.printed)
+          toast.success(`Invoice ${sale.invoiceNumber} saved as a PDF (Duplicate).`)
+      } else {
+        toast.success(`Reprinted invoice ${sale.invoiceNumber} on A4 (Duplicate).`)
+      }
     } catch (failure) {
       setReprintError(describeError(failure).message)
     } finally {
       setReprintingInvoice(false)
+      setSavingPdf(false)
     }
   }
 
@@ -685,6 +695,16 @@ function SaleDetailDialog({
                   onClick={() => void handleReprintInvoice()}
                 >
                   {a4.onlyPrinter ? 'Reprint' : 'Reprint A4 invoice'}
+                </Button>
+              )}
+              {a4.enabled && (
+                <Button
+                  variant="secondary"
+                  loading={savingPdf}
+                  aria-label={`Save invoice ${sale.invoiceNumber} as PDF`}
+                  onClick={() => void handleReprintInvoice(true)}
+                >
+                  Save as PDF
                 </Button>
               )}
               {!sale.voidInfo && (

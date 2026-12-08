@@ -57,6 +57,31 @@ export interface PrinterAdapter {
     bytes: Uint8Array,
     options: { printerName: string | null; fallbackHtml: string }
   ): Promise<void>
+  /**
+   * A4-14: asks where to save the page and writes it there as an A4 PDF. Returns the path, or
+   * null when the person closed the window without saving. Left out by adapters that cannot.
+   */
+  savePdf?(html: string, options: { suggestedName: string }): Promise<string | null>
+}
+
+/** A4-14: what to do with an A4 page: print it, or save it as a PDF with this file name. */
+export interface A4Output {
+  pdf?: boolean | undefined
+  /** The file name to suggest, without ".pdf" (for example "Invoice INV000012"). */
+  name: string
+}
+
+/** A file name that is safe on Windows, macOS and Linux. */
+export function pdfFileName(name: string): string {
+  // Characters a file name cannot hold on Windows or macOS, and control characters.
+  const forbidden = new Set('\\/:*?"<>|')
+  const cleaned = [...name]
+    .map((char) => (forbidden.has(char) || char.charCodeAt(0) < 32 ? ' ' : char))
+    .join('')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 100)
+  return `${cleaned === '' ? 'Document' : cleaned}.pdf`
 }
 
 /** Default in-memory/no-op adapter used when no OS window is attached (e.g. unit tests). */
@@ -348,15 +373,23 @@ export class PrintingService {
     }
 
     const { sale, html } = this.buildSaleInvoice(input.saleId, isReprint)
-    const result = await this.printA4Html(html)
+    const result = await this.printA4Html(html, {
+      pdf: input.pdf,
+      name: `Invoice ${sale.invoiceNumber}`
+    })
 
-    if (isReprint) {
+    // A PDF the person did not save is not a copy; nothing is recorded.
+    if (isReprint && result.printed) {
       this.deps.db.transaction(() => {
         this.deps.audit.change({
           action: 'sale.reprinted',
           actor,
           entity: { type: 'sale', id: sale.saleId },
-          details: { invoiceNumber: sale.invoiceNumber, format: 'a4' }
+          details: {
+            invoiceNumber: sale.invoiceNumber,
+            format: 'a4',
+            ...(input.pdf ? { output: 'pdf' } : {})
+          }
         })
       })
     }
@@ -368,11 +401,24 @@ export class PrintingService {
    * are off or no printer is chosen: an A4 print never goes nowhere without saying so. Other A4
    * documents (return credit note, statements) print through this too.
    */
-  async printA4Html(html: string): Promise<InvoicePrintJobResult> {
+  async printA4Html(html: string, output?: A4Output): Promise<InvoicePrintJobResult> {
     this.deps.modules.assertEnabled('electronics')
     const config = this.deps.printers.getInvoicePrinterConfig()
     if (!config.enabled) {
       throw new AppError('SETUP_REQUIRED', 'Switch on A4 invoices in Settings first')
+    }
+    if (output?.pdf) {
+      // A4-14: the same page, saved as a file the shop can email.
+      if (!this.adapter.savePdf) {
+        throw new AppError('INTERNAL', 'Saving as PDF is not available on this computer')
+      }
+      const savedTo = await this.adapter.savePdf(html, { suggestedName: pdfFileName(output.name) })
+      return {
+        printed: savedTo !== null,
+        printerName: 'Save as PDF',
+        paperSize: config.paperSize,
+        savedTo
+      }
     }
     const printerName = requireInvoicePrinter(config)
     await this.adapter.printHtml(html, { printerName, pageSize: 'A4' })

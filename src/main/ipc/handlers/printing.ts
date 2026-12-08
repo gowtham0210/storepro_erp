@@ -4,6 +4,7 @@ import {
   previewReceiptSchema,
   printerConfigSchema,
   printLabelSchema,
+  printInvoiceSchema,
   printReceiptSchema,
   weighBarcodeSettingsSchema
 } from '@shared/schemas/printing'
@@ -27,9 +28,9 @@ type Channel =
   | 'grocery:get-weigh-barcode'
   | 'grocery:set-weigh-barcode'
 
-export function createPrintingHandlers(
-  printing: PrintingService
-): { [C in Channel]: HandlerDefinition<C> } {
+export function createPrintingHandlers(printing: PrintingService): {
+  [C in Channel]: HandlerDefinition<C>
+} {
   return {
     'printers:list': {
       access: 'settings.view',
@@ -79,7 +80,7 @@ export function createPrintingHandlers(
       access: 'sale.view',
       module: 'electronics',
       overridable: true,
-      input: printReceiptSchema,
+      input: printInvoiceSchema,
       handle: (input, { actor }) => printing.printInvoiceA4(actor, input)
     },
     'receipts:preview': {

@@ -1,4 +1,6 @@
-import { BrowserWindow } from 'electron'
+import { writeFile } from 'node:fs/promises'
+import { extname, join } from 'node:path'
+import { app, BrowserWindow, dialog } from 'electron'
 import type { PrinterDeviceInfo } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
 import type { PrinterAdapter } from './printingService'
@@ -74,6 +76,50 @@ async function silentPrintHtmlWindow(
 }
 
 /**
+ * A4-14: asks where to save, then draws the page in a hidden window and writes it as an A4 PDF.
+ * The page's own `@page` rules (margins, page numbers) are kept.
+ */
+async function savePageAsPdf(html: string, suggestedName: string): Promise<string | null> {
+  const parent = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+  const dialogOptions = {
+    title: 'Save as PDF',
+    defaultPath: join(app.getPath('documents'), suggestedName),
+    filters: [{ name: 'PDF document', extensions: ['pdf'] }]
+  }
+  const picked =
+    parent && !parent.isDestroyed()
+      ? await dialog.showSaveDialog(parent, dialogOptions)
+      : await dialog.showSaveDialog(dialogOptions)
+  if (picked.canceled || !picked.filePath) return null
+  const filePath =
+    extname(picked.filePath).toLowerCase() === '.pdf' ? picked.filePath : `${picked.filePath}.pdf`
+
+  const pdfWin = new BrowserWindow({
+    show: false,
+    width: 794,
+    height: 1123,
+    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false }
+  })
+  try {
+    await pdfWin.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
+    const pdf = await pdfWin.webContents.printToPDF({
+      pageSize: 'A4',
+      printBackground: true,
+      preferCSSPageSize: true
+    })
+    await writeFile(filePath, pdf)
+    return filePath
+  } catch (failure) {
+    throw new AppError(
+      'INTERNAL',
+      `The PDF could not be saved: ${failure instanceof Error ? failure.message : 'unknown error'}`
+    )
+  } finally {
+    if (!pdfWin.isDestroyed()) pdfWin.destroy()
+  }
+}
+
+/**
  * Electron printer adapter backed by `webContents.getPrintersAsync()` and
  * silent `webContents.print()` (M21-02, M21-04).
  */
@@ -100,6 +146,10 @@ export function createElectronPrinterAdapter(): PrinterAdapter {
         )
       }
       await silentPrintHtmlWindow(html, matched.name, pageSize)
+    },
+
+    savePdf(html, { suggestedName }): Promise<string | null> {
+      return savePageAsPdf(html, suggestedName)
     },
 
     async printEscPos(_bytes, { printerName, fallbackHtml }): Promise<void> {

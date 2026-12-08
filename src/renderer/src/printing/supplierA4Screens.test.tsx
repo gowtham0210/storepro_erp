@@ -166,6 +166,33 @@ describe('A4 supplier statement and voucher on the statement window (A4-10)', ()
     expect(await screen.findByText('Voucher PV000001 sent to the A4 printer.')).toBeTruthy()
   })
 
+  it('saves the statement and a voucher as PDFs (A4-14)', async () => {
+    serve({ electronics: true, invoice: A4 })
+    fakeBackend.on('suppliers:print-statement-a4', () => ({ ...A4_RESULT, savedTo: '/x/s.pdf' }))
+    fakeBackend.on('suppliers:print-payment-voucher-a4', () => ({
+      ...A4_RESULT,
+      savedTo: '/x/v.pdf'
+    }))
+    const dialog = await openStatement()
+
+    await userEvent.click(
+      await within(dialog).findByRole('button', { name: 'Save statement as PDF' })
+    )
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Save voucher PV000001 as PDF' })
+    )
+    await waitFor(() => {
+      expect(fakeBackend.callsTo('suppliers:print-statement-a4')).toEqual([
+        { supplierId: 1, to: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), pdf: true }
+      ])
+      expect(fakeBackend.callsTo('suppliers:print-payment-voucher-a4')).toEqual([
+        { supplierPaymentId: 1, pdf: true }
+      ])
+    })
+    expect(await screen.findByText('Statement saved as a PDF.')).toBeTruthy()
+    expect(await screen.findByText('Voucher PV000001 saved as a PDF.')).toBeTruthy()
+  })
+
   it('has one statement button and one voucher button, on A4, when A4 is the only printer', async () => {
     serve({ electronics: true, invoice: A4_ONLY })
     const dialog = await openStatement()

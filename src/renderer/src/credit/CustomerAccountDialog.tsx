@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { FileText, Printer, Undo2 } from 'lucide-react'
+import { FileDown, FileText, Printer, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import type {
   CustomerInvoice,
@@ -30,7 +30,7 @@ import { CustomerDevicesSection } from '../electronics/CustomerDevicesSection'
 import { invoke } from '../ipc/client'
 import { describeError } from '../lib/describeError'
 import { useBusinessToday } from '../lib/useBusinessToday'
-import { useInvoicePrinting } from '../printing/invoiceA4'
+import { isUnsavedPdf, useInvoicePrinting } from '../printing/invoiceA4'
 import { useStoreTimeZone } from '../store/storeContext'
 import { ReverseRepaymentDialog } from './ReverseRepaymentDialog'
 
@@ -53,10 +53,14 @@ function usePrint(): {
     print: async (job, run, done) => {
       setPrinting(job)
       try {
-        await run()
+        const result = await run()
+        // A closed "Save as PDF" window saves nothing and says nothing.
+        if (isUnsavedPdf(result)) return
         toast.success(done)
       } catch (failure) {
-        toast.error(`Could not print: ${describeError(failure).message}`)
+        toast.error(
+          `${job.includes('pdf') ? 'Could not save the PDF' : 'Could not print'}: ${describeError(failure).message}`
+        )
       } finally {
         setPrinting(null)
       }
@@ -323,6 +327,28 @@ function Repayments({
               {receiptsOff ? 'Receipt' : 'A4 receipt'}
             </Button>
           )}
+          {a4.enabled && (
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<FileDown />}
+              aria-label={`Save receipt ${r.receiptNumber} as PDF`}
+              loading={printing === `receipt-pdf-${r.customerReceiptId}`}
+              onClick={() =>
+                void print(
+                  `receipt-pdf-${r.customerReceiptId}`,
+                  () =>
+                    invoke('customers:print-repayment-receipt-a4', {
+                      customerReceiptId: r.customerReceiptId,
+                      pdf: true
+                    }),
+                  `Receipt ${r.receiptNumber} saved as a PDF.`
+                )
+              }
+            >
+              PDF
+            </Button>
+          )}
           {canReverse && !r.reversed && (
             <Button
               size="sm"
@@ -481,6 +507,24 @@ function Statement({
               }
             >
               {receiptsOff ? 'Print statement' : 'Print A4 statement'}
+            </Button>
+          )}
+          {a4.enabled && (
+            <Button
+              size="sm"
+              icon={<FileDown />}
+              disabled={!ready || !data}
+              loading={printing === 'statement-pdf'}
+              aria-label="Save statement as PDF"
+              onClick={() =>
+                void print(
+                  'statement-pdf',
+                  () => invoke('customers:print-statement-a4', { ...input, pdf: true }),
+                  'Statement saved as a PDF.'
+                )
+              }
+            >
+              Save as PDF
             </Button>
           )}
         </div>

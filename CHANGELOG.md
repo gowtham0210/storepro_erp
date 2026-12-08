@@ -112,6 +112,12 @@ real printers (`A4-13`), and a GST practitioner has not yet reviewed the wording
   200-line invoice builds in well under a second. Each document already has its own tests for a
   printer that is off, missing or failing, for "only printer" mode and for stores without
   Electronics.
+- Save as PDF (`A4-14`): every A4 page (invoice, credit note, customer statement and receipt,
+  supplier voucher and statement) can be saved as an A4 PDF file instead of being printed, for
+  emailing. A **Save as PDF** button sits beside each A4 button; StorePro asks where to save the
+  file. Closing the window saves nothing and changes nothing. A saved invoice or credit note counts
+  as a copy: it carries the DUPLICATE banner when it is a reprint, follows the same permission and
+  manager-approval rules, and is recorded in the audit log with the output `pdf`.
 
 ### Changed
 
@@ -125,7 +131,7 @@ real printers (`A4-13`), and a GST practitioner has not yet reviewed the wording
 
 ### Not in this release
 
-- Save as PDF, a store logo, A5 and copies, and A4 for stores
+- A store logo, A5 and copies, and A4 for stores
   without Electronics. These are in Phase B of the plan.
 - E-invoicing (IRN and QR code), e-way bills and sending an invoice by email or WhatsApp.
 

@@ -308,6 +308,46 @@ describe('A4 credit note on the return screen (A4-08)', () => {
     expect(fakeBackend.callsTo('returns:print-receipt')).toHaveLength(0)
   })
 
+  it('saves the credit note as a PDF, and says nothing when the save window is closed (A4-14)', async () => {
+    serve({ electronics: true, invoice: A4 })
+    let closed = true
+    fakeBackend.on('returns:print-credit-note', () =>
+      closed
+        ? { printed: false, printerName: 'Save as PDF', paperSize: 'A4', savedTo: null }
+        : { printed: true, printerName: 'Save as PDF', paperSize: 'A4', savedTo: '/x/cn.pdf' }
+    )
+    const dialog = await openPastReturn('CN000001')
+    const button = await within(dialog).findByRole('button', { name: 'Save credit note as PDF' })
+
+    await userEvent.click(button)
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('returns:print-credit-note')).toEqual([
+        { saleReturnId: 7, isReprint: true, pdf: true }
+      ])
+    )
+    expect(screen.queryByText(/saved as a PDF/)).toBeNull()
+
+    closed = false
+    await userEvent.click(button)
+    expect(
+      await screen.findByText(/Credit note CN000001 saved as a PDF \(Duplicate\)/)
+    ).toBeTruthy()
+  })
+
+  it('says the return is saved when the PDF could not be written (A4-14)', async () => {
+    serve({ electronics: true, invoice: A4 })
+    fakeBackend.on('returns:print-credit-note', () => {
+      throw new AppError('INTERNAL', 'The PDF could not be saved: disk is full')
+    })
+    const dialog = await openPastReturn('CN000001')
+    await userEvent.click(
+      await within(dialog).findByRole('button', { name: 'Save credit note as PDF' })
+    )
+    expect(
+      await within(dialog).findByText(/The return is saved, but the PDF was not saved\./)
+    ).toBeTruthy()
+  })
+
   it('opens the preview only when asked', async () => {
     serve({ electronics: true, invoice: A4 })
     const dialog = await openPastReturn('CN000001')

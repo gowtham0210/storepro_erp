@@ -126,6 +126,26 @@ describe('A4 customer statement on the account window (A4-09)', () => {
     expect(fakeBackend.callsTo('customers:print-statement')).toHaveLength(0)
   })
 
+  it('saves the statement as a PDF for the dates on screen (A4-14)', async () => {
+    serve({ electronics: true, invoice: A4 })
+    fakeBackend.on('customers:print-statement-a4', () => ({
+      printed: true,
+      printerName: 'Save as PDF',
+      paperSize: 'A4',
+      savedTo: '/x/s.pdf'
+    }))
+    const dialog = await openAccount()
+    await userEvent.click(
+      await within(dialog).findByRole('button', { name: 'Save statement as PDF' })
+    )
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('customers:print-statement-a4')).toEqual([
+        { customerId: 2, to: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), pdf: true }
+      ])
+    )
+    expect(await screen.findByText('Statement saved as a PDF.')).toBeTruthy()
+  })
+
   it('says so when the statement does not print, and leaves the button ready', async () => {
     serve({ electronics: true, invoice: A4 })
     fakeBackend.on('customers:print-statement-a4', () => {

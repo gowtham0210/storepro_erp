@@ -1,6 +1,7 @@
 import type {
   InvoicePrintJobResult,
   PrintJobResult,
+  SaveAsPdf,
   SupplierBill,
   SupplierBillListFilter,
   SupplierOpeningBalance,
@@ -467,7 +468,7 @@ export class SupplierAccountService {
    */
   async printPaymentVoucherA4(
     actor: Actor,
-    { supplierPaymentId }: { supplierPaymentId: number }
+    { supplierPaymentId, pdf }: { supplierPaymentId: number } & SaveAsPdf
   ): Promise<InvoicePrintJobResult> {
     assertCan(actor, 'supplier.view')
     this.deps.printing.assertElectronicsOn()
@@ -478,7 +479,11 @@ export class SupplierAccountService {
       this.partyOf(payment.supplierId),
       { printedAt: this.deps.clock.now(), printedByName: actor.displayName }
     )
-    const result = await this.deps.printing.printA4Html(renderPaymentVoucherA4Html(doc))
+    const result = await this.deps.printing.printA4Html(renderPaymentVoucherA4Html(doc), {
+      pdf,
+      name: `Voucher ${payment.paymentNumber}`
+    })
+    if (!result.printed) return result
     this.deps.audit.event({
       action: 'supplier.voucher_printed',
       actor,
@@ -488,6 +493,7 @@ export class SupplierAccountService {
         supplier: payment.supplierName,
         amount: this.formatAmount(payment.amountMinor),
         format: 'a4',
+        ...(pdf ? { output: 'pdf' } : {}),
         ...(payment.reversed ? { reversed: true } : {})
       }
     })
@@ -497,7 +503,7 @@ export class SupplierAccountService {
   /** A4-10: the supplier statement on A4, for the same dates as on screen. Leaves no audit entry. */
   async printStatementA4(
     actor: Actor,
-    input: SupplierStatementInput
+    input: SupplierStatementInput & SaveAsPdf
   ): Promise<InvoicePrintJobResult> {
     this.deps.printing.assertElectronicsOn()
     const statement = this.getStatement(actor, input)
@@ -507,7 +513,10 @@ export class SupplierAccountService {
       this.partyOf(statement.supplierId),
       { printedAt: this.deps.clock.now(), printedByName: actor.displayName }
     )
-    return this.deps.printing.printA4Html(renderSupplierStatementA4Html(doc))
+    return this.deps.printing.printA4Html(renderSupplierStatementA4Html(doc), {
+      pdf: input.pdf,
+      name: `Statement ${statement.supplierName}`
+    })
   }
 
   /** The supplier's details as they are now, for the top of an A4 page. */

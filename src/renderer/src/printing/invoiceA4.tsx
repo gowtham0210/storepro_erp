@@ -41,6 +41,19 @@ export function useInvoicePrinting(): InvoicePrinting {
 }
 
 /**
+ * A4-14: true when a "Save as PDF" request ended because the person closed the save window. The
+ * screen then says nothing, because nothing went wrong.
+ */
+export function isUnsavedPdf(result: unknown): boolean {
+  return (
+    typeof result === 'object' &&
+    result !== null &&
+    'savedTo' in result &&
+    (result as { printed?: unknown }).printed === false
+  )
+}
+
+/**
  * The invoice as the page will read, drawn as a small white sheet. The app cannot show the printer's
  * HTML in a frame (its security rules allow no frames and no inline styles), so the screen draws the
  * same text from the invoice document instead.

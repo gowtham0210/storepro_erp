@@ -122,7 +122,7 @@ const NAME_ONE_RETURN = {
 
 export const creditNoteSchema = creditNoteBase.refine(namesOneReturn, NAME_ONE_RETURN)
 export const creditNotePrintSchema = creditNoteBase
-  .extend({ overrideId })
+  .extend({ overrideId, pdf: z.boolean().optional() })
   .refine(namesOneReturn, NAME_ONE_RETURN)
 
 /** M16-12: goods taken back with no invoice. The rules that need the database are checked again by ReturnService. */

@@ -205,6 +205,45 @@ describe('A4 invoice on the sale-completed dialog (A4-06)', () => {
     expect(fakeBackend.callsTo('receipts:print')).toHaveLength(0)
   })
 
+  it('saves the invoice as a PDF, and says nothing when the save window is closed (A4-14)', async () => {
+    serve({ electronics: true, invoice: A4 })
+    let closed = true
+    fakeBackend.on('invoices:print', () =>
+      closed
+        ? { printed: false, printerName: 'Save as PDF', paperSize: 'A4', savedTo: null }
+        : {
+            printed: true,
+            printerName: 'Save as PDF',
+            paperSize: 'A4',
+            savedTo: '/Users/test/Invoice INV000001.pdf'
+          }
+    )
+    const dialog = await completeSale()
+    const button = await within(dialog).findByRole('button', {
+      name: 'Save invoice INV000001 as PDF'
+    })
+
+    await userEvent.click(button)
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('invoices:print')).toEqual([
+        { saleId: 101, isReprint: false, pdf: true }
+      ])
+    )
+    expect(screen.queryByText(/saved as a PDF/)).toBeNull()
+
+    closed = false
+    await userEvent.click(button)
+    expect(await screen.findByText('Invoice INV000001 saved as a PDF.')).toBeTruthy()
+    expect(within(dialog).getByRole('button', { name: 'Print A4 invoice' })).toBeTruthy()
+  })
+
+  it('has no Save as PDF button while A4 is off or without Electronics (A4-14)', async () => {
+    serve({ electronics: true, invoice: OFF })
+    const dialog = await completeSale()
+    await waitFor(() => expect(fakeBackend.callsTo('printers:get-invoice-config')).toHaveLength(1))
+    expect(within(dialog).queryByRole('button', { name: /as PDF/ })).toBeNull()
+  })
+
   it('shows the invoice page only when the preview is opened', async () => {
     serve({ electronics: true, invoice: A4 })
     const dialog = await completeSale()
@@ -364,6 +403,42 @@ describe('A4 invoice reprint on Sell → Sales (A4-06)', () => {
     })
     // The receipt was not reprinted.
     expect(fakeBackend.callsTo('receipts:print')).toHaveLength(0)
+  })
+
+  it('saves a duplicate invoice as a PDF, asking a manager first (A4-14)', async () => {
+    fakeBackend.authState = { status: 'signed-in', user: userWithRole('cashier') }
+    serve({ electronics: true, invoice: A4 })
+    fakeBackend.on('invoices:print', (input) => {
+      if (input.isReprint && !input.overrideId) {
+        throw new AppError('FORBIDDEN', 'Manager approval required', {
+          permission: 'sale.reprint',
+          overridable: true
+        })
+      }
+      return { printed: true, printerName: 'Save as PDF', paperSize: 'A4', savedTo: '/x/i.pdf' }
+    })
+    fakeBackend.on('auth:approve-override', () => ({
+      overrideId: 'ovr-pdf-1',
+      approvedBy: 'Ravi Kumar',
+      expiresAt: Date.now() + 60_000
+    }))
+
+    const detail = await openInvoice()
+    await userEvent.click(
+      await within(detail).findByRole('button', { name: 'Save invoice INV000001 as PDF' })
+    )
+    const approval = await screen.findByRole('dialog', { name: /Manager approval needed/i })
+    await userEvent.type(within(approval).getByLabelText("Approver's username"), 'owner')
+    await userEvent.type(within(approval).getByLabelText("Approver's password"), 'secret-pass')
+    await userEvent.click(within(approval).getByRole('button', { name: 'Approve' }))
+
+    expect(await screen.findByText('Invoice INV000001 saved as a PDF (Duplicate).')).toBeTruthy()
+    expect(fakeBackend.callsTo('invoices:print').at(-1)).toEqual({
+      saleId: 101,
+      isReprint: true,
+      pdf: true,
+      overrideId: 'ovr-pdf-1'
+    })
   })
 
   it('keeps Reprint receipt beside Reprint A4 invoice', async () => {

@@ -143,6 +143,10 @@ export const supplierPaymentAllocationSchema = z.object({
 })
 
 export const supplierPaymentIdSchema = z.object({ supplierPaymentId: id })
+/** A4-14: the A4 voucher can also be saved as a PDF file. */
+export const supplierPaymentA4Schema = supplierPaymentIdSchema.extend({
+  pdf: z.boolean().optional()
+})
 
 /** M15-12. Needs `supplier.pay`, or a manager's approval for someone without it. */
 export const supplierPaymentReversalSchema = z.object({
@@ -205,17 +209,28 @@ const statementDate = z
   .refine((value) => isBusinessDate(value), 'Enter a real date')
 
 /** M15-16: a supplier statement for a range of business dates, both ends included. */
-export const supplierStatementSchema = z
-  .object({ supplierId: id, from: statementDate.optional(), to: statementDate.optional() })
-  .superRefine((range, ctx) => {
-    if (range.from !== undefined && range.to !== undefined && range.from > range.to) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['to'],
-        message: 'The end date is before the start date'
-      })
-    }
-  })
+const supplierStatementBase = z.object({
+  supplierId: id,
+  from: statementDate.optional(),
+  to: statementDate.optional()
+})
+const checkStatementRange = (
+  range: { from?: string | undefined; to?: string | undefined },
+  ctx: z.RefinementCtx
+): void => {
+  if (range.from !== undefined && range.to !== undefined && range.from > range.to) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['to'],
+      message: 'The end date is before the start date'
+    })
+  }
+}
+export const supplierStatementSchema = supplierStatementBase.superRefine(checkStatementRange)
+/** A4-14: the A4 statement can also be saved as a PDF file. */
+export const supplierStatementA4Schema = supplierStatementBase
+  .extend({ pdf: z.boolean().optional() })
+  .superRefine(checkStatementRange)
 
 export const supplierListFilterSchema = z.object({
   search: z.string().max(200).optional(),

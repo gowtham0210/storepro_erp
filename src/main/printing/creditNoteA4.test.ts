@@ -36,6 +36,8 @@ describe('The A4 credit note (A4-08)', () => {
   let printing: PrintingService
   let returns: ReturnService
   let sent: { html: string; pageSize: 'A4' | undefined }[]
+  let saved: { html: string; suggestedName: string }[]
+  let pdfPath: string | null
   let offline: boolean
   let phone: number
   let cash: number
@@ -111,6 +113,8 @@ describe('The A4 credit note (A4-08)', () => {
   beforeEach(async () => {
     key = 0
     sent = []
+    saved = []
+    pdfPath = '/Users/test/credit-note.pdf'
     offline = false
     bed = await setUpStore(getDb())
     bed.moduleService.setEnabled(bed.actor(), { code: 'electronics', enabled: true })
@@ -150,6 +154,10 @@ describe('The A4 credit note (A4-08)', () => {
       },
       async printEscPos() {
         throw new Error('never')
+      },
+      async savePdf(html, options) {
+        saved.push({ html, suggestedName: options.suggestedName })
+        return pdfPath
       }
     }
     printing = new PrintingService({
@@ -357,6 +365,32 @@ describe('The A4 credit note (A4-08)', () => {
       const back = takeBack(sale, [{ serial: imei(1), condition: 'sealed' }])
       returnId = back.saleReturnId
       returnNumber = back.returnNumber
+    })
+
+    it('saves the credit note as a PDF named after it, and records the copy (A4-14)', async () => {
+      const result = await returns.printCreditNoteA4(bed.actor(), {
+        saleReturnId: returnId,
+        pdf: true
+      })
+
+      expect(result).toMatchObject({ printed: true, printerName: 'Save as PDF', savedTo: pdfPath })
+      expect(sent).toHaveLength(0)
+      expect(saved[0]!.suggestedName).toBe(`Credit note ${returnNumber}.pdf`)
+      expect(saved[0]!.html).toContain('CREDIT NOTE')
+      expect(JSON.parse(audits('return.printed')[0]!.details!)).toMatchObject({
+        format: 'a4',
+        output: 'pdf'
+      })
+    })
+
+    it('records nothing when the person closes the save window (A4-14)', async () => {
+      pdfPath = null
+      const result = await returns.printCreditNoteA4(bed.actor(), {
+        saleReturnId: returnId,
+        pdf: true
+      })
+      expect(result).toMatchObject({ printed: false, savedTo: null })
+      expect(audits('return.printed')).toHaveLength(0)
     })
 
     it('prints the original on the invoice printer as A4, and records the print', async () => {

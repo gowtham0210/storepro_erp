@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { FileText, Printer, Undo2 } from 'lucide-react'
+import { FileDown, FileText, Printer, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import type {
   SupplierStatementEntry,
@@ -23,7 +23,7 @@ import {
 } from '../components/ui'
 import { useCan } from '../auth/permissions'
 import { invoke } from '../ipc/client'
-import { useInvoicePrinting } from '../printing/invoiceA4'
+import { isUnsavedPdf, useInvoicePrinting } from '../printing/invoiceA4'
 import { ReversePaymentDialog } from './ReversePaymentDialog'
 import { describeError } from '../lib/describeError'
 import { useStoreTimeZone } from '../store/storeContext'
@@ -68,10 +68,14 @@ export function SupplierStatementDialog({
   const print = async (job: string, run: () => Promise<unknown>, done: string): Promise<void> => {
     setPrinting(job)
     try {
-      await run()
+      const result = await run()
+      // A closed "Save as PDF" window saves nothing and says nothing.
+      if (isUnsavedPdf(result)) return
       toast.success(done)
     } catch (failure) {
-      toast.error(`Could not print: ${describeError(failure).message}`)
+      toast.error(
+        `${job.includes('pdf') ? 'Could not save the PDF' : 'Could not print'}: ${describeError(failure).message}`
+      )
     } finally {
       setPrinting(null)
     }
@@ -185,6 +189,28 @@ export function SupplierStatementDialog({
                 {receiptsOff ? 'Voucher' : 'A4 voucher'}
               </Button>
             )}
+            {a4.enabled && (
+              <Button
+                size="sm"
+                variant="ghost"
+                icon={<FileDown />}
+                aria-label={`Save voucher ${e.documentNumber ?? ''} as PDF`}
+                loading={printing === `${job}-pdf`}
+                onClick={() =>
+                  void print(
+                    `${job}-pdf`,
+                    () =>
+                      invoke('suppliers:print-payment-voucher-a4', {
+                        supplierPaymentId: paymentId,
+                        pdf: true
+                      }),
+                    `Voucher ${e.documentNumber ?? ''} saved as a PDF.`
+                  )
+                }
+              >
+                PDF
+              </Button>
+            )}
             {canReverse && !e.reversed && (
               <Button
                 size="sm"
@@ -271,6 +297,23 @@ export function SupplierStatementDialog({
                 }
               >
                 {receiptsOff ? 'Print statement' : 'Print A4 statement'}
+              </Button>
+            )}
+            {a4.enabled && (
+              <Button
+                icon={<FileDown />}
+                disabled={!ready || !data}
+                loading={printing === 'statement-pdf'}
+                aria-label="Save statement as PDF"
+                onClick={() =>
+                  void print(
+                    'statement-pdf',
+                    () => invoke('suppliers:print-statement-a4', { ...input, pdf: true }),
+                    'Statement saved as a PDF.'
+                  )
+                }
+              >
+                Save as PDF
               </Button>
             )}
             <Button variant="primary" onClick={onClose}>

@@ -146,6 +146,18 @@ describe('SupplierAccountService: A4 vouchers and statements (A4-10)', () => {
     expect(backwards.code).toBe('VALIDATION_FAILED')
   })
 
+  it('can save the voucher and the statement as PDFs (A4-14)', async () => {
+    const spy = vi.spyOn(bed.printingService, 'printA4Html')
+    await bed.supplierAccountService.printPaymentVoucherA4(bed.actor(), {
+      supplierPaymentId: paymentId,
+      pdf: true
+    })
+    await bed.supplierAccountService.printStatementA4(bed.actor(), { supplierId, pdf: true })
+    expect(spy.mock.calls[0]![1]).toEqual({ pdf: true, name: 'Voucher PV000001' })
+    expect(spy.mock.calls[1]![1]).toEqual({ pdf: true, name: 'Statement Anand Wholesale & Sons' })
+    expect(JSON.parse(vouchers()[0]!.details!)).toMatchObject({ format: 'a4', output: 'pdf' })
+  })
+
   it('refuses while A4 is off, audits nothing and leaves the account as it was', async () => {
     vi.restoreAllMocks()
     await createRealIpc(bed).invoke('printers:set-invoice-config', {

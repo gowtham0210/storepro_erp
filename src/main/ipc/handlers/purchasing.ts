@@ -16,6 +16,7 @@ import {
   supplierOpeningBalanceSchema,
   supplierBillListFilterSchema,
   supplierPaymentAllocationSchema,
+  supplierPaymentA4Schema,
   supplierPaymentIdSchema,
   supplierPaymentListFilterSchema,
   supplierPaymentReversalSchema,
@@ -27,6 +28,7 @@ import {
   supplierCreditNoteSchema,
   supplierReturnableFilterSchema,
   supplierReturnSchema,
+  supplierStatementA4Schema,
   supplierStatementSchema,
   supplierUpdateSchema
 } from '@shared/schemas/purchasing'
@@ -203,13 +205,13 @@ export function createPurchasingHandlers(
     'suppliers:print-payment-voucher-a4': {
       access: 'supplier.view',
       module: 'electronics',
-      input: supplierPaymentIdSchema,
+      input: supplierPaymentA4Schema,
       handle: (input, { actor }) => supplierAccounts.printPaymentVoucherA4(actor, input)
     },
     'suppliers:print-statement-a4': {
       access: 'supplier.view',
       module: 'electronics',
-      input: supplierStatementSchema,
+      input: supplierStatementA4Schema,
       handle: (input, { actor }) => supplierAccounts.printStatementA4(actor, input)
     },
     'purchases:list-orders': {

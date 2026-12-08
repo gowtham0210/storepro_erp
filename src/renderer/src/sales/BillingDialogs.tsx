@@ -1063,6 +1063,7 @@ export function CompletedSaleDialog({
   const [invoicePrinting, setInvoicePrinting] = useState(false)
   const [invoiceError, setInvoiceError] = useState<string | null>(null)
   const [invoicePrintedOnce, setInvoicePrintedOnce] = useState(false)
+  const [savingPdf, setSavingPdf] = useState(false)
   const [invoicePreviewOpen, setInvoicePreviewOpen] = useState(false)
   const invoiceAutoPrintRef = useRef(false)
 
@@ -1093,6 +1094,24 @@ export function CompletedSaleDialog({
       setPrintError(describeError(failure).message)
     } finally {
       setPrinting(false)
+    }
+  }, [sale.saleId, sale.invoiceNumber, toast])
+
+  // A4-14: the same invoice as a PDF file, for emailing.
+  const handleSaveInvoicePdf = useCallback(async (): Promise<void> => {
+    setInvoiceError(null)
+    setSavingPdf(true)
+    try {
+      const result = await invoke('invoices:print', {
+        saleId: sale.saleId,
+        isReprint: false,
+        pdf: true
+      })
+      if (result.printed) toast.success(`Invoice ${sale.invoiceNumber} saved as a PDF.`)
+    } catch (failure) {
+      setInvoiceError(describeError(failure).message)
+    } finally {
+      setSavingPdf(false)
     }
   }, [sale.saleId, sale.invoiceNumber, toast])
 
@@ -1260,6 +1279,16 @@ export function CompletedSaleDialog({
                   : invoicePrintedOnce
                     ? 'Print A4 invoice again'
                     : 'Print A4 invoice'}
+              </Button>
+            )}
+            {a4.enabled && (
+              <Button
+                variant="secondary"
+                loading={savingPdf}
+                aria-label={`Save invoice ${sale.invoiceNumber} as PDF`}
+                onClick={() => void handleSaveInvoicePdf()}
+              >
+                Save as PDF
               </Button>
             )}
           </div>

@@ -207,6 +207,12 @@ describe('The A4 customer statement (A4-09)', () => {
     })
   })
 
+  it('can save the statement as a PDF instead of printing it (A4-14)', async () => {
+    const spy = vi.spyOn(bed.printingService, 'printA4Html')
+    await bed.creditService.printStatementA4(bed.actor(), { customerId: meena, pdf: true })
+    expect(spy.mock.calls[0]![1]).toEqual({ pdf: true, name: 'Statement Meena Stores & Co' })
+  })
+
   it('refuses while A4 is off, and changes nothing', async () => {
     vi.restoreAllMocks()
     const error = await rejection(() =>

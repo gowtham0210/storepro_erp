@@ -926,9 +926,18 @@ export interface InvoicePrinterConfig {
 }
 
 export interface InvoicePrintJobResult {
+  /** False when the person closed the "Save as PDF" window without saving. */
   printed: boolean
+  /** "Save as PDF" when the page was saved as a file instead of printed. */
   printerName: string
   paperSize: InvoicePaperSize
+  /** A4-14: where the PDF was saved; null when it was not. Absent for a print. */
+  savedTo?: string | null | undefined
+}
+
+/** A4-14: any A4 page can be saved as a PDF file instead of being sent to the printer. */
+export interface SaveAsPdf {
+  pdf?: boolean | undefined
 }
 
 export interface PrinterDeviceInfo {
@@ -969,7 +978,7 @@ export interface ReceiptPreview {
 
 /** A4-05: the same request as a receipt, for the A4 invoice of a sale. */
 export type PreviewInvoiceInput = PreviewReceiptInput
-export type PrintInvoiceInput = PrintReceiptInput
+export type PrintInvoiceInput = PrintReceiptInput & SaveAsPdf
 
 export interface InvoicePreview {
   saleId: number
@@ -2574,7 +2583,7 @@ export interface CreditNoteInput {
   isReprint?: boolean | undefined
 }
 
-export interface CreditNotePrintInput extends CreditNoteInput {
+export interface CreditNotePrintInput extends CreditNoteInput, SaveAsPdf {
   overrideId?: string | undefined
 }
 
@@ -3640,10 +3649,13 @@ export interface IpcContract {
   }
   'suppliers:print-statement': { input: SupplierStatementInput; output: PrintJobResult }
   'suppliers:print-payment-voucher-a4': {
-    input: { supplierPaymentId: number }
+    input: { supplierPaymentId: number } & SaveAsPdf
     output: InvoicePrintJobResult
   }
-  'suppliers:print-statement-a4': { input: SupplierStatementInput; output: InvoicePrintJobResult }
+  'suppliers:print-statement-a4': {
+    input: SupplierStatementInput & SaveAsPdf
+    output: InvoicePrintJobResult
+  }
   'purchases:list-orders': { input: PurchaseOrderListFilter; output: PurchaseOrderListPage }
   'purchases:get-order': { input: { purchaseOrderId: number }; output: PurchaseOrderDetail }
   'purchases:save-order': { input: PurchaseOrderInput; output: PurchaseOrderDetail }
@@ -3703,7 +3715,7 @@ export interface IpcContract {
   'customers:get-statement': { input: CustomerStatementInput; output: CustomerStatement }
   'customers:print-statement': { input: CustomerStatementInput; output: PrintJobResult }
   'customers:print-statement-a4': {
-    input: CustomerStatementInput
+    input: CustomerStatementInput & SaveAsPdf
     output: InvoicePrintJobResult
   }
   'customers:print-repayment-receipt': {
@@ -3711,7 +3723,7 @@ export interface IpcContract {
     output: PrintJobResult
   }
   'customers:print-repayment-receipt-a4': {
-    input: { customerReceiptId: number }
+    input: { customerReceiptId: number } & SaveAsPdf
     output: InvoicePrintJobResult
   }
   'customers:get-credit-status': {

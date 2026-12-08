@@ -260,6 +260,12 @@ number and the warranty end date under each device; a tax summary by HSN; the to
 payments; and a line for the signature. Long bills run over several pages with the headings repeated and
 page numbers.
 
+**Save as PDF.** Beside each A4 button there is **Save as PDF** (on the customer's statement and receipt,
+and the supplier's voucher it is a small **PDF** button). StorePro asks where to save the file, then writes
+the same A4 page as a PDF, so you can email it to the customer or the supplier. If you close the window
+without saving, nothing happens. A PDF of an invoice or credit note counts as a copy: the same reprint
+rules apply and it is written in the audit log.
+
 **Reprints.** A second print of an invoice says **DUPLICATE / REPRINT**. Within 15 minutes of the sale
 the first print can be repeated; after that a reprint needs the reprint permission, or a manager's
 approval. Every reprint is written in the audit log. A voided invoice says **VOIDED INVOICE**.

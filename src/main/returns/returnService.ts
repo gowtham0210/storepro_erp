@@ -728,14 +728,20 @@ export class ReturnService {
       assertCan(actor, 'sale.view')
     }
     const { html } = this.deps.printing.buildCreditNoteA4(ref, isReprint)
-    const result = await this.deps.printing.printA4Html(html)
+    const result = await this.deps.printing.printA4Html(html, {
+      pdf: input.pdf,
+      name: `Credit note ${returnNumber}`
+    })
+    // A PDF the person did not save is not a copy; nothing is recorded.
+    if (!result.printed) return result
     const entry = {
       actor,
       entity,
       details: {
         returnNumber,
         ...(invoiceNumber === null ? {} : { invoiceNumber }),
-        format: 'a4'
+        format: 'a4',
+        ...(input.pdf ? { output: 'pdf' } : {})
       }
     }
     if (isReprint) {

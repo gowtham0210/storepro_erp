@@ -551,6 +551,17 @@ export function NoInvoiceReturnDetailDialog({
                   : 'Print A4 credit note'}
             </Button>
           )}
+          {a4.enabled && (
+            <Button
+              variant="secondary"
+              loading={note.savingPdf}
+              disabled={!ret}
+              aria-label="Save credit note as PDF"
+              onClick={() => void note.savePdf()}
+            >
+              Save as PDF
+            </Button>
+          )}
         </>
       }
     >

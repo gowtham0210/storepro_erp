@@ -62,6 +62,9 @@ export const printReceiptSchema = z.object({
   overrideId: z.string().trim().min(1).optional()
 })
 
+/** A4-14: the A4 invoice can also be saved as a PDF file. */
+export const printInvoiceSchema = printReceiptSchema.extend({ pdf: z.boolean().optional() })
+
 export const printLabelSchema = z.object({
   variantId: z.number().int().positive(),
   copies: z.number().int().min(1).max(50).optional(),

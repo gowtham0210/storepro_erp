@@ -88,6 +88,28 @@ describe('The A4 repayment receipt', () => {
     expect(JSON.parse(audits()[1]?.details ?? '{}')).toMatchObject({ reversed: true, format: 'a4' })
   })
 
+  it('can save the receipt as a PDF, and records nothing when the save window is closed (A4-14)', async () => {
+    const spy = vi.spyOn(bed.printingService, 'printA4Html')
+    await bed.creditService.printRepaymentReceiptA4(bed.actor(), {
+      customerReceiptId: receiptId,
+      pdf: true
+    })
+    expect(spy.mock.calls[0]![1]).toEqual({ pdf: true, name: 'Receipt RCP000001' })
+    expect(JSON.parse(audits()[0]!.details!)).toMatchObject({ format: 'a4', output: 'pdf' })
+
+    spy.mockResolvedValue({
+      printed: false,
+      printerName: 'Save as PDF',
+      paperSize: 'A4',
+      savedTo: null
+    })
+    await bed.creditService.printRepaymentReceiptA4(bed.actor(), {
+      customerReceiptId: receiptId,
+      pdf: true
+    })
+    expect(audits()).toHaveLength(1)
+  })
+
   it('refuses while A4 is off, audits nothing and leaves the account as it was', async () => {
     vi.restoreAllMocks()
     await createRealIpc(bed).invoke('printers:set-invoice-config', {

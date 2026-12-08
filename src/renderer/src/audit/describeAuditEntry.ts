@@ -237,7 +237,7 @@ export function describeAuditEntry(entry: AuditLogEntry): string {
       return `${text(d['invoiceNumber'] ?? subject)}${total} — ${text(d['reason'])}${offAccount}`
     }
     case 'sale.reprinted':
-      return `${text(d['invoiceNumber'] ?? subject)}${d['format'] === 'a4' ? ' (A4 invoice)' : ''}`
+      return `${text(d['invoiceNumber'] ?? subject)}${d['format'] === 'a4' ? ` (A4 invoice${d['output'] === 'pdf' ? ', PDF' : ''})` : ''}`
     case 'product.created': {
       const items = Array.isArray(d['items']) ? (d['items'] as unknown[]).map(text) : []
       return [text(d['name']), items.join(', ')].filter(Boolean).join(': ')
@@ -360,7 +360,7 @@ export function describeAuditEntry(entry: AuditLogEntry): string {
         d['invoiceNumber']
           ? `${text(d['returnNumber'])} · invoice ${text(d['invoiceNumber'])}`
           : `${text(d['returnNumber'])} · no invoice`
-      }${d['format'] === 'a4' ? ' (A4 credit note)' : ''}`
+      }${d['format'] === 'a4' ? ` (A4 credit note${d['output'] === 'pdf' ? ', PDF' : ''})` : ''}`
     case 'report.exported':
       return `${text(d['report'])}${d['period'] ? ` ${text(d['period'])}` : ''} · ${text(d['rows'])} rows · ${text(d['file'])}`
     case 'supplier.created':
@@ -388,7 +388,7 @@ export function describeAuditEntry(entry: AuditLogEntry): string {
     case 'credit.repayment_reversed':
       return `${text(d['receiptNumber'])} · ${text(d['customer'])} · ${text(d['amount'])} by ${text(d['method'])} on ${text(d['receivedOn'])} — ${text(d['reason'])}`
     case 'credit.repayment_receipt_printed':
-      return `${text(d['receiptNumber'])} · ${text(d['customer'])} · ${text(d['amount'])}${d['reversed'] ? ' (reversed)' : ''}${d['format'] === 'a4' ? ' (A4 receipt)' : ''}`
+      return `${text(d['receiptNumber'])} · ${text(d['customer'])} · ${text(d['amount'])}${d['reversed'] ? ' (reversed)' : ''}${d['format'] === 'a4' ? ` (A4 receipt${d['output'] === 'pdf' ? ', PDF' : ''})` : ''}`
     case 'credit.repayment_allocated': {
       const invoices = Array.isArray(d['invoices'])
         ? (d['invoices'] as { invoice?: unknown; amount?: unknown }[])
@@ -410,7 +410,7 @@ export function describeAuditEntry(entry: AuditLogEntry): string {
     case 'supplier.payment_reversed':
       return `${text(d['paymentNumber'])} · ${text(d['supplier'])} · ${text(d['amount'])} by ${text(d['method'])} on ${text(d['paidOn'])} — ${text(d['reason'])}`
     case 'supplier.voucher_printed':
-      return `${text(d['paymentNumber'])} · ${text(d['supplier'])} · ${text(d['amount'])}${d['reversed'] ? ' (reversed)' : ''}${d['format'] === 'a4' ? ' (A4 voucher)' : ''}`
+      return `${text(d['paymentNumber'])} · ${text(d['supplier'])} · ${text(d['amount'])}${d['reversed'] ? ' (reversed)' : ''}${d['format'] === 'a4' ? ` (A4 voucher${d['output'] === 'pdf' ? ', PDF' : ''})` : ''}`
     case 'supplier.return_recorded': {
       const items = Array.isArray(d['items'])
         ? (d['items'] as { item?: unknown; quantity?: unknown }[])

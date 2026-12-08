@@ -166,6 +166,7 @@ export function useCreditNoteA4({
   const toast = useToast()
   const withApproval = useManagerApproval()
   const [printing, setPrinting] = useState(false)
+  const [savingPdf, setSavingPdf] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [showPreview, setShowPreview] = useState(false)
 
@@ -175,35 +176,47 @@ export function useCreditNoteA4({
     enabled: showPreview
   })
 
-  const print = async (): Promise<void> => {
+  /** Prints the credit note, or (A4-14) saves the same page as a PDF file. */
+  const send = async (pdf: boolean): Promise<void> => {
     setError(null)
-    setPrinting(true)
+    if (pdf) setSavingPdf(true)
+    else setPrinting(true)
     try {
       const result = await withApproval((overrideId) =>
         invoke('returns:print-credit-note', {
           ...target,
           isReprint: asReprint,
+          ...(pdf ? { pdf: true } : {}),
           ...(overrideId === undefined ? {} : { overrideId })
         })
       )
       if (!result) return
+      // A closed save window saves nothing and says nothing.
+      if (!result.printed) return
       if (!asReprint) onOriginalPrinted()
       setShowPreview(true)
       toast.success(
-        asReprint
-          ? `Reprinted credit note ${returnNumber ?? ''} on A4 (Duplicate).`
-          : `Printed credit note ${returnNumber ?? ''} on A4.`
+        pdf
+          ? `Credit note ${returnNumber ?? ''} saved as a PDF${asReprint ? ' (Duplicate)' : ''}.`
+          : asReprint
+            ? `Reprinted credit note ${returnNumber ?? ''} on A4 (Duplicate).`
+            : `Printed credit note ${returnNumber ?? ''} on A4.`
       )
     } catch (failure) {
       setError(
-        `The return is saved, but the credit note did not print. ${describeError(failure).message}`
+        pdf
+          ? `The return is saved, but the PDF was not saved. ${describeError(failure).message}`
+          : `The return is saved, but the credit note did not print. ${describeError(failure).message}`
       )
     } finally {
       setPrinting(false)
+      setSavingPdf(false)
     }
   }
+  const print = (): Promise<void> => send(false)
+  const savePdf = (): Promise<void> => send(true)
 
-  return { print, printing, error, showPreview, setShowPreview, preview }
+  return { print, printing, savePdf, savingPdf, error, showPreview, setShowPreview, preview }
 }
 
 /** The "Show credit note" button and the page it opens. */

@@ -7,10 +7,12 @@ import {
   customerOpeningBalanceSchema,
   customerInvoiceListFilterSchema,
   customerReceiptAllocationSchema,
+  customerReceiptA4Schema,
   customerReceiptIdSchema,
   customerReceiptListFilterSchema,
   customerReceiptReversalSchema,
   customerReceiptSchema,
+  customerStatementA4Schema,
   customerStatementSchema
 } from '@shared/schemas/credit'
 import type { CreditService } from '../../credit/creditService'
@@ -66,12 +68,12 @@ export function createCreditHandlers(credit: CreditService): {
     'customers:print-statement-a4': {
       access: 'customer.view',
       module: 'electronics',
-      input: customerStatementSchema,
+      input: customerStatementA4Schema,
       handle: (input, { actor }) => credit.printStatementA4(actor, input)
     },
     'customers:print-repayment-receipt': {
       access: 'customer.view',
-      input: customerReceiptIdSchema,
+      input: customerReceiptA4Schema,
       handle: (input, { actor }) => credit.printRepaymentReceipt(actor, input)
     },
     'customers:print-repayment-receipt-a4': {

@@ -5,7 +5,7 @@ import { useMigratedDb } from '../db/test/testDb'
 import { createRealIpc } from '../ipc/test/realHandlers'
 import { ReturnPolicyRepository } from '../returns/returnPolicyRepository'
 import { rejection, setUpStore, taxClassId, variant } from '../test/store'
-import { PrintingService, type PrinterAdapter } from './printingService'
+import { PrintingService, pdfFileName, type PrinterAdapter } from './printingService'
 
 const OFF: InvoicePrinterConfig = {
   enabled: false,
@@ -21,6 +21,11 @@ const DEVICES: PrinterDeviceInfo[] = [
   { name: 'EPSON-TM-T82', displayName: 'Epson TM-T82', isDefault: true }
 ]
 
+interface SavedPdf {
+  html: string
+  suggestedName: string
+}
+
 interface Sent {
   html: string
   printerName: string | null
@@ -28,10 +33,22 @@ interface Sent {
 }
 
 /** A printer adapter that remembers what it was sent, and can be told to fail. */
-function recordingAdapter(): PrinterAdapter & { sent: Sent[]; offline: boolean } {
+function recordingAdapter(): PrinterAdapter & {
+  sent: Sent[]
+  saved: SavedPdf[]
+  offline: boolean
+  /** What the "Save as PDF" window returns; null is a person who closed it. */
+  pdfPath: string | null
+} {
   const adapter = {
     sent: [] as Sent[],
+    saved: [] as SavedPdf[],
     offline: false,
+    pdfPath: '/Users/test/Documents/invoice.pdf' as string | null,
+    async savePdf(html: string, options: { suggestedName: string }): Promise<string | null> {
+      adapter.saved.push({ html, suggestedName: options.suggestedName })
+      return adapter.pdfPath
+    },
     async listPrinters() {
       return DEVICES
     },
@@ -250,6 +267,77 @@ describe('Printing the A4 invoice (A4-05)', () => {
       format: 'a4'
     })
     expect(reprints()[0]!.entity_id).toBe(saleId)
+  })
+
+  describe('Save as PDF (A4-14)', () => {
+    it('saves the same page as a PDF named after the invoice, and prints nothing', async () => {
+      const sale = bed.sales.get(saleId)!
+      const result = await service.printInvoiceA4(bed.actor(), { saleId, pdf: true })
+
+      expect(result).toEqual({
+        printed: true,
+        printerName: 'Save as PDF',
+        paperSize: 'A4',
+        savedTo: '/Users/test/Documents/invoice.pdf'
+      })
+      expect(adapter.sent).toHaveLength(0)
+      expect(adapter.saved).toHaveLength(1)
+      expect(adapter.saved[0]!.suggestedName).toBe(`Invoice ${sale.invoiceNumber}.pdf`)
+      expect(adapter.saved[0]!.html).toContain('TAX INVOICE')
+      expect(reprints()).toHaveLength(0)
+    })
+
+    it('records a saved reprint as a copy, with the output pdf', async () => {
+      const sale = bed.sales.get(saleId)!
+      await service.printInvoiceA4(bed.actor(), { saleId, isReprint: true, pdf: true })
+
+      expect(adapter.saved[0]!.html).toContain('DUPLICATE / REPRINT')
+      expect(JSON.parse(reprints()[0]!.details!)).toEqual({
+        invoiceNumber: sale.invoiceNumber,
+        format: 'a4',
+        output: 'pdf'
+      })
+    })
+
+    it('does nothing, and records nothing, when the person closes the save window', async () => {
+      adapter.pdfPath = null
+      const result = await service.printInvoiceA4(bed.actor(), {
+        saleId,
+        isReprint: true,
+        pdf: true
+      })
+      expect(result).toMatchObject({ printed: false, savedTo: null })
+      expect(reprints()).toHaveLength(0)
+    })
+
+    it('still needs A4 to be switched on, and says so when the computer cannot save PDFs', async () => {
+      service.setInvoicePrinterConfig(bed.actor(), OFF)
+      expect(
+        await rejection(service.printInvoiceA4(bed.actor(), { saleId, pdf: true }))
+      ).toMatchObject({ code: 'SETUP_REQUIRED' })
+
+      service.setInvoicePrinterConfig(bed.actor(), LASER)
+      const { savePdf: _unused, ...plain } = adapter
+      const noPdf = serviceFor(plain)
+      expect(
+        await rejection(noPdf.printInvoiceA4(bed.actor(), { saleId, pdf: true }))
+      ).toMatchObject({ code: 'INTERNAL' })
+    })
+
+    it('cleans a file name for every kind of computer', () => {
+      expect(pdfFileName('Statement Meena/Stores: "North"?')).toBe(
+        'Statement Meena Stores North.pdf'
+      )
+      expect(pdfFileName('   ')).toBe('Document.pdf')
+      expect(pdfFileName('a'.repeat(300)).length).toBe(104)
+    })
+
+    it('is a channel option, and an invalid flag is refused', async () => {
+      const ipc = createRealIpc(bed)
+      expect(await ipc.send('invoices:print', { saleId, pdf: 'yes' } as never)).toMatchObject({
+        ok: false
+      })
+    })
   })
 
   it('refuses a reprint to someone without the reprint permission, and prints nothing', async () => {

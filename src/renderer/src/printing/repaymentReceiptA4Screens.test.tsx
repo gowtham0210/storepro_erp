@@ -144,6 +144,31 @@ describe('A4 repayment receipt on the account window', () => {
     expect(fakeBackend.callsTo('customers:print-repayment-receipt')).toHaveLength(0)
   })
 
+  it('saves a receipt as a PDF, and says nothing when the save window is closed (A4-14)', async () => {
+    serve({ electronics: true, invoice: A4 })
+    let closed = true
+    fakeBackend.on('customers:print-repayment-receipt-a4', () =>
+      closed
+        ? { printed: false, printerName: 'Save as PDF', paperSize: 'A4', savedTo: null }
+        : { printed: true, printerName: 'Save as PDF', paperSize: 'A4', savedTo: '/x/r.pdf' }
+    )
+    const dialog = await openAccount()
+    const button = await within(dialog).findByRole('button', {
+      name: 'Save receipt RCP000004 as PDF'
+    })
+
+    await userEvent.click(button)
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('customers:print-repayment-receipt-a4')).toEqual([
+        { customerReceiptId: 4, pdf: true }
+      ])
+    )
+    expect(screen.queryByText(/saved as a PDF/)).toBeNull()
+    closed = false
+    await userEvent.click(button)
+    expect(await screen.findByText('Receipt RCP000004 saved as a PDF.')).toBeTruthy()
+  })
+
   it('has one receipt button, on A4, when A4 is the only printer', async () => {
     serve({ electronics: true, invoice: A4_ONLY })
     const dialog = await openAccount()

@@ -1,5 +1,6 @@
 import type {
   InvoicePrintJobResult,
+  SaveAsPdf,
   PrintJobResult,
   CreditSettings,
   CustomerCreditInput,
@@ -381,7 +382,7 @@ export class CreditService {
    */
   async printRepaymentReceiptA4(
     actor: Actor,
-    { customerReceiptId }: { customerReceiptId: number }
+    { customerReceiptId, pdf }: { customerReceiptId: number } & SaveAsPdf
   ): Promise<InvoicePrintJobResult> {
     assertCan(actor, 'customer.view')
     this.deps.printing.assertElectronicsOn()
@@ -399,7 +400,11 @@ export class CreditService {
       },
       { printedAt: this.deps.clock.now(), printedByName: actor.displayName }
     )
-    const result = await this.deps.printing.printA4Html(renderCustomerReceiptA4Html(doc))
+    const result = await this.deps.printing.printA4Html(renderCustomerReceiptA4Html(doc), {
+      pdf,
+      name: `Receipt ${receipt.receiptNumber}`
+    })
+    if (!result.printed) return result
     this.deps.audit.event({
       action: 'credit.repayment_receipt_printed',
       actor,
@@ -409,6 +414,7 @@ export class CreditService {
         customer: receipt.customerName,
         amount: this.money(receipt.amountMinor),
         format: 'a4',
+        ...(pdf ? { output: 'pdf' } : {}),
         ...(receipt.reversed ? { reversed: true } : {})
       }
     })
@@ -432,7 +438,7 @@ export class CreditService {
    */
   async printStatementA4(
     actor: Actor,
-    input: CustomerStatementInput
+    input: CustomerStatementInput & SaveAsPdf
   ): Promise<InvoicePrintJobResult> {
     this.deps.printing.assertElectronicsOn()
     const statement = this.getStatement(actor, input)
@@ -452,7 +458,10 @@ export class CreditService {
         devices: this.printedDevices(actor, input.customerId)
       }
     )
-    return this.deps.printing.printA4Html(renderCustomerStatementA4Html(doc))
+    return this.deps.printing.printA4Html(renderCustomerStatementA4Html(doc), {
+      pdf: input.pdf,
+      name: `Statement ${statement.customerName}`
+    })
   }
 
   /** The devices a customer bought, as both statements list them. None while Electronics is off. */
