@@ -244,6 +244,8 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
   'suppliers:get-statement': [{ supplierId: 1 }],
   'suppliers:print-payment-voucher': [{ supplierPaymentId: 1 }],
   'suppliers:print-statement': [{ supplierId: 1 }],
+  'suppliers:print-payment-voucher-a4': [{ supplierPaymentId: 1 }],
+  'suppliers:print-statement-a4': [{ supplierId: 1 }],
   'purchases:list-orders': [{}],
   'purchases:get-order': [{ purchaseOrderId: 1 }],
   'purchases:save-order': [

@@ -86,6 +86,16 @@ Release 1.2.1 adds A4 bills for electronics stores. The plan is in
   **Print statement**; with **This is my only printer** on there is one button (**Print statement**).
   Also fixed: a store or customer name containing `<` in the page footer could break out of the
   page styles; it is now escaped for every A4 page.
+- The supplier payment voucher and supplier statement on A4 (`A4-10`, `src/shared/supplierA4.ts`):
+  two new channels, `suppliers:print-payment-voucher-a4` and `suppliers:print-statement-a4`, for
+  electronics stores. Both show the store and GSTIN and the supplier's current name, address, phone
+  and GSTIN. The voucher lists the bills it settles and what stays on account, the amount in words,
+  a line for the supplier's signature and one for the store, and **REVERSED - NOT PAID** with the
+  reason when the payment was undone. The statement lists each bill, payment and credit note with
+  the running balance, the totals and what the store owes (or the advance it holds). On the
+  statement window, **Print A4 statement** and **A4 voucher** sit beside the receipt buttons; with
+  **This is my only printer** on there is one button each, and the voucher printed after a payment
+  goes to A4. Each A4 voucher print is recorded as `supplier.voucher_printed` with the format `a4`.
 
 ## 1.2.0 (in progress)
 

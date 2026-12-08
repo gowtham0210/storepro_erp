@@ -314,9 +314,16 @@ It is never edited or deleted.
   **REVERSED - NOT PAID** with the reason, so a copy can't pass as a live payment.
 - **Statement:** **Print statement** in the statement window prints the dates on screen: the
   balance brought forward, every entry with the balance after it, the totals and what is owed.
-- **Paper:** the receipt printer's roll (58 mm or 80 mm), set under **Manage → Settings**. There is
-  no A4 layout yet; a long statement prints as a long receipt. A4 can be added later on the same
-  documents.
+- **Paper:** the receipt printer's roll (58 mm or 80 mm), set under **Manage → Settings**. A long
+  statement prints as a long receipt. An electronics store can also print both on A4 (see below).
+- **A4 (electronics stores, A4-10):** with the A4 invoice printer on, the statement window has
+  **Print A4 statement** and each payment line has **A4 voucher**; with **This is my only printer**
+  on there is just one **Print statement** and one **Voucher** button, and the **Pay** dialog's
+  voucher prints on A4. The A4 pages show the supplier's name, address, phone and GSTIN as they are
+  on the supplier record at print time. The voucher has a line for the supplier to sign and one for
+  the store's signatory; a reversed payment shows **REVERSED - NOT PAID**. A4 voucher prints are
+  audited like the others, with the format `a4`. Channels: `suppliers:print-payment-voucher-a4`
+  and `suppliers:print-statement-a4` (Electronics only). Pages: `src/shared/supplierA4.ts`.
 - **Who:** anyone with `supplier.view`. Printing never changes the account, and a failed print
   loses nothing: the screen says what went wrong and the voucher can be printed again from the
   statement.

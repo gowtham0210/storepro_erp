@@ -60,6 +60,8 @@ type Channel =
   | 'suppliers:get-statement'
   | 'suppliers:print-payment-voucher'
   | 'suppliers:print-statement'
+  | 'suppliers:print-payment-voucher-a4'
+  | 'suppliers:print-statement-a4'
   | 'purchases:list-orders'
   | 'purchases:get-order'
   | 'purchases:save-order'
@@ -197,6 +199,18 @@ export function createPurchasingHandlers(
       access: 'supplier.view',
       input: supplierStatementSchema,
       handle: (input, { actor }) => supplierAccounts.printStatement(actor, input)
+    },
+    'suppliers:print-payment-voucher-a4': {
+      access: 'supplier.view',
+      module: 'electronics',
+      input: supplierPaymentIdSchema,
+      handle: (input, { actor }) => supplierAccounts.printPaymentVoucherA4(actor, input)
+    },
+    'suppliers:print-statement-a4': {
+      access: 'supplier.view',
+      module: 'electronics',
+      input: supplierStatementSchema,
+      handle: (input, { actor }) => supplierAccounts.printStatementA4(actor, input)
     },
     'purchases:list-orders': {
       access: 'purchase.view',

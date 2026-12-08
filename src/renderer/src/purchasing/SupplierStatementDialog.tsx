@@ -23,6 +23,7 @@ import {
 } from '../components/ui'
 import { useCan } from '../auth/permissions'
 import { invoke } from '../ipc/client'
+import { useInvoicePrinting } from '../printing/invoiceA4'
 import { ReversePaymentDialog } from './ReversePaymentDialog'
 import { describeError } from '../lib/describeError'
 import { useStoreTimeZone } from '../store/storeContext'
@@ -59,6 +60,9 @@ export function SupplierStatementDialog({
   const [reversing, setReversing] = useState<SupplierStatementEntry | null>(null)
   const toast = useToast()
   const [printing, setPrinting] = useState<string | null>(null)
+  // A4-10: with the A4 printer on there are A4 buttons; as the only printer they are the only ones.
+  const a4 = useInvoicePrinting()
+  const receiptsOff = a4.enabled && a4.onlyPrinter
 
   /** M15-18: printing never changes the account, so a failure only needs saying. */
   const print = async (job: string, run: () => Promise<unknown>, done: string): Promise<void> => {
@@ -141,22 +145,46 @@ export function SupplierStatementDialog({
         const job = `voucher-${paymentId}`
         return (
           <span className="inline-flex gap-1">
-            <Button
-              size="sm"
-              variant="ghost"
-              icon={<Printer />}
-              aria-label={`Print voucher ${e.documentNumber ?? ''}`}
-              loading={printing === job}
-              onClick={() =>
-                void print(
-                  job,
-                  () => invoke('suppliers:print-payment-voucher', { supplierPaymentId: paymentId }),
-                  `Voucher ${e.documentNumber ?? ''} sent to the printer.`
-                )
-              }
-            >
-              Voucher
-            </Button>
+            {!receiptsOff && (
+              <Button
+                size="sm"
+                variant="ghost"
+                icon={<Printer />}
+                aria-label={`Print voucher ${e.documentNumber ?? ''}`}
+                loading={printing === job}
+                onClick={() =>
+                  void print(
+                    job,
+                    () =>
+                      invoke('suppliers:print-payment-voucher', { supplierPaymentId: paymentId }),
+                    `Voucher ${e.documentNumber ?? ''} sent to the printer.`
+                  )
+                }
+              >
+                Voucher
+              </Button>
+            )}
+            {a4.enabled && (
+              <Button
+                size="sm"
+                variant="ghost"
+                icon={<Printer />}
+                aria-label={`Print ${receiptsOff ? '' : 'A4 '}voucher ${e.documentNumber ?? ''}`}
+                loading={printing === `${job}-a4`}
+                onClick={() =>
+                  void print(
+                    `${job}-a4`,
+                    () =>
+                      invoke('suppliers:print-payment-voucher-a4', {
+                        supplierPaymentId: paymentId
+                      }),
+                    `Voucher ${e.documentNumber ?? ''} sent to the A4 printer.`
+                  )
+                }
+              >
+                {receiptsOff ? 'Voucher' : 'A4 voucher'}
+              </Button>
+            )}
             {canReverse && !e.reversed && (
               <Button
                 size="sm"
@@ -213,20 +241,38 @@ export function SupplierStatementDialog({
         description="Bills, payments and other entries, with what you owe after each one."
         footer={
           <>
-            <Button
-              icon={<Printer />}
-              disabled={!ready || !data}
-              loading={printing === 'statement'}
-              onClick={() =>
-                void print(
-                  'statement',
-                  () => invoke('suppliers:print-statement', input),
-                  'Statement sent to the printer.'
-                )
-              }
-            >
-              Print statement
-            </Button>
+            {!receiptsOff && (
+              <Button
+                icon={<Printer />}
+                disabled={!ready || !data}
+                loading={printing === 'statement'}
+                onClick={() =>
+                  void print(
+                    'statement',
+                    () => invoke('suppliers:print-statement', input),
+                    'Statement sent to the printer.'
+                  )
+                }
+              >
+                Print statement
+              </Button>
+            )}
+            {a4.enabled && (
+              <Button
+                icon={<Printer />}
+                disabled={!ready || !data}
+                loading={printing === 'statement-a4'}
+                onClick={() =>
+                  void print(
+                    'statement-a4',
+                    () => invoke('suppliers:print-statement-a4', input),
+                    'Statement sent to the A4 printer.'
+                  )
+                }
+              >
+                {receiptsOff ? 'Print statement' : 'Print A4 statement'}
+              </Button>
+            )}
             <Button variant="primary" onClick={onClose}>
               Close
             </Button>

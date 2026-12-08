@@ -27,6 +27,7 @@ import {
   useToast
 } from '../components/ui'
 import { invoke } from '../ipc/client'
+import { useInvoicePrinting } from '../printing/invoiceA4'
 import { describeError, fieldErrorsFrom } from '../lib/describeError'
 import { useStoreTimeZone } from '../store/storeContext'
 import { refreshSupplierDues } from './refresh'
@@ -97,6 +98,9 @@ export function SupplierPaymentDialog({
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [printVoucher, setPrintVoucher] = useState(true)
+  // A4-10: when the A4 printer is the only printer, the voucher prints there.
+  const a4 = useInvoicePrinting()
+  const voucherOnA4 = a4.enabled && a4.onlyPrinter
 
   const bills = useQuery({
     queryKey: ['suppliers:list-bills', { supplierId: supplier.supplierId }],
@@ -165,9 +169,12 @@ export function SupplierPaymentDialog({
       // M15-18: the payment is saved whatever the printer does.
       if (printVoucher) {
         try {
-          await invoke('suppliers:print-payment-voucher', {
-            supplierPaymentId: result.payment.supplierPaymentId
-          })
+          await invoke(
+            voucherOnA4 ? 'suppliers:print-payment-voucher-a4' : 'suppliers:print-payment-voucher',
+            {
+              supplierPaymentId: result.payment.supplierPaymentId
+            }
+          )
         } catch (failure) {
           toast.error(
             `The payment is saved, but its voucher did not print: ${describeError(failure).message} Print it again from the supplier's statement.`

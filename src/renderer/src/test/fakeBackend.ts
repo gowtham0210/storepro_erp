@@ -405,6 +405,8 @@ class FakeBackend {
           html: '<!DOCTYPE html><html><body>A4 invoice</body></html>'
         }
       case 'customers:print-statement-a4':
+      case 'suppliers:print-payment-voucher-a4':
+      case 'suppliers:print-statement-a4':
       case 'returns:print-credit-note':
         return { printed: true, printerName: 'A4-Laser', paperSize: 'A4' }
       case 'returns:preview-credit-note':

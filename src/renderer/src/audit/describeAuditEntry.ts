@@ -410,7 +410,7 @@ export function describeAuditEntry(entry: AuditLogEntry): string {
     case 'supplier.payment_reversed':
       return `${text(d['paymentNumber'])} · ${text(d['supplier'])} · ${text(d['amount'])} by ${text(d['method'])} on ${text(d['paidOn'])} — ${text(d['reason'])}`
     case 'supplier.voucher_printed':
-      return `${text(d['paymentNumber'])} · ${text(d['supplier'])} · ${text(d['amount'])}${d['reversed'] ? ' (reversed)' : ''}`
+      return `${text(d['paymentNumber'])} · ${text(d['supplier'])} · ${text(d['amount'])}${d['reversed'] ? ' (reversed)' : ''}${d['format'] === 'a4' ? ' (A4 voucher)' : ''}`
     case 'supplier.return_recorded': {
       const items = Array.isArray(d['items'])
         ? (d['items'] as { item?: unknown; quantity?: unknown }[])

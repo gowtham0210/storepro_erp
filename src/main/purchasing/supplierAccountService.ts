@@ -1,4 +1,5 @@
 import type {
+  InvoicePrintJobResult,
   PrintJobResult,
   SupplierBill,
   SupplierBillListFilter,
@@ -22,6 +23,13 @@ import { AppError } from '@shared/ipc/errors'
 import { formatMoney } from '@shared/money'
 import { SUPPLIER_PAYMENT_METHOD_LABELS } from '@shared/schemas/purchasing'
 import { addDays, businessDateOf, startOfBusinessDay } from '@shared/storeTime'
+import {
+  buildPaymentVoucherA4,
+  buildSupplierStatementA4,
+  renderPaymentVoucherA4Html,
+  renderSupplierStatementA4Html,
+  type SupplierParty
+} from '@shared/supplierA4'
 import {
   buildPaymentVoucherDocument,
   buildSupplierStatementDocument,
@@ -451,6 +459,68 @@ export class SupplierAccountService {
     const store = this.requireStore()
     const doc = buildSupplierStatementDocument(store, statement, this.printOptions(actor))
     return this.deps.printing.printDocument(doc)
+  }
+
+  /**
+   * A4-10: the payment voucher on A4 paper, on the invoice printer, with the supplier's address
+   * as it is now. Audited like the receipt voucher, with the format `a4`.
+   */
+  async printPaymentVoucherA4(
+    actor: Actor,
+    { supplierPaymentId }: { supplierPaymentId: number }
+  ): Promise<InvoicePrintJobResult> {
+    assertCan(actor, 'supplier.view')
+    this.deps.printing.assertElectronicsOn()
+    const payment = this.requirePaymentDetail(supplierPaymentId)
+    const doc = buildPaymentVoucherA4(
+      this.requireStore(),
+      payment,
+      this.partyOf(payment.supplierId),
+      { printedAt: this.deps.clock.now(), printedByName: actor.displayName }
+    )
+    const result = await this.deps.printing.printA4Html(renderPaymentVoucherA4Html(doc))
+    this.deps.audit.event({
+      action: 'supplier.voucher_printed',
+      actor,
+      entity: { type: 'supplier_payment', id: payment.supplierPaymentId },
+      details: {
+        paymentNumber: payment.paymentNumber,
+        supplier: payment.supplierName,
+        amount: this.formatAmount(payment.amountMinor),
+        format: 'a4',
+        ...(payment.reversed ? { reversed: true } : {})
+      }
+    })
+    return result
+  }
+
+  /** A4-10: the supplier statement on A4, for the same dates as on screen. Leaves no audit entry. */
+  async printStatementA4(
+    actor: Actor,
+    input: SupplierStatementInput
+  ): Promise<InvoicePrintJobResult> {
+    this.deps.printing.assertElectronicsOn()
+    const statement = this.getStatement(actor, input)
+    const doc = buildSupplierStatementA4(
+      this.requireStore(),
+      statement,
+      this.partyOf(statement.supplierId),
+      { printedAt: this.deps.clock.now(), printedByName: actor.displayName }
+    )
+    return this.deps.printing.printA4Html(renderSupplierStatementA4Html(doc))
+  }
+
+  /** The supplier's details as they are now, for the top of an A4 page. */
+  private partyOf(supplierId: number): SupplierParty | null {
+    const supplier = this.deps.suppliers.find(supplierId)
+    return supplier
+      ? {
+          name: supplier.name,
+          phone: supplier.phone,
+          address: supplier.address,
+          taxRegistrationNumber: supplier.taxRegistrationNumber
+        }
+      : null
   }
 
   private printOptions(actor: Actor): SupplierDocumentOptions {

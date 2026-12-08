@@ -3639,6 +3639,11 @@ export interface IpcContract {
     output: PrintJobResult
   }
   'suppliers:print-statement': { input: SupplierStatementInput; output: PrintJobResult }
+  'suppliers:print-payment-voucher-a4': {
+    input: { supplierPaymentId: number }
+    output: InvoicePrintJobResult
+  }
+  'suppliers:print-statement-a4': { input: SupplierStatementInput; output: InvoicePrintJobResult }
   'purchases:list-orders': { input: PurchaseOrderListFilter; output: PurchaseOrderListPage }
   'purchases:get-order': { input: { purchaseOrderId: number }; output: PurchaseOrderDetail }
   'purchases:save-order': { input: PurchaseOrderInput; output: PurchaseOrderDetail }
@@ -3959,6 +3964,8 @@ const channelRegistry: Record<IpcChannel, true> = {
   'suppliers:get-statement': true,
   'suppliers:print-payment-voucher': true,
   'suppliers:print-statement': true,
+  'suppliers:print-payment-voucher-a4': true,
+  'suppliers:print-statement-a4': true,
   'purchases:list-orders': true,
   'purchases:get-order': true,
   'purchases:save-order': true,
