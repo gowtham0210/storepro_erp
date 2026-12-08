@@ -6,7 +6,7 @@ Release 1.2). It records the decisions of tasks `R12-01`, `R12-02` and `R12-04`.
 returning a device (`R12-03`) are in [`returns.md`](returns.md) §16.
 
 **Status (2026-12-07): the tables, views and triggers are built (`M25-01`, migration
-`0022_electronics_serials.sql`); the serial service, the product switch, receiving, stock adjustments and counts, the Enable serial tracking flow and the CSV import use them (`M25-02` to `M25-05`). Billing, selling and voiding use them too (`M25-06`, `M25-07`), the receipt and invoice screen print them (`M25-08`), and a serial can be corrected (`M25-09`), and the lookup screen finds devices and shows their warranty (`M25-11`). Device returns do not yet.** The definitions below are the
+`0022_electronics_serials.sql`); the serial service, the product switch, receiving, stock adjustments and counts, the Enable serial tracking flow and the CSV import use them (`M25-02` to `M25-05`). Billing, selling and voiding use them too (`M25-06`, `M25-07`), the receipt and invoice screen print them (`M25-08`), and a serial can be corrected (`M25-09`), and the lookup screen finds devices and shows their warranty (`M25-11`), and a device can be returned by serial number (`M25-13`; the exchange screen follows in `M25-14`). The definitions below are the
 agreed design, written as sketches. The migration is the final word on exact column types and trigger
 text. It differs from the sketches in three ways: `v_serial_current` is written as two branches
 (`UNION ALL`) so a lookup by serial uses the indexes; the triggers also check that a history entry
@@ -294,7 +294,7 @@ Core code never reads the new tables. For a product that tracks serials, with th
 | **Supplier return** (credit note)   | **Refused** for a tracked product in 1.2, with a clear message ("Devices go back to the supplier in a later release"). This keeps four statuses and matches the postponed scope. The reversal of a note is not affected. |
 | Exchange                            | The return half and the sale half each follow their own row above.                                                                                                                                                       |
 
-_Built in `M25-10`:_ until `M25-13` builds returns by serial number, a return on an invoice, an exchange and a return without an invoice are all refused for a tracked product, as are supplier returns and the reversal of an older supplier note that would put a tracked product back in stock (`TrackedGoodsGuard`).
+_Built in `M25-10` and `M25-13`:_ a return on an invoice names its devices (`SerialService.planReturn`), each with a condition; a return without an invoice is refused for a tracked product, as are supplier returns and the reversal of an older supplier note that would put a tracked product back in stock (`TrackedGoodsGuard`).
 
 A request that breaks any of these is refused and nothing is saved. A store whose module is off is
 not affected (§9).

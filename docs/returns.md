@@ -137,13 +137,13 @@ the app so far.
 
 - **Return window:** days after the sale that goods are taken back. Starts at **7**. Empty means no
   time limit. Whole days from 1 to 3650.
-- **After the window:** *A manager can approve* (the default) or *Never accept*.
+- **After the window:** _A manager can approve_ (the default) or _Never accept_.
 
 Both are kept in `app_settings` (`returnpolicy`). A change is audited as `returns.policy_updated`
 with what it was before. Channels: `returns:get-policy`, `returns:set-policy`.
 
-**A product that cannot be returned.** The product form has a **Returns** choice, *Can be returned*
-(the default) or *Cannot be returned*, for things that are cut, made to order or opened. It is kept
+**A product that cannot be returned.** The product form has a **Returns** choice, _Can be returned_
+(the default) or _Cannot be returned_, for things that are cut, made to order or opened. It is kept
 on the product (`products.returnable`, migration `0011`); every existing product stays returnable. A
 change is audited with the product's other changes ("can be returned").
 
@@ -214,8 +214,8 @@ For goods brought back with no bill. Open **Sales → Returns → Return without
 ## 14. Exchange in one step (M16-13)
 
 **Sales → Returns → Exchange goods.** Find the invoice, enter what comes back and what happens to
-the goods, add the replacement items, and see the difference: *Customer pays*, *Refund to the
-customer*, or *Even exchange*. The difference is paid or refunded once, in one method (store credit
+the goods, add the replacement items, and see the difference: _Customer pays_, _Refund to the
+customer_, or _Even exchange_. The difference is paid or refunded once, in one method (store credit
 is offered when refunding to a customer).
 
 - **One step, both saved or neither.** `ExchangeService` makes an ordinary return and an ordinary
@@ -243,9 +243,9 @@ is offered when refunding to a customer).
 ## 15. Return reasons (M16-14)
 
 Every returned line has a **reason** (`return_reason_code`), chosen from the store's own list. The
-list starts with *Damaged*, *Wrong item*, *Expired*, *Changed mind* and *Other* (migration `0014`)
+list starts with _Damaged_, _Wrong item_, _Expired_, _Changed mind_ and _Other_ (migration `0014`)
 and is managed in **Settings → Return reasons**: add, rename, archive and restore. A reason that has
-been used is archived, never deleted, and renaming it renames it on old returns too. *Other* can't be
+been used is archived, never deleted, and renaming it renames it on old returns too. _Other_ can't be
 archived, so a line always has a reason to use.
 
 - The return, no-invoice return and exchange screens each ask **Why is it coming back?** for every
@@ -260,7 +260,7 @@ archived, so a line always has a reason to use.
 
 ## 16. Release 1.2 decision: returning devices (R12-03)
 
-Decided 2026-12-07 for the Electronics module (Release 1.2). **Design only: nothing is built yet.** It
+Decided 2026-12-07 for the Electronics module (Release 1.2). **Built in `M25-13` (the exchange screen follows in `M25-14`).** It
 applies only to a product that tracks serial numbers, while the Electronics module is on. Everything
 else in this file is unchanged, and a store without the module sees no difference. The serial history,
 the statuses and the tables are in [`electronics.md`](electronics.md).

@@ -3,6 +3,7 @@ import { Plus, Search, Split, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type {
   ReturnableLine,
+  ReturnInputSerial,
   ReturnableSale,
   ReturnDetail,
   ReturnInput
@@ -37,6 +38,8 @@ import {
 import { invoke } from '../ipc/client'
 import { describeError, fieldErrorsFrom } from '../lib/describeError'
 import { useStoreTimeZone } from '../store/storeContext'
+import { ReturnDevicePicker } from '../electronics/ReturnDevicePicker'
+import { groupDeviceChoices, type DeviceChoice } from '../electronics/returnDevices'
 import { ReasonSelect, REASON_REQUIRED } from './ReasonSelect'
 import { refreshReturns } from './refresh'
 
@@ -47,6 +50,8 @@ interface ReturnRow {
   disposition: ReturnDisposition
   /** M16-14: why it is coming back; chosen for every line being returned. */
   reasonCode: string
+  /** M25-13: for an item with serial numbers, what is chosen for each device. */
+  devices: Record<number, DeviceChoice>
 }
 
 interface RefundRow {
@@ -124,7 +129,8 @@ export function NewReturnDialog({
           saleItemId: line.saleItemId,
           quantityText: '',
           disposition: 'restock',
-          reasonCode: ''
+          reasonCode: '',
+          devices: {}
         }))
       )
       setRefunds(null)
@@ -150,11 +156,28 @@ export function NewReturnDialog({
     const rowErrors = new Map<number, string>()
     const requests: ReturnLineRequest[] = []
     const requestRows: ReturnRow[] = []
+    /** M25-13: the devices behind each request, in the same order as `requests`. */
+    const requestSerials: (ReturnInputSerial[] | undefined)[] = []
     if (sale) {
       for (const row of rows) {
         const line = sale.lines.find((l) => l.saleItemId === row.saleItemId)
+        if (!line) continue
+        if (line.serials) {
+          // An item with serial numbers: the chosen devices set the quantity and the goods.
+          for (const group of groupDeviceChoices(line.serials, row.devices)) {
+            requests.push({
+              saleItemId: row.saleItemId,
+              quantityMilli: group.serials.length * 1000,
+              disposition: group.disposition,
+              returnReasonCode: row.reasonCode === '' ? null : row.reasonCode
+            })
+            requestRows.push(row)
+            requestSerials.push(group.serials)
+          }
+          continue
+        }
         const text = row.quantityText.trim()
-        if (!line || text === '' || Number(text) === 0) continue
+        if (text === '' || Number(text) === 0) continue
         try {
           const quantityMilli = parseQuantity(text, { allowsFraction: line.allowsFraction })
           requests.push({
@@ -164,6 +187,7 @@ export function NewReturnDialog({
             returnReasonCode: row.reasonCode === '' ? null : row.reasonCode
           })
           requestRows.push(row)
+          requestSerials.push(undefined)
         } catch (failure) {
           rowErrors.set(
             row.key,
@@ -173,7 +197,7 @@ export function NewReturnDialog({
       }
     }
     if (!sale || requests.length === 0) {
-      return { requests, requestRows, rowErrors, quote: null }
+      return { requests, requestRows, requestSerials, rowErrors, quote: null }
     }
     try {
       const quote = quoteReturn(
@@ -187,12 +211,19 @@ export function NewReturnDialog({
         requests,
         sale.pricesIncludeTax
       )
-      return { requests, requestRows, rowErrors, quote }
+      return { requests, requestRows, requestSerials, rowErrors, quote }
     } catch (failure) {
       if (failure instanceof ReturnError) {
         const row = failure.line === null ? undefined : requestRows[failure.line]
         if (row) rowErrors.set(row.key, failure.message)
-        return { requests, requestRows, rowErrors, quote: null, quoteError: failure.message }
+        return {
+          requests,
+          requestRows,
+          requestSerials,
+          rowErrors,
+          quote: null,
+          quoteError: failure.message
+        }
       }
       throw failure
     }
@@ -313,7 +344,10 @@ export function NewReturnDialog({
         invoke('returns:create', {
           saleId: sale.saleId,
           reason: reason.trim() === '' ? null : reason.trim(),
-          lines: analysis.requests,
+          lines: analysis.requests.map((request, i) => {
+            const serials = analysis.requestSerials[i]
+            return serials ? { ...request, serials } : request
+          }),
           refunds: buildRefunds(),
           ...(sale.window.expired && acceptLate ? { acceptLate: true } : {}),
           ...(overrideId === undefined ? {} : { overrideId })
@@ -336,8 +370,13 @@ export function NewReturnDialog({
   const neverAcceptsLate = Boolean(sale && sale.window.expired && !sale.window.canOverride)
 
   const creditFor = (row: ReturnRow): number | null => {
-    const index = analysis.requestRows.findIndex((r) => r.key === row.key)
-    return analysis.quote && index >= 0 ? (analysis.quote.lines[index]?.creditMinor ?? null) : null
+    const quote = analysis.quote
+    if (!quote) return null
+    let total: number | null = null
+    analysis.requestRows.forEach((r, index) => {
+      if (r.key === row.key) total = (total ?? 0) + (quote.lines[index]?.creditMinor ?? 0)
+    })
+    return total
   }
 
   return (
@@ -465,7 +504,7 @@ export function NewReturnDialog({
                             </div>
                           </div>
                           <span className="inline-flex gap-1">
-                            {isFirst && line.returnableMilli > 1 && (
+                            {isFirst && line.returnableMilli > 1 && !line.serials && (
                               <Button
                                 size="sm"
                                 variant="ghost"
@@ -482,7 +521,8 @@ export function NewReturnDialog({
                                       saleItemId: row.saleItemId,
                                       quantityText: '',
                                       disposition: 'write_off',
-                                      reasonCode: ''
+                                      reasonCode: '',
+                                      devices: {}
                                     })
                                     return copy
                                   })
@@ -504,29 +544,59 @@ export function NewReturnDialog({
                             )}
                           </span>
                         </div>
-                        <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[1fr_1.5fr_1.5fr_auto]">
-                          <Field label={`Quantity returned (${line.unitCode})`} error={message}>
-                            <NumberInput
-                              value={row.quantityText}
-                              disabled={line.returnableMilli === 0 || !line.returnable}
-                              onValueChange={(value) => updateRow(row.key, { quantityText: value })}
-                              decimals={line.allowsFraction ? 3 : 0}
-                              inputMode="decimal"
-                              aria-label={`Quantity of ${line.description} to return${isFirst ? '' : ' (another row)'}`}
-                            />
-                          </Field>
-                          <Field label="The goods">
-                            <Select
-                              value={row.disposition}
-                              onChange={(event) =>
+                        {line.serials && (
+                          <div className="space-y-1">
+                            <div className="text-sm font-medium text-fg">
+                              Choose the devices coming back
+                            </div>
+                            <ReturnDevicePicker
+                              itemName={line.description}
+                              devices={line.serials}
+                              choices={row.devices}
+                              onChange={(serialUnitId, choice) =>
                                 updateRow(row.key, {
-                                  disposition: event.target.value as ReturnDisposition
+                                  devices: { ...row.devices, [serialUnitId]: choice }
                                 })
                               }
-                              options={DISPOSITION_OPTIONS}
-                              aria-label={`What happens to ${line.description}${isFirst ? '' : ' (another row)'}`}
                             />
-                          </Field>
+                            {message && <p className="text-sm text-danger-fg">{message}</p>}
+                          </div>
+                        )}
+                        <div
+                          className={
+                            line.serials
+                              ? 'grid grid-cols-1 items-end gap-3 sm:grid-cols-[3fr_auto]'
+                              : 'grid grid-cols-1 items-end gap-3 sm:grid-cols-[1fr_1.5fr_1.5fr_auto]'
+                          }
+                        >
+                          {!line.serials && (
+                            <>
+                              <Field label={`Quantity returned (${line.unitCode})`} error={message}>
+                                <NumberInput
+                                  value={row.quantityText}
+                                  disabled={line.returnableMilli === 0 || !line.returnable}
+                                  onValueChange={(value) =>
+                                    updateRow(row.key, { quantityText: value })
+                                  }
+                                  decimals={line.allowsFraction ? 3 : 0}
+                                  inputMode="decimal"
+                                  aria-label={`Quantity of ${line.description} to return${isFirst ? '' : ' (another row)'}`}
+                                />
+                              </Field>
+                              <Field label="The goods">
+                                <Select
+                                  value={row.disposition}
+                                  onChange={(event) =>
+                                    updateRow(row.key, {
+                                      disposition: event.target.value as ReturnDisposition
+                                    })
+                                  }
+                                  options={DISPOSITION_OPTIONS}
+                                  aria-label={`What happens to ${line.description}${isFirst ? '' : ' (another row)'}`}
+                                />
+                              </Field>
+                            </>
+                          )}
                           <ReasonSelect
                             value={row.reasonCode}
                             itemName={`${line.description}${isFirst ? '' : ' (another row)'}`}

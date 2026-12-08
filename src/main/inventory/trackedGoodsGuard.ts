@@ -1,6 +1,6 @@
 /** The ways goods can move that a device with a serial number cannot take part in yet. */
 export type TrackedGoodsAction =
-  'sale_return' | 'no_invoice_return' | 'supplier_return' | 'supplier_return_reversal'
+  'no_invoice_return' | 'supplier_return' | 'supplier_return_reversal'
 
 /**
  * M25-10: stock must always equal the devices in stock (docs/electronics.md §6.2). A flow that

@@ -292,6 +292,68 @@ export class SerialRepository extends Repository {
     }
   }
 
+  /**
+   * M25-13: every device sold on a sale, with its status now and the sale line it was sold
+   * on last (a device returned and sold again is on another invoice's line).
+   */
+  saleDevices(saleId: number): {
+    serialUnitId: number
+    saleItemId: number
+    serialPrimary: string
+    serialSecondary: string | null
+    status: SerialStatus
+    lastSoldItemId: number
+  }[] {
+    return this.db
+      .all<{
+        serial_unit_id: number
+        sale_item_id: number
+        serial_primary: string
+        serial_secondary: string | null
+        status: SerialStatus
+        last_sold_item_id: number
+      }>(
+        `SELECT DISTINCT e.serial_unit_id, e.sale_item_id, c.serial_primary, c.serial_secondary,
+                st.status,
+                (SELECT l.sale_item_id FROM serial_events l
+                 WHERE l.serial_unit_id = e.serial_unit_id AND l.event_type = 'SOLD'
+                 ORDER BY l.serial_event_id DESC LIMIT 1) AS last_sold_item_id
+         FROM serial_events e
+         JOIN sale_items si ON si.sale_item_id = e.sale_item_id
+         JOIN v_serial_current c ON c.serial_unit_id = e.serial_unit_id
+         JOIN v_serial_status st ON st.serial_unit_id = e.serial_unit_id
+         WHERE si.sale_id = ? AND e.event_type = 'SOLD'
+         ORDER BY e.serial_event_id`,
+        [saleId]
+      )
+      .map((r) => ({
+        serialUnitId: r.serial_unit_id,
+        saleItemId: r.sale_item_id,
+        serialPrimary: r.serial_primary,
+        serialSecondary: r.serial_secondary,
+        status: r.status,
+        lastSoldItemId: r.last_sold_item_id
+      }))
+  }
+
+  /** M25-13: the lines of a return just saved. */
+  returnItems(saleReturnId: number): {
+    saleReturnItemId: number
+    saleItemId: number
+    disposition: string
+  }[] {
+    return this.db
+      .all<{ sale_return_item_id: number; sale_item_id: number; disposition: string }>(
+        'SELECT sale_return_item_id, sale_item_id, disposition FROM sale_return_items WHERE sale_return_id = ?',
+        [saleReturnId]
+      )
+      .map((r) => ({
+        saleReturnItemId: r.sale_return_item_id,
+        saleItemId: r.sale_item_id,
+        disposition: r.disposition
+      }))
+  }
+
   /** M25-11: the devices ever sold on an invoice (any case of the number). */
   devicesOnInvoice(invoiceNumber: string): number[] {
     return this.db

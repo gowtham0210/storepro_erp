@@ -2089,6 +2089,8 @@ export interface ReturnableLine {
   returnedMilli: number
   returnableMilli: number
   unitPriceMinor: number
+  /** M25-13: the devices sold on this line, for a product that tracks serial numbers. */
+  serials?: ReturnableSerial[]
   /** What the whole line cost the customer after discounts, on the invoice's price basis. */
   netMinor: number
   /** Tax charged on the whole line. */
@@ -2131,10 +2133,31 @@ export interface ReturnableSale {
   returns: ReturnSummary[]
 }
 
+/** M25-13: the state a returned device is in. Limits what can happen to it (docs/returns.md §16). */
+export type ReturnDeviceCondition = 'sealed' | 'opened' | 'faulty'
+
+/** M25-13: one device coming back, found among those sold on the invoice line. */
+export interface ReturnInputSerial {
+  serialUnitId: number
+  condition: ReturnDeviceCondition
+}
+
+/** M25-13: a device sold on an invoice line, and whether it can come back. */
+export interface ReturnableSerial {
+  serialUnitId: number
+  serialPrimary: string
+  serialSecondary: string | null
+  returnable: boolean
+  /** Why it cannot come back, in words. */
+  problem: string | null
+}
+
 export interface ReturnInputLine {
   saleItemId: number
   quantityMilli: number
   disposition: ReturnDisposition
+  /** M25-13: the devices coming back, one for each unit, for a product that tracks serial numbers. */
+  serials?: ReturnInputSerial[] | undefined
   /** M16-14: why these goods are coming back; one of the store's active reasons. */
   returnReasonCode?: string | null | undefined
 }

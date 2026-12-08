@@ -3,6 +3,8 @@ import type {
   CorrectSerialInput,
   HeldBillSerial,
   ReceiptSerialsInput,
+  ReturnableSerial,
+  ReturnInputSerial,
   SaleSerialMatch,
   SerialLookupDevice,
   SerialLookupResult,
@@ -47,6 +49,13 @@ export interface SerialServiceDeps {
   /** M25-11: the store's time zone, to work out warranty end dates and today. */
   store: StoreRepository
   clock: Clock
+}
+
+/** A device that came back on a return, for the audit entry. */
+export interface ReturnedDevice {
+  serial: string
+  condition: 'sealed' | 'opened' | 'faulty'
+  disposition: 'restock' | 'quarantine' | 'write_off'
 }
 
 /** The most devices one lookup shows. */
@@ -220,6 +229,154 @@ export class SerialService implements TrackedGoodsGuard {
   }
 
   /**
+   * M25-13: the devices sold on each line of an invoice, and whether each can come back.
+   * Nothing for a line that sold no devices, or with the module off.
+   */
+  returnableDevices(saleId: number): Map<number, ReturnableSerial[]> {
+    const result = new Map<number, ReturnableSerial[]>()
+    if (!this.deps.modules.isEnabled('electronics')) return result
+    for (const d of this.deps.serials.saleDevices(saleId)) {
+      const returnable = d.status === 'SOLD' && d.lastSoldItemId === d.saleItemId
+      const problem = returnable
+        ? null
+        : d.status === 'SOLD'
+          ? 'Sold again on another invoice'
+          : 'Already returned'
+      result.set(d.saleItemId, [
+        ...(result.get(d.saleItemId) ?? []),
+        {
+          serialUnitId: d.serialUnitId,
+          serialPrimary: d.serialPrimary,
+          serialSecondary: d.serialSecondary,
+          returnable,
+          problem
+        }
+      ])
+    }
+    return result
+  }
+
+  /**
+   * M25-13: check the devices named on a return against an invoice. A line of a product that
+   * tracks serial numbers must name one device for each unit, each sold on that line and not
+   * returned since, with its condition (docs/returns.md §16). A faulty device is never put back
+   * in stock. Saves nothing: call `record` on the result, inside the return transaction, once
+   * the return exists. With the module off it does nothing, and refuses serials sent anyway.
+   */
+  planReturn(
+    actor: Actor,
+    saleId: number,
+    lines: readonly {
+      saleItemId: number
+      disposition: 'restock' | 'quarantine' | 'write_off'
+      quantityMilli: number
+      serials?: readonly ReturnInputSerial[] | undefined
+    }[]
+  ): { record: (saleReturnId: number) => ReturnedDevice[] } | null {
+    const { serials, modules } = this.deps
+    if (lines.some((l) => (l.serials?.length ?? 0) > 0)) modules.assertEnabled('electronics')
+    if (!modules.isEnabled('electronics')) return null
+
+    const items = new Map(serials.saleItems(saleId).map((i) => [i.saleItemId, i]))
+    const devices = serials.saleDevices(saleId)
+    const eventOf = {
+      restock: 'RETURNED_RESTOCK',
+      quarantine: 'RETURNED_FAULTY',
+      write_off: 'RETURNED_WRITTEN_OFF'
+    } as const
+    const planned: {
+      saleItemId: number
+      disposition: 'restock' | 'quarantine' | 'write_off'
+      serialUnitId: number
+      condition: ReturnInputSerial['condition']
+      serial: string
+    }[] = []
+    const seen = new Set<number>()
+
+    lines.forEach((line, index) => {
+      const item = items.get(line.saleItemId)
+      if (!item) return // the return itself refuses a line that is not on the invoice
+      const own = devices.filter((d) => d.saleItemId === line.saleItemId)
+      const path = `lines.${index}.serials`
+      const given = line.serials ?? []
+      const tracked = serials.variantInfo(item.variantId)?.tracksSerials === true || own.length > 0
+      if (!tracked) {
+        if (given.length > 0) throw invalid(path, 'This item does not have serial numbers')
+        return
+      }
+      if (own.length === 0) {
+        throw invalid(
+          path,
+          'This item was sold before serial numbers were kept, so it cannot be returned by serial number'
+        )
+      }
+      if (line.quantityMilli % 1000 !== 0) {
+        throw invalid(`lines.${index}.quantityMilli`, 'A device is returned one unit at a time')
+      }
+      const units = line.quantityMilli / 1000
+      if (given.length !== units) {
+        throw invalid(
+          path,
+          `Choose the ${units === 1 ? 'device' : `${units} devices`} coming back: ${given.length} chosen`
+        )
+      }
+      given.forEach((entry, position) => {
+        const at = `${path}.${position}`
+        const device = own.find((d) => d.serialUnitId === entry.serialUnitId)
+        if (!device) {
+          throw invalid(at, 'That device was not sold on this line of the invoice')
+        }
+        if (seen.has(device.serialUnitId)) {
+          throw invalid(at, `${device.serialPrimary} is chosen twice`)
+        }
+        if (device.status !== 'SOLD') {
+          throw invalid(at, `${device.serialPrimary} has already been returned`)
+        }
+        if (device.lastSoldItemId !== device.saleItemId) {
+          throw invalid(at, `${device.serialPrimary} was sold again on another invoice`)
+        }
+        if (line.disposition === 'restock' && entry.condition === 'faulty') {
+          throw invalid(
+            at,
+            `${device.serialPrimary} is faulty, so it cannot go back into stock. Set it aside instead`
+          )
+        }
+        seen.add(device.serialUnitId)
+        planned.push({
+          saleItemId: line.saleItemId,
+          disposition: line.disposition,
+          serialUnitId: device.serialUnitId,
+          condition: entry.condition,
+          serial: device.serialPrimary
+        })
+      })
+    })
+    if (planned.length === 0) return null
+
+    return {
+      record: (saleReturnId) => {
+        const saved = serials.returnItems(saleReturnId)
+        const approvedByUserId = actor.override?.approvedBy.userId ?? null
+        return planned.map((p) => {
+          const row = saved.find(
+            (r) => r.saleItemId === p.saleItemId && r.disposition === p.disposition
+          )
+          if (!row) throw new Error(`Return ${saleReturnId} has no line for item ${p.saleItemId}`)
+          serials.insertEvent({
+            serialUnitId: p.serialUnitId,
+            eventType: eventOf[p.disposition],
+            byUserId: actor.userId,
+            approvedByUserId,
+            saleReturnItemId: row.saleReturnItemId,
+            returnCondition: p.condition
+          })
+          return { serial: p.serial, condition: p.condition, disposition: p.disposition }
+        })
+      }
+    }
+  }
+
+  /**
    * M25-10: refuse a flow that would change the stock of a tracked item without naming its
    * devices. Nothing happens for items that do not track serials, or with the module off.
    */
@@ -231,7 +388,6 @@ export class SerialService implements TrackedGoodsGuard {
     const first = tracked[0]
     if (!first) return
     const what: Record<TrackedGoodsAction, string> = {
-      sale_return: `Taking a device back needs its serial number, and that screen is not ready yet`,
       no_invoice_return: `A device cannot be returned without an invoice. Find the invoice it was sold on`,
       supplier_return: `Devices go back to the supplier in a later release`,
       supplier_return_reversal: `This note cannot be reversed here, because it would put devices back in stock without their serial numbers`

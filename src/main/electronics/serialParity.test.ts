@@ -272,8 +272,8 @@ describe('Stock and devices stay together (M25-10)', () => {
     })
   })
 
-  describe('returns are refused for a device until its serial number is taken', () => {
-    it('a return on an invoice, and an exchange, change nothing', async () => {
+  describe('returns without a serial number are refused', () => {
+    it('a return on an invoice, and an exchange, that name no device change nothing', async () => {
       receive(phone, 'P-1', 'P-2')
       const sale = sell(phone, 1, ['P-1'])
       const line = sale.lines[0]!
@@ -287,8 +287,8 @@ describe('Stock and devices stay together (M25-10)', () => {
           refunds: [{ paymentMethodId: cash, amountMinor: line.totalMinor }]
         })
       )
-      expect(refused.code).toBe('CONFLICT')
-      expect(refused.message).toMatch(/Phone X is tracked by serial number/)
+      expect(refused.code).toBe('VALIDATION_FAILED')
+      expect(refused.message).toMatch(/Choose the device coming back/)
 
       const exchange = await rejection(() =>
         bed.exchangeService.create(bed.actor(), {
@@ -302,7 +302,7 @@ describe('Stock and devices stay together (M25-10)', () => {
           settlement: [{ paymentMethodId: cash, amountMinor: line.totalMinor - 100_00 }]
         })
       )
-      expect(exchange.code).toBe('CONFLICT')
+      expect(exchange.code).toBe('VALIDATION_FAILED')
       expect({ sold: count('sale_returns'), stock: onHand(phone) }).toEqual(before)
       expect(statusOf('P-1')).toBe('SOLD')
       healthy()

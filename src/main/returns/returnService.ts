@@ -4,6 +4,7 @@ import type {
   NoInvoiceReturnListPage,
   ReturnPolicy,
   ReturnableSale,
+  ReturnableSerial,
   ReturnDetail,
   ReturnInput,
   ReturnListFilter,
@@ -23,6 +24,7 @@ import {
   RETURN_DISPOSITION_LABELS,
   returnWindowStatus,
   ReturnError,
+  type ReturnDisposition,
   type ReturnLineRequest
 } from '@shared/returns'
 import { buildReturnReceiptDocument, type ReturnReceiptSource } from '@shared/returnReceipt'
@@ -60,8 +62,22 @@ export interface ReturnServiceDeps {
   audit: AuditLog
   printing: PrintingService
   clock: Clock
-  /** M25-10: devices with serial numbers cannot be returned here yet. */
-  serials?: TrackedGoodsGuard
+  /** M25-13: devices with serial numbers come back by name. */
+  serials?: ReturnSerialHooks
+}
+
+/** What the Electronics module does for returns. */
+export interface ReturnSerialHooks extends TrackedGoodsGuard {
+  returnableDevices(saleId: number): Map<number, ReturnableSerial[]>
+  planReturn(
+    actor: Actor,
+    saleId: number,
+    lines: ReturnInput['lines']
+  ): {
+    record: (
+      saleReturnId: number
+    ) => { serial: string; condition: string; disposition: ReturnDisposition }[]
+  } | null
 }
 
 /**
@@ -121,20 +137,6 @@ export class ReturnService {
   }
 
   /** The checks and the money part of a return: the window, returnable products and the quote. */
-  /** M25-10: a tracked device comes back only with its serial number, which is not built yet. */
-  private refuseTracked(input: Omit<ReturnInput, 'refunds'>): void {
-    const guard = this.deps.serials
-    if (!guard) return
-    const chosen = new Set(input.lines.map((line) => line.saleItemId))
-    guard.refuse(
-      this.deps.returns
-        .loadFacts(input.saleId)
-        .filter((facts) => chosen.has(facts.saleItemId))
-        .map((facts) => facts.line.variantId),
-      'sale_return'
-    )
-  }
-
   private prepare(input: Omit<ReturnInput, 'refunds'>) {
     const sale = this.deps.returns.getReturnableSale(input.saleId)
     if (!sale) throw new AppError('NOT_FOUND', 'That invoice no longer exists.')
@@ -244,7 +246,18 @@ export class ReturnService {
     const saleId = this.deps.returns.findSaleId(invoiceNumber)
     if (saleId === null) return null
     const sale = this.deps.returns.getReturnableSale(saleId)
-    return sale ? { ...sale, window: this.windowOf(sale.completedAt) } : null
+    if (!sale) return null
+    const devices = this.deps.serials?.returnableDevices(saleId)
+    return {
+      ...sale,
+      lines: devices
+        ? sale.lines.map((line) => {
+            const own = devices.get(line.saleItemId)
+            return own ? { ...line, serials: own } : line
+          })
+        : sale.lines,
+      window: this.windowOf(sale.completedAt)
+    }
   }
 
   list(actor: Actor, filter: ReturnListFilter = {}): ReturnListPage {
@@ -262,8 +275,8 @@ export class ReturnService {
     assertCan(actor, 'return.create')
     const { db, returns, payments, audit } = this.deps
     const saleReturnId = db.transaction(() => {
-      this.refuseTracked(input)
       const { sale, window, quote } = this.prepare(input)
+      const devicePlan = this.deps.serials?.planReturn(actor, input.saleId, input.lines) ?? null
 
       // M17-12: on a credit sale, the refund goes back on the customer's account
       // first, up to what is still owed on this invoice. M16-10: any more of it
@@ -325,6 +338,7 @@ export class ReturnService {
         lines: quote.lines,
         refunds
       })
+      const devices = devicePlan?.record(created) ?? []
       const saved = this.require(created)
       audit.change({
         action: 'return.created',
@@ -343,6 +357,19 @@ export class ReturnService {
               credit: money(line.creditMinor)
             }))
           ),
+          ...(devices.length > 0
+            ? {
+                devices: {
+                  count: devices.length,
+                  list: devices
+                    .slice(0, 15)
+                    .map(
+                      (d) =>
+                        `${d.serial} (${d.condition}, ${RETURN_DISPOSITION_LABELS[d.disposition]})`
+                    )
+                }
+              }
+            : {}),
           refundDue: money(saved.refundDueMinor),
           refunds: saved.refunds.map((refund) => ({
             method: refund.methodName,

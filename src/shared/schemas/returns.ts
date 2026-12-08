@@ -25,7 +25,19 @@ export const returnLineSchema = z.object({
     .max(MAX_QUANTITY_MILLI, 'Quantity is too large'),
   disposition: z.enum(RETURN_DISPOSITIONS, { message: 'Choose what happens to the goods' }),
   /** M16-14: why the goods are coming back. */
-  returnReasonCode: reasonCodeSchema.nullable().optional()
+  returnReasonCode: reasonCodeSchema.nullable().optional(),
+  /** M25-13: the devices coming back, for a product that tracks serial numbers. */
+  serials: z
+    .array(
+      z.object({
+        serialUnitId: id,
+        condition: z.enum(['sealed', 'opened', 'faulty'], {
+          message: 'Choose the condition of the device'
+        })
+      })
+    )
+    .max(500)
+    .optional()
 })
 
 export const returnRefundSchema = z.object({

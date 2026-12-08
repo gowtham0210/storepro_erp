@@ -66,9 +66,9 @@ warranty and device-return screens come in the next phases.
   reason. Audited as `serial.corrected`. The screen for it comes with the warranty lookup (`M25-11`).
 - Stock and devices stay together (`M25-10`): a tracked device can no longer be taken back, sent to a
   supplier or put back in stock by reversing a supplier note without its serial number being named, so
-  stock always equals the devices in stock. Until the device return screen is built (`M25-13`), a
-  return on an invoice, an exchange or a return without an invoice of a tracked product is refused
-  with a clear message and nothing is saved; a supplier return of a tracked product is refused for
+  stock always equals the devices in stock. A return without an invoice of a tracked product
+  is refused with a clear message and nothing is saved (a return on an invoice names its devices
+  since `M25-13`); a supplier return of a tracked product is refused for
   Release 1.2, and so is reversing an older supplier note that would put such a product back in stock.
   Products with no serial numbers, and stores with Electronics off, are not affected. New tests cover
   receive, sell, void, adjust, count, enable tracking and CSV import, double sales, failed saves,
@@ -82,6 +82,18 @@ warranty and device-return screens come in the next phases.
   (a cashier asks a manager). Shows up to 25 devices at a time. The end date is always worked out
   from the sale date and the months saved on the sale line (`M25-12`), so a later change to the
   product's warranty never changes a device already sold.
+- Returning devices (`M25-13`): on **Take a return**, an invoice line of a product with serial numbers
+  lists its devices, and each is given its own choice: not coming back, sealed (back into stock),
+  opened (back into stock), faulty (set aside, not in stock and not sellable) or beyond use (write
+  off). The refund follows the devices chosen. A device must have been sold on that invoice line and
+  not returned since; a faulty device is never put back into stock; the return and every device's
+  history entry are saved together, and the audit entry lists each device with its condition. Stock
+  goes up only for devices put back, so it still equals the devices in stock. A return still needs
+  `return.create`, so a cashier asks a manager, who is recorded on each device's history. The
+  exchange can take a device back in the same way in the main process; its screen follows in
+  `M25-14`. Devices sold before a product tracked serial numbers cannot be returned by serial number.
+  The temporary block on returns of tracked products (`M25-10`) is gone; returns without an invoice
+  and supplier returns of tracked products are still refused.
 - The Electronics module is now available (`R12-06`): an administrator can switch it on in
   **Settings → Modules**. Switching it off hides it and never deletes data.
 
