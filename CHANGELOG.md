@@ -99,6 +99,14 @@ warranty and device-return screens come in the next phases.
   cannot be changed, and the restored store carries on selling and taking devices back. A second
   test restores a Release 1.1 backup into 1.2: every figure is kept, no device rows appear and
   Electronics stays off. The test store helper is now shared in `src/main/backup/test/`.
+- Upgrade test from Release 1.1 (`M30-16`): a grocery store's 1.1 database (credit sales, a
+  repayment, a return, a void, a held bill, a supplier bill, price lists and an offer) is opened by
+  1.2. Only the two 1.2 migrations run, a safety backup of the 1.1 file is made first and is itself
+  unchanged, and every existing row and view is identical afterwards. The only additions are the
+  five empty device tables and the two new permissions (a cashier gets neither). Electronics stays
+  off, the device reports refuse to open, the printed statement and every report read as before,
+  and the store keeps selling, returning and voiding the ordinary way. Switching Electronics on
+  later changes none of the old figures.
 - Devices on the customer's account (`M25-16`): the account page has a **Devices bought** table with
   each device's serial number, the invoice and date, and where its warranty stands (in warranty or
   expired with the end date, no warranty, or returned). The printed account statement ends with the

@@ -118,7 +118,7 @@ The core of the release. Built in this order because each step needs the one bef
 
 | ID | Task | Depends on | Size |
 |---|---|---|---|
-| M30-16 | Upgrade test: a 1.1 database with real sales and returns → 1.2 migrations; safety backup made; no existing figure changes; a grocery store sees no new screen | M30-11, M25-01 | M |
+| M30-16 | Upgrade test: a 1.1 database with real sales and returns → 1.2 migrations; safety backup made; no existing figure changes; a grocery store sees no new screen. **Done 2026-12-08:** `upgradeFromRelease11.test.ts` | M30-11, M25-01 | M |
 | M30-17 | Keyboard-only test: receive devices, sell one by serial, look up its warranty, return it | M30-12, M25-13 | S |
 | M30-18 | Failure-scenario tests: crash mid receipt with serials, mid sale with serials, mid return; nothing half-saved | M30-13, M25-07 | M |
 | M30-19 | Performance: 50,000 serials; serial lookup, billing by serial and the stock report stay within the PRD §11 targets | M30-14, M25-11 | M |
