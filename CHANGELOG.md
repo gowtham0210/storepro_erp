@@ -99,6 +99,14 @@ warranty and device-return screens come in the next phases.
   cannot be changed, and the restored store carries on selling and taking devices back. A second
   test restores a Release 1.1 backup into 1.2: every figure is kept, no device rows appear and
   Electronics stays off. The test store helper is now shared in `src/main/backup/test/`.
+- Failure tests for devices (`M30-18`): a failure part-way through receiving devices, selling them,
+  voiding a sale, taking devices back, or an exchange (at a device, or at the last audit entry after
+  everything else was written) keeps nothing: no document, no device event, no stock change, no used
+  document number, and stock still equals the devices in stock. The same request then works with the
+  same invoice, receipt or return number. A separate test kills a real process (no shutdown code
+  runs, as in a power cut) while it is writing a receipt, a sale or a return of devices: the next
+  start finds none of it, the data checks pass and the shop carries on; a sale committed just before
+  the kill is found whole.
 - Keyboard-only test of the device flow (`M30-17`): receiving devices (open the order, type the serial
   numbers, post and confirm), selling one by its serial number (scan, F12, complete), looking up its
   warranty and history, and taking it back as faulty are each done with Tab, Enter and typing, with
