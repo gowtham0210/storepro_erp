@@ -2235,6 +2235,8 @@ export interface ExchangeInput {
   customerId?: number | null | undefined
   replacementLines: CheckoutLineInput[]
   billDiscount?: Discount | null | undefined
+  /** M25-14: why a replacement device is sold with no serial number; needed when one is. */
+  serialReason?: string | undefined
   /**
    * The one payment, or refund, of the difference. Empty when the two come to the same
    * amount; otherwise it must add up to exactly the difference.

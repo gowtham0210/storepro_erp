@@ -160,6 +160,8 @@ export const exchangeInputSchema = z.object({
     .min(1, 'Add at least one replacement item')
     .max(200, 'At most 200 lines per bill'),
   billDiscount: discountSchema.nullable().optional(),
+  /** M25-14: why a replacement device is sold with no serial number. */
+  serialReason: z.string().max(300).optional(),
   settlement: z.array(checkoutPaymentSchema).max(6, 'At most 6 payment methods'),
   overrideId
 })

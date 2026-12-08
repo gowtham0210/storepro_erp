@@ -14,7 +14,7 @@ import {
   Wallet
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { HeldBillDetail, ItemLookup, SaleDetail } from '@shared/ipc/contract'
+import type { HeldBillDetail, SaleDetail } from '@shared/ipc/contract'
 import { discountExceedsLimit, type PricingRules } from '@shared/pricing'
 import { formatQuantity, parseQuantity, QUANTITY_SCALE } from '@shared/quantity'
 import { ScannerBurstDetector } from '@shared/scanner'
@@ -35,6 +35,7 @@ import {
 } from '../components/ui'
 import { CustomerBar, CustomerPickerDialog } from '../customers/CustomerPicker'
 import { CartLineSerials } from '../electronics/CartLineSerials'
+import { findDeviceForSale } from '../electronics/findDevice'
 import { invoke } from '../ipc/client'
 import { useIpcQuery } from '../ipc/hooks'
 import { describeError } from '../lib/describeError'
@@ -66,7 +67,6 @@ import {
   updateLinePriceAndDiscount,
   updateLineQuantity,
   type CartLine,
-  type CartSerial,
   type CartState
 } from '../sales/cart'
 import { useResolvedCart } from '../sales/useResolvedCart'
@@ -177,45 +177,10 @@ export default function BillingPage(): React.JSX.Element {
     return rows
   }, [calculated, rules.pricesIncludeTax])
 
-  /**
-   * M25-06: find a device by the serial or IMEI typed or scanned, and the item it belongs to.
-   * `onlyVariantId` limits it to one item (the box under a bill line).
-   */
-  const findDevice = useCallback(
-    async (
-      text: string,
-      onlyVariantId?: number
-    ): Promise<{ error: string } | { item: ItemLookup; serial: CartSerial } | null> => {
-      const matches = await invoke('serials:find-for-sale', { text })
-      const match =
-        onlyVariantId === undefined ? matches[0] : matches.find((m) => m.variantId === onlyVariantId)
-      if (!match) {
-        const other = matches[0]
-        return other && onlyVariantId !== undefined
-          ? { error: `${other.serialPrimary} belongs to a different item: ${other.name}.` }
-          : null
-      }
-      if (!match.sellable) return { error: `${match.serialPrimary} is ${match.problem}.` }
-      const item = await invoke('products:find-by-barcode', { barcode: match.sku })
-      if (!item) return { error: `The item for ${match.serialPrimary} was not found.` }
-      return {
-        item,
-        serial: {
-          serialUnitId: match.serialUnitId,
-          serialPrimary: match.serialPrimary,
-          serialSecondary: match.serialSecondary,
-          isPlaceholder: match.isPlaceholder,
-          problem: null
-        }
-      }
-    },
-    []
-  )
-
   /** Put a device found by its serial number on the bill. Returns what went wrong, or null. */
   const addDeviceByText = useCallback(
     async (text: string, onlyVariantId?: number): Promise<string | null> => {
-      const found = await findDevice(text, onlyVariantId)
+      const found = await findDeviceForSale(text, onlyVariantId)
       if (found === null) return `No serial number matches “${text}”.`
       if ('error' in found) return found.error
       if (serialOnBill(cartRef.current, found.serial.serialUnitId)) {
@@ -228,7 +193,7 @@ export default function BillingPage(): React.JSX.Element {
       )
       return null
     },
-    [findDevice]
+    []
   )
 
   const lookupAndAddBarcode = useCallback(async (rawCode: string): Promise<void> => {

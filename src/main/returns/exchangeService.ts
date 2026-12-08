@@ -120,6 +120,7 @@ export class ExchangeService {
         customerId,
         lines: input.replacementLines,
         billDiscount: input.billDiscount ?? null,
+        ...(input.serialReason === undefined ? {} : { serialReason: input.serialReason }),
         payments:
           differenceMinor > 0
             ? addToPayments(input.settlement, settleMethod, goodsMinor)

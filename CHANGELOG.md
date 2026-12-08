@@ -82,6 +82,14 @@ warranty and device-return screens come in the next phases.
   (a cashier asks a manager). Shows up to 25 devices at a time. The end date is always worked out
   from the sale date and the months saved on the sale line (`M25-12`), so a later change to the
   product's warranty never changes a device already sold.
+- Exchanging devices (`M25-14`): on **Exchange goods**, a device on the invoice is chosen device by
+  device, with the same conditions as a return, and a replacement item that tracks serial numbers
+  needs one device per unit. A serial number can be scanned or typed in the new box, or under the
+  line. The exchange cannot be recorded until every new device is named and is in stock. A device sold
+  with no serial number needs a reason and a manager's permission, as at the till. The return half
+  and the new bill are still saved together or not at all, and stock still equals the devices in
+  stock. A device handed back in the same exchange cannot be picked again as the replacement; sell it
+  on a new bill instead.
 - Returning devices (`M25-13`): on **Take a return**, an invoice line of a product with serial numbers
   lists its devices, and each is given its own choice: not coming back, sealed (back into stock),
   opened (back into stock), faulty (set aside, not in stock and not sellable) or beyond use (write
@@ -90,8 +98,7 @@ warranty and device-return screens come in the next phases.
   history entry are saved together, and the audit entry lists each device with its condition. Stock
   goes up only for devices put back, so it still equals the devices in stock. A return still needs
   `return.create`, so a cashier asks a manager, who is recorded on each device's history. The
-  exchange can take a device back in the same way in the main process; its screen follows in
-  `M25-14`. Devices sold before a product tracked serial numbers cannot be returned by serial number.
+  exchange takes a device back in the same way (`M25-14`). Devices sold before a product tracked serial numbers cannot be returned by serial number.
   The temporary block on returns of tracked products (`M25-10`) is gone; returns without an invoice
   and supplier returns of tracked products are still refused.
 - The Electronics module is now available (`R12-06`): an administrator can switch it on in

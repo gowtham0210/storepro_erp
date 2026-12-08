@@ -1,7 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, Search, Trash2 } from 'lucide-react'
-import { useMemo, useState } from 'react'
-import type { ExchangeDetail, ExchangeInput, ReturnableSale } from '@shared/ipc/contract'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type {
+  ExchangeDetail,
+  ExchangeInput,
+  ReturnableSale,
+  ReturnInputSerial
+} from '@shared/ipc/contract'
 import { formatMoney } from '@shared/money'
 import type { PricingRules } from '@shared/pricing'
 import { formatQuantity, parseQuantity, QUANTITY_SCALE } from '@shared/quantity'
@@ -14,6 +19,7 @@ import {
   type ReturnLineRequest
 } from '@shared/returns'
 import { useManagerApproval } from '../auth/ManagerApproval'
+import { useEnabledModules } from '../store/storeContext'
 import {
   Alert,
   Badge,
@@ -28,15 +34,23 @@ import {
   useCurrency,
   useToast
 } from '../components/ui'
+import { CartLineSerials } from '../electronics/CartLineSerials'
+import { findDeviceForSale } from '../electronics/findDevice'
+import { ReturnDevicePicker } from '../electronics/ReturnDevicePicker'
+import { groupDeviceChoices, type DeviceChoice } from '../electronics/returnDevices'
 import { invoke } from '../ipc/client'
 import { useIpcQuery } from '../ipc/hooks'
 import { describeError, fieldErrorsFrom } from '../lib/describeError'
 import {
   addItemToCart,
+  addSerialToCart,
   createEmptyCart,
   priceCart,
   setCartCustomer,
   removeLineFromCart,
+  removeSerialFromCart,
+  serialGaps,
+  serialOnBill,
   updateLineQuantity,
   type CartState
 } from '../sales/cart'
@@ -55,6 +69,8 @@ interface BackRow {
   disposition: ReturnDisposition
   /** M16-14: why it is coming back; chosen for every line being returned. */
   reasonCode: string
+  /** M25-14: for an item with serial numbers, what is chosen for each device. */
+  devices: Record<number, DeviceChoice>
 }
 
 /**
@@ -102,6 +118,47 @@ export function ExchangeDialog({
   const [error, setError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
+  const [serialText, setSerialText] = useState('')
+  const [serialError, setSerialError] = useState<string | null>(null)
+
+  // M25-14: with Electronics on, replacement items that track serial numbers need one device
+  // per unit, and what comes back from the invoice can be chosen device by device.
+  const electronics = useEnabledModules().includes('electronics')
+  const replacementIds = typedCart.lines.map((line) => line.variantId)
+  const trackedQuery = useQuery({
+    queryKey: ['serials:tracked-variants', replacementIds],
+    queryFn: () => invoke('serials:tracked-variants', { variantIds: replacementIds }),
+    enabled: electronics && replacementIds.length > 0
+  })
+  const tracked = useMemo(() => trackedQuery.data ?? [], [trackedQuery.data])
+  const gaps = useMemo(() => serialGaps(cart, tracked), [cart, tracked])
+  const serialsPending = electronics && cart.lines.length > 0 && trackedQuery.isPending
+  const hasPlaceholder = cart.lines.some((line) => line.serials.some((s) => s.isPlaceholder))
+  const [serialReason, setSerialReason] = useState('')
+
+  const cartRef = useRef(typedCart)
+  useEffect(() => {
+    cartRef.current = typedCart
+  }, [typedCart])
+
+  /** Put a device found by its serial number on the replacement bill. Returns what went wrong. */
+  const addDevice = useCallback(
+    async (text: string, onlyVariantId?: number): Promise<string | null> => {
+      const found = await findDeviceForSale(text, onlyVariantId)
+      if (found === null) return `No serial number matches “${text}”.`
+      if ('error' in found) return found.error
+      if (serialOnBill(cartRef.current, found.serial.serialUnitId)) {
+        return `${found.serial.serialPrimary} is already on this bill.`
+      }
+      setCart((prev) =>
+        serialOnBill(prev, found.serial.serialUnitId)
+          ? prev
+          : addSerialToCart(prev, found.item, found.serial)
+      )
+      return null
+    },
+    []
+  )
 
   const find = async (): Promise<void> => {
     const invoiceNumber = invoiceText.trim()
@@ -140,9 +197,33 @@ export function ExchangeDialog({
   const returned = useMemo(() => {
     const errors = new Map<number, string>()
     const requests: ReturnLineRequest[] = []
-    if (!sale) return { requests, errors, refundDueMinor: 0, quoteError: null as string | null }
+    /** The devices behind each request, in the same order as `requests`. */
+    const requestSerials: (ReturnInputSerial[] | undefined)[] = []
+    if (!sale) {
+      return {
+        requests,
+        requestSerials,
+        errors,
+        refundDueMinor: 0,
+        quoteError: null as string | null
+      }
+    }
     for (const line of sale.lines) {
       const row = back[line.saleItemId]
+      if (line.serials) {
+        // An item with serial numbers: the chosen devices set the quantity and the goods.
+        if (!row) continue
+        for (const group of groupDeviceChoices(line.serials, row.devices)) {
+          requests.push({
+            saleItemId: line.saleItemId,
+            quantityMilli: group.serials.length * 1000,
+            disposition: group.disposition,
+            returnReasonCode: row.reasonCode === '' ? null : row.reasonCode
+          })
+          requestSerials.push(group.serials)
+        }
+        continue
+      }
       const text = row?.quantityText.trim() ?? ''
       if (!row || text === '' || Number(text) === 0) continue
       try {
@@ -152,6 +233,7 @@ export function ExchangeDialog({
           disposition: row.disposition,
           returnReasonCode: row.reasonCode === '' ? null : row.reasonCode
         })
+        requestSerials.push(undefined)
       } catch (failure) {
         errors.set(
           line.saleItemId,
@@ -159,7 +241,9 @@ export function ExchangeDialog({
         )
       }
     }
-    if (requests.length === 0) return { requests, errors, refundDueMinor: 0, quoteError: null }
+    if (requests.length === 0) {
+      return { requests, requestSerials, errors, refundDueMinor: 0, quoteError: null }
+    }
     try {
       const quote = quoteReturn(
         sale.lines.map((l) => ({
@@ -172,12 +256,18 @@ export function ExchangeDialog({
         requests,
         sale.pricesIncludeTax
       )
-      return { requests, errors, refundDueMinor: quote.refundDueMinor, quoteError: null }
+      return {
+        requests,
+        requestSerials,
+        errors,
+        refundDueMinor: quote.refundDueMinor,
+        quoteError: null
+      }
     } catch (failure) {
       if (failure instanceof ReturnError) {
         const line = failure.line === null ? undefined : requests[failure.line]
         if (line) errors.set(line.saleItemId, failure.message)
-        return { requests, errors, refundDueMinor: 0, quoteError: failure.message }
+        return { requests, requestSerials, errors, refundDueMinor: 0, quoteError: failure.message }
       }
       throw failure
     }
@@ -204,6 +294,9 @@ export function ExchangeDialog({
     returned.requests.length > 0 &&
     returned.errors.size === 0 &&
     cart.lines.length > 0 &&
+    gaps.length === 0 &&
+    !serialsPending &&
+    !(hasPlaceholder && serialReason.trim() === '') &&
     Object.values(billErrors).every((message) => message === '')
 
   // ---- How the difference is settled, once ----
@@ -234,7 +327,11 @@ export function ExchangeDialog({
           ? 'Enter how much of at least one item is coming back.'
           : cart.lines.length === 0
             ? 'Add the replacement items.'
-            : 'Fix the items marked below.'
+            : gaps.length > 0
+              ? `${gaps[0]?.name}: ${gaps[0]?.message}.`
+              : hasPlaceholder && serialReason.trim() === ''
+                ? 'Say why a device is sold without a serial number.'
+                : 'Fix the items marked below.'
       )
       return
     }
@@ -242,7 +339,7 @@ export function ExchangeDialog({
       sale.lines.some((l) => {
         const r = back[l.saleItemId]
         return (
-          r && r.quantityText.trim() !== '' && Number(r.quantityText) !== 0 && r.reasonCode === ''
+          r && r.reasonCode === '' && returned.requests.some((q) => q.saleItemId === l.saleItemId)
         )
       })
     ) {
@@ -275,13 +372,20 @@ export function ExchangeDialog({
           checkoutKey: cart.checkoutKey,
           saleId: sale.saleId,
           reason: reason.trim() === '' ? null : reason.trim(),
-          returnLines: returned.requests,
+          returnLines: returned.requests.map((request, i) => {
+            const serials = returned.requestSerials[i]
+            return serials ? { ...request, serials } : request
+          }),
           ...(sale.window.expired && acceptLate ? { acceptLate: true } : {}),
           replacementLines: cart.lines.map((l) => ({
             variantId: l.variantId,
             quantityMilli: l.quantityMilli,
-            unitPriceMinor: l.unitPriceMinor
+            unitPriceMinor: l.unitPriceMinor,
+            ...(l.serials.length > 0 ? { serialUnitIds: l.serials.map((d) => d.serialUnitId) } : {})
           })),
+          ...(hasPlaceholder && serialReason.trim() !== ''
+            ? { serialReason: serialReason.trim() }
+            : {}),
           settlement,
           ...(overrideId === undefined ? {} : { overrideId })
         })
@@ -385,17 +489,23 @@ export function ExchangeDialog({
               <section aria-label="Goods coming back" className="space-y-3">
                 <h3 className="font-medium">Goods coming back</h3>
                 {sale.lines.map((line) => {
-                  const row = back[line.saleItemId] ?? {
+                  const row: BackRow = back[line.saleItemId] ?? {
                     quantityText: '',
                     disposition: 'restock',
-                    reasonCode: ''
+                    reasonCode: '',
+                    devices: {}
                   }
+                  const chosen = line.serials
+                    ? Object.values(row.devices).some((choice) => choice !== '')
+                    : row.quantityText.trim() !== ''
                   const set = (patch: Partial<BackRow>): void =>
                     setBack((current) => ({ ...current, [line.saleItemId]: { ...row, ...patch } }))
                   return (
                     <div
                       key={line.saleItemId}
-                      className="grid grid-cols-1 items-end gap-3 rounded-md border border-border-subtle p-3 sm:grid-cols-[2fr_1fr_1.5fr]"
+                      className={`grid grid-cols-1 items-end gap-3 rounded-md border border-border-subtle p-3 ${
+                        line.serials ? '' : 'sm:grid-cols-[2fr_1fr_1.5fr]'
+                      }`}
                     >
                       <div>
                         <div className="flex items-center gap-2 font-medium">
@@ -406,35 +516,58 @@ export function ExchangeDialog({
                           {formatQuantity(line.returnableMilli)} {line.unitCode} can come back
                         </div>
                       </div>
-                      <Field
-                        label={`Quantity (${line.unitCode})`}
-                        error={returned.errors.get(line.saleItemId)}
-                      >
-                        <NumberInput
-                          value={row.quantityText}
-                          disabled={line.returnableMilli === 0 || !line.returnable}
-                          onValueChange={(value) => set({ quantityText: value })}
-                          decimals={line.allowsFraction ? 3 : 0}
-                          inputMode="decimal"
-                          aria-label={`Quantity of ${line.description} coming back`}
-                        />
-                      </Field>
-                      <Field label="The goods">
-                        <Select
-                          value={row.disposition}
-                          onChange={(event) =>
-                            set({ disposition: event.target.value as ReturnDisposition })
-                          }
-                          options={DISPOSITION_OPTIONS}
-                          aria-label={`What happens to ${line.description}`}
-                        />
-                      </Field>
+                      {line.serials ? (
+                        <div className="space-y-1">
+                          <div className="text-sm font-medium text-fg">
+                            Choose the devices coming back
+                          </div>
+                          <ReturnDevicePicker
+                            itemName={line.description}
+                            devices={line.serials}
+                            choices={row.devices}
+                            onChange={(serialUnitId, choice) =>
+                              set({ devices: { ...row.devices, [serialUnitId]: choice } })
+                            }
+                          />
+                          {returned.errors.get(line.saleItemId) && (
+                            <p className="text-sm text-danger-fg">
+                              {returned.errors.get(line.saleItemId)}
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <>
+                          <Field
+                            label={`Quantity (${line.unitCode})`}
+                            error={returned.errors.get(line.saleItemId)}
+                          >
+                            <NumberInput
+                              value={row.quantityText}
+                              disabled={line.returnableMilli === 0 || !line.returnable}
+                              onValueChange={(value) => set({ quantityText: value })}
+                              decimals={line.allowsFraction ? 3 : 0}
+                              inputMode="decimal"
+                              aria-label={`Quantity of ${line.description} coming back`}
+                            />
+                          </Field>
+                          <Field label="The goods">
+                            <Select
+                              value={row.disposition}
+                              onChange={(event) =>
+                                set({ disposition: event.target.value as ReturnDisposition })
+                              }
+                              options={DISPOSITION_OPTIONS}
+                              aria-label={`What happens to ${line.description}`}
+                            />
+                          </Field>
+                        </>
+                      )}
                       <ReasonSelect
                         value={row.reasonCode}
                         itemName={line.description}
                         onChange={(code) => set({ reasonCode: code })}
                         error={
-                          reasonMissing && row.reasonCode === '' && row.quantityText.trim() !== ''
+                          reasonMissing && row.reasonCode === '' && chosen
                             ? REASON_REQUIRED
                             : undefined
                         }
@@ -453,6 +586,31 @@ export function ExchangeDialog({
                 </div>
                 {cart.lines.length === 0 && (
                   <p className="text-sm text-fg-muted">No replacement items yet.</p>
+                )}
+                {electronics && (
+                  <Field label="Add a device by serial number" error={serialError}>
+                    <TextInput
+                      value={serialText}
+                      spellCheck={false}
+                      autoComplete="off"
+                      placeholder="Scan or type the serial number"
+                      className="max-w-72 font-mono"
+                      onChange={(event) => {
+                        setSerialText(event.target.value)
+                        setSerialError(null)
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key !== 'Enter') return
+                        event.preventDefault()
+                        const typed = serialText.trim()
+                        if (typed === '') return
+                        void addDevice(typed).then((problem) => {
+                          setSerialError(problem)
+                          if (problem === null) setSerialText('')
+                        })
+                      }}
+                    />
+                  </Field>
                 )}
                 {cart.lines.map((line) => (
                   <div
@@ -506,9 +664,34 @@ export function ExchangeDialog({
                         })
                       }}
                     />
+                    {tracked.includes(line.variantId) && (
+                      <div className="sm:col-span-3">
+                        <CartLineSerials
+                          line={line}
+                          onAdd={(text) => addDevice(text, line.variantId)}
+                          onRemove={(serialUnitId) =>
+                            setCart((c) => removeSerialFromCart(c, line.variantId, serialUnitId))
+                          }
+                        />
+                      </div>
+                    )}
                   </div>
                 ))}
               </section>
+
+              {hasPlaceholder && (
+                <Field
+                  label="Why is a device sold without a serial number?"
+                  hint="A manager's permission is needed. Fill in the real serial number later."
+                  required
+                >
+                  <TextInput
+                    value={serialReason}
+                    maxLength={300}
+                    onChange={(event) => setSerialReason(event.target.value)}
+                  />
+                </Field>
+              )}
 
               <Field label="Reason" hint="Optional">
                 <TextInput

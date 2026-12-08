@@ -514,5 +514,66 @@ describe('Returning devices (M25-13)', () => {
       expect(onHand(phone)).toBe(3000)
       healthy()
     })
+
+    describe('a replacement device with no serial number', () => {
+      const exchangeForPlaceholder = (serialReason?: string) => {
+        bed.inventoryService.adjust(bed.actor(), {
+          reasonCode: 'opening_stock',
+          notes: null,
+          items: [{ variantId: phone, quantityDeltaMilli: 1000 }],
+          serials: {
+            lines: [{ variantId: phone, add: [{ serialPrimary: null }] }],
+            placeholderReason: 'No list from the supplier'
+          }
+        })
+        const pending = getDb().get<{ s: string }>(
+          `SELECT serial_primary AS s FROM v_serial_current WHERE serial_primary LIKE 'PENDING-SERIAL-%'`
+        )!.s
+        const sale = sell('SN-1')
+        return bed.exchangeService.create(bed.actor(), {
+          checkoutKey: 'ex-3',
+          saleId: sale.saleId,
+          reason: null,
+          returnLines: [
+            {
+              saleItemId: sale.lines[0]!.saleItemId,
+              quantityMilli: 1000,
+              disposition: 'restock',
+              serials: [device('SN-1')]
+            }
+          ],
+          replacementLines: [
+            {
+              variantId: phone,
+              quantityMilli: 1000,
+              unitPriceMinor: PRICE,
+              serialUnitIds: [unitId(pending)]
+            }
+          ],
+          ...(serialReason === undefined ? {} : { serialReason }),
+          settlement: []
+        })
+      }
+
+      it('needs a reason, and nothing is saved without one', () => {
+        expect(() => exchangeForPlaceholder()).toThrow(
+          'Give a reason for selling a device with no serial number'
+        )
+        expect(statusOf('SN-1')).toBe('SOLD')
+        expect(count('sale_returns')).toBe(0)
+      })
+
+      it('goes through with a reason, which is kept on the device', () => {
+        exchangeForPlaceholder('Customer waited; serial to be filled in later')
+        expect(statusOf('SN-1')).toBe('IN_STOCK')
+        const sold = getDb().get<{ reason: string }>(
+          `SELECT e.reason AS reason FROM serial_events e
+             JOIN v_serial_current c ON c.serial_unit_id = e.serial_unit_id
+            WHERE c.serial_primary LIKE 'PENDING-SERIAL-%' AND e.event_type = 'SOLD'`
+        )
+        expect(sold?.reason).toBe('Customer waited; serial to be filled in later')
+        healthy()
+      })
+    })
   })
 })

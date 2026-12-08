@@ -260,7 +260,7 @@ archived, so a line always has a reason to use.
 
 ## 16. Release 1.2 decision: returning devices (R12-03)
 
-Decided 2026-12-07 for the Electronics module (Release 1.2). **Built in `M25-13` (the exchange screen follows in `M25-14`).** It
+Decided 2026-12-07 for the Electronics module (Release 1.2). **Built in `M25-13` (returns) and `M25-14` (exchange).** It
 applies only to a product that tracks serial numbers, while the Electronics module is on. Everything
 else in this file is unchanged, and a store without the module sees no difference. The serial history,
 the statuses and the tables are in [`electronics.md`](electronics.md).
