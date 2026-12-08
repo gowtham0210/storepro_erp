@@ -36,6 +36,19 @@ export interface CustomerDocumentOptions {
   /** When the document is printed (epoch ms). */
   printedAt: number
   printedByName: string
+  /** M25-16: the devices the customer bought, when the Electronics module is on. */
+  devices?: readonly PrintedDevice[] | undefined
+}
+
+/** M25-16: a device on the printed statement. */
+export interface PrintedDevice {
+  name: string
+  serial: string
+  invoiceNumber: string
+  /** The last day of the warranty (YYYY-MM-DD), or null when there is none. */
+  warrantyEndsOn: string | null
+  /** Plain words for a warranty that is over for another reason, such as "returned". */
+  warrantyNote: string | null
 }
 
 const KIND_LABELS: Record<CustomerStatementEntry['of'], string> = {
@@ -290,6 +303,21 @@ export function buildCustomerStatementDocument(
     ...leftRight(closing < 0 ? 'CREDIT HELD FOR YOU' : 'YOU OWE', money(Math.abs(closing)), columns)
   )
   lines.push(double)
+  if (options.devices && options.devices.length > 0) {
+    lines.push(...centerText('DEVICES BOUGHT', columns))
+    lines.push(dash)
+    for (const device of options.devices) {
+      lines.push(...wrapText(device.name, columns))
+      lines.push(...wrapText(`  S/N ${device.serial}`, columns))
+      const warranty = device.warrantyNote
+        ? device.warrantyNote
+        : device.warrantyEndsOn
+          ? `Warranty until ${formatBusinessDate(device.warrantyEndsOn)}`
+          : 'No warranty'
+      lines.push(...wrapText(`  ${device.invoiceNumber}: ${warranty}`, columns))
+    }
+    lines.push(dash)
+  }
   if (store.receiptFooter && store.receiptFooter.trim() !== '') {
     lines.push(...centerText(store.receiptFooter.trim(), columns))
   }

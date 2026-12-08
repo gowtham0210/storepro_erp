@@ -84,4 +84,6 @@ export const correctSerialSchema = z.object({
 })
 
 /** M25-11: a serial, IMEI, invoice number or customer phone typed on the lookup screen. */
+export const customerDevicesSchema = z.object({ customerId: id })
+
 export const serialLookupSchema = z.object({ query: z.string().trim().min(1).max(100) })

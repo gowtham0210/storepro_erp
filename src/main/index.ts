@@ -494,7 +494,8 @@ function createServices(
     printing,
     store: storeRepository,
     audit,
-    clock
+    clock,
+    devices: { forCustomer: (actor, customerId) => serials.customerDevices(actor, customerId) }
   })
   const customerImports = new CustomerImportService({
     db,

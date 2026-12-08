@@ -1558,6 +1558,21 @@ export interface SerialLookupResult {
   truncated: boolean
 }
 
+/** M25-16: a device a customer bought, with where its warranty stands. */
+export interface CustomerDevice {
+  serialUnitId: number
+  productName: string
+  variantName: string | null
+  serialPrimary: string
+  serialSecondary: string | null
+  isPlaceholder: boolean
+  saleId: number
+  invoiceNumber: string
+  soldAt: number
+  status: SerialStatusCode
+  warranty: SerialLookupWarranty
+}
+
 /** M25-09: fix a mistyped serial number, or give a placeholder device its real one. */
 export interface CorrectSerialInput {
   serialUnitId: number
@@ -3617,6 +3632,7 @@ export interface IpcContract {
   'serials:find-for-sale': { input: { text: string }; output: SaleSerialMatch[] }
   'serials:correct': { input: CorrectSerialInput; output: CorrectedSerial }
   'serials:lookup': { input: { query: string }; output: SerialLookupResult }
+  'serials:customer-devices': { input: { customerId: number }; output: CustomerDevice[] }
   'serials:import-preview': { input: SerialImportInput; output: SerialImportPreview }
   'serials:import-commit': { input: SerialImportInput; output: SerialImportResult }
 }
@@ -3846,6 +3862,7 @@ const channelRegistry: Record<IpcChannel, true> = {
   'serials:find-for-sale': true,
   'serials:correct': true,
   'serials:lookup': true,
+  'serials:customer-devices': true,
   'serials:import-preview': true,
   'serials:import-commit': true
 }

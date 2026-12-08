@@ -2,6 +2,7 @@ import {
   correctSerialSchema,
   enableSerialTrackingSchema,
   findForSaleSchema,
+  customerDevicesSchema,
   serialLookupSchema,
   serialImportSchema,
   serialSettingsQuerySchema,
@@ -20,6 +21,7 @@ type Channel =
   | 'serials:find-for-sale'
   | 'serials:correct'
   | 'serials:lookup'
+  | 'serials:customer-devices'
   | 'serials:import-preview'
   | 'serials:import-commit'
 
@@ -60,6 +62,13 @@ export function createElectronicsHandlers(
       module: 'electronics',
       input: findForSaleSchema,
       handle: ({ text }, { actor }) => serials.findForSale(actor, text)
+    },
+    // M25-16: shown on the customer's account page, so it needs only customer.view.
+    'serials:customer-devices': {
+      access: 'customer.view',
+      module: 'electronics',
+      input: customerDevicesSchema,
+      handle: ({ customerId }, { actor }) => serials.customerDevices(actor, customerId)
     },
     'serials:lookup': {
       access: 'inventory.view',

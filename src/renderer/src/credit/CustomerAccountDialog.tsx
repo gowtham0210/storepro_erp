@@ -26,6 +26,7 @@ import {
   useToast,
   type Column
 } from '../components/ui'
+import { CustomerDevicesSection } from '../electronics/CustomerDevicesSection'
 import { invoke } from '../ipc/client'
 import { describeError } from '../lib/describeError'
 import { useBusinessToday } from '../lib/useBusinessToday'
@@ -149,6 +150,7 @@ export function CustomerAccountDialog({
         )}
         <UnpaidInvoices customerId={customerId} />
         <Repayments customerId={customerId} customerName={customer.name} />
+        <CustomerDevicesSection customerId={customerId} />
         <Statement customerId={customerId} customerName={customer.name} />
       </div>
     </Dialog>

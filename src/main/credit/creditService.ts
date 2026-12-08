@@ -15,6 +15,7 @@ import type {
   CustomerReceiptInput,
   CustomerReceiptListFilter,
   CustomerReceiptListPage,
+  CustomerDevice,
   CustomerReceiptResult,
   CustomerReceiptReversalInput,
   CustomerStatement,
@@ -37,7 +38,8 @@ import type { PrintingService } from '../printing/printingService'
 import {
   buildCustomerStatementDocument,
   buildRepaymentReceiptDocument,
-  type CustomerDocumentOptions
+  type CustomerDocumentOptions,
+  type PrintedDevice
 } from '@shared/customerDocuments'
 import type { CreditLimits } from './creditLimits'
 import type { CreditSettingsRepository } from './creditSettingsRepository'
@@ -60,6 +62,16 @@ export interface CreditServiceDeps {
   store: StoreRepository
   audit: AuditLog
   clock: Clock
+  /** M25-16: the Electronics module lists the devices a customer bought; absent otherwise. */
+  devices?: CustomerDevicesHook | undefined
+}
+
+/**
+ * M25-16: lets the printed statement list a customer's devices without the credit code knowing
+ * anything about serial numbers. It returns nothing while the module is off.
+ */
+export interface CustomerDevicesHook {
+  forCustomer(actor: Actor, customerId: number): CustomerDevice[]
 }
 
 /**
@@ -360,11 +372,20 @@ export class CreditService {
   /** Print the account statement for the same dates as on screen. */
   async printStatement(actor: Actor, input: CustomerStatementInput): Promise<PrintJobResult> {
     const statement = this.getStatement(actor, input)
-    const doc = buildCustomerStatementDocument(
-      this.requireStore(),
-      statement,
-      this.printOptions(actor)
+    const devices = (this.deps.devices?.forCustomer(actor, input.customerId) ?? []).map(
+      (d): PrintedDevice => ({
+        name: d.variantName ? `${d.productName} (${d.variantName})` : d.productName,
+        serial: d.serialSecondary ? `${d.serialPrimary} / ${d.serialSecondary}` : d.serialPrimary,
+        invoiceNumber: d.invoiceNumber,
+        warrantyEndsOn: d.warranty.state === 'ended' ? null : d.warranty.endsOn,
+        // A device on a voided sale is not listed, so "ended" here means it was returned.
+        warrantyNote: d.warranty.state === 'ended' ? 'Returned' : null
+      })
     )
+    const doc = buildCustomerStatementDocument(this.requireStore(), statement, {
+      ...this.printOptions(actor),
+      devices
+    })
     return this.deps.printing.printDocument(doc)
   }
 

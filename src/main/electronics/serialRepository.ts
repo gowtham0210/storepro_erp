@@ -369,6 +369,32 @@ export class SerialRepository extends Repository {
       .map((r) => r.id)
   }
 
+  /**
+   * M25-16: the devices a customer bought, newest sale first. A device counts for the customer it
+   * was last sold to, so one sold on to someone else after a return is not listed twice.
+   */
+  devicesBoughtBy(customerId: number): number[] {
+    return this.db
+      .all<{ id: number }>(
+        `SELECT e.serial_unit_id AS id
+         FROM serial_events e
+         JOIN sale_items si ON si.sale_item_id = e.sale_item_id
+         JOIN sales s ON s.sale_id = si.sale_id
+         WHERE e.event_type = 'SOLD'
+           AND s.customer_id = ?
+           AND e.serial_event_id = (SELECT max(l.serial_event_id) FROM serial_events l
+                                    WHERE l.serial_unit_id = e.serial_unit_id
+                                      AND l.event_type = 'SOLD')
+           AND NOT EXISTS (SELECT 1 FROM serial_events v
+                           WHERE v.serial_unit_id = e.serial_unit_id
+                             AND v.serial_event_id > e.serial_event_id
+                             AND v.event_type = 'SALE_VOIDED')
+         ORDER BY s.completed_at DESC, e.serial_event_id DESC`,
+        [customerId]
+      )
+      .map((r) => r.id)
+  }
+
   /** M25-11: the devices sold to customers whose phone number contains these digits. */
   devicesSoldToPhone(digits: string): number[] {
     return this.db

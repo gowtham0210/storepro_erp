@@ -82,6 +82,13 @@ warranty and device-return screens come in the next phases.
   (a cashier asks a manager). Shows up to 25 devices at a time. The end date is always worked out
   from the sale date and the months saved on the sale line (`M25-12`), so a later change to the
   product's warranty never changes a device already sold.
+- Devices on the customer's account (`M25-16`): the account page has a **Devices bought** table with
+  each device's serial number, the invoice and date, and where its warranty stands (in warranty or
+  expired with the end date, no warranty, or returned). The printed account statement ends with the
+  same list under **DEVICES BOUGHT**. A device is listed for the customer it was last sold to, so a
+  device sold on to someone else after a return moves to the new buyer, and a device on a voided
+  sale is not listed. Nothing shows while Electronics is off, and anyone who can see customers can
+  see the list.
 - Exchanging devices (`M25-14`): on **Exchange goods**, a device on the invoice is chosen device by
   device, with the same conditions as a return, and a replacement item that tracks serial numbers
   needs one device per unit. A serial number can be scanned or typed in the new box, or under the

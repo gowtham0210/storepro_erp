@@ -375,7 +375,10 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
       printing: printingService,
       store: stores,
       audit,
-      clock
+      clock,
+      devices: {
+        forCustomer: (actor, customerId) => serialService.customerDevices(actor, customerId)
+      }
     }),
     expenseRepository,
     expenseService: new ExpenseService({

@@ -9,6 +9,7 @@ import type {
   SerialLookupDevice,
   SerialLookupResult,
   SerialLookupWarranty,
+  CustomerDevice,
   SerialSettings,
   StockSerialsInput,
   SetSerialTracking as SetTrackingInput
@@ -60,6 +61,8 @@ export interface ReturnedDevice {
 
 /** The most devices one lookup shows. */
 export const LOOKUP_LIMIT = 25
+/** Most devices listed for one customer. */
+export const CUSTOMER_DEVICES_LIMIT = 200
 
 /** One device on a line: its identifiers as typed, or `null` for a device with no serial. */
 export interface SerialEntry {
@@ -1005,6 +1008,42 @@ export class SerialService implements TrackedGoodsGuard {
   }
 
   /**
+   * M25-16: the devices a customer bought and where each warranty stands, for their account page
+   * and printed statement. Empty while the module is off. Shows nothing but what the customer
+   * bought, so `customer.view` is enough.
+   */
+  customerDevices(actor: Actor, customerId: number): CustomerDevice[] {
+    assertCan(actor, 'customer.view')
+    if (!this.deps.modules.isEnabled('electronics')) return []
+    const { serials, store, clock } = this.deps
+    const timeZone = store.get()?.timeZone ?? 'UTC'
+    const today = businessDateOf(clock.now(), timeZone)
+    return serials
+      .devicesBoughtBy(customerId)
+      .slice(0, CUSTOMER_DEVICES_LIMIT)
+      .flatMap((id): CustomerDevice[] => {
+        const device = this.require(id)
+        const sale = serials.lastSale(id)
+        if (!sale) return []
+        return [
+          {
+            serialUnitId: device.serialUnitId,
+            productName: device.productName,
+            variantName: device.variantName,
+            serialPrimary: device.serialPrimary,
+            serialSecondary: device.serialSecondary,
+            isPlaceholder: device.isPlaceholder,
+            saleId: sale.saleId,
+            invoiceNumber: sale.invoiceNumber,
+            soldAt: sale.soldAt,
+            status: device.status,
+            warranty: warrantyOf(sale, timeZone, today)
+          }
+        ]
+      })
+  }
+
+  /**
    * M25-11: find devices by a serial or IMEI, an invoice number, or a customer phone number.
    * Each device comes with its history, who bought it, and where its warranty stands.
    */
@@ -1029,30 +1068,7 @@ export class SerialService implements TrackedGoodsGuard {
     const devices = ids.slice(0, LOOKUP_LIMIT).map((id): SerialLookupDevice => {
       const device = this.require(id)
       const sale = serials.lastSale(id)
-      let warranty: SerialLookupWarranty | null = null
-      if (sale) {
-        const endsOn = warrantyEndDate(sale.soldAt, sale.warrantyMonths, timeZone)
-        if (sale.endedBy) {
-          warranty = {
-            state: 'ended',
-            months: sale.warrantyMonths,
-            endsOn,
-            note:
-              sale.endedBy === 'voided'
-                ? `Invoice ${sale.invoiceNumber} was voided`
-                : `The device was returned from invoice ${sale.invoiceNumber}`
-          }
-        } else if (endsOn === null) {
-          warranty = { state: 'none', months: 0, endsOn: null, note: null }
-        } else {
-          warranty = {
-            state: warrantyStatus(endsOn, today),
-            months: sale.warrantyMonths,
-            endsOn,
-            note: null
-          }
-        }
-      }
+      const warranty = sale ? warrantyOf(sale, timeZone, today) : null
       return {
         serialUnitId: device.serialUnitId,
         productName: device.productName,
@@ -1355,5 +1371,37 @@ export class SerialService implements TrackedGoodsGuard {
         )
       }
     }
+  }
+}
+
+/** M25-11: where a device's warranty stands on the day, from the sale it was last sold on. */
+function warrantyOf(
+  sale: {
+    invoiceNumber: string
+    soldAt: number
+    warrantyMonths: number
+    endedBy: 'voided' | 'returned' | null
+  },
+  timeZone: string,
+  today: string
+): SerialLookupWarranty {
+  const endsOn = warrantyEndDate(sale.soldAt, sale.warrantyMonths, timeZone)
+  if (sale.endedBy) {
+    return {
+      state: 'ended',
+      months: sale.warrantyMonths,
+      endsOn,
+      note:
+        sale.endedBy === 'voided'
+          ? `Invoice ${sale.invoiceNumber} was voided`
+          : `The device was returned from invoice ${sale.invoiceNumber}`
+    }
+  }
+  if (endsOn === null) return { state: 'none', months: 0, endsOn: null, note: null }
+  return {
+    state: warrantyStatus(endsOn, today),
+    months: sale.warrantyMonths,
+    endsOn,
+    note: null
   }
 }
