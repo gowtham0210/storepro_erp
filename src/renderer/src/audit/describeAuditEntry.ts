@@ -388,7 +388,7 @@ export function describeAuditEntry(entry: AuditLogEntry): string {
     case 'credit.repayment_reversed':
       return `${text(d['receiptNumber'])} · ${text(d['customer'])} · ${text(d['amount'])} by ${text(d['method'])} on ${text(d['receivedOn'])} — ${text(d['reason'])}`
     case 'credit.repayment_receipt_printed':
-      return `${text(d['receiptNumber'])} · ${text(d['customer'])} · ${text(d['amount'])}${d['reversed'] ? ' (reversed)' : ''}`
+      return `${text(d['receiptNumber'])} · ${text(d['customer'])} · ${text(d['amount'])}${d['reversed'] ? ' (reversed)' : ''}${d['format'] === 'a4' ? ' (A4 receipt)' : ''}`
     case 'credit.repayment_allocated': {
       const invoices = Array.isArray(d['invoices'])
         ? (d['invoices'] as { invoice?: unknown; amount?: unknown }[])

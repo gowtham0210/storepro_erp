@@ -36,6 +36,7 @@ import type { Clock } from '../lib/clock'
 import type { StoreRepository } from '../store/storeRepository'
 import type { PaymentRepository } from '../payments/paymentRepository'
 import type { PrintingService } from '../printing/printingService'
+import { buildCustomerReceiptA4, renderCustomerReceiptA4Html } from '@shared/customerReceiptA4'
 import {
   buildCustomerStatementA4,
   renderCustomerStatementA4Html
@@ -368,6 +369,46 @@ export class CreditService {
         receiptNumber: receipt.receiptNumber,
         customer: receipt.customerName,
         amount: this.money(receipt.amountMinor),
+        ...(receipt.reversed ? { reversed: true } : {})
+      }
+    })
+    return result
+  }
+
+  /**
+   * The same receipt on A4 paper, on the invoice printer, with the customer's address as it is
+   * now. Audited like the receipt-printer copy, with the format `a4`.
+   */
+  async printRepaymentReceiptA4(
+    actor: Actor,
+    { customerReceiptId }: { customerReceiptId: number }
+  ): Promise<InvoicePrintJobResult> {
+    assertCan(actor, 'customer.view')
+    this.deps.printing.assertElectronicsOn()
+    const receipt = this.requireReceipt(customerReceiptId)
+    const record = this.requireCustomer(receipt.customerId)
+    const doc = buildCustomerReceiptA4(
+      this.requireStore(),
+      receipt,
+      this.deps.ledger.balance(receipt.customerId),
+      {
+        name: record.name,
+        phone: record.phone,
+        address: record.address,
+        taxRegistrationNumber: record.taxRegistrationNumber
+      },
+      { printedAt: this.deps.clock.now(), printedByName: actor.displayName }
+    )
+    const result = await this.deps.printing.printA4Html(renderCustomerReceiptA4Html(doc))
+    this.deps.audit.event({
+      action: 'credit.repayment_receipt_printed',
+      actor,
+      entity: { type: 'customer_receipt', id: receipt.customerReceiptId },
+      details: {
+        receiptNumber: receipt.receiptNumber,
+        customer: receipt.customerName,
+        amount: this.money(receipt.amountMinor),
+        format: 'a4',
         ...(receipt.reversed ? { reversed: true } : {})
       }
     })

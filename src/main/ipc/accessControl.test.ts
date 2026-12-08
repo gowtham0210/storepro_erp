@@ -339,6 +339,7 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
   'customers:print-statement': [{ customerId: 1 }],
   'customers:print-statement-a4': [{ customerId: 1 }],
   'customers:print-repayment-receipt': [{ customerReceiptId: 1 }],
+  'customers:print-repayment-receipt-a4': [{ customerReceiptId: 1 }],
   'customers:record-repayment': [
     {
       requestKey: 'rcp-1',

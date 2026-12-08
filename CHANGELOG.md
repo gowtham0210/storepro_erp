@@ -96,6 +96,15 @@ Release 1.2.1 adds A4 bills for electronics stores. The plan is in
   statement window, **Print A4 statement** and **A4 voucher** sit beside the receipt buttons; with
   **This is my only printer** on there is one button each, and the voucher printed after a payment
   goes to A4. Each A4 voucher print is recorded as `supplier.voucher_printed` with the format `a4`.
+- The customer repayment receipt on A4 (`src/shared/customerReceiptA4.ts`): a new channel,
+  `customers:print-repayment-receipt-a4`, for electronics stores. It is headed PAYMENT RECEIVED and
+  says "Not a tax invoice", like the receipt-printer copy, and shows the customer's current
+  address and GSTIN, how it was paid, the invoices it settles, what stays on account, the amount
+  in words and what the customer owes. A reversed repayment shows **REVERSED - NOT RECEIVED**.
+  On the customer account window, **A4 receipt** sits beside **Receipt** on each repayment; with
+  **This is my only printer** on there is one button, and the receipt printed after **Collect
+  payment** goes to A4. Each A4 print is recorded as `credit.repayment_receipt_printed` with the
+  format `a4`. With this, every bill an electronics store makes has an A4 version.
 
 ## 1.2.0 (in progress)
 

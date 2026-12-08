@@ -23,6 +23,7 @@ type Channel =
   | 'customers:print-statement'
   | 'customers:print-statement-a4'
   | 'customers:print-repayment-receipt'
+  | 'customers:print-repayment-receipt-a4'
   | 'customers:record-repayment'
   | 'customers:list-repayments'
   | 'customers:get-repayment'
@@ -72,6 +73,12 @@ export function createCreditHandlers(credit: CreditService): {
       access: 'customer.view',
       input: customerReceiptIdSchema,
       handle: (input, { actor }) => credit.printRepaymentReceipt(actor, input)
+    },
+    'customers:print-repayment-receipt-a4': {
+      access: 'customer.view',
+      module: 'electronics',
+      input: customerReceiptIdSchema,
+      handle: (input, { actor }) => credit.printRepaymentReceiptA4(actor, input)
     },
     'customers:record-repayment': {
       access: 'credit.collect',

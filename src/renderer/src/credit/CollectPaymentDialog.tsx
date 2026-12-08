@@ -22,6 +22,7 @@ import {
   useToast
 } from '../components/ui'
 import { invoke } from '../ipc/client'
+import { useInvoicePrinting } from '../printing/invoiceA4'
 import { describeError, fieldErrorsFrom } from '../lib/describeError'
 import { useStoreTimeZone } from '../store/storeContext'
 import { refreshCustomerCredit } from './refresh'
@@ -92,6 +93,9 @@ export function CollectPaymentDialog({
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [printReceipt, setPrintReceipt] = useState(true)
+  // A4-10: when the A4 printer is the only printer, the receipt prints there.
+  const a4 = useInvoicePrinting()
+  const receiptOnA4 = a4.enabled && a4.onlyPrinter
 
   // Real money only: never "On account".
   const methods = useQuery({
@@ -168,9 +172,14 @@ export function CollectPaymentDialog({
       // M17-15: the repayment is saved whatever the printer does.
       if (printReceipt) {
         try {
-          await invoke('customers:print-repayment-receipt', {
-            customerReceiptId: result.receipt.customerReceiptId
-          })
+          await invoke(
+            receiptOnA4
+              ? 'customers:print-repayment-receipt-a4'
+              : 'customers:print-repayment-receipt',
+            {
+              customerReceiptId: result.receipt.customerReceiptId
+            }
+          )
         } catch (failure) {
           toast.error(
             `The repayment is saved, but its receipt did not print: ${describeError(failure).message} Print it again from the customer's account.`

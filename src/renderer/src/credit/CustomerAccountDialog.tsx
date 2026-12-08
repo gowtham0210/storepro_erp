@@ -236,6 +236,9 @@ function Repayments({
   const canReverse = can('credit.override') || can('credit.collect')
   const [reversing, setReversing] = useState<CustomerReceipt | null>(null)
   const { printing, print } = usePrint()
+  // A4-10: with the A4 printer on there is a receipt on A4; as the only printer it is the only one.
+  const a4 = useInvoicePrinting()
+  const receiptsOff = a4.enabled && a4.onlyPrinter
   const repayments = useQuery({
     queryKey: ['customers:list-repayments', { customerId }],
     queryFn: () => invoke('customers:list-repayments', { customerId, limit: 200 })
@@ -278,25 +281,48 @@ function Repayments({
       align: 'right',
       cell: (r) => (
         <span className="inline-flex gap-1">
-          <Button
-            size="sm"
-            variant="ghost"
-            icon={<Printer />}
-            aria-label={`Print receipt ${r.receiptNumber}`}
-            loading={printing === `receipt-${r.customerReceiptId}`}
-            onClick={() =>
-              void print(
-                `receipt-${r.customerReceiptId}`,
-                () =>
-                  invoke('customers:print-repayment-receipt', {
-                    customerReceiptId: r.customerReceiptId
-                  }),
-                `Receipt ${r.receiptNumber} sent to the printer.`
-              )
-            }
-          >
-            Receipt
-          </Button>
+          {!receiptsOff && (
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<Printer />}
+              aria-label={`Print receipt ${r.receiptNumber}`}
+              loading={printing === `receipt-${r.customerReceiptId}`}
+              onClick={() =>
+                void print(
+                  `receipt-${r.customerReceiptId}`,
+                  () =>
+                    invoke('customers:print-repayment-receipt', {
+                      customerReceiptId: r.customerReceiptId
+                    }),
+                  `Receipt ${r.receiptNumber} sent to the printer.`
+                )
+              }
+            >
+              Receipt
+            </Button>
+          )}
+          {a4.enabled && (
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<Printer />}
+              aria-label={`Print ${receiptsOff ? '' : 'A4 '}receipt ${r.receiptNumber}`}
+              loading={printing === `receipt-a4-${r.customerReceiptId}`}
+              onClick={() =>
+                void print(
+                  `receipt-a4-${r.customerReceiptId}`,
+                  () =>
+                    invoke('customers:print-repayment-receipt-a4', {
+                      customerReceiptId: r.customerReceiptId
+                    }),
+                  `Receipt ${r.receiptNumber} sent to the A4 printer.`
+                )
+              }
+            >
+              {receiptsOff ? 'Receipt' : 'A4 receipt'}
+            </Button>
+          )}
           {canReverse && !r.reversed && (
             <Button
               size="sm"
