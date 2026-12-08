@@ -19,6 +19,17 @@ Release 1.2.1 adds A4 bills for electronics stores. The plan is in
   Sri Lankan rupees, thousand and million for dirhams and dollars, and the currency code for any
   other currency. It uses whole minor units only. Nothing in the app shows it yet; the A4
   invoice will.
+- The A4 invoice layout (`A4-04`, `src/shared/invoiceA4.ts`, `src/shared/a4Page.ts`): a sale becomes
+  one A4 page with the store and its GSTIN, TAX INVOICE (or INVOICE for a store with no GSTIN),
+  the invoice number, date and place of supply, a "Bill to" box with the customer's address, phone
+  and GSTIN, a table of lines (HSN, quantity, rate, discount, taxable amount, tax and amount) with
+  the serial or IMEI number and warranty end date under each device, a tax summary by HSN and rate
+  (CGST, SGST, IGST, CESS), the totals, the total in words, payments and refunds, the return
+  window, a signature line and "Page x of y". A long bill repeats its column headings on each page,
+  never splits a line across pages and keeps the totals together. A reprint shows DUPLICATE / REPRINT
+  and a voided sale shows VOIDED, as a banner and a faint mark across the page. The device wording
+  is shared with the receipt. Nothing prints it yet: the printing and the buttons come in A4-05 and
+  A4-06.
 
 ## 1.2.0 (in progress)
 

@@ -9,8 +9,10 @@
 export const A4_WIDTH_MM = 210
 export const A4_HEIGHT_MM = 297
 export const A4_MARGIN_MM = 12
+/** A little more room at the foot, for "Page 1 of 2". */
+export const A4_BOTTOM_MARGIN_MM = 16
 
-function escapeHtml(text: string): string {
+export function escapeHtml(text: string): string {
   return text
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
@@ -19,9 +21,8 @@ function escapeHtml(text: string): string {
     .replaceAll("'", '&#39;')
 }
 
-/** The page rules every A4 document shares. */
-export const A4_PAGE_CSS = `
-  @page { size: A4; margin: ${A4_MARGIN_MM}mm; }
+/** The text rules every A4 document shares. */
+const A4_TEXT_CSS = `
   html, body {
     margin: 0;
     padding: 0;
@@ -32,6 +33,59 @@ export const A4_PAGE_CSS = `
     line-height: 1.35;
   }
 `
+
+/** The page rules of a one-page A4 sheet, such as the printer test page. */
+export const A4_PAGE_CSS = `
+  @page { size: A4; margin: ${A4_MARGIN_MM}mm; }${A4_TEXT_CSS}`
+
+/** Text safe to put inside a quoted CSS string. */
+export function cssString(text: string): string {
+  return text.replace(/[\\"]/g, (c) => `\\${c}`).replace(/[\r\n]+/g, ' ')
+}
+
+export interface A4DocumentInput {
+  /** The browser title of the page. */
+  title: string
+  /** Printed at the foot of every page, left of "Page x of y", for example the invoice number. */
+  pageLabel: string
+  /** Rules for this document's own content. */
+  css: string
+  bodyHtml: string
+}
+
+/**
+ * One A4 document as a single HTML page for the printer. Long content runs onto more pages:
+ * every page gets the same margins and a "Page x of y" line at the foot (Electron's browser
+ * supports page margin boxes), and `bodyHtml` decides what repeats or stays together.
+ */
+export function renderA4DocumentHtml(input: A4DocumentInput): string {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>${escapeHtml(input.title)}</title>
+<style>
+  @page {
+    size: A4;
+    margin: ${A4_MARGIN_MM}mm ${A4_MARGIN_MM}mm ${A4_BOTTOM_MARGIN_MM}mm ${A4_MARGIN_MM}mm;
+    @bottom-left {
+      content: "${cssString(input.pageLabel)}";
+      font: 8pt "Segoe UI", Arial, Helvetica, sans-serif;
+      color: #444444;
+    }
+    @bottom-right {
+      content: "Page " counter(page) " of " counter(pages);
+      font: 8pt "Segoe UI", Arial, Helvetica, sans-serif;
+      color: #444444;
+    }
+  }${A4_TEXT_CSS}${input.css}
+</style>
+</head>
+<body>
+${input.bodyHtml}
+</body>
+</html>`
+}
 
 export interface A4TestPageInput {
   storeName: string

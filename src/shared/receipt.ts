@@ -122,10 +122,11 @@ function indented(text: string, columns: number): string[] {
 }
 
 /**
- * M25-08: the serial or IMEI number of each device on a line, and the warranty end date.
- * Nothing for a line that sold no device.
+ * M25-08, A4-04: what a bill says about the devices on a line, one text line each: the serial
+ * or IMEI number of each device, then the warranty end date. Nothing for a line that sold no
+ * device. The receipt indents these lines; the A4 invoice prints them as they are.
  */
-function serialLines(item: SaleLineDetail, timeZone: string, columns: number): string[] {
+export function deviceDetailLines(item: SaleLineDetail, timeZone: string): string[] {
   const devices = item.serials
   if (!devices || devices.length === 0) return []
   const out: string[] = []
@@ -133,19 +134,22 @@ function serialLines(item: SaleLineDetail, timeZone: string, columns: number): s
     const numbers = d.serialSecondary
       ? `${d.serialPrimary} / ${d.serialSecondary}`
       : d.serialPrimary
-    out.push(...indented(`${isImeiShaped(d.serialPrimary) ? 'IMEI' : 'S/N'}: ${numbers}`, columns))
+    out.push(`${isImeiShaped(d.serialPrimary) ? 'IMEI' : 'S/N'}: ${numbers}`)
   }
   const months = devices[0]?.warrantyMonths ?? 0
   const ends = devices[0]?.warrantyEndsOn ?? null
   if (ends) {
     const till = formatStoreTime(startOfBusinessDay(ends, timeZone), timeZone, 'date')
-    out.push(
-      ...indented(`Warranty: ${months} ${months === 1 ? 'month' : 'months'}, till ${till}`, columns)
-    )
+    out.push(`Warranty: ${months} ${months === 1 ? 'month' : 'months'}, till ${till}`)
   } else {
-    out.push('  No warranty')
+    out.push('No warranty')
   }
   return out
+}
+
+/** The device lines of a line item on a receipt, two columns in from the left. */
+function serialLines(item: SaleLineDetail, timeZone: string, columns: number): string[] {
+  return deviceDetailLines(item, timeZone).flatMap((line) => indented(line, columns))
 }
 
 /**
