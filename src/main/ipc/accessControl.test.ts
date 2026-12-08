@@ -335,6 +335,7 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
   'import:customers-commit': [{ csvText: 'name\nMeena' }],
   'reports:credit-reminders': [{ olderThanDays: 30 }],
   'customers:print-statement': [{ customerId: 1 }],
+  'customers:print-statement-a4': [{ customerId: 1 }],
   'customers:print-repayment-receipt': [{ customerReceiptId: 1 }],
   'customers:record-repayment': [
     {

@@ -40,7 +40,11 @@ export const A4_PAGE_CSS = `
 
 /** Text safe to put inside a quoted CSS string. */
 export function cssString(text: string): string {
-  return text.replace(/[\\"]/g, (c) => `\\${c}`).replace(/[\r\n]+/g, ' ')
+  // A "<" is written as a CSS escape so a name can never close the <style> element it sits in.
+  return text
+    .replace(/[\\"]/g, (c) => `\\${c}`)
+    .replace(/</g, '\\3c ')
+    .replace(/[\r\n]+/g, ' ')
 }
 
 export interface A4DocumentInput {

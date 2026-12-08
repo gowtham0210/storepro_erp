@@ -75,6 +75,17 @@ Release 1.2.1 adds A4 bills for electronics stores. The plan is in
   saved and offers another try. With **This is my only printer** on there is one button (**Print**
   or **Reprint**), the receipt is hidden, and the credit note prints by itself after a return is
   recorded. A store without Electronics sees no change.
+- The customer statement on A4 (`A4-09`, `src/shared/customerStatementA4.ts`): a new channel,
+  `customers:print-statement-a4`, for electronics stores. The page has the store and GSTIN,
+  ACCOUNT STATEMENT, the period and who printed it, a "Customer" box with the current address,
+  phone and GSTIN, the balance brought forward, each sale and repayment with its running balance
+  (a reversed repayment is marked), and the closing balance. Under it, **Devices bought** lists
+  each phone or device with its IMEI or serial number, the invoice and the warranty end date, and
+  marks a device that was returned. A long statement runs over several pages and repeats its
+  heading and page numbers. On the customer account window, **Print A4 statement** sits beside
+  **Print statement**; with **This is my only printer** on there is one button (**Print statement**).
+  Also fixed: a store or customer name containing `<` in the page footer could break out of the
+  page styles; it is now escaped for every A4 page.
 
 ## 1.2.0 (in progress)
 

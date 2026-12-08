@@ -1,4 +1,5 @@
 import type {
+  InvoicePrintJobResult,
   PrintJobResult,
   CreditSettings,
   CustomerCreditInput,
@@ -35,6 +36,10 @@ import type { Clock } from '../lib/clock'
 import type { StoreRepository } from '../store/storeRepository'
 import type { PaymentRepository } from '../payments/paymentRepository'
 import type { PrintingService } from '../printing/printingService'
+import {
+  buildCustomerStatementA4,
+  renderCustomerStatementA4Html
+} from '@shared/customerStatementA4'
 import {
   buildCustomerStatementDocument,
   buildRepaymentReceiptDocument,
@@ -372,21 +377,53 @@ export class CreditService {
   /** Print the account statement for the same dates as on screen. */
   async printStatement(actor: Actor, input: CustomerStatementInput): Promise<PrintJobResult> {
     const statement = this.getStatement(actor, input)
-    const devices = (this.deps.devices?.forCustomer(actor, input.customerId) ?? []).map(
-      (d): PrintedDevice => ({
-        name: d.variantName ? `${d.productName} (${d.variantName})` : d.productName,
-        serial: d.serialSecondary ? `${d.serialPrimary} / ${d.serialSecondary}` : d.serialPrimary,
-        invoiceNumber: d.invoiceNumber,
-        warrantyEndsOn: d.warranty.state === 'ended' ? null : d.warranty.endsOn,
-        // A device on a voided sale is not listed, so "ended" here means it was returned.
-        warrantyNote: d.warranty.state === 'ended' ? 'Returned' : null
-      })
-    )
     const doc = buildCustomerStatementDocument(this.requireStore(), statement, {
       ...this.printOptions(actor),
-      devices
+      devices: this.printedDevices(actor, input.customerId)
     })
     return this.deps.printing.printDocument(doc)
+  }
+
+  /**
+   * A4-09: the same statement on A4 paper, on the invoice printer, with the customer's address
+   * as it is now and the devices they bought. It prints what the screen shows for the dates
+   * given, and (like the receipt-printer statement) leaves no audit entry.
+   */
+  async printStatementA4(
+    actor: Actor,
+    input: CustomerStatementInput
+  ): Promise<InvoicePrintJobResult> {
+    this.deps.printing.assertElectronicsOn()
+    const statement = this.getStatement(actor, input)
+    const record = this.requireCustomer(input.customerId)
+    const doc = buildCustomerStatementA4(
+      this.requireStore(),
+      statement,
+      {
+        name: record.name,
+        phone: record.phone,
+        address: record.address,
+        taxRegistrationNumber: record.taxRegistrationNumber
+      },
+      {
+        printedAt: this.deps.clock.now(),
+        printedByName: actor.displayName,
+        devices: this.printedDevices(actor, input.customerId)
+      }
+    )
+    return this.deps.printing.printA4Html(renderCustomerStatementA4Html(doc))
+  }
+
+  /** The devices a customer bought, as both statements list them. None while Electronics is off. */
+  private printedDevices(actor: Actor, customerId: number): PrintedDevice[] {
+    return (this.deps.devices?.forCustomer(actor, customerId) ?? []).map((d): PrintedDevice => ({
+      name: d.variantName ? `${d.productName} (${d.variantName})` : d.productName,
+      serial: d.serialSecondary ? `${d.serialPrimary} / ${d.serialSecondary}` : d.serialPrimary,
+      invoiceNumber: d.invoiceNumber,
+      warrantyEndsOn: d.warranty.state === 'ended' ? null : d.warranty.endsOn,
+      // A device on a voided sale is not listed, so "ended" here means it was returned.
+      warrantyNote: d.warranty.state === 'ended' ? 'Returned' : null
+    }))
   }
 
   private printOptions(actor: Actor): CustomerDocumentOptions {

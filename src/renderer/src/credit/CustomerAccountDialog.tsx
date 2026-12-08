@@ -30,6 +30,7 @@ import { CustomerDevicesSection } from '../electronics/CustomerDevicesSection'
 import { invoke } from '../ipc/client'
 import { describeError } from '../lib/describeError'
 import { useBusinessToday } from '../lib/useBusinessToday'
+import { useInvoicePrinting } from '../printing/invoiceA4'
 import { useStoreTimeZone } from '../store/storeContext'
 import { ReverseRepaymentDialog } from './ReverseRepaymentDialog'
 
@@ -372,6 +373,9 @@ function Statement({
   })
   const data = statement.data
   const { printing, print } = usePrint()
+  // A4-09: with the A4 printer on there is a statement on A4; as the only printer it is the only one.
+  const a4 = useInvoicePrinting()
+  const receiptsOff = a4.enabled && a4.onlyPrinter
 
   const columns: Column<CustomerStatementEntry>[] = [
     {
@@ -418,21 +422,42 @@ function Statement({
         <h3 id="account-statement" className="font-medium">
           Account statement
         </h3>
-        <Button
-          size="sm"
-          icon={<Printer />}
-          disabled={!ready || !data}
-          loading={printing === 'statement'}
-          onClick={() =>
-            void print(
-              'statement',
-              () => invoke('customers:print-statement', input),
-              'Statement sent to the printer.'
-            )
-          }
-        >
-          Print statement
-        </Button>
+        <div className="flex gap-2">
+          {!receiptsOff && (
+            <Button
+              size="sm"
+              icon={<Printer />}
+              disabled={!ready || !data}
+              loading={printing === 'statement'}
+              onClick={() =>
+                void print(
+                  'statement',
+                  () => invoke('customers:print-statement', input),
+                  'Statement sent to the printer.'
+                )
+              }
+            >
+              Print statement
+            </Button>
+          )}
+          {a4.enabled && (
+            <Button
+              size="sm"
+              icon={<Printer />}
+              disabled={!ready || !data}
+              loading={printing === 'statement-a4'}
+              onClick={() =>
+                void print(
+                  'statement-a4',
+                  () => invoke('customers:print-statement-a4', input),
+                  'Statement sent to the A4 printer.'
+                )
+              }
+            >
+              {receiptsOff ? 'Print statement' : 'Print A4 statement'}
+            </Button>
+          )}
+        </div>
       </div>
       <form
         aria-label="Statement dates"
