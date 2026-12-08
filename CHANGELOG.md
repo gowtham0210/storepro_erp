@@ -14,6 +14,11 @@ Release 1.2.1 adds A4 bills for electronics stores. The plan is in
   switch A4 on without choosing a printer. The receipt printer setting is not changed, nothing
   is added to the database, and a store without Electronics sees nothing new. No bill prints on
   A4 yet: the invoice itself comes in the next tasks.
+- The total in words (`A4-03`, `src/shared/amountInWords.ts`): "Rupees Forty-Two Thousand Five
+  Hundred Only", with paise ("and Fifty Paise"), lakh and crore for rupees, taka and Nepali and
+  Sri Lankan rupees, thousand and million for dirhams and dollars, and the currency code for any
+  other currency. It uses whole minor units only. Nothing in the app shows it yet; the A4
+  invoice will.
 
 ## 1.2.0 (in progress)
 
