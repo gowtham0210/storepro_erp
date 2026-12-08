@@ -99,6 +99,12 @@ warranty and device-return screens come in the next phases.
   cannot be changed, and the restored store carries on selling and taking devices back. A second
   test restores a Release 1.1 backup into 1.2: every figure is kept, no device rows appear and
   Electronics stays off. The test store helper is now shared in `src/main/backup/test/`.
+- Speed test with 50,000 devices (`M30-19`, `npm run test:perf`): 20 tracked products, 500 goods
+  receipts, 5,000 invoices to 200 customers, and 500 returns. On the development machine finding a
+  device while billing takes under 1 ms (target 100 ms), a warranty lookup by serial, IMEI, invoice
+  or phone number under 5 ms (target 300 ms), a 5-device checkout about 115 ms (target 500 ms),
+  receiving 100 devices about 30 ms, the device reports under 250 ms, a CSV of all 50,000 devices
+  under 1 second, and the check that stock equals devices 45 ms. No query needed changing.
 - Failure tests for devices (`M30-18`): a failure part-way through receiving devices, selling them,
   voiding a sale, taking devices back, or an exchange (at a device, or at the last audit entry after
   everything else was written) keeps nothing: no document, no device event, no stock change, no used
