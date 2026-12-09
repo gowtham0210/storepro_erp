@@ -14,7 +14,7 @@ import {
   warrantyCsvRows,
   type CsvContext
 } from '@shared/reportCsv'
-import { warrantyEndDate } from '@shared/serials'
+import { deviceWarrantyEnd, warrantyEndDate } from '@shared/serials'
 import { businessDateOf, businessDayRange } from '@shared/storeTime'
 import { assertCan, type Actor } from '../auth/access'
 import type { Clock } from '../lib/clock'
@@ -94,7 +94,7 @@ export class DeviceReportService implements DeviceReportHooks {
     const asOf = businessDateOf(this.deps.clock.now(), timeZone)
     const rows: WarrantyReportRow[] = []
     for (const r of this.deps.reports.activeWarranties()) {
-      const endsOn = warrantyEndDate(r.soldAt, r.warrantyMonths, timeZone)
+      const endsOn = deviceWarrantyEnd(r, timeZone)
       if (endsOn === null) continue
       const daysLeft = daysBetween(asOf, endsOn)
       if (daysLeft < 0 || daysLeft > 90) continue

@@ -1892,6 +1892,19 @@ export interface SendWarrantyClaimInput extends WarrantyClaimStepInput {
   serviceCentre: string
 }
 
+/** M25-20: the new device the service centre gave in place of the claimed one (D1). */
+export interface ReplaceWarrantyClaimInput {
+  claimId: number
+  serialPrimary: string
+  serialSecondary?: string | null | undefined
+  /** YYYY-MM-DD. Left out: the old device's end date (D4). A different date needs a note. */
+  warrantyEndsOn?: string | undefined
+  note?: string | undefined
+  /** Keep an IMEI that fails the check digit. */
+  confirmImeiWarnings?: boolean | undefined
+  overrideId?: string | undefined
+}
+
 export interface WarrantyClaimFilter {
   /** `unfinished`: every claim not yet handed back or cancelled. Default `all`. */
   status?: WarrantyClaimStatus | 'unfinished' | 'all' | undefined
@@ -4008,6 +4021,7 @@ export interface IpcContract {
   'warranty:open': { input: OpenWarrantyClaimInput; output: WarrantyClaim }
   'warranty:send': { input: SendWarrantyClaimInput; output: WarrantyClaim }
   'warranty:repaired': { input: WarrantyClaimStepInput; output: WarrantyClaim }
+  'warranty:replace': { input: ReplaceWarrantyClaimInput; output: WarrantyClaim }
   'warranty:reject': { input: WarrantyClaimStepInput; output: WarrantyClaim }
   'warranty:hand-back': { input: WarrantyClaimStepInput; output: WarrantyClaim }
   'warranty:cancel': { input: WarrantyClaimStepInput; output: WarrantyClaim }
@@ -4265,6 +4279,7 @@ const channelRegistry: Record<IpcChannel, true> = {
   'warranty:open': true,
   'warranty:send': true,
   'warranty:repaired': true,
+  'warranty:replace': true,
   'warranty:reject': true,
   'warranty:hand-back': true,
   'warranty:cancel': true,

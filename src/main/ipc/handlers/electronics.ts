@@ -12,7 +12,8 @@ import {
   openWarrantyClaimSchema,
   warrantyClaimFilterSchema,
   warrantyClaimQuerySchema,
-  warrantyClaimStepSchema
+  warrantyClaimStepSchema,
+  replaceWarrantyClaimSchema
 } from '@shared/schemas/electronics'
 import {
   devicesInStockSchema,
@@ -42,6 +43,7 @@ type Channel =
   | 'warranty:open'
   | 'warranty:send'
   | 'warranty:repaired'
+  | 'warranty:replace'
   | 'warranty:reject'
   | 'warranty:hand-back'
   | 'warranty:cancel'
@@ -162,6 +164,13 @@ export function createElectronicsHandlers(
       module: 'electronics',
       input: warrantyClaimStepSchema,
       handle: (input, { actor }) => warrantyClaims.repaired(actor, input)
+    },
+    'warranty:replace': {
+      access: 'warranty.manage',
+      overridable: true,
+      module: 'electronics',
+      input: replaceWarrantyClaimSchema,
+      handle: (input, { actor }) => warrantyClaims.replace(actor, input)
     },
     'warranty:reject': {
       access: 'warranty.manage',

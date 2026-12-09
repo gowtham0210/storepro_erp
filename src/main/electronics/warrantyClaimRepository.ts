@@ -120,6 +120,9 @@ export class WarrantyClaimRepository extends Repository {
     byUserId: number
     approvedByUserId: number | null
     serviceCentre?: string | null
+    /** REPLACED only (M25-20). */
+    replacementSerialUnitId?: number
+    warrantyEndsOn?: string
     note: string | null
   }): number {
     return this.insert('warranty_claim_events', {
@@ -129,6 +132,8 @@ export class WarrantyClaimRepository extends Repository {
       by_user_id: step.byUserId,
       approved_by_user_id: step.approvedByUserId,
       service_centre: step.serviceCentre ?? null,
+      replacement_serial_unit_id: step.replacementSerialUnitId ?? null,
+      warranty_ends_on: step.warrantyEndsOn ?? null,
       note: step.note
     })
   }

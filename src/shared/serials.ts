@@ -147,6 +147,17 @@ export function warrantyEndDate(
   return `${pad(endYear, 4)}-${pad(endMonth)}-${pad(Math.min(day, lastDay))}`
 }
 
+/**
+ * The last day a device's warranty covers: the date written on its warranty claim for a
+ * replacement device (M25-20, D4), otherwise worked out from the sale. Null with no warranty.
+ */
+export function deviceWarrantyEnd(
+  sale: { soldAt: number; warrantyMonths: number; warrantyEndsOn: string | null },
+  timeZone: string
+): string | null {
+  return sale.warrantyEndsOn ?? warrantyEndDate(sale.soldAt, sale.warrantyMonths, timeZone)
+}
+
 /** One device sold on a sale line, before its warranty end date is worked out. */
 export interface SoldDevice {
   saleItemId: number

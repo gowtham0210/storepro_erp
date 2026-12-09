@@ -138,6 +138,13 @@ function toDevice(row: DeviceRow): SerialDevice {
  * `serial_units`, `serial_events` and `serial_settings`. Rules live in SerialService;
  * the database itself refuses an illegal step (migration 0022).
  */
+/**
+ * The events that put a device in a customer's hands under a sale line: a sale, and (M25-20) a
+ * device the service centre gave in place of one under warranty. A replacement is held under
+ * the line of the sale it replaces.
+ */
+const HELD_EVENTS = "('SOLD', 'WARRANTY_REPLACEMENT_IN')"
+
 export class SerialRepository extends Repository {
   variantInfo(variantId: number): SerialVariantInfo | undefined {
     const row = this.db.get<{
@@ -232,7 +239,9 @@ export class SerialRepository extends Repository {
 
   /**
    * The devices sold on a sale, each with the sale line it was sold on and its status now.
-   * A device returned or voided since is listed with its newer status.
+   * A device returned or voided since is listed with its newer status. M25-20: a device the
+   * service centre gave in place of one (WARRANTY_REPLACEMENT_IN) is held under the same line,
+   * so it is listed too; the device it replaced is listed as REPLACED.
    */
   soldOnSale(saleId: number): { serialUnitId: number; saleItemId: number; status: SerialStatus }[] {
     return this.db
@@ -241,7 +250,7 @@ export class SerialRepository extends Repository {
          FROM serial_events e
          JOIN sale_items si ON si.sale_item_id = e.sale_item_id
          JOIN v_serial_status st ON st.serial_unit_id = e.serial_unit_id
-         WHERE si.sale_id = ? AND e.event_type = 'SOLD'
+         WHERE si.sale_id = ? AND e.event_type IN ${HELD_EVENTS}
          ORDER BY e.serial_event_id`,
         [saleId]
       )
@@ -254,7 +263,9 @@ export class SerialRepository extends Repository {
 
   /**
    * M25-11: the sale a device was last sold on, who bought it, and whether that sale still
-   * gives a warranty (it does not once the sale is voided or the device comes back).
+   * gives a warranty (it does not once the sale is voided, the device comes back, or it is
+   * replaced under a warranty claim). M25-20: a replacement device is held under the sale of
+   * the device it replaced, with the warranty end date written on the claim.
    */
   lastSale(serialUnitId: number):
     | {
@@ -266,7 +277,11 @@ export class SerialRepository extends Repository {
         customerName: string | null
         customerPhone: string | null
         warrantyMonths: number
-        endedBy: 'voided' | 'returned' | null
+        /** M25-20: set for a replacement device: the end date written on its claim (D4). */
+        warrantyEndsOn: string | null
+        endedBy: 'voided' | 'returned' | 'replaced' | null
+        /** M25-20: the claim the device was replaced on, when `endedBy` is `replaced`. */
+        replacedOnClaim: string | null
       }
     | undefined {
     const row = this.db.get<{
@@ -277,24 +292,39 @@ export class SerialRepository extends Repository {
       customer_name: string | null
       customer_phone: string | null
       warranty_months: number | null
+      warranty_ends_on: string | null
       ended_by: string | null
+      replaced_on_claim: string | null
     }>(
       `SELECT s.sale_id, e.sale_item_id, s.invoice_number, s.completed_at AS sold_at,
               c.name AS customer_name, c.phone AS customer_phone,
               w.warranty_months,
-              (SELECT CASE later.event_type WHEN 'SALE_VOIDED' THEN 'voided' ELSE 'returned' END
+              (SELECT ce.warranty_ends_on FROM warranty_claim_events ce
+               WHERE ce.warranty_claim_id = e.warranty_claim_id AND ce.event_type = 'REPLACED')
+                AS warranty_ends_on,
+              (SELECT CASE later.event_type
+                        WHEN 'SALE_VOIDED' THEN 'voided'
+                        WHEN 'WARRANTY_REPLACED_OUT' THEN 'replaced'
+                        ELSE 'returned' END
                FROM serial_events later
                WHERE later.serial_unit_id = e.serial_unit_id
                  AND later.serial_event_id > e.serial_event_id
                  AND later.event_type IN ('SALE_VOIDED', 'RETURNED_RESTOCK',
-                                          'RETURNED_FAULTY', 'RETURNED_WRITTEN_OFF')
-               ORDER BY later.serial_event_id LIMIT 1) AS ended_by
+                                          'RETURNED_FAULTY', 'RETURNED_WRITTEN_OFF',
+                                          'WARRANTY_REPLACED_OUT')
+               ORDER BY later.serial_event_id LIMIT 1) AS ended_by,
+              (SELECT wc.claim_number FROM serial_events later
+               JOIN warranty_claims wc ON wc.warranty_claim_id = later.warranty_claim_id
+               WHERE later.serial_unit_id = e.serial_unit_id
+                 AND later.serial_event_id > e.serial_event_id
+                 AND later.event_type = 'WARRANTY_REPLACED_OUT'
+               ORDER BY later.serial_event_id LIMIT 1) AS replaced_on_claim
        FROM serial_events e
        JOIN sale_items si ON si.sale_item_id = e.sale_item_id
        JOIN sales s ON s.sale_id = si.sale_id
        LEFT JOIN customers c ON c.customer_id = s.customer_id
        LEFT JOIN sale_item_warranties w ON w.sale_item_id = e.sale_item_id
-       WHERE e.serial_unit_id = ? AND e.event_type = 'SOLD'
+       WHERE e.serial_unit_id = ? AND e.event_type IN ${HELD_EVENTS}
        ORDER BY e.serial_event_id DESC LIMIT 1`,
       [serialUnitId]
     )
@@ -307,13 +337,16 @@ export class SerialRepository extends Repository {
       customerName: row.customer_name,
       customerPhone: row.customer_phone,
       warrantyMonths: row.warranty_months ?? 0,
-      endedBy: row.ended_by === null ? null : (row.ended_by as 'voided' | 'returned')
+      warrantyEndsOn: row.warranty_ends_on,
+      endedBy: row.ended_by === null ? null : (row.ended_by as 'voided' | 'returned' | 'replaced'),
+      replacedOnClaim: row.replaced_on_claim
     }
   }
 
   /**
    * M25-13: every device sold on a sale, with its status now and the sale line it was sold
-   * on last (a device returned and sold again is on another invoice's line).
+   * on last (a device returned and sold again is on another invoice's line). M25-20: with the
+   * replacement devices held under its lines.
    */
   saleDevices(saleId: number): {
     serialUnitId: number
@@ -335,13 +368,13 @@ export class SerialRepository extends Repository {
         `SELECT DISTINCT e.serial_unit_id, e.sale_item_id, c.serial_primary, c.serial_secondary,
                 st.status,
                 (SELECT l.sale_item_id FROM serial_events l
-                 WHERE l.serial_unit_id = e.serial_unit_id AND l.event_type = 'SOLD'
+                 WHERE l.serial_unit_id = e.serial_unit_id AND l.event_type IN ${HELD_EVENTS}
                  ORDER BY l.serial_event_id DESC LIMIT 1) AS last_sold_item_id
          FROM serial_events e
          JOIN sale_items si ON si.sale_item_id = e.sale_item_id
          JOIN v_serial_current c ON c.serial_unit_id = e.serial_unit_id
          JOIN v_serial_status st ON st.serial_unit_id = e.serial_unit_id
-         WHERE si.sale_id = ? AND e.event_type = 'SOLD'
+         WHERE si.sale_id = ? AND e.event_type IN ${HELD_EVENTS}
          ORDER BY e.serial_event_id`,
         [saleId]
       )
@@ -373,7 +406,7 @@ export class SerialRepository extends Repository {
       }))
   }
 
-  /** M25-11: the devices ever sold on an invoice (any case of the number). */
+  /** M25-11: the devices ever sold on an invoice (any case of the number), and M25-20 their replacements. */
   devicesOnInvoice(invoiceNumber: string): number[] {
     return this.db
       .all<{ id: number }>(
@@ -381,7 +414,7 @@ export class SerialRepository extends Repository {
          FROM serial_events e
          JOIN sale_items si ON si.sale_item_id = e.sale_item_id
          JOIN sales s ON s.sale_id = si.sale_id
-         WHERE e.event_type = 'SOLD' AND upper(s.invoice_number) = upper(?)
+         WHERE e.event_type IN ${HELD_EVENTS} AND upper(s.invoice_number) = upper(?)
          ORDER BY id`,
         [invoiceNumber]
       )
@@ -399,11 +432,11 @@ export class SerialRepository extends Repository {
          FROM serial_events e
          JOIN sale_items si ON si.sale_item_id = e.sale_item_id
          JOIN sales s ON s.sale_id = si.sale_id
-         WHERE e.event_type = 'SOLD'
+         WHERE e.event_type IN ${HELD_EVENTS}
            AND s.customer_id = ?
            AND e.serial_event_id = (SELECT max(l.serial_event_id) FROM serial_events l
                                     WHERE l.serial_unit_id = e.serial_unit_id
-                                      AND l.event_type = 'SOLD')
+                                      AND l.event_type IN ${HELD_EVENTS})
            AND NOT EXISTS (SELECT 1 FROM serial_events v
                            WHERE v.serial_unit_id = e.serial_unit_id
                              AND v.serial_event_id > e.serial_event_id
@@ -423,7 +456,7 @@ export class SerialRepository extends Repository {
          JOIN sale_items si ON si.sale_item_id = e.sale_item_id
          JOIN sales s ON s.sale_id = si.sale_id
          JOIN customers c ON c.customer_id = s.customer_id
-         WHERE e.event_type = 'SOLD'
+         WHERE e.event_type IN ${HELD_EVENTS}
            AND replace(replace(replace(replace(replace(c.phone, ' ', ''), '-', ''), '+', ''), '(', ''), ')', '')
                LIKE '%' || ? || '%'
          ORDER BY id`,
@@ -463,7 +496,10 @@ export class SerialRepository extends Repository {
       }))
   }
 
-  /** M25-08: the serial numbers sold on a sale, with the warranty months of each line. */
+  /**
+   * M25-08: the serial numbers sold on a sale, with the warranty months of each line. Only what
+   * was sold: a reprinted invoice shows the devices it sold, never a later replacement (M25-20).
+   */
   soldIdentifiers(saleId: number): {
     saleItemId: number
     serialPrimary: string
@@ -711,6 +747,8 @@ export class SerialRepository extends Repository {
     newSerialPrimary?: string
     newSerialSecondary?: string | null
     reason?: string | null
+    /** M25-20: the claim a WARRANTY_REPLACED_OUT or WARRANTY_REPLACEMENT_IN event belongs to. */
+    warrantyClaimId?: number
   }): number {
     return this.insert('serial_events', {
       serial_unit_id: event.serialUnitId,
@@ -725,7 +763,8 @@ export class SerialRepository extends Repository {
       return_condition: event.returnCondition ?? null,
       new_serial_primary: event.newSerialPrimary ?? null,
       new_serial_secondary: event.newSerialSecondary ?? null,
-      reason: event.reason ?? null
+      reason: event.reason ?? null,
+      warranty_claim_id: event.warrantyClaimId ?? null
     })
   }
 

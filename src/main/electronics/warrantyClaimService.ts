@@ -1,5 +1,6 @@
 import type {
   OpenWarrantyClaimInput,
+  ReplaceWarrantyClaimInput,
   SendWarrantyClaimInput,
   WarrantyClaim,
   WarrantyClaimFilter,
@@ -9,7 +10,13 @@ import type {
   WarrantyClaimStepType
 } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
-import { warrantyEndDate, warrantyStatus } from '@shared/serials'
+import {
+  checkIdentifiers,
+  deviceWarrantyEnd,
+  isImeiShaped,
+  isPlaceholder,
+  warrantyStatus
+} from '@shared/serials'
 import { businessDateOf } from '@shared/storeTime'
 import type { AuditAction } from '@shared/audit'
 import type { AuditLog } from '../audit/auditLog'
@@ -20,7 +27,7 @@ import type { Clock } from '../lib/clock'
 import type { ModuleService } from '../modules/moduleService'
 import type { StoreRepository } from '../store/storeRepository'
 import type { SerialRepository } from './serialRepository'
-import { statusWords } from './serialService'
+import { statusWords, type SerialWarningDetails } from './serialService'
 import type { WarrantyClaimRepository } from './warrantyClaimRepository'
 
 export interface WarrantyClaimServiceDeps {
@@ -69,7 +76,9 @@ const MAX_LIST = 200
  * `warranty.manage` (D2, D3), which a cashier can get with a manager's approval.
  *
  * A claim never changes stock or the device's status: the device belongs to the customer before
- * and after. A replacement (REPLACED) is M25-20. Rules: docs/electronics.md §2.2, §4 and §10.
+ * and after. A replacement (REPLACED, M25-20) gives the customer a new device from the service
+ * centre, which never touches the shop's stock either (D1). Rules: docs/electronics.md §2.2,
+ * §4 and §10.
  */
 export class WarrantyClaimService {
   constructor(private readonly deps: WarrantyClaimServiceDeps) {}
@@ -111,7 +120,7 @@ export class WarrantyClaimService {
       }
 
       const timeZone = this.deps.store.get()?.timeZone ?? 'UTC'
-      const endsOn = warrantyEndDate(sale.soldAt, sale.warrantyMonths, timeZone)
+      const endsOn = deviceWarrantyEnd(sale, timeZone)
       const today = businessDateOf(this.deps.clock.now(), timeZone)
       const outOfWarranty = endsOn === null || warrantyStatus(endsOn, today) === 'expired'
       const typedReason = input.reason?.trim() ?? ''
@@ -172,6 +181,146 @@ export class WarrantyClaimService {
 
   reject(actor: Actor, input: WarrantyClaimStepInput): WarrantyClaim {
     return this.step(actor, 'REJECTED', input, { noteRequired: 'Say why the claim is rejected' })
+  }
+
+  /**
+   * M25-20: the service centre gave a new device in place of the claimed one (D1). In one
+   * transaction: a new device for the same product variant, WARRANTY_REPLACED_OUT on the old
+   * device, WARRANTY_REPLACEMENT_IN on the new one (held under the claim's sale line), then the
+   * REPLACED step with the warranty end date. The end date is the old device's (D4) unless the
+   * service centre gave a new one, which needs a note saying why. Stock does not move.
+   */
+  replace(actor: Actor, input: ReplaceWarrantyClaimInput): WarrantyClaim {
+    if (!can(actor, 'warranty.manage')) throw forbidden('warranty.manage', true)
+    const { db, claims, serials, modules, audit } = this.deps
+    modules.assertEnabled('electronics')
+    const note = input.note?.trim() ?? ''
+
+    const checked = checkIdentifiers(input.serialPrimary, input.serialSecondary ?? null)
+    if (!checked.ok) throw invalid(checked.field, checked.message)
+    if (isPlaceholder(checked.serialPrimary)) {
+      throw invalid('serialPrimary', 'Type the serial number of the new device')
+    }
+
+    db.transaction(() => {
+      const claim = claims.status(input.claimId)
+      if (!claim) throw new AppError('NOT_FOUND', 'That warranty claim no longer exists.')
+      if (claim.status !== 'SENT') {
+        throw new AppError(
+          'CONFLICT',
+          `Claim ${claim.claimNumber} is ${CLAIM_STATUS_WORDS[claim.status]}, so it can't be recorded as replaced now. Only a claim with the service centre can.`
+        )
+      }
+      const old = serials.findById(claim.serialUnitId)
+      const sale = serials.lastSale(claim.serialUnitId)
+      if (!old || !sale) throw new AppError('NOT_FOUND', 'The claimed device no longer exists.')
+
+      for (const [field, value] of [
+        ['serialPrimary', checked.serialPrimary],
+        ['serialSecondary', checked.serialSecondary]
+      ] as const) {
+        if (value === null) continue
+        const holder = serials.findHolder(
+          value,
+          isImeiShaped(value) ? { imei: true } : { imei: false, productId: old.productId }
+        )
+        if (holder) {
+          throw invalid(
+            field,
+            holder.serialUnitId === old.serialUnitId
+              ? `${value} is the device being replaced. Type the serial number of the new device`
+              : `${value} is already in StorePro: ${holder.productName} ${holder.serialPrimary}, ${statusWords(holder.status)}`
+          )
+        }
+      }
+
+      const timeZone = this.deps.store.get()?.timeZone ?? 'UTC'
+      const oldEndsOn = deviceWarrantyEnd(sale, timeZone)
+      const typedEndsOn = input.warrantyEndsOn?.trim() ?? ''
+      const endsOn = typedEndsOn === '' ? oldEndsOn : typedEndsOn
+      if (endsOn === null) {
+        throw invalid(
+          'warrantyEndsOn',
+          'The old device had no warranty. Type the warranty end date the service centre gave'
+        )
+      }
+      const endDateChanged = endsOn !== oldEndsOn
+      if (endDateChanged && note === '') {
+        throw invalid(
+          'note',
+          oldEndsOn === null
+            ? 'Say where the new warranty end date comes from'
+            : `The old device's warranty ended on ${oldEndsOn}. Say why the new device's end date is different`
+        )
+      }
+
+      if (checked.warnings.length > 0 && !input.confirmImeiWarnings) {
+        const details: SerialWarningDetails = {
+          requiresConfirmation: true,
+          warnings: checked.warnings
+        }
+        throw new AppError(
+          'CONFLICT',
+          `${checked.warnings.join('. ')}. Check the number, or confirm to keep it.`,
+          details
+        )
+      }
+
+      const approvedByUserId = actor.override?.approvedBy.userId ?? null
+      const newUnitId = serials.insertUnit({
+        variantId: old.variantId,
+        serialPrimary: checked.serialPrimary,
+        serialSecondary: checked.serialSecondary
+      })
+      serials.insertEvent({
+        serialUnitId: old.serialUnitId,
+        eventType: 'WARRANTY_REPLACED_OUT',
+        byUserId: actor.userId,
+        approvedByUserId,
+        warrantyClaimId: input.claimId
+      })
+      serials.insertEvent({
+        serialUnitId: newUnitId,
+        eventType: 'WARRANTY_REPLACEMENT_IN',
+        byUserId: actor.userId,
+        approvedByUserId,
+        saleItemId: sale.saleItemId,
+        warrantyClaimId: input.claimId
+      })
+      claims.insertStep({
+        claimId: input.claimId,
+        type: 'REPLACED',
+        byUserId: actor.userId,
+        approvedByUserId,
+        replacementSerialUnitId: newUnitId,
+        warrantyEndsOn: endsOn,
+        note: note === '' ? null : note
+      })
+      if (checked.warnings.length > 0) {
+        audit.change({
+          action: 'serial.imei_warning_confirmed',
+          actor,
+          details: { product: old.productName, warnings: checked.warnings }
+        })
+      }
+      audit.change({
+        action: 'warranty.claim_replaced',
+        actor,
+        entity: { type: 'warranty_claim', id: input.claimId },
+        details: {
+          claimNumber: claim.claimNumber,
+          product: old.productName,
+          oldSerial: old.serialPrimary,
+          newSerial: checked.serialPrimary,
+          ...(checked.serialSecondary ? { newSecondSerial: checked.serialSecondary } : {}),
+          invoice: sale.invoiceNumber,
+          warrantyEndsOn: endsOn,
+          ...(endDateChanged ? { oldWarrantyEndsOn: oldEndsOn } : {}),
+          ...(note === '' ? {} : { note })
+        }
+      })
+    })
+    return this.require(input.claimId)
   }
 
   handBack(actor: Actor, input: WarrantyClaimStepInput): WarrantyClaim {

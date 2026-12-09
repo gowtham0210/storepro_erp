@@ -345,6 +345,7 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
   'warranty:open': [{ serialUnitId: 1, problem: 'Does not charge', requestKey: 'claim-1' }],
   'warranty:send': [{ claimId: 1, serviceCentre: 'Brand service centre' }],
   'warranty:repaired': [{ claimId: 1 }],
+  'warranty:replace': [{ claimId: 1, serialPrimary: '356938035643809' }],
   'warranty:reject': [{ claimId: 1, note: 'Water damage' }],
   'warranty:hand-back': [{ claimId: 1 }],
   'warranty:cancel': [{ claimId: 1, note: 'Customer changed their mind' }],

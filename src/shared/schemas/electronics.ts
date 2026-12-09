@@ -111,6 +111,21 @@ export const sendWarrantyClaimSchema = warrantyClaimStepSchema.extend({
   serviceCentre: z.string().max(120, 'Keep the service centre under 120 characters')
 })
 
+/** M25-20: the service centre gave a new device in place of the claimed one. */
+export const replaceWarrantyClaimSchema = z.object({
+  claimId: id,
+  serialPrimary: z.string().min(1, 'Type the serial number of the new device').max(100),
+  serialSecondary: z.string().max(100).nullish(),
+  /** YYYY-MM-DD. Leave out to keep the old device's end date (D4). */
+  warrantyEndsOn: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Type the date as YYYY-MM-DD')
+    .optional(),
+  note: claimNote,
+  confirmImeiWarnings: z.boolean().optional(),
+  overrideId
+})
+
 export const warrantyClaimQuerySchema = z.object({ claimId: id })
 
 export const warrantyClaimFilterSchema = z.object({

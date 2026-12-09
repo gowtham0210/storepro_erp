@@ -1,6 +1,6 @@
 # StorePro — Release 1.2.2 Task Breakdown (Electronics follow-ups)
 
-**Status (2026-12-09):** **decided; building has started.** The owner accepted every recommended answer in section 3 on 2026-12-09 (`R122-01`). The migration (`M25-18`) and the claim service with its channels (`M25-19`) are done; no screen uses them yet. Next: the replacement step (`M25-20`).
+**Status (2026-12-09):** **decided; building has started.** The owner accepted every recommended answer in section 3 on 2026-12-09 (`R122-01`). The migration (`M25-18`), the claim service with its channels (`M25-19`) and the replacement step (`M25-20`) are done; no screen uses them yet. Next: the screens (`M25-15`).
 
 **Source:** the parts Release 1.2 and 1.2.1 left out: `RELEASE_1_2_TASKS.md` (Out of Release 1.2 Scope), `docs/electronics.md` §2.2, §6.2, §10 and §11, `A4_INVOICE_PLAN.md` Phase B (`A4-18`), `docs/purchasing.md` §17.
 
@@ -99,7 +99,7 @@ A claim that ends **repaired** or **rejected** adds **no** device event: the pho
 | ID | Task | Depends on | Size |
 |---|---|---|---|
 | M25-19 | **Done 2026-12-09.** **Claim service:** open, send, repaired, rejected, handed back, cancelled; one open claim per device; out-of-warranty rule (D2); audit entries `warranty.claim_*`; channels `warranty:*` | M25-18 | M |
-| M25-20 | **Replacement:** new serial from the service centre (D1), the two device events, warranty moved to the new serial (D4; the end date the service writes on the `REPLACED` step is the old device's end date unless the service centre gave a new one), the old serial reserved. The lookups that find "the devices sold on a sale line" read only `SOLD` events today (void, return, customer devices, invoice): they must also find a replacement (`WARRANTY_REPLACEMENT_IN`), and the warranty end date must use `warranty_ends_on` from `v_serial_warranty` when it is set | M25-19 | M |
+| M25-20 | **Done 2026-12-09.** **Replacement:** new serial from the service centre (D1), the two device events, warranty moved to the new serial (D4; the end date the service writes on the `REPLACED` step is the old device's end date unless the service centre gave a new one), the old serial reserved. The lookups that find "the devices sold on a sale line" read only `SOLD` events today (void, return, customer devices, invoice): they must also find a replacement (`WARRANTY_REPLACEMENT_IN`), and the warranty end date must use `warranty_ends_on` from `v_serial_warranty` when it is set | M25-19 | M |
 | M25-15 | **Screens:** **Open warranty claim** on the device card, the **Warranty claims** tab with filters and *days open*, the claim history on lookup by either serial, keyboard-only use | M25-19, M25-20 | L |
 | M25-21 | **Claim slip** on the thermal receipt and on A4 | M25-19 | S |
 | M19-20 | **Open claims** on the warranty report: by age and by product, CSV export | M25-19 | S |

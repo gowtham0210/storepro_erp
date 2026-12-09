@@ -208,7 +208,8 @@ status is sellable, and both keep the serial reserved for ever, like `WRITTEN_OF
 `M25-18`:_ migration `0025_warranty_claims_and_supplier_devices.sql` rebuilds `serial_events`
 (SQLite cannot change its `CHECK` list of types), keeps every row and its id, and adds the two links
 `supplier_credit_note_item_id` (the purchase return line) and `warranty_claim_id`. No service writes
-these events yet: claims come in `M25-19` and `M25-20`, supplier returns in `M15-20`.
+these events in that task. _Since `M25-20`_ the replacement step writes the two `WARRANTY_*` events;
+the supplier return events come with `M15-20`.
 
 | Event                             | Link it must have                                  | Status: from → to                                          | Effect on core stock    |
 | --------------------------------- | -------------------------------------------------- | ---------------------------------------------------------- | ----------------------- |
@@ -497,6 +498,7 @@ a claim out of warranty need `warranty.manage`. Each step has its own `warranty.
 | `warranty:open`      | `sale.create`; out of warranty also `warranty.manage` | Opens a claim on a sold device. A repeated request key returns it again |
 | `warranty:send`      | `warranty.manage`                                     | OPEN to SENT, with the service centre's name                            |
 | `warranty:repaired`  | `warranty.manage`                                     | SENT to REPAIRED                                                        |
+| `warranty:replace`   | `warranty.manage`                                     | SENT to REPLACED, with the new device's serial (`M25-20`)               |
 | `warranty:reject`    | `warranty.manage`                                     | OPEN or SENT to REJECTED, with a note saying why                        |
 | `warranty:hand-back` | `warranty.manage`                                     | REPAIRED, REPLACED or REJECTED to HANDED_BACK                           |
 | `warranty:cancel`    | `warranty.manage`                                     | OPEN to CANCELLED, with a note saying why                               |
@@ -508,13 +510,33 @@ audit entry. The warranty has ended when the store's date today is after the end
 from the sale (§2.2); a device sold with no warranty counts as out of warranty too, so the claim
 needs a reason. The service checks each step and gives a plain message ("Claim WCL000001 is open, so
 it can't be recorded as repaired now."); the triggers in §4 are the backstop. A claim never changes
-stock or the device's status. The replacement step (`REPLACED`) comes with `M25-20`.
+stock or the device's status, except a replacement.
+
+**Replacement (`M25-20`).** When the service centre gives a new device, `warranty:replace` takes its
+serial or IMEI (checked like any new serial: not already in StorePro, the IMEI check digit warning
+needs a confirmation) and, in one transaction, adds a new device of the **same product variant**,
+`WARRANTY_REPLACED_OUT` on the old device (SOLD to REPLACED), `WARRANTY_REPLACEMENT_IN` on the new one
+(held under the customer's original sale line), and the `REPLACED` step with the warranty end date.
+The end date is the old device's (D4). A different date, or any date when the old device had no
+warranty, needs a note saying why. Stock does not move.
+
+After a replacement the new device stands in for the old one on that sale line:
+
+- Lookup by either serial, by the invoice number or by the customer's phone shows both devices. The
+  old one shows _Replaced under warranty claim WCL000001_; the new one shows the original invoice
+  and the end date written on the claim. A later claim on the new device uses that date.
+- A return on the original invoice takes the **new** device back; the old device is refused
+  ("was replaced under a warranty claim"). A void puts the new device in stock and leaves the old
+  one replaced. Either way stock still equals devices in stock.
+- The warranty report lists the new device with the date on the claim.
+- A reprinted invoice still shows the serial that was **sold**. It is a record of the sale.
 
 **Audit.** Each business event keeps one entry that lists its serials (first 15, with the count), as
 receipts, sales and returns do. New entries: `serial.corrected`, `serial.placeholder_created`,
 `serial.override_used`, `serial.written_off`, and `serial.imei_warning_confirmed`. Release 1.2.2
 adds `warranty.claim_opened`, `warranty.claim_sent`, `warranty.claim_repaired`,
-`warranty.claim_rejected`, `warranty.claim_handed_back` and `warranty.claim_cancelled`, each about
+`warranty.claim_replaced` (`M25-20`: old and new serial, the end date, and the old date when it
+changed), `warranty.claim_rejected`, `warranty.claim_handed_back` and `warranty.claim_cancelled`, each about
 the claim (shown by its number). See [`audit-log.md`](audit-log.md).
 
 ## 11. Not in Release 1.2

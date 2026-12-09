@@ -47,6 +47,8 @@ export interface ActiveWarrantyRow {
   customerName: string | null
   customerPhone: string | null
   warrantyMonths: number
+  /** M25-20: a replacement device's end date, written on its claim; null for a sale. */
+  warrantyEndsOn: string | null
 }
 
 export interface SoldDeviceQueryRow {
@@ -187,17 +189,19 @@ export class SerialReportRepository extends Repository {
         customer_name: string | null
         customer_phone: string | null
         warranty_months: number
+        warranty_ends_on: string | null
       }>(
         `SELECT w.serial_unit_id, p.name AS product_name, v.variant_name,
                 c.serial_primary, c.serial_secondary, w.sale_id, w.invoice_number, w.sold_at,
-                cu.name AS customer_name, cu.phone AS customer_phone, w.warranty_months
+                cu.name AS customer_name, cu.phone AS customer_phone, w.warranty_months,
+                w.warranty_ends_on
          FROM v_serial_warranty w
          JOIN v_serial_current c ON c.serial_unit_id = w.serial_unit_id
          JOIN product_variants v ON v.variant_id = c.variant_id
          JOIN products p ON p.product_id = v.product_id
          JOIN sales s ON s.sale_id = w.sale_id
          LEFT JOIN customers cu ON cu.customer_id = s.customer_id
-         WHERE w.warranty_months > 0
+         WHERE (w.warranty_months > 0 OR w.warranty_ends_on IS NOT NULL)
            AND EXISTS (SELECT 1 FROM v_serial_status st
                        WHERE st.serial_unit_id = w.serial_unit_id AND st.status = 'SOLD')`
       )
@@ -212,7 +216,8 @@ export class SerialReportRepository extends Repository {
         soldAt: r.sold_at,
         customerName: r.customer_name,
         customerPhone: r.customer_phone,
-        warrantyMonths: r.warranty_months
+        warrantyMonths: r.warranty_months,
+        warrantyEndsOn: r.warranty_ends_on
       }))
   }
 

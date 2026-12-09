@@ -138,6 +138,7 @@ export const AUDIT_CATEGORIES = [
       { code: 'warranty.claim_opened', label: 'Opened a warranty claim' },
       { code: 'warranty.claim_sent', label: 'Sent a warranty claim to the service centre' },
       { code: 'warranty.claim_repaired', label: 'Recorded a warranty claim as repaired' },
+      { code: 'warranty.claim_replaced', label: 'Recorded a new device for a warranty claim' },
       { code: 'warranty.claim_rejected', label: 'Rejected a warranty claim' },
       { code: 'warranty.claim_handed_back', label: 'Handed a warranty claim device back' },
       { code: 'warranty.claim_cancelled', label: 'Cancelled a warranty claim' }

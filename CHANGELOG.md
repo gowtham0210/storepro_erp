@@ -4,7 +4,7 @@
 
 Release 1.2.2 adds warranty claims, sending devices back to the supplier, and A4 bills for every
 store. The plan and its decisions (D1 to D9) are in `docs/planning/RELEASE_1_2_2_TASKS.md`. Only the
-database and the claim service are built so far: no screen changes yet.
+database, the claim service and its replacement step are built so far: no screen changes yet.
 
 ### Added
 
@@ -23,6 +23,12 @@ database and the claim service are built so far: no screen changes yet.
   (`warranty.claim_*`). A claim never changes stock or the device. Channels `warranty:open`,
   `warranty:send`, `warranty:repaired`, `warranty:reject`, `warranty:hand-back`, `warranty:cancel`,
   `warranty:get` and `warranty:list`. No screen uses them yet (`M25-15`).
+- The replacement step of a warranty claim (`M25-20`, channel `warranty:replace`): when the service
+  centre gives a new device, its serial is recorded on the claim, the old device becomes **Replaced
+  under warranty**, and the new one is held under the customer's original sale. The warranty keeps
+  the old end date unless the service centre gave a new one, which needs a note (D4). Stock does
+  not move (D1). Lookup by either serial shows the whole story; a return or void on the original
+  invoice takes the new device; the warranty report uses the date on the claim.
 
 ### Not yet
 

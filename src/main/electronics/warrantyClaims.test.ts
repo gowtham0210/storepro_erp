@@ -478,6 +478,7 @@ describe('Warranty claims (M25-19)', () => {
       }),
       'warranty:send': () => ({ claimId, serviceCentre: 'Centre' }),
       'warranty:repaired': () => ({ claimId }),
+      'warranty:replace': () => ({ claimId, serialPrimary: '356938035643809' }),
       'warranty:reject': () => ({ claimId, note: 'Role check' }),
       'warranty:hand-back': () => ({ claimId }),
       'warranty:cancel': () => ({ claimId, note: 'Role check' })

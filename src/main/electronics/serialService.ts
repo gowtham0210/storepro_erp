@@ -17,9 +17,9 @@ import type {
 import { AppError } from '@shared/ipc/errors'
 import { businessDateOf } from '@shared/storeTime'
 import {
+  deviceWarrantyEnd,
   isImeiShaped,
   checkIdentifiers,
-  warrantyEndDate,
   warrantyStatus,
   cleanIdentifier,
   isPlaceholder,
@@ -248,7 +248,9 @@ export class SerialService implements TrackedGoodsGuard {
         ? null
         : d.status === 'SOLD'
           ? 'Sold again on another invoice'
-          : 'Already returned'
+          : d.status === 'REPLACED'
+            ? 'Replaced under a warranty claim'
+            : 'Already returned'
       result.set(d.saleItemId, [
         ...(result.get(d.saleItemId) ?? []),
         {
@@ -335,6 +337,12 @@ export class SerialService implements TrackedGoodsGuard {
         }
         if (seen.has(device.serialUnitId)) {
           throw invalid(at, `${device.serialPrimary} is chosen twice`)
+        }
+        if (device.status === 'REPLACED') {
+          throw invalid(
+            at,
+            `${device.serialPrimary} was replaced under a warranty claim. Return the device that replaced it`
+          )
         }
         if (device.status !== 'SOLD') {
           throw invalid(at, `${device.serialPrimary} has already been returned`)
@@ -776,12 +784,14 @@ export class SerialService implements TrackedGoodsGuard {
   /**
    * M25-07: a sale was voided: each device sold on it goes back in stock, in the same
    * transaction as the void. A sale with returns cannot be voided, so every device should
-   * still be sold; if one is not, the void is refused and nothing is saved.
+   * still be sold; if one is not, the void is refused and nothing is saved. M25-20: a device
+   * replaced under a warranty claim stays replaced; the device that replaced it is held under
+   * the same line and goes back in stock instead, so stock still equals devices in stock.
    */
   voidSale(actor: Actor, saleId: number): { count: number } {
     const { serials, modules } = this.deps
     if (!modules.isEnabled('electronics')) return { count: 0 }
-    const sold = serials.soldOnSale(saleId)
+    const sold = serials.soldOnSale(saleId).filter((d) => d.status !== 'REPLACED')
     for (const { serialUnitId, status } of sold) {
       if (status !== 'SOLD') {
         const device = this.require(serialUnitId)
@@ -1390,12 +1400,14 @@ function warrantyOf(
     invoiceNumber: string
     soldAt: number
     warrantyMonths: number
-    endedBy: 'voided' | 'returned' | null
+    warrantyEndsOn: string | null
+    endedBy: 'voided' | 'returned' | 'replaced' | null
+    replacedOnClaim: string | null
   },
   timeZone: string,
   today: string
 ): SerialLookupWarranty {
-  const endsOn = warrantyEndDate(sale.soldAt, sale.warrantyMonths, timeZone)
+  const endsOn = deviceWarrantyEnd(sale, timeZone)
   if (sale.endedBy) {
     return {
       state: 'ended',
@@ -1404,7 +1416,9 @@ function warrantyOf(
       note:
         sale.endedBy === 'voided'
           ? `Invoice ${sale.invoiceNumber} was voided`
-          : `The device was returned from invoice ${sale.invoiceNumber}`
+          : sale.endedBy === 'replaced'
+            ? `Replaced under warranty claim ${sale.replacedOnClaim ?? ''}`.trim()
+            : `The device was returned from invoice ${sale.invoiceNumber}`
     }
   }
   if (endsOn === null) return { state: 'none', months: 0, endsOn: null, note: null }
