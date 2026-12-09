@@ -63,7 +63,7 @@ export function TotalDisplay({
   return (
     <section
       aria-label={label}
-      className={cx('on-dark rounded-lg bg-nav p-5 text-fg-inverse', className)}
+      className={cx('on-dark @container rounded-lg bg-nav p-5 text-fg-inverse', className)}
     >
       {breakdown && breakdown.length > 0 && (
         <dl className="mb-3 space-y-1 border-b border-nav-divider pb-3 text-base">
@@ -77,9 +77,14 @@ export function TotalDisplay({
           ))}
         </dl>
       )}
-      <div className="flex items-baseline justify-between gap-4">
-        <span className="text-lg font-medium text-nav-fg">{label}</span>
-        <Money minor={minor} className="text-display font-bold" />
+      {/* In a narrow panel the amount moves under the label and gets a little smaller, so a
+          large bill (₹1,49,999.00) still fits; it never breaks over two lines. */}
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <span className="text-lg font-medium whitespace-nowrap text-nav-fg">{label}</span>
+        <Money
+          minor={minor}
+          className="ml-auto text-[length:min(var(--text-display),12cqi)] leading-[1.1] font-bold whitespace-nowrap"
+        />
       </div>
     </section>
   )

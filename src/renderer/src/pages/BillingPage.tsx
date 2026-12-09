@@ -451,8 +451,9 @@ export default function BillingPage(): React.JSX.Element {
           )}
         </div>
 
-        {/* Right column: TotalDisplay + Action buttons */}
-        <div className="lg:col-span-4 space-y-4">
+        {/* Right column: TotalDisplay + Action buttons. A container, so what is inside fits the
+            column's own width: it is a third of the page, narrow on a laptop screen. */}
+        <div className="@container lg:col-span-4 space-y-4">
           <TotalDisplay
             label="Total payable"
             minor={calculated.payableMinor}
@@ -498,7 +499,7 @@ export default function BillingPage(): React.JSX.Element {
             <div className="space-y-3">
               <Button
                 variant="primary"
-                className="w-full justify-center py-3 text-lg"
+                className="w-full justify-center py-3 text-lg whitespace-nowrap"
                 icon={<Wallet />}
                 disabled={
                   cart.lines.length === 0 ||
@@ -512,9 +513,11 @@ export default function BillingPage(): React.JSX.Element {
                 Take payment <Kbd>F12</Kbd>
               </Button>
 
-              <div className="grid grid-cols-2 gap-2.5">
+              {/* Side by side only when both labels fit on one line; stacked otherwise. */}
+              <div className="grid grid-cols-1 gap-2.5 @md:grid-cols-2">
                 <Button
                   icon={<Percent />}
+                  className="whitespace-nowrap"
                   disabled={cart.lines.length === 0}
                   onClick={() => setModal({ kind: 'bill-discount' })}
                 >
@@ -522,6 +525,7 @@ export default function BillingPage(): React.JSX.Element {
                 </Button>
                 <Button
                   icon={<PauseCircle />}
+                  className="whitespace-nowrap"
                   disabled={cart.lines.length === 0}
                   onClick={() => setModal({ kind: 'hold' })}
                 >
