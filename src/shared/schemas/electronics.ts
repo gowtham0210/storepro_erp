@@ -128,6 +128,9 @@ export const replaceWarrantyClaimSchema = z.object({
 
 export const warrantyClaimQuerySchema = z.object({ claimId: id })
 
+/** M25-21: print the claim slip; `pdf` saves the A4 page as a file instead. */
+export const warrantyClaimSlipSchema = z.object({ claimId: id, pdf: z.boolean().optional() })
+
 export const warrantyClaimFilterSchema = z.object({
   status: z
     .enum([

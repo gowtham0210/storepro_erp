@@ -272,4 +272,49 @@ describe('warranty claim screens (M25-15)', () => {
     await waitFor(() => expect(fakeBackend.callsTo('warranty:open')).toHaveLength(1))
     expect(await screen.findByRole('dialog', { name: 'Warranty claim WCL000001' })).toBeTruthy()
   })
+
+  it('prints the claim slip on the receipt printer, or on A4 when that is the only printer', async () => {
+    fakeBackend.on('warranty:get', () => claim())
+    fakeBackend.on('warranty:list', () => ({ items: [summary(claim())], total: 1 }))
+    fakeBackend.on('warranty:print-slip', () => ({
+      printed: true,
+      printerName: 'Thermal',
+      printMode: 'escpos',
+      paperWidthMm: 80,
+      escPosByteLength: 512
+    }))
+    open('/serials?tab=claims')
+    await userEvent.click(await screen.findByText('WCL000001'))
+    const dialog = await screen.findByRole('dialog', { name: 'Warranty claim WCL000001' })
+    expect(within(dialog).queryByRole('button', { name: 'Print slip on A4' })).toBeNull()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Print claim slip' }))
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('warranty:print-slip')).toEqual([{ claimId: 11 }])
+    )
+    expect(await screen.findByText('The claim slip was sent to the printer.')).toBeTruthy()
+  })
+
+  it('offers A4 next to the receipt printer when both are set up', async () => {
+    fakeBackend.on('printers:get-invoice-config', () => ({
+      enabled: true,
+      printerName: 'HP LaserJet',
+      paperSize: 'A4',
+      onlyPrinter: false,
+      autoPrintAfterCheckout: 'none'
+    }))
+    fakeBackend.on('warranty:get', () => claim())
+    fakeBackend.on('warranty:list', () => ({ items: [summary(claim())], total: 1 }))
+    fakeBackend.on('warranty:print-slip-a4', () => ({
+      printed: true,
+      printerName: 'HP LaserJet',
+      paperSize: 'A4'
+    }))
+    open('/serials?tab=claims')
+    await userEvent.click(await screen.findByText('WCL000001'))
+    const dialog = await screen.findByRole('dialog', { name: 'Warranty claim WCL000001' })
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Print slip on A4' }))
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('warranty:print-slip-a4')).toEqual([{ claimId: 11 }])
+    )
+  })
 })

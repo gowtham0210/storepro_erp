@@ -1,5 +1,8 @@
 import type {
+  InvoicePrintJobResult,
   OpenWarrantyClaimInput,
+  PrintJobResult,
+  SaveAsPdf,
   ReplaceWarrantyClaimInput,
   SendWarrantyClaimInput,
   WarrantyClaim,
@@ -18,6 +21,7 @@ import {
   warrantyStatus
 } from '@shared/serials'
 import { businessDateOf } from '@shared/storeTime'
+import { buildClaimSlipDocument, renderClaimSlipA4Html } from '@shared/warrantyClaimSlip'
 import type { AuditAction } from '@shared/audit'
 import type { AuditLog } from '../audit/auditLog'
 import { assertCan, can, forbidden, type Actor } from '../auth/access'
@@ -25,6 +29,7 @@ import { invalid } from '../catalog/catalogService'
 import type { Database } from '../db/database'
 import type { Clock } from '../lib/clock'
 import type { ModuleService } from '../modules/moduleService'
+import type { PrintingService } from '../printing/printingService'
 import type { StoreRepository } from '../store/storeRepository'
 import type { SerialRepository } from './serialRepository'
 import { statusWords, type SerialWarningDetails } from './serialService'
@@ -39,6 +44,8 @@ export interface WarrantyClaimServiceDeps {
   /** The store's time zone, to work out whether the warranty has ended. */
   store: StoreRepository
   clock: Clock
+  /** M25-21: prints the claim slip on the receipt printer or on A4. */
+  printing: PrintingService
 }
 
 const CLAIM_STATUS_WORDS: Record<WarrantyClaimStatus, string> = {
@@ -331,6 +338,42 @@ export class WarrantyClaimService {
     return this.step(actor, 'CANCELLED', input, { noteRequired: 'Say why the claim is cancelled' })
   }
 
+  /**
+   * M25-21: the claim slip for the customer, on the receipt printer. Anyone who can look a claim
+   * up may print it; a print never changes the claim. Each print is in the audit log.
+   */
+  async printSlip(actor: Actor, { claimId }: { claimId: number }): Promise<PrintJobResult> {
+    const { claim, store } = this.forSlip(actor, claimId)
+    const config = this.deps.printing.getPrinterConfig(actor)
+    const doc = buildClaimSlipDocument(store, claim, {
+      paperWidthMm: config.paperWidthMm,
+      printedAt: this.deps.clock.now(),
+      printedByName: actor.displayName
+    })
+    const result = await this.deps.printing.printDocument(doc)
+    this.auditSlip(actor, claim, 'receipt')
+    return result
+  }
+
+  /** M25-21: the same slip on A4, on the invoice printer, or saved as a PDF. */
+  async printSlipA4(
+    actor: Actor,
+    { claimId, pdf }: { claimId: number } & SaveAsPdf
+  ): Promise<InvoicePrintJobResult> {
+    const { claim, store } = this.forSlip(actor, claimId)
+    const html = renderClaimSlipA4Html(store, claim, {
+      printedAt: this.deps.clock.now(),
+      printedByName: actor.displayName
+    })
+    const result = await this.deps.printing.printA4Html(html, {
+      pdf,
+      name: `Warranty claim ${claim.claimNumber}`
+    })
+    // A PDF the person did not save is not a copy; nothing is recorded.
+    if (result.printed) this.auditSlip(actor, claim, pdf ? 'pdf' : 'a4')
+    return result
+  }
+
   get(actor: Actor, claimId: number): WarrantyClaim {
     assertCan(actor, 'inventory.view')
     this.deps.modules.assertEnabled('electronics')
@@ -386,6 +429,23 @@ export class WarrantyClaimService {
       })
     })
     return this.require(input.claimId)
+  }
+
+  private forSlip(actor: Actor, claimId: number) {
+    assertCan(actor, 'inventory.view')
+    this.deps.modules.assertEnabled('electronics')
+    const store = this.deps.store.get()
+    if (!store) throw new AppError('SETUP_REQUIRED', 'Set up the store before printing')
+    return { claim: this.require(claimId), store }
+  }
+
+  private auditSlip(actor: Actor, claim: WarrantyClaim, format: 'receipt' | 'a4' | 'pdf'): void {
+    this.deps.audit.event({
+      action: 'warranty.claim_slip_printed',
+      actor,
+      entity: { type: 'warranty_claim', id: claim.claimId },
+      details: { claimNumber: claim.claimNumber, status: claim.status, format }
+    })
   }
 
   private require(claimId: number): WarrantyClaim {

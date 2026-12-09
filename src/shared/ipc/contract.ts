@@ -4030,6 +4030,11 @@ export interface IpcContract {
   'warranty:cancel': { input: WarrantyClaimStepInput; output: WarrantyClaim }
   'warranty:get': { input: { claimId: number }; output: WarrantyClaim }
   'warranty:list': { input: WarrantyClaimFilter; output: WarrantyClaimList }
+  'warranty:print-slip': { input: { claimId: number }; output: PrintJobResult }
+  'warranty:print-slip-a4': {
+    input: { claimId: number } & SaveAsPdf
+    output: InvoicePrintJobResult
+  }
 }
 
 export type IpcChannel = keyof IpcContract
@@ -4287,7 +4292,9 @@ const channelRegistry: Record<IpcChannel, true> = {
   'warranty:hand-back': true,
   'warranty:cancel': true,
   'warranty:get': true,
-  'warranty:list': true
+  'warranty:list': true,
+  'warranty:print-slip': true,
+  'warranty:print-slip-a4': true
 }
 
 export const IPC_CHANNELS = Object.keys(channelRegistry) as IpcChannel[]

@@ -13,7 +13,8 @@ import {
   warrantyClaimFilterSchema,
   warrantyClaimQuerySchema,
   warrantyClaimStepSchema,
-  replaceWarrantyClaimSchema
+  replaceWarrantyClaimSchema,
+  warrantyClaimSlipSchema
 } from '@shared/schemas/electronics'
 import {
   devicesInStockSchema,
@@ -49,6 +50,8 @@ type Channel =
   | 'warranty:cancel'
   | 'warranty:get'
   | 'warranty:list'
+  | 'warranty:print-slip'
+  | 'warranty:print-slip-a4'
 
 /** The Electronics module's requests. All are refused while the module is switched off. */
 export function createElectronicsHandlers(
@@ -204,6 +207,19 @@ export function createElectronicsHandlers(
       module: 'electronics',
       input: warrantyClaimFilterSchema,
       handle: (input, { actor }) => warrantyClaims.list(actor, input)
+    },
+    // M25-21: the slip the customer takes home.
+    'warranty:print-slip': {
+      access: 'inventory.view',
+      module: 'electronics',
+      input: warrantyClaimSlipSchema.pick({ claimId: true }),
+      handle: (input, { actor }) => warrantyClaims.printSlip(actor, input)
+    },
+    'warranty:print-slip-a4': {
+      access: 'inventory.view',
+      module: 'electronics',
+      input: warrantyClaimSlipSchema,
+      handle: (input, { actor }) => warrantyClaims.printSlipA4(actor, input)
     }
   }
 }

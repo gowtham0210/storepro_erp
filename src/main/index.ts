@@ -591,7 +591,8 @@ function createServices(
     modules,
     audit,
     store: storeRepository,
-    clock
+    clock,
+    printing
   })
   const reports = new ReportService({
     reports: new ReportRepository(db, clock),

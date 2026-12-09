@@ -205,15 +205,6 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
     store: stores,
     clock
   })
-  const warrantyClaimService = new WarrantyClaimService({
-    db,
-    claims: new WarrantyClaimRepository(db, clock),
-    serials: serialRepository,
-    modules: moduleService,
-    audit,
-    store: stores,
-    clock
-  })
   const serialStockService = new SerialStockService({
     db,
     serials: serialRepository,
@@ -275,6 +266,16 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
     store: stores,
     modules: moduleService,
     audit
+  })
+  const warrantyClaimService = new WarrantyClaimService({
+    db,
+    claims: new WarrantyClaimRepository(db, clock),
+    serials: serialRepository,
+    modules: moduleService,
+    audit,
+    store: stores,
+    clock,
+    printing: printingService
   })
   const supplierRepository = new SupplierRepository(db, clock)
   const purchaseRepository = new PurchaseRepository(db, clock)

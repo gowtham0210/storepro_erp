@@ -548,12 +548,24 @@ After a replacement the new device stands in for the old one on that sale line:
 - Everything works with the keyboard alone: Tab to a button, Enter to press it; each form starts in
   its first field and Enter saves it (`e2e/warranty-claims.spec.ts`).
 
+**Claim slip (`M25-21`).** **Print claim slip** on the claim prints a slip for the customer: the
+shop's name, address and phone number, the claim number and when it was opened, the invoice, the
+customer, the device and its serial, the problem (and _Out of warranty_ with the reason), where the
+claim stands, the service centre, and once replaced the new device and its warranty end date. It
+ends with "Keep this slip. Bring it when you collect your device. Not a bill." and the shop's phone
+number. It prints on the receipt printer (58 or 80 mm), or on A4 when the A4 printer is the shop's
+only printer; when both are set up, **Print slip on A4** is there too, and A4 can be saved as a PDF.
+Anyone who can look a claim up may print it (`inventory.view`; channels `warranty:print-slip` and
+`warranty:print-slip-a4`). Printing never changes the claim; each copy is audited as
+`warranty.claim_slip_printed` with its format. The builder is `src/shared/warrantyClaimSlip.ts`.
+
 **Audit.** Each business event keeps one entry that lists its serials (first 15, with the count), as
 receipts, sales and returns do. New entries: `serial.corrected`, `serial.placeholder_created`,
 `serial.override_used`, `serial.written_off`, and `serial.imei_warning_confirmed`. Release 1.2.2
 adds `warranty.claim_opened`, `warranty.claim_sent`, `warranty.claim_repaired`,
 `warranty.claim_replaced` (`M25-20`: old and new serial, the end date, and the old date when it
-changed), `warranty.claim_rejected`, `warranty.claim_handed_back` and `warranty.claim_cancelled`, each about
+changed), `warranty.claim_rejected`, `warranty.claim_handed_back`, `warranty.claim_cancelled` and
+`warranty.claim_slip_printed` (`M25-21`: the format), each about
 the claim (shown by its number). See [`audit-log.md`](audit-log.md).
 
 ## 11. Not in Release 1.2

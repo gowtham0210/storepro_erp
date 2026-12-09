@@ -35,6 +35,9 @@ warranty claims are built (database, service, replacement and screens); the rest
   opens with its steps and buttons for the next one: send to the service centre, repaired, a new
   device, reject, cancel, hand back. A cashier needs a manager's approval for these. All of it works
   with the keyboard alone.
+- The warranty claim slip (`M25-21`): **Print claim slip** on a claim prints the claim number, the
+  device, the problem, where the claim stands and the shop's phone number for the customer, on the
+  receipt printer or on A4 (or as a PDF). Each copy is in the audit log.
 
 ### Not yet
 

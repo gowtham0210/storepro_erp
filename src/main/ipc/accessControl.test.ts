@@ -351,6 +351,8 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
   'warranty:cancel': [{ claimId: 1, note: 'Customer changed their mind' }],
   'warranty:get': [{ claimId: 1 }],
   'warranty:list': [{}],
+  'warranty:print-slip': [{ claimId: 1 }],
+  'warranty:print-slip-a4': [{ claimId: 1 }],
   'serials:set-tracking': [{ productId: 1, tracksSerials: true, warrantyMonths: 12 }],
   'import:customers-template': [],
   'import:customers-preview': [{ csvText: 'name\nMeena' }],

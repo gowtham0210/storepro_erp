@@ -18,6 +18,7 @@ import {
 } from '../components/ui'
 import { invoke } from '../ipc/client'
 import { describeError, fieldErrorsFrom } from '../lib/describeError'
+import { isUnsavedPdf, useInvoicePrinting } from '../printing/invoiceA4'
 import { useStoreTimeZone } from '../store/storeContext'
 import { claimStatusLabel, daysOpen, daysText, stepText } from './claimWords'
 import { imeiWarningsFrom } from './serialEntry'
@@ -64,6 +65,10 @@ export function ClaimDialog({
   const withApproval = useManagerApproval()
   const [form, setForm] = useState<FormStep | null>(null)
   const [busy, setBusy] = useState(false)
+  const [printing, setPrinting] = useState(false)
+  // M25-21: the slip prints where bills print: on A4 when the A4 printer is the only printer.
+  const a4 = useInvoicePrinting()
+  const slipOnA4 = a4.enabled && a4.onlyPrinter
   const [error, setError] = useState<string | null>(null)
   const claim = useQuery({
     queryKey: ['warranty:get', claimId],
@@ -105,6 +110,21 @@ export function ClaimDialog({
       setError(describeError(failure).message)
     } finally {
       setBusy(false)
+    }
+  }
+
+  const printSlip = async (onA4: boolean): Promise<void> => {
+    setPrinting(true)
+    try {
+      const result = await invoke(onA4 ? 'warranty:print-slip-a4' : 'warranty:print-slip', {
+        claimId
+      })
+      if (isUnsavedPdf(result)) return
+      toast.success('The claim slip was sent to the printer.')
+    } catch (failure) {
+      toast.error(`Could not print the claim slip: ${describeError(failure).message}`)
+    } finally {
+      setPrinting(false)
     }
   }
 
@@ -175,6 +195,14 @@ export function ClaimDialog({
                   {BUTTON[step]}
                 </Button>
               ))}
+              <Button loading={printing} onClick={() => void printSlip(slipOnA4)}>
+                Print claim slip
+              </Button>
+              {a4.enabled && !a4.onlyPrinter && (
+                <Button disabled={printing} onClick={() => void printSlip(true)}>
+                  Print slip on A4
+                </Button>
+              )}
               <Button onClick={onClose}>Close</Button>
             </div>
           )}
