@@ -227,7 +227,7 @@ function OpenClaims(): React.JSX.Element {
         {byAge.map((age) => (
           <Stat
             key={age.label}
-            label={`Open ${age.label}`}
+            label={`Open ${age.label.toLowerCase()}`}
             value={age.count}
             tone={age.label === 'Over 60 days' && age.count > 0 ? 'danger' : 'default'}
             definition="Claims not yet handed back or cancelled, by days since opened."
@@ -268,7 +268,12 @@ function OpenClaims(): React.JSX.Element {
                 id: 'oldest',
                 header: 'Oldest',
                 align: 'right',
-                cell: (p) => (p.oldestDays === 1 ? '1 day' : `${p.oldestDays} days`)
+                cell: (p) =>
+                  p.oldestDays === 0
+                    ? 'Today'
+                    : p.oldestDays === 1
+                      ? '1 day'
+                      : `${p.oldestDays} days`
               }
             ]}
             rows={byProduct}

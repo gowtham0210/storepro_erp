@@ -237,7 +237,7 @@ describe('device reports on the Reports screen (M19-16 to M19-18)', () => {
       expect(row.textContent).toContain('70 days')
       expect(row.textContent).toContain('Since 1 Oct 2026')
       expect(row.textContent).toContain('At Brand service centre')
-      expect(screen.getByText('Open Over 60 days').closest('div')!.textContent).toContain('1')
+      expect(screen.getByText('Open over 60 days').closest('div')!.textContent).toContain('1')
       const products = screen.getByRole('table', { name: 'Open claims by product' })
       expect(within(products).getByText('Phone X').closest('tr')!.textContent).toContain('70 days')
       expect(screen.getByText('1 open claim is for a device out of warranty.')).toBeTruthy()
