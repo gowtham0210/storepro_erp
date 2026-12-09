@@ -291,6 +291,42 @@ approval. Every reprint is written in the audit log. A voided invoice says **VOI
 - A GST practitioner should confirm the invoice wording, the copy names and the tax lines before you
   rely on them.
 
+## 13. If you forget your password (Release 1.2.1)
+
+StorePro runs on your own computer, often without internet, so it cannot email you a link. It uses a
+**recovery key** instead.
+
+**Make your recovery key now (administrators).** Do this while you still remember your password.
+
+1. Click your name at the top right, then **Recovery key**. (If you have no key yet, a yellow
+   reminder at the top of the screen has the same button.)
+2. Type your password.
+3. StorePro shows a key of 24 letters and numbers, like `7KQM-2XWD-…`. **Write it on paper** and keep
+   it somewhere private, away from the computer. Click **I have saved it**.
+
+StorePro cannot show the key again, because it keeps only a scrambled copy. If you lose the paper,
+make a new key the same way. A new key stops the old one from working.
+
+**If you forgot your password.**
+
+- _You are an administrator:_ on the sign-in screen click **Forgot your password?**. Type your
+  username, your recovery key and a new password (twice). Dashes and spaces in the key do not
+  matter. Then sign in with the new password.
+- _You are a cashier, manager or inventory operator:_ ask an administrator. They open **Users**,
+  choose **Reset password** for you, and give you a temporary password that you change when you
+  sign in.
+
+Good to know:
+
+- A recovery key works **once**. After you use it, make a new one (the reminder will ask you to).
+- After a few wrong tries StorePro makes you wait. It says the same thing whether the username or
+  the key was wrong.
+- Anyone who has your recovery key and your username can choose a new password for your account.
+  Keep the paper private.
+- If you lose the key **and** forget the password, restore a backup made while you still knew the
+  password (see the backup guide), or contact support. This is why every administrator should make
+  a key.
+
 ## Common questions
 
 **A scanner types the number but nothing happens.** Check that the scan ends with **Enter**. The box

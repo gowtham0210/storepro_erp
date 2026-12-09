@@ -137,6 +137,18 @@ The Users screen applies the same rule: it only offers roles you can give, and s
 administrator can change this account" instead of the actions you can't take. Taking away your
 own access asks for confirmation first.
 
+### Forgot password (FP-03)
+
+`auth:reset-with-recovery-key` is a **public** channel, because the person who forgot their password
+cannot be signed in. It is guarded by a one-time recovery key instead (only for administrator
+accounts, 24 characters, about 119 bits, stored as an scrypt hash in `recovery_keys`). Wrong tries
+are throttled in their own counter (`recovery:<username>` in `login_throttles`), the failure answer
+and the time taken are the same for an unknown username, the key is deleted when used, and a
+successful reset lifts the user's sign-in block. It signs nobody in. Making a key
+(`auth:create-recovery-key`) needs the signed-in administrator's current password. Staff who are not
+administrators have no key: an administrator resets their password in Users. The plan is in
+[`planning/FORGOT_PASSWORD_PLAN.md`](planning/FORGOT_PASSWORD_PLAN.md).
+
 ## 5. Manager approval (M06-05)
 
 Some restricted actions at the counter, such as a void or a discount above the limit, can be

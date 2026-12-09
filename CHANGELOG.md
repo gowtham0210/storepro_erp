@@ -132,6 +132,21 @@ real printers (`A4-13`), and a GST practitioner has not yet reviewed the wording
   a backup. Adding, replacing or removing it is recorded in the audit log (the picture itself is
   not).
 
+- Forgot password (`FP-01` to `FP-06`, plan in `docs/planning/FORGOT_PASSWORD_PLAN.md`, database
+  migration 24). The sign-in screen now has **Forgot your password?**. A shop has no email, so an
+  administrator gets back in with a **recovery key**: 24 letters and numbers, made once in the
+  account menu (**Recovery key**) and shown only once, to keep on paper. With the username, the key
+  and a new password, the administrator chooses a new password; nobody is signed in by it. The key
+  works once and is deleted, wrong tries are slowed down (a counter of their own, so they don't
+  block normal sign-in), the answer is the same for a wrong key and an unknown username, and a
+  password reset by key lifts a sign-in block. Only a hash of the key is stored, in the new table
+  `recovery_keys`. Making a key needs the current password and replaces the old key. An
+  administrator without a key sees a reminder at the top of every screen. Staff (cashier, manager,
+  inventory operator) are told to ask an administrator, who resets the password in Users as before.
+  Making a key, a reset by key and a failed try are in the audit log. Three new channels:
+  `auth:reset-with-recovery-key` (public), `auth:get-recovery-key-status` and
+  `auth:create-recovery-key` (signed in).
+
 ### Changed
 
 - The sale keeps the customer's name, address, phone and GSTIN as they were when it was made
@@ -145,6 +160,7 @@ real printers (`A4-13`), and a GST practitioner has not yet reviewed the wording
 ### Not in this release
 
 - A4 for stores without Electronics. This is in Phase B of the plan.
+- Forgot password by email or SMS code, and recovery keys for staff who are not administrators.
 - E-invoicing (IRN and QR code), e-way bills and sending an invoice by email or WhatsApp.
 
 ## 1.2.0 (in progress)
