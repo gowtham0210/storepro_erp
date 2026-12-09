@@ -10,17 +10,40 @@ import { useForm } from '../forms/useForm'
 import { invoke } from '../ipc/client'
 import { describeError, retryAfterFrom } from '../lib/describeError'
 import { AuthLayout } from './AuthLayout'
+import { ForgotPasswordScreen } from './ForgotPasswordScreen'
 import { useRefreshAuth } from './useAuth'
 import { formatWait, useCountdown } from './useCountdown'
 
 export function SignInScreen(): React.JSX.Element {
+  const [forgot, setForgot] = useState(false)
+  const [recovered, setRecovered] = useState<string | null>(null)
+  if (forgot) {
+    return (
+      <ForgotPasswordScreen
+        onBack={(reset, username) => {
+          setForgot(false)
+          if (reset) setRecovered(username ?? '')
+        }}
+      />
+    )
+  }
+  return <SignInForm recovered={recovered} onForgot={() => setForgot(true)} />
+}
+
+function SignInForm({
+  recovered,
+  onForgot
+}: {
+  recovered: string | null
+  onForgot: () => void
+}): React.JSX.Element {
   const refresh = useRefreshAuth()
   const [error, setError] = useState<string | null>(null)
   const [wait, startWait] = useCountdown()
 
   const form = useForm({
     schema: credentialsSchema,
-    initialValues: { username: '', password: '' },
+    initialValues: { username: recovered ?? '', password: '' },
     onSubmit: async (credentials) => {
       setError(null)
       try {
@@ -35,8 +58,18 @@ export function SignInScreen(): React.JSX.Element {
   })
 
   return (
-    <AuthLayout title="Sign in" footer="Forgotten your password? Ask an administrator to reset it.">
+    <AuthLayout
+      title="Sign in"
+      footer={
+        <Button variant="ghost" size="sm" onClick={onForgot}>
+          Forgot your password?
+        </Button>
+      }
+    >
       <form noValidate onSubmit={(event) => void form.handleSubmit(event)} className="space-y-4">
+        {recovered !== null && (
+          <Alert tone="success">Your password was changed. Sign in with the new password.</Alert>
+        )}
         {error && (
           <Alert tone="danger">
             {error}
@@ -47,12 +80,12 @@ export function SignInScreen(): React.JSX.Element {
           <TextInput
             {...form.field('username')}
             autoComplete="username"
-            autoFocus
+            autoFocus={recovered === null}
             spellCheck={false}
           />
         </Field>
         <Field label="Password" error={form.errors['password']}>
-          <PasswordInput {...form.field('password')} />
+          <PasswordInput {...form.field('password')} autoFocus={recovered !== null} />
         </Field>
         <Button
           type="submit"

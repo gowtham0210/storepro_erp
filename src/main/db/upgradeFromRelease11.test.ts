@@ -25,6 +25,7 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
   const RELEASE_11_SCHEMA = 20
   const NEW_TABLES = [
     'held_bill_item_serials',
+    'recovery_keys',
     'sale_customer_details',
     'sale_item_warranties',
     'serial_events',
@@ -252,12 +253,12 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
       expect(migration.fromVersion).toBe(RELEASE_11_SCHEMA)
       expect(migration.toVersion).toBe(migrations.at(-1)!.version)
       expect(migration.applied).toEqual(migrations.slice(RELEASE_11_SCHEMA).map((m) => m.version))
-      expect(migration.applied).toEqual([21, 22, 23])
+      expect(migration.applied).toEqual([21, 22, 23, 24])
 
       // The safety backup was made first. It is the 1.1 database, unchanged, and could take the
       // shop back to 1.1.
       expect(migration.backupPath).toBeTruthy()
-      expect(migration.backupPath).toContain('pre-migration-v20-to-v23')
+      expect(migration.backupPath).toContain('pre-migration-v20-to-v24')
       expect(existsSync(migration.backupPath!)).toBe(true)
       const safety = Database.open(migration.backupPath!)
       try {
@@ -272,8 +273,8 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
       // No existing row or view changed.
       expect(everything(db, oldTables, oldViews)).toEqual(before)
 
-      // What 1.2 and 1.2.1 add is exactly the device tables and the sale's kept buyer details, and
-      // they start empty.
+      // What 1.2 and 1.2.1 add is exactly the device tables, the sale's kept buyer details and the
+      // administrators' recovery keys, and they start empty.
       expect(tablesOf(db).filter((t) => !oldTables.includes(t))).toEqual(NEW_TABLES)
       for (const table of NEW_TABLES) {
         expect(db.get(`SELECT count(*) AS n FROM ${table}`)).toEqual({ n: 0 })

@@ -248,6 +248,8 @@ class FakeBackend {
         return { recoveredFromUncleanShutdown: false, previousSessionStartedAt: null }
       case 'auth:get-state':
         return this.authState
+      case 'auth:get-recovery-key-status':
+        return { available: false, hasKey: false, createdAt: null }
       case 'users:list':
         return []
       case 'users:list-roles':

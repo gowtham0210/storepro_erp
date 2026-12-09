@@ -1,12 +1,14 @@
-import { ChevronDown, KeyRound, Lock, LogOut, UserRound } from 'lucide-react'
+import { ChevronDown, KeyRound, Lock, LogOut, ShieldCheck, UserRound } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { ChangePasswordForm } from '../auth/ChangePasswordForm'
+import { RecoveryKeyDialog } from '../auth/RecoveryKeyDialog'
 import { useCurrentUser, useRefreshAuth } from '../auth/useAuth'
 import { Button } from '../components/ui/Button'
 import { Dialog } from '../components/ui/Dialog'
 import { Kbd } from '../components/ui/Kbd'
 import { useToast } from '../components/ui/Toast'
 import { invoke } from '../ipc/client'
+import { useIpcQuery } from '../ipc/hooks'
 import { cx } from '../lib/cx'
 
 /**
@@ -20,6 +22,8 @@ export function UserMenu(): React.JSX.Element {
   const toast = useToast()
   const [open, setOpen] = useState(false)
   const [changingPassword, setChangingPassword] = useState(false)
+  const [makingKey, setMakingKey] = useState(false)
+  const recovery = useIpcQuery('auth:get-recovery-key-status')
   const menuId = useId()
   const rootRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
@@ -88,6 +92,8 @@ export function UserMenu(): React.JSX.Element {
           className="absolute top-full right-0 z-30 mt-1 w-60 rounded-md border border-divider bg-surface p-1 shadow-lg"
         >
           {item('Change password', <KeyRound />, () => setChangingPassword(true))}
+          {recovery.data?.available &&
+            item('Recovery key', <ShieldCheck />, () => setMakingKey(true))}
           {item(
             'Lock StorePro',
             <Lock />,
@@ -119,6 +125,11 @@ export function UserMenu(): React.JSX.Element {
           secondaryAction={<Button onClick={() => setChangingPassword(false)}>Cancel</Button>}
         />
       </Dialog>
+      <RecoveryKeyDialog
+        open={makingKey}
+        onClose={() => setMakingKey(false)}
+        replacing={recovery.data?.hasKey ?? false}
+      />
     </div>
   )
 }

@@ -2,6 +2,7 @@ import { Keyboard } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router'
 import { usePermissions } from '../auth/permissions'
+import { RecoveryKeyReminder } from '../auth/RecoveryKeyReminder'
 import { Alert } from '../components/ui/Alert'
 import { Button } from '../components/ui/Button'
 import { useIpcQuery } from '../ipc/hooks'
@@ -158,6 +159,7 @@ export function AppShell(): React.JSX.Element {
                 continue.
               </Alert>
             )}
+            <RecoveryKeyReminder />
             <Outlet />
           </main>
           <footer className="flex h-8 shrink-0 items-center justify-between border-t border-divider bg-surface px-6 text-xs text-fg-muted">
