@@ -531,6 +531,23 @@ After a replacement the new device stands in for the old one on that sale line:
 - The warranty report lists the new device with the date on the claim.
 - A reprinted invoice still shows the serial that was **sold**. It is a record of the sale.
 
+**Screens (`M25-15`).** On **Stock → Serial numbers**:
+
+- **Find a device**: each device card lists its warranty claims, as the claimed device or as the
+  replacement ("This device replaced PHX-1001"). A sold device with no unfinished claim has an
+  **Open warranty claim** button. The form asks for the problem; on a device out of warranty it also
+  asks for a reason and then a manager's approval (D2).
+- **Warranty claims**: every claim, newest first, with a **Show** filter (_Not finished_ by
+  default, each status, or all), the device, the customer, the problem, the status (and _Out of
+  warranty_), and **Days open** (to today, or to the step that finished it).
+- A claim opens in a dialog with its steps and the buttons for the next ones: **Send to service
+  centre** (asks the centre's name), **Record as repaired**, **Record a new device** (the new serial,
+  a second IMEI, and a new end date only if the service centre gave one), **Reject claim** and
+  **Cancel claim** (each asks why), and **Hand back to customer** (asks to confirm). A cashier is
+  asked for a manager's approval for each of these.
+- Everything works with the keyboard alone: Tab to a button, Enter to press it; each form starts in
+  its first field and Enter saves it (`e2e/warranty-claims.spec.ts`).
+
 **Audit.** Each business event keeps one entry that lists its serials (first 15, with the count), as
 receipts, sales and returns do. New entries: `serial.corrected`, `serial.placeholder_created`,
 `serial.override_used`, `serial.written_off`, and `serial.imei_warning_confirmed`. Release 1.2.2

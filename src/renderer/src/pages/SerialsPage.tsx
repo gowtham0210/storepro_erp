@@ -1,13 +1,62 @@
 import { useQuery } from '@tanstack/react-query'
 import { Search, SearchX } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Alert, EmptyState, PageHeader, Spinner, TextInput } from '../components/ui'
+import { useSearchParams } from 'react-router'
+import { Alert, Button, EmptyState, PageHeader, Spinner, TextInput } from '../components/ui'
 import { DeviceCard } from '../electronics/DeviceCard'
+import { WarrantyClaimsTab } from '../electronics/WarrantyClaimsTab'
 import { invoke } from '../ipc/client'
 import { describeError } from '../lib/describeError'
 
-/** M25-11: find a device by serial, IMEI, invoice number or customer phone number. */
+const TABS = [
+  ['find', 'Find a device'],
+  ['claims', 'Warranty claims']
+] as const
+type TabId = (typeof TABS)[number][0]
+
+/**
+ * M25-11: find a device by serial, IMEI, invoice number or customer phone number. M25-15: and
+ * a second tab with the warranty claims.
+ */
 export default function SerialsPage(): React.JSX.Element {
+  const [params, setParams] = useSearchParams()
+  const tab: TabId = params.get('tab') === 'claims' ? 'claims' : 'find'
+  const choose = (id: TabId): void =>
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current)
+        if (id === 'find') next.delete('tab')
+        else next.set('tab', id)
+        return next
+      },
+      { replace: true }
+    )
+
+  return (
+    <>
+      <PageHeader
+        title="Serial numbers"
+        description="Find a device by its serial or IMEI number, an invoice number, or the customer's phone number. See its history, whether it is in warranty, and its warranty claims."
+      />
+      <div role="tablist" aria-label="Serial numbers" className="mb-4 flex flex-wrap gap-2">
+        {TABS.map(([id, label]) => (
+          <Button
+            key={id}
+            role="tab"
+            aria-selected={tab === id}
+            variant={tab === id ? 'primary' : 'secondary'}
+            onClick={() => choose(id)}
+          >
+            {label}
+          </Button>
+        ))}
+      </div>
+      {tab === 'find' ? <FindDevice /> : <WarrantyClaimsTab />}
+    </>
+  )
+}
+
+function FindDevice(): React.JSX.Element {
   const [text, setText] = useState('')
   const [query, setQuery] = useState('')
   useEffect(() => {
@@ -23,10 +72,6 @@ export default function SerialsPage(): React.JSX.Element {
 
   return (
     <>
-      <PageHeader
-        title="Serial numbers"
-        description="Find a device by its serial or IMEI number, an invoice number, or the customer's phone number. See its history and whether it is in warranty."
-      />
       <div className="mb-4 max-w-xl">
         <TextInput
           type="search"

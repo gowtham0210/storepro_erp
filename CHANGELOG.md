@@ -4,7 +4,7 @@
 
 Release 1.2.2 adds warranty claims, sending devices back to the supplier, and A4 bills for every
 store. The plan and its decisions (D1 to D9) are in `docs/planning/RELEASE_1_2_2_TASKS.md`. Only the
-database, the claim service and its replacement step are built so far: no screen changes yet.
+warranty claims are built (database, service, replacement and screens); the rest is still to come.
 
 ### Added
 
@@ -29,6 +29,12 @@ database, the claim service and its replacement step are built so far: no screen
   the old end date unless the service centre gave a new one, which needs a note (D4). Stock does
   not move (D1). Lookup by either serial shows the whole story; a return or void on the original
   invoice takes the new device; the warranty report uses the date on the claim.
+- The warranty claim screens (`M25-15`). **Stock → Serial numbers** has two tabs. On **Find a
+  device**, a sold device's card has **Open warranty claim** and lists its claims. **Warranty
+  claims** lists every claim with a status filter and how many days each has been open. A claim
+  opens with its steps and buttons for the next one: send to the service centre, repaired, a new
+  device, reject, cancel, hand back. A cashier needs a manager's approval for these. All of it works
+  with the keyboard alone.
 
 ### Not yet
 

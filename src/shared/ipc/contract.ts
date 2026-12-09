@@ -1838,6 +1838,8 @@ export interface WarrantyClaimStep {
   serviceCentre: string | null
   /** REPLACED only (M25-20): the new device and the last day of its warranty. */
   replacementSerialUnitId: number | null
+  /** M25-15: the new device's serial (and second IMEI) as it is called now. */
+  replacementSerial: string | null
   warrantyEndsOn: string | null
   note: string | null
 }
@@ -1908,6 +1910,7 @@ export interface ReplaceWarrantyClaimInput {
 export interface WarrantyClaimFilter {
   /** `unfinished`: every claim not yet handed back or cancelled. Default `all`. */
   status?: WarrantyClaimStatus | 'unfinished' | 'all' | undefined
+  /** The claims about this device: as the claimed device, or as the replacement it got. */
   serialUnitId?: number | undefined
   offset?: number | undefined
   limit?: number | undefined

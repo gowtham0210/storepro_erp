@@ -489,6 +489,8 @@ class FakeBackend {
           svgBarcode: '<svg role="img" aria-label="Barcode ITEM-00001"></svg>',
           html: '<div>Sample Item</div>'
         }
+      case 'warranty:list':
+        return { items: [], total: 0 }
       case 'grocery:get-weigh-barcode':
       case 'grocery:set-weigh-barcode':
         return {

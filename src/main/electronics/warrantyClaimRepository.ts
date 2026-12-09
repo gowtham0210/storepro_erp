@@ -196,8 +196,12 @@ export class WarrantyClaimRepository extends Repository {
       params.push(status)
     }
     if (filter.serialUnitId !== undefined) {
-      where.push('c.serial_unit_id = ?')
-      params.push(filter.serialUnitId)
+      // M25-15: the claims about a device, as the claimed device or as its replacement, so
+      // lookup by either serial shows the whole story.
+      where.push(`(c.serial_unit_id = ? OR EXISTS (
+        SELECT 1 FROM warranty_claim_events r
+        WHERE r.warranty_claim_id = c.warranty_claim_id AND r.replacement_serial_unit_id = ?))`)
+      params.push(filter.serialUnitId, filter.serialUnitId)
     }
     const whereSql = where.length > 0 ? ` WHERE ${where.join(' AND ')}` : ''
     const total =
@@ -225,14 +229,19 @@ export class WarrantyClaimRepository extends Repository {
         approved_by_name: string | null
         service_centre: string | null
         replacement_serial_unit_id: number | null
+        replacement_primary: string | null
+        replacement_secondary: string | null
         warranty_ends_on: string | null
         note: string | null
       }>(
         `SELECT e.warranty_claim_event_id, e.event_type, e.occurred_at,
                 bu.display_name AS by_name, au.display_name AS approved_by_name,
-                e.service_centre, e.replacement_serial_unit_id, e.warranty_ends_on, e.note
+                e.service_centre, e.replacement_serial_unit_id, e.warranty_ends_on, e.note,
+                rc.serial_primary AS replacement_primary,
+                rc.serial_secondary AS replacement_secondary
          FROM warranty_claim_events e
          JOIN users bu ON bu.user_id = e.by_user_id
+         LEFT JOIN v_serial_current rc ON rc.serial_unit_id = e.replacement_serial_unit_id
          LEFT JOIN users au ON au.user_id = e.approved_by_user_id
          WHERE e.warranty_claim_id = ?
          ORDER BY e.warranty_claim_event_id`,
@@ -246,6 +255,12 @@ export class WarrantyClaimRepository extends Repository {
         approvedByUserName: r.approved_by_name,
         serviceCentre: r.service_centre,
         replacementSerialUnitId: r.replacement_serial_unit_id,
+        replacementSerial:
+          r.replacement_primary === null
+            ? null
+            : r.replacement_secondary
+              ? `${r.replacement_primary} / ${r.replacement_secondary}`
+              : r.replacement_primary,
         warrantyEndsOn: r.warranty_ends_on,
         note: r.note
       }))

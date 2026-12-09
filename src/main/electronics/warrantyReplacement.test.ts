@@ -159,6 +159,7 @@ describe('Warranty replacement (M25-20)', () => {
       expect.objectContaining({
         type: 'REPLACED',
         replacementSerialUnitId: unitId(NEW_IMEI),
+        replacementSerial: NEW_IMEI,
         warrantyEndsOn: oldEnd,
         note: null
       })
@@ -200,6 +201,12 @@ describe('Warranty replacement (M25-20)', () => {
     expect(fresh.warranty).toEqual(
       expect.objectContaining({ state: 'in_warranty', endsOn: old.warranty!.endsOn })
     )
+
+    // The claim is found from either device.
+    for (const serial of ['SN-1', NEW_IMEI]) {
+      const found = bed.warrantyClaimService.list(bed.actor(), { serialUnitId: unitId(serial) })
+      expect(found.items.map((c) => c.claimNumber)).toEqual(['WCL000001'])
+    }
 
     const onInvoice = bed.serialService
       .lookup(bed.actor(), sale.invoiceNumber)
