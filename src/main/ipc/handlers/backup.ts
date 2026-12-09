@@ -17,9 +17,9 @@ type Channel =
   | 'backup:validate'
   | 'backup:restore'
 
-export function createBackupHandlers(
-  backups: BackupService
-): { [C in Channel]: HandlerDefinition<C> } {
+export function createBackupHandlers(backups: BackupService): {
+  [C in Channel]: HandlerDefinition<C>
+} {
   return {
     'backup:get-status': {
       access: 'settings.view',

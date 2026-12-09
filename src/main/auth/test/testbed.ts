@@ -71,6 +71,7 @@ import { UserService } from '../../users/userService'
 import type { Actor } from '../access'
 import { AuthService } from '../authService'
 import { LoginThrottle } from '../loginThrottle'
+import { RecoveryKeyRepository } from '../recoveryKeyRepository'
 import { OverrideGrants } from '../overrideGrants'
 import { PasswordHasher } from '../passwords'
 import { RoleRepository } from '../roleRepository'
@@ -163,6 +164,7 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
     overrides,
     hasher,
     throttle,
+    recovery: new RecoveryKeyRepository(db, clock),
     audit,
     logger: createTestLogger()
   })

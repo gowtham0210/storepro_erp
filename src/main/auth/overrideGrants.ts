@@ -33,11 +33,7 @@ export class OverrideGrants {
   }
 
   /** Removes and returns the grant if it is valid for this user and permission. */
-  take(
-    overrideId: string,
-    requestedBy: number,
-    permission?: PermissionCode
-  ): OverrideGrant | null {
+  take(overrideId: string, requestedBy: number, permission?: PermissionCode): OverrideGrant | null {
     const grant = this.grants.get(overrideId)
     if (
       !grant ||

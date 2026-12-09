@@ -4,12 +4,16 @@ import type {
   NewAdministrator,
   OverrideApproval,
   OverrideRequest,
+  NewRecoveryKey,
   PasswordChange,
+  RecoveryKeyReset,
+  RecoveryKeyStatus,
   SessionUser
 } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
 import { passwordProblem } from '@shared/passwordPolicy'
 import type { PermissionCode } from '@shared/permissions'
+import { normaliseRecoveryKey } from '@shared/recoveryKey'
 import type { AuditEntry, AuditLog } from '../audit/auditLog'
 import type { Database } from '../db/database'
 import type { Logger } from '../logging/logger'
@@ -18,6 +22,8 @@ import { can, forbidden, type Actor, type HandlerAccess } from './access'
 import type { LoginThrottle } from './loginThrottle'
 import type { OverrideGrants } from './overrideGrants'
 import type { PasswordHasher } from './passwords'
+import { generateRecoveryKey } from './recoveryKey'
+import type { RecoveryKeyRepository } from './recoveryKeyRepository'
 import type { RoleRepository } from './roleRepository'
 
 export interface AuthServiceDeps {
@@ -27,11 +33,14 @@ export interface AuthServiceDeps {
   overrides: OverrideGrants
   hasher: PasswordHasher
   throttle: LoginThrottle
+  recovery: RecoveryKeyRepository
   audit: AuditLog
   logger: Logger
 }
 
 const WRONG_CREDENTIALS = 'The username or password is incorrect.'
+const WRONG_RECOVERY = 'The username or recovery key is incorrect.'
+const ADMINISTRATORS_ONLY = 'Only an administrator can have a recovery key.'
 
 /**
  * Sign-in, the session and authorization (M05-02, M05-03, M06-03, M06-05).
@@ -156,6 +165,96 @@ export class AuthService {
       })
     })
     return this.requireSessionUser()
+  }
+
+  /**
+   * Forgot password (FP-03): an administrator types their username, the recovery key they kept
+   * and a new password. Nobody is signed in by this; they sign in afterwards. The key works once
+   * and is deleted. Wrong tries are slowed like sign-in, in a counter of their own, and the answer
+   * is the same whether or not the username exists.
+   */
+  async resetWithRecoveryKey({
+    username,
+    recoveryKey,
+    newPassword
+  }: RecoveryKeyReset): Promise<void> {
+    const { db, users, recovery, hasher, throttle, audit } = this.deps
+    const counter = `recovery:${username}`
+    const retryAfterMs = throttle.retryAfterMs(counter)
+    if (retryAfterMs > 0) {
+      throw new AppError('RATE_LIMITED', 'Too many attempts. Wait a moment and try again.', {
+        retryAfterMs
+      })
+    }
+    // Depends only on what was typed, so it says nothing about which accounts exist.
+    const problem = passwordProblem(newPassword, username)
+    if (problem) {
+      throw new AppError('VALIDATION_FAILED', problem, [{ path: 'newPassword', message: problem }])
+    }
+    const user = users.findByUsername(username)
+    const saved =
+      user?.active && user.roleCode === 'administrator' ? recovery.find(user.userId) : null
+    const valid = await hasher.verify(
+      normaliseRecoveryKey(recoveryKey),
+      saved?.keyHash ?? (await this.getDummyHash())
+    )
+    if (!user || !saved || !valid) {
+      throttle.recordFailure(counter)
+      audit.event({
+        action: 'user.recovery_failed',
+        userId: user?.userId ?? null,
+        details: { username: username.trim().slice(0, 64) }
+      })
+      const lockedFor = throttle.retryAfterMs(counter)
+      throw new AppError(
+        'UNAUTHENTICATED',
+        WRONG_RECOVERY,
+        lockedFor > 0 ? { retryAfterMs: lockedFor } : undefined
+      )
+    }
+    const passwordHash = await hasher.hash(newPassword)
+    db.transaction(() => {
+      users.setPassword(user.userId, passwordHash, false)
+      recovery.remove(user.userId)
+      throttle.clear(counter)
+      throttle.clear(user.username)
+      audit.change({
+        action: 'user.password_recovered',
+        userId: user.userId,
+        entity: { type: 'user', id: user.userId }
+      })
+    })
+  }
+
+  /** Does the signed-in administrator have a recovery key? Other roles can't have one. */
+  getRecoveryKeyStatus(): RecoveryKeyStatus {
+    const user = this.requireUser()
+    if (user.roleCode !== 'administrator') {
+      return { available: false, hasKey: false, createdAt: null }
+    }
+    const saved = this.deps.recovery.find(user.userId)
+    return { available: true, hasKey: saved !== null, createdAt: saved?.createdAt ?? null }
+  }
+
+  /**
+   * Makes a new recovery key for the signed-in administrator and replaces any old one. Needs the
+   * current password. The key is returned once and only its hash is kept.
+   */
+  async createRecoveryKey(currentPassword: string): Promise<NewRecoveryKey> {
+    const user = this.requireUser()
+    if (user.roleCode !== 'administrator') throw new AppError('FORBIDDEN', ADMINISTRATORS_ONLY)
+    await this.checkPassword(user.username, currentPassword, 'Your current password is incorrect.')
+    const recoveryKey = generateRecoveryKey()
+    const keyHash = await this.deps.hasher.hash(normaliseRecoveryKey(recoveryKey))
+    this.deps.db.transaction(() => {
+      this.deps.recovery.replace(user.userId, keyHash)
+      this.deps.audit.change({
+        action: 'user.recovery_key_created',
+        userId: user.userId,
+        entity: { type: 'user', id: user.userId }
+      })
+    })
+    return { recoveryKey }
   }
 
   /**

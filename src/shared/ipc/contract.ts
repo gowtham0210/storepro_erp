@@ -89,6 +89,25 @@ export interface PasswordChange {
   newPassword: string
 }
 
+/** Sign-in with a recovery key instead of the forgotten password (FP-03). Signs nobody in. */
+export interface RecoveryKeyReset {
+  username: string
+  recoveryKey: string
+  newPassword: string
+}
+
+/** Whether this administrator has a recovery key. `available` is false for other roles. */
+export interface RecoveryKeyStatus {
+  available: boolean
+  hasKey: boolean
+  createdAt: number | null
+}
+
+/** A new recovery key. This is the only time it is ever shown. */
+export interface NewRecoveryKey {
+  recoveryKey: string
+}
+
 export interface UserSummary {
   userId: number
   username: string
@@ -3513,6 +3532,9 @@ export interface IpcContract {
   'auth:unlock': { input: { password: string }; output: SessionUser }
   'auth:change-password': { input: PasswordChange; output: SessionUser }
   'auth:approve-override': { input: OverrideRequest; output: OverrideApproval }
+  'auth:reset-with-recovery-key': { input: RecoveryKeyReset; output: void }
+  'auth:get-recovery-key-status': { input: void; output: RecoveryKeyStatus }
+  'auth:create-recovery-key': { input: { currentPassword: string }; output: NewRecoveryKey }
   'users:list': { input: void; output: UserSummary[] }
   'users:list-roles': { input: void; output: RoleSummary[] }
   'users:create': { input: NewUser; output: UserSummary }
@@ -3901,6 +3923,9 @@ const channelRegistry: Record<IpcChannel, true> = {
   'auth:unlock': true,
   'auth:change-password': true,
   'auth:approve-override': true,
+  'auth:reset-with-recovery-key': true,
+  'auth:get-recovery-key-status': true,
+  'auth:create-recovery-key': true,
   'users:list': true,
   'users:list-roles': true,
   'users:create': true,

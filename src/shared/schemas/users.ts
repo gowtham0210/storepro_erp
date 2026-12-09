@@ -6,6 +6,7 @@ import { z } from 'zod'
 import type { RoleCode } from '../ipc/contract'
 import { PASSWORD_MAX_LENGTH, passwordProblem } from '../passwordPolicy'
 import { PERMISSION_CODES, type PermissionCode } from '../permissions'
+import { RECOVERY_KEY_LENGTH, normaliseRecoveryKey } from '../recoveryKey'
 import { requiredText } from '../validation'
 
 export const ROLE_CODES = [
@@ -70,6 +71,22 @@ export const passwordChangeSchema = z.object({
   currentPassword: enteredPassword,
   newPassword
 })
+
+/** A recovery key as typed: spaces and dashes are ignored, so only the length is checked here. */
+export const recoveryKeyInput = z
+  .string()
+  .max(64, 'That recovery key is too long')
+  .refine((value) => normaliseRecoveryKey(value).length === RECOVERY_KEY_LENGTH, {
+    message: `A recovery key has ${RECOVERY_KEY_LENGTH} letters and numbers`
+  })
+
+export const recoveryKeyResetSchema = z.object({
+  username: z.string().trim().min(1, 'Enter your username').max(64),
+  recoveryKey: recoveryKeyInput,
+  newPassword
+})
+
+export const createRecoveryKeySchema = z.object({ currentPassword: enteredPassword })
 
 export const passwordResetSchema = z.object({
   userId: z.number().int().positive(),

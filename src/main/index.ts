@@ -17,6 +17,7 @@ import { AuditLogService } from './audit/auditLogService'
 import { recordStartupEvents } from './audit/startupEvents'
 import { AuthService } from './auth/authService'
 import { LoginThrottle } from './auth/loginThrottle'
+import { RecoveryKeyRepository } from './auth/recoveryKeyRepository'
 import { OverrideGrants } from './auth/overrideGrants'
 import { PasswordHasher } from './auth/passwords'
 import { RoleRepository } from './auth/roleRepository'
@@ -322,6 +323,7 @@ function createServices(
     overrides: new OverrideGrants(clock),
     hasher,
     throttle,
+    recovery: new RecoveryKeyRepository(db, clock),
     audit,
     logger: logger.child('auth')
   })

@@ -1,9 +1,11 @@
 import { z } from 'zod'
 import {
+  createRecoveryKeySchema,
   credentialsSchema,
   enteredPassword,
   overrideRequestSchema,
-  passwordChangeSchema
+  passwordChangeSchema,
+  recoveryKeyResetSchema
 } from '@shared/schemas/users'
 import type { AuthService } from '../../auth/authService'
 import type { HandlerDefinition } from '../serviceHost'
@@ -16,6 +18,9 @@ type Channel =
   | 'auth:unlock'
   | 'auth:change-password'
   | 'auth:approve-override'
+  | 'auth:reset-with-recovery-key'
+  | 'auth:get-recovery-key-status'
+  | 'auth:create-recovery-key'
 
 /**
  * The session channels are public: they are how a session starts. Each one
@@ -46,6 +51,23 @@ export function createAuthHandlers(auth: AuthService): { [C in Channel]: Handler
       access: 'signed-in',
       input: overrideRequestSchema,
       handle: (input, { actor }) => auth.approveOverride(actor, input)
+    },
+    // Public: the person who forgot their password can't be signed in. The key, the throttle
+    // and the audit log are what protect it (FP-03).
+    'auth:reset-with-recovery-key': {
+      access: 'public',
+      input: recoveryKeyResetSchema,
+      handle: (input) => auth.resetWithRecoveryKey(input)
+    },
+    'auth:get-recovery-key-status': {
+      access: 'signed-in',
+      input: z.void(),
+      handle: () => auth.getRecoveryKeyStatus()
+    },
+    'auth:create-recovery-key': {
+      access: 'signed-in',
+      input: createRecoveryKeySchema,
+      handle: ({ currentPassword }) => auth.createRecoveryKey(currentPassword)
     }
   }
 }

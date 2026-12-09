@@ -162,8 +162,11 @@ export function describeAuditEntry(entry: AuditLogEntry): string {
     case 'user.sign_in':
     case 'user.sign_out':
     case 'user.password_changed':
+    case 'user.password_recovered':
+    case 'user.recovery_key_created':
       return ''
     case 'user.sign_in_failed':
+    case 'user.recovery_failed':
       return `Username entered: “${text(d['username'])}”`
     case 'access.denied':
       return `Tried to ${lowerFirst(permission(d['permission']))}`

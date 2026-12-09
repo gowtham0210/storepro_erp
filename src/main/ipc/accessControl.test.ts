@@ -37,6 +37,15 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
   'auth:unlock': [{ password: 'wrong-password' }],
   'auth:change-password': [{ currentPassword: 'wrong-password', newPassword: 'brand-new-pass-9' }],
   'auth:approve-override': [{ permission: 'sale.void', username: 'owner', password: 'wrong' }],
+  'auth:reset-with-recovery-key': [
+    {
+      username: 'owner',
+      recoveryKey: 'AAAA-AAAA-AAAA-AAAA-AAAA-AAAA',
+      newPassword: 'taken-over-123'
+    }
+  ],
+  'auth:get-recovery-key-status': [],
+  'auth:create-recovery-key': [{ currentPassword: 'wrong-password' }],
   'users:list': [],
   'users:list-roles': [],
   'users:create': [
@@ -542,6 +551,7 @@ describe('access control over IPC', () => {
       'auth:sign-out',
       'auth:lock',
       'auth:unlock',
+      'auth:reset-with-recovery-key',
       'setup:get-options',
       'setup:complete'
     ])
