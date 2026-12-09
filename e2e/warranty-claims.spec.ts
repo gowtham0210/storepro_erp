@@ -128,6 +128,7 @@ test('a warranty claim from opening to handing over a new device, by keyboard', 
 
   const claim = ui.getByRole('dialog', { name: 'Warranty claim WCL000001' })
   await expect(claim).toContainText('Does not charge')
+  await expect(claim.getByRole('button', { name: 'Print claim slip' })).toBeVisible()
 
   // Send it to the service centre.
   await tabTo(ui, claim.getByRole('button', { name: 'Send to service centre' }))
@@ -174,4 +175,40 @@ test('a warranty claim from opening to handing over a new device, by keyboard', 
   await expect(table).toContainText('WCL000001')
   await expect(table).toContainText('Handed back')
   if (shots) await ui.screenshot({ path: `${shots}/5-tab.png` })
+})
+
+test('an open claim shows on the warranty report, by age and by product', async ({ ui }) => {
+  await sellPhone(ui)
+  const found = await invokeIpc<{ devices: { serialUnitId: number; serialPrimary: string }[] }>(
+    ui,
+    'serials:lookup',
+    { query: OLD_SERIAL }
+  )
+  const device = found.devices.find((d) => d.serialPrimary === OLD_SERIAL)
+  const opened = await invokeIpc<{ claimId: number }>(ui, 'warranty:open', {
+    serialUnitId: device?.serialUnitId ?? 0,
+    problem: 'Screen flickers',
+    requestKey: 'e2e-report-claim'
+  })
+  await invokeIpc(ui, 'warranty:send', { claimId: opened.claimId, serviceCentre: 'Brand care' })
+
+  // The screen reads which modules are on when it starts.
+  await ui.reload()
+  await ui.getByRole('heading', { level: 1 }).waitFor()
+  await goTo(ui, '/reports?tab=warranty')
+  const table = ui.getByRole('table', { name: 'Open warranty claims' })
+  await expect(table).toContainText('WCL000001')
+  await expect(table).toContainText('With the service centre')
+  await expect(table).toContainText('Opened today')
+  await expect(table).toContainText('At Brand care')
+  await expect(ui.getByRole('table', { name: 'Open claims by product' })).toContainText('Phone X')
+  await expect(
+    ui.getByRole('region', { name: 'Open warranty claims' }).getByRole('button', {
+      name: 'Export CSV'
+    })
+  ).toBeVisible()
+  if (process.env['CLAIM_SHOTS']) {
+    await table.scrollIntoViewIfNeeded()
+    await ui.screenshot({ path: `${process.env['CLAIM_SHOTS']}/6-report.png` })
+  }
 })

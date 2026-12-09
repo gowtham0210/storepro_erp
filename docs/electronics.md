@@ -578,7 +578,7 @@ the claim (shown by its number). See [`audit-log.md`](audit-log.md).
 
 ## 11. Not in Release 1.2
 
-- Warranty claims and replacements (`M25-15`), and the open-claims report. _Planned for 1.2.2._
+- Warranty claims and replacements (`M25-15`), and the open-claims report. _Built in 1.2.2 (§10)._
 - Paid extended warranty, and a separate manufacturer warranty. _Still out in 1.2.2._
 - Returning devices to the supplier, and supplier credit notes for them (§6.2). _Planned for 1.2.2._
 - Repair job cards, spare parts, hire-purchase, trade-in, and manufacturer registration.
@@ -601,6 +601,14 @@ exchange), and GST on supplier returns (it waits for the GST practitioner).
 - **Isolation.** A store without the module sees no change (§9).
 - **Warranty dates**, including month-end clamping, and an old sale keeps its months after the product
   changes.
+- **Warranty claims (`M25-22`, `src/main/electronics/warrantyClaimsPhase.test.ts`).** Stock and the
+  devices' statuses stay the same down every path a claim can take (repaired, rejected before or after
+  sending, cancelled, out of warranty); a replacement moves no stock, and stock still equals the
+  devices in stock after a second claim on the new device, its own replacement, a return and a void;
+  every refused step (wrong status, missing note or service centre, a serial already in StorePro, a
+  cashier without approval, an audit write that fails) leaves every table as it was; all four roles
+  get what D3 says on every warranty channel, including the slips and the open-claims report; and
+  each step leaves one audit entry about its claim.
 
 ## 13. Where things will be
 

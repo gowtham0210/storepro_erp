@@ -41,6 +41,9 @@ warranty claims are built (database, service, replacement and screens); the rest
 - Open warranty claims on the warranty report (`M19-20`): every claim not yet handed back or
   cancelled, oldest first, with how long each has been open, counts by age (0–7, 8–30, 31–60 and
   over 60 days) and by product, and **Export CSV**.
+- Phase tests for warranty claims (`M25-22`): stock never moves on a claim, stock equals the devices
+  in stock after replacements, returns and voids, a refused step saves nothing, the four roles on
+  every warranty channel, and one audit entry per step.
 
 ### Not yet
 
