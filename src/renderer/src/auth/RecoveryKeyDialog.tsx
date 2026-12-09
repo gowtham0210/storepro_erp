@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Check, Copy, KeyRound } from 'lucide-react'
+import { KeyRound } from 'lucide-react'
 import { useState } from 'react'
 import { z } from 'zod'
 import { enteredPassword } from '@shared/schemas/users'
@@ -11,6 +11,7 @@ import { PasswordInput } from '../components/ui/PasswordInput'
 import { useForm } from '../forms/useForm'
 import { invoke } from '../ipc/client'
 import { describeError } from '../lib/describeError'
+import { RecoveryKeyDisplay } from './RecoveryKeyDisplay'
 
 export const RECOVERY_STATUS_KEY = ['auth:get-recovery-key-status'] as const
 
@@ -35,7 +36,6 @@ export function RecoveryKeyDialog({
   const queryClient = useQueryClient()
   const [key, setKey] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [copied, setCopied] = useState(false)
 
   const form = useForm({
     schema,
@@ -55,20 +55,9 @@ export function RecoveryKeyDialog({
 
   const close = (): void => {
     setKey(null)
-    setCopied(false)
     setError(null)
     form.setValue('currentPassword', '')
     onClose()
-  }
-
-  const copy = async (): Promise<void> => {
-    if (!key) return
-    try {
-      await navigator.clipboard.writeText(key)
-      setCopied(true)
-    } catch {
-      setError('Copying did not work. Write the key down instead.')
-    }
   }
 
   return (
@@ -91,23 +80,7 @@ export function RecoveryKeyDialog({
       }
     >
       {key ? (
-        <div className="space-y-4">
-          <p
-            aria-label="Recovery key"
-            className="rounded-md border border-divider bg-surface-muted px-4 py-3 text-center font-mono text-lg tracking-wider select-all"
-          >
-            {key}
-          </p>
-          <Button icon={copied ? <Check /> : <Copy />} onClick={() => void copy()}>
-            {copied ? 'Copied' : 'Copy key'}
-          </Button>
-          <Alert tone="warning" title="Keep it safe">
-            Write it on paper and keep it somewhere private, away from this computer. Anyone with
-            this key and your username can choose a new password for your account. It works once.
-            StorePro cannot show it again.
-          </Alert>
-          {error && <Alert tone="danger">{error}</Alert>}
-        </div>
+        <RecoveryKeyDisplay recoveryKey={key} />
       ) : (
         <form noValidate onSubmit={(event) => void form.handleSubmit(event)} className="space-y-4">
           {replacing && (

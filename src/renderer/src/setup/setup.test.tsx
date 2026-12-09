@@ -46,6 +46,9 @@ describe('first-run setup wizard (M03-02)', { timeout: 30_000 }, () => {
       }
       return fakeBackend.authState.user
     })
+    fakeBackend.on('auth:create-recovery-key', () => ({
+      recoveryKey: '7KQM-2XWD-ABCD-EFGH-JKMN-PQRS'
+    }))
     renderApp('/')
     expect(await screen.findByRole('heading', { level: 1, name: 'Set up StorePro' })).toBeTruthy()
     const steps = screen.getByRole('list', { name: 'Setup steps' })
@@ -115,6 +118,15 @@ describe('first-run setup wizard (M03-02)', { timeout: 30_000 }, () => {
     await stepHeading('Check and finish')
 
     await userEvent.click(screen.getByRole('button', { name: 'Finish setup' }))
+    // The first recovery key is shown before the app opens, made with the password just chosen.
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Save your recovery key' })
+    ).toBeTruthy()
+    expect(screen.getByLabelText('Recovery key').textContent).toBe('7KQM-2XWD-ABCD-EFGH-JKMN-PQRS')
+    expect(fakeBackend.callsTo('auth:create-recovery-key')).toEqual([
+      { currentPassword: 'counter-top-42' }
+    ])
+    await userEvent.click(screen.getByRole('button', { name: 'I have saved it, open StorePro' }))
     expect(await screen.findByRole('heading', { level: 1, name: 'Billing' })).toBeTruthy()
     expect(fakeBackend.callsTo('setup:complete')).toEqual([
       {

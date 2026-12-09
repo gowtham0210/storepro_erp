@@ -143,7 +143,9 @@ real printers (`A4-13`), and a GST practitioner has not yet reviewed the wording
   `recovery_keys`. Making a key needs the current password and replaces the old key. An
   administrator without a key sees a reminder at the top of every screen. Staff (cashier, manager,
   inventory operator) are told to ask an administrator, who resets the password in Users as before.
-  Making a key, a reset by key and a failed try are in the audit log. Three new channels:
+  First-run setup makes the first key too: after **Finish setup** a "Save your recovery key" screen
+  shows it before the app opens (`FP-07`). Making a key, a reset by key and a failed try are in the
+  audit log. Three new channels:
   `auth:reset-with-recovery-key` (public), `auth:get-recovery-key-status` and
   `auth:create-recovery-key` (signed in).
 

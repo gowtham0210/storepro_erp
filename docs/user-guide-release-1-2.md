@@ -296,7 +296,9 @@ approval. Every reprint is written in the audit log. A voided invoice says **VOI
 StorePro runs on your own computer, often without internet, so it cannot email you a link. It uses a
 **recovery key** instead.
 
-**Make your recovery key now (administrators).** Do this while you still remember your password.
+**Make your recovery key now (administrators).** In a new store, setup shows your first key right
+after **Finish setup**: write it down before you click **I have saved it, open StorePro**. For an
+existing store, do this while you still remember your password.
 
 1. Click your name at the top right, then **Recovery key**. (If you have no key yet, a yellow
    reminder at the top of the screen has the same button.)

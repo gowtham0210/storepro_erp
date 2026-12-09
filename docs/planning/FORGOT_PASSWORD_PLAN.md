@@ -71,8 +71,11 @@ them, so a key for them adds risk and little value.
   must restore a backup made while the old password still worked, or contact support.
   The banner and the setup advice exist to make that rare.
 
-## Open point for the owner
+## Setup (FP-07, decided 2026-12-09)
 
-Should the setup wizard also make the first key at the end of first-run setup? This plan
-starts with the banner (shown to any administrator without a key), which also covers shops
-that already exist. Adding it to setup can follow.
+First-run setup also makes the first key. After **Finish setup**, a "Save your recovery key"
+screen shows the new administrator's key once, and the app opens only after they click "I have
+saved it". The key is made with the password they just chose. If that fails, the app opens anyway
+and the reminder asks for the key. The reminder still covers shops that already exist. If the app
+is closed on that screen before the key is saved, the key is lost and the administrator makes a new
+one from the account menu.

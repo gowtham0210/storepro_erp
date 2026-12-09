@@ -5,7 +5,9 @@ import type { z } from 'zod'
 import type { SetupOptions } from '@shared/ipc/contract'
 import { countryByCode, indianStateByCode } from '@shared/regions'
 import { displayName, username } from '@shared/schemas/users'
+import { AuthLayout } from '../auth/AuthLayout'
 import { PASSWORD_HINT, withConfirmedPassword } from '../auth/passwordFields'
+import { RecoveryKeyDisplay } from '../auth/RecoveryKeyDisplay'
 import { useRefreshAuth } from '../auth/useAuth'
 import { Alert, Button, Field, PasswordInput, Spinner, TextInput } from '../components/ui'
 import { useForm } from '../forms/useForm'
@@ -129,6 +131,8 @@ export function SetupWizard({ mode }: SetupWizardProps): React.JSX.Element {
   }))
   const [stepErrors, setStepErrors] = useState<Record<string, string> | undefined>()
   const [error, setError] = useState<string | null>(null)
+  /** Set once the store is saved: the administrator's first recovery key, shown before the app opens. */
+  const [recoveryKey, setRecoveryKey] = useState<string | null>(null)
   const refreshAuth = useRefreshAuth()
   const queryClient = useQueryClient()
   const headingRef = useRef<HTMLHeadingElement>(null)
@@ -183,7 +187,15 @@ export function SetupWizard({ mode }: SetupWizardProps): React.JSX.Element {
             password: draft.password
           }
         })
-        await refreshAuth({ forgetData: true })
+        // The administrator is signed in now. Make their first recovery key (FP-04) while the
+        // password they just chose is still in hand. If that fails, the app opens anyway and
+        // its reminder asks for the key.
+        try {
+          const made = await invoke('auth:create-recovery-key', { currentPassword: draft.password })
+          setRecoveryKey(made.recoveryKey)
+        } catch {
+          await refreshAuth({ forgetData: true })
+        }
       } else {
         await invoke('setup:complete-store', profile.input)
         await queryClient.invalidateQueries({ queryKey: ['store:get-profile'] })
@@ -193,6 +205,26 @@ export function SetupWizard({ mode }: SetupWizardProps): React.JSX.Element {
       if (fields && Object.keys(fields).length > 0) showErrors(fields)
       else setError(describeError(failure).message)
     }
+  }
+
+  if (recoveryKey) {
+    return (
+      <AuthLayout
+        title="Save your recovery key"
+        description="If you forget your password, this key lets you choose a new one. This is the only time it is shown."
+      >
+        <RecoveryKeyDisplay recoveryKey={recoveryKey} />
+        <Button
+          variant="primary"
+          size="lg"
+          fullWidth
+          className="mt-6"
+          onClick={() => void refreshAuth({ forgetData: true })}
+        >
+          I have saved it, open StorePro
+        </Button>
+      </AuthLayout>
+    )
   }
 
   const step = steps[index]
