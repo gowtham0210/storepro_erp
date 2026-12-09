@@ -1,6 +1,6 @@
 # StorePro — Release 1.2.2 Task Breakdown (Electronics follow-ups)
 
-**Status (2026-12-09):** **draft plan, not started.** The decisions in section 3 are not answered yet.
+**Status (2026-12-09):** **decided, not started.** The owner accepted every recommended answer in section 3 on 2026-12-09 (`R122-01`). Building starts with the migration (`M25-18`).
 
 **Source:** the parts Release 1.2 and 1.2.1 left out: `RELEASE_1_2_TASKS.md` (Out of Release 1.2 Scope), `docs/electronics.md` §2.2, §6.2, §10 and §11, `A4_INVOICE_PLAN.md` Phase B (`A4-18`), `docs/purchasing.md` §17.
 
@@ -27,9 +27,11 @@ Everything else works as in 1.2.1. A store that does not use these sees nothing 
 - **Migrations are forward-only.** This release adds `0025` onwards, each with an upgrade test from a 1.2.1 database that has real device history.
 - **Nothing changes for stores without the module** (except `A4-18`, which a store must switch on itself).
 
-## 3. Decisions needed before building
+## 3. Decisions (answered 2026-12-09)
 
-| #  | Decision | Recommended answer | Blocks |
+All nine were accepted as recommended. They are also written into `docs/electronics.md` (§2.2, §4, §6.2, §10, §11) and `docs/purchasing.md` §17.
+
+| #  | Decision | Answer | Blocks |
 | -- | -------- | ------------------ | ------ |
 | D1 | Where does a **replacement device** come from? | **From the service centre only.** The new serial is recorded on the claim and never touches the shop's stock. If the shop wants to swap a phone from its own shelf, it already can: that is an **exchange** (`M25-14`). | M25-20 |
 | D2 | Can a claim be opened on a device **out of warranty**? | **Yes, with `warranty.manage` and a reason** (a shop often helps a good customer). The claim is marked *Out of warranty* on screen and in reports. | M25-19 |
@@ -85,7 +87,7 @@ A claim that ends **repaired** or **rejected** adds **no** device event: the pho
 
 | ID | Task | Depends on | Size |
 |---|---|---|---|
-| R122-01 | Answer D1 to D9 and write them into `docs/electronics.md` (§2.2, §4, §6.2, §10, §11) and `docs/purchasing.md` §17 | none | S |
+| R122-01 | **Done 2026-12-09.** Answer D1 to D9 and write them into `docs/electronics.md` (§2.2, §4, §6.2, §10, §11) and `docs/purchasing.md` §17 | none | S |
 | M25-18 | Migration `0025`: rebuild `serial_events` with the new types and links, the two new statuses in the views, `warranty_claims` and `warranty_claim_events`, permission `warranty.manage` for administrators and managers | R122-01 | L |
 
 ### Phase 18 — Warranty claims (`M25-15`)

@@ -372,7 +372,17 @@ Two ways the supplier gives you credit. Both lower what you owe. The ledger desi
 - **GST:** no tax is worked out on a supplier return or credit note. StorePro 1.1 does not track
   purchase GST or input credit ("Costs are recorded as paid"), so there is nothing to adjust.
   The forms say that GST on supplier returns is kept outside StorePro until a GST practitioner
-  confirms how to treat it. The open decision now covers only the tax part.
+  confirms how to treat it. The open decision now covers only the tax part. This is still so in
+  Release 1.2.2 (decided 2026-12-09, D7).
+- **Devices with serial numbers (Release 1.2.2, decided 2026-12-09, not built yet).** In 1.2 and
+  1.2.1 a purchase return of a product that tracks serial numbers is refused. From 1.2.2 **Send goods
+  back** asks for the serial of each device, and each device must have come in on that bill line. A
+  device on the shelf lowers stock by one; a device already set aside as **faulty** does not, because
+  it was not counted back into stock when the customer returned it (D5). A device that came in without
+  a supplier bill (opening stock or a stock adjustment) can't be sent back this way: record a
+  **supplier credit note** instead (D6). **Reverse** puts each device back on the shelf or back with
+  the faulty ones, as it was. See [`electronics.md`](electronics.md) §6.2 and
+  [`planning/RELEASE_1_2_2_TASKS.md`](planning/RELEASE_1_2_2_TASKS.md).
 - **Channels:** `suppliers:list-returnable`, `suppliers:record-return`,
   `suppliers:record-credit-note`, `suppliers:list-credit-notes`, `suppliers:get-credit-note`,
   `suppliers:set-credit-note-allocations`, `suppliers:reverse-credit-note`.

@@ -5,6 +5,11 @@ how it will work out their warranty. This is the design for the Electronics modu
 Release 1.2). It records the decisions of tasks `R12-01`, `R12-02` and `R12-04`. The decisions about
 returning a device (`R12-03`) are in [`returns.md`](returns.md) §16.
 
+**Release 1.2.2 (decided 2026-12-09, `R122-01`, not built yet):** warranty claims, sending devices
+back to the supplier, and the two new statuses they need. The decisions are written into §2.2, §4,
+§6.2, §10 and §11 below and marked _1.2.2_. The task list is
+[`planning/RELEASE_1_2_2_TASKS.md`](planning/RELEASE_1_2_2_TASKS.md).
+
 **Status (2026-12-07): the tables, views and triggers are built (`M25-01`, migration
 `0022_electronics_serials.sql`); the serial service, the product switch, receiving, stock adjustments and counts, the Enable serial tracking flow and the CSV import use them (`M25-02` to `M25-05`). Billing, selling and voiding use them too (`M25-06`, `M25-07`), the receipt and invoice screen print them (`M25-08`), and a serial can be corrected (`M25-09`), and the lookup screen finds devices and shows their warranty (`M25-11`), and a device can be returned by serial number (`M25-13`), and so can an exchange (`M25-14`). A customer's account page and printed statement list the devices they bought with warranty end dates (`M25-16`). The device reports (devices in stock, warranty, devices sold) are on the Reports screen (`M19-16` to `M19-18`) and are checked against the stock report (`M19-19`). The definitions below are the
 agreed design, written as sketches. The migration is the final word on exact column types and trigger
@@ -68,6 +73,18 @@ module off sees nothing new (§9).
 - **Not in 1.2.** Paid **extended warranty** (it may need its own GST treatment, which waits for the
   GST practitioner) and **warranty claims** (`M25-15`) are postponed out of Release 1.2. Lookup shows
   the warranty end date and whether the device is _In warranty_ or _Expired_.
+- **Warranty claims (_1.2.2_, decided 2026-12-09).** A claim records a problem with a sold device and
+  how it ended: repaired, replaced or rejected. A claim that ends repaired or rejected changes no
+  device status: the device belongs to the customer before and after.
+  - **Out of warranty (D2).** A claim may be opened on a device whose warranty has ended, but only
+    with `warranty.manage` and a reason. It is marked _Out of warranty_ on screen and in reports.
+  - **Replacement comes from the service centre only (D1).** The new serial is recorded on the claim
+    and never enters or leaves the shop's stock. A swap from the shop's own shelf is an **exchange**
+    (`M25-14`), not a claim.
+  - **Warranty of a replacement (D4).** The new device keeps the **same end date** as the original.
+    Only if the service centre gives a fresh warranty does the person type a new end date, with a
+    reason.
+  - **Extended warranty (D9)** is still not in 1.2.2.
 - **Voided and returned sales.** A sale that was voided, or whose device was returned, gives no active
   warranty (§5, `v_serial_warranty`).
 
@@ -186,6 +203,18 @@ The four statuses are `IN_STOCK`, `SOLD`, `FAULTY` and `WRITTEN_OFF`.
 | `FAULTY_WRITTEN_OFF`   | none; a reason is required                       | `FAULTY` → `WRITTEN_OFF`              | 0                    |
 | `SERIAL_CORRECTED`     | none; a reason and the new values are required   | status does not change                | 0                    |
 
+**Release 1.2.2 adds** (decided, not built; migration `0025` rebuilds `serial_events` because SQLite
+cannot change its `CHECK` list) two statuses, `WITH_SUPPLIER` and `REPLACED`, and these events. Neither
+new status is sellable, and both keep the serial reserved for ever, like `WRITTEN_OFF`.
+
+| Event                      | Link it must have         | Status: from → to                                   | Effect on core stock        |
+| -------------------------- | ------------------------- | --------------------------------------------------- | --------------------------- |
+| `RETURNED_TO_SUPPLIER`     | `purchase_return_item_id` | `IN_STOCK` → `WITH_SUPPLIER`                        | −1, the purchase return     |
+| `FAULTY_TO_SUPPLIER`       | `purchase_return_item_id` | `FAULTY` → `WITH_SUPPLIER`                          | 0                           |
+| `SUPPLIER_RETURN_REVERSED` | `purchase_return_item_id` | `WITH_SUPPLIER` → the status before it went back    | +1 if it was `IN_STOCK`, else 0 |
+| `WARRANTY_REPLACED_OUT`    | `warranty_claim_id`       | `SOLD` → `REPLACED`                                 | 0                           |
+| `WARRANTY_REPLACEMENT_IN`  | `warranty_claim_id`       | (new device) → `SOLD`                               | 0                           |
+
 Every row's last column agrees with its status change. That is the reason stock and serials cannot
 drift (§6). Other rules:
 
@@ -291,7 +320,7 @@ Core code never reads the new tables. For a product that tracks serials, with th
 | Void a sale                         | One `SALE_VOIDED` per sold device (§6.4).                                                                                                                                                                                |
 | Return (with an invoice)            | Names the serials. One `RETURNED_*` per serial, matching the disposition. The count must equal each line's quantity ([`returns.md`](returns.md) §16).                                                                    |
 | Return **without** an invoice       | **Refused** for a tracked product. There is no sale line to match the device to.                                                                                                                                         |
-| **Supplier return** (credit note)   | **Refused** for a tracked product in 1.2, with a clear message ("Devices go back to the supplier in a later release"). This keeps four statuses and matches the postponed scope. The reversal of a note is not affected. |
+| **Supplier return** (credit note)   | **Refused** for a tracked product in 1.2, with a clear message ("Devices go back to the supplier in a later release"). This keeps four statuses and matches the postponed scope. The reversal of a note is not affected. **From 1.2.2 (decided):** the return names its devices, each from the bill line it came in on. An `IN_STOCK` device lowers stock by one; a `FAULTY` device does **not**, because it was never counted back into stock (D5). A device that came in with no supplier bill (opening stock, a stock adjustment) is refused; the shop records a supplier credit note instead (D6). Reversing puts each device back to where it was. |
 | Exchange                            | The return half and the sale half each follow their own row above.                                                                                                                                                       |
 
 _Built in `M25-10` and `M25-13`:_ a return on an invoice names its devices (`SerialService.planReturn`), each with a condition; a return without an invoice is refused for a tracked product, as are supplier returns and the reversal of an older supplier note that would put a tracked product back in stock (`TrackedGoodsGuard`).
@@ -418,6 +447,11 @@ manager to approve one request.
 `warranty.manage` is **not** added in 1.2. It waits with warranty claims (`M25-15`), so the Users
 screen does not show a permission nothing uses.
 
+**Release 1.2.2 (decided, D3):** `warranty.manage` is added for administrators and managers. Anyone
+who can sell may **open** a claim, because the customer is at the counter. Sending a device to the
+service centre, recording it repaired, replaced or rejected, handing it back, cancelling, and opening
+a claim out of warranty need `warranty.manage`. Each step has its own `warranty.claim_*` audit entry.
+
 **Audit.** Each business event keeps one entry that lists its serials (first 15, with the count), as
 receipts, sales and returns do. New entries: `serial.corrected`, `serial.placeholder_created`,
 `serial.override_used`, `serial.written_off`, and `serial.imei_warning_confirmed`. See
@@ -425,10 +459,13 @@ receipts, sales and returns do. New entries: `serial.corrected`, `serial.placeho
 
 ## 11. Not in Release 1.2
 
-- Warranty claims and replacements (`M25-15`), and the open-claims report.
-- Paid extended warranty, and a separate manufacturer warranty.
-- Returning devices to the supplier, and supplier credit notes for them (§6.2).
+- Warranty claims and replacements (`M25-15`), and the open-claims report. _Planned for 1.2.2._
+- Paid extended warranty, and a separate manufacturer warranty. _Still out in 1.2.2._
+- Returning devices to the supplier, and supplier credit notes for them (§6.2). _Planned for 1.2.2._
 - Repair job cards, spare parts, hire-purchase, trade-in, and manufacturer registration.
+
+Also out of 1.2.2: swapping a faulty phone from the shop's own shelf as part of a claim (use an
+exchange), and GST on supplier returns (it waits for the GST practitioner).
 
 ## 12. Tests this design needs
 
