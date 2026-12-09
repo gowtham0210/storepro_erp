@@ -87,3 +87,47 @@ export const correctSerialSchema = z.object({
 export const customerDevicesSchema = z.object({ customerId: id })
 
 export const serialLookupSchema = z.object({ query: z.string().trim().min(1).max(100) })
+
+// ---- Warranty claims (M25-19) -------------------------------------------------------------
+
+const requestKey = z
+  .string()
+  .trim()
+  .min(1, 'A request key is required')
+  .max(120, 'Request key is too long')
+const claimNote = z.string().max(500, 'Keep the note under 500 characters').optional()
+
+export const openWarrantyClaimSchema = z.object({
+  serialUnitId: id,
+  problem: z.string().max(500, 'Keep the problem under 500 characters'),
+  reason: z.string().max(300, 'Keep the reason under 300 characters').optional(),
+  requestKey,
+  overrideId
+})
+
+export const warrantyClaimStepSchema = z.object({ claimId: id, note: claimNote, overrideId })
+
+export const sendWarrantyClaimSchema = warrantyClaimStepSchema.extend({
+  serviceCentre: z.string().max(120, 'Keep the service centre under 120 characters')
+})
+
+export const warrantyClaimQuerySchema = z.object({ claimId: id })
+
+export const warrantyClaimFilterSchema = z.object({
+  status: z
+    .enum([
+      'all',
+      'unfinished',
+      'OPEN',
+      'SENT',
+      'REPAIRED',
+      'REPLACED',
+      'REJECTED',
+      'HANDED_BACK',
+      'CANCELLED'
+    ])
+    .optional(),
+  serialUnitId: id.optional(),
+  offset: z.number().int().min(0).optional(),
+  limit: z.number().int().min(1).max(200).optional()
+})

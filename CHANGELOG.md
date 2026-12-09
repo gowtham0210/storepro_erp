@@ -4,7 +4,7 @@
 
 Release 1.2.2 adds warranty claims, sending devices back to the supplier, and A4 bills for every
 store. The plan and its decisions (D1 to D9) are in `docs/planning/RELEASE_1_2_2_TASKS.md`. Only the
-database part is built so far: no screen changes yet.
+database and the claim service are built so far: no screen changes yet.
 
 ### Added
 
@@ -15,7 +15,14 @@ database part is built so far: no screen changes yet.
   `warranty_claims` and `warranty_claim_events`, with the claim's status worked out by
   `v_warranty_claim_status`. Claim numbers are `WCL000001` onwards. A device with an open claim can't
   be returned or have its sale voided. The rules are in `docs/electronics.md` §4.
-- The permission `warranty.manage` for administrators and managers (decision D3). Nothing uses it yet.
+- The permission `warranty.manage` for administrators and managers (decision D3).
+- Warranty claims in the main process (`M25-19`): open a claim on a sold device, send it to the
+  service centre, record it repaired or rejected, hand it back, or cancel it. Anyone who can sell
+  opens a claim; every later step, and a claim on a device whose warranty has ended (which needs a
+  reason), needs `warranty.manage` or a manager's approval. Each step has its own audit entry
+  (`warranty.claim_*`). A claim never changes stock or the device. Channels `warranty:open`,
+  `warranty:send`, `warranty:repaired`, `warranty:reject`, `warranty:hand-back`, `warranty:cancel`,
+  `warranty:get` and `warranty:list`. No screen uses them yet (`M25-15`).
 
 ### Not yet
 

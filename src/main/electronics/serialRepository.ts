@@ -259,6 +259,8 @@ export class SerialRepository extends Repository {
   lastSale(serialUnitId: number):
     | {
         saleId: number
+        /** The sale line the device was sold on (M25-19: a warranty claim is held under it). */
+        saleItemId: number
         invoiceNumber: string
         soldAt: number
         customerName: string | null
@@ -269,6 +271,7 @@ export class SerialRepository extends Repository {
     | undefined {
     const row = this.db.get<{
       sale_id: number
+      sale_item_id: number
       invoice_number: string
       sold_at: number
       customer_name: string | null
@@ -276,7 +279,7 @@ export class SerialRepository extends Repository {
       warranty_months: number | null
       ended_by: string | null
     }>(
-      `SELECT s.sale_id, s.invoice_number, s.completed_at AS sold_at,
+      `SELECT s.sale_id, e.sale_item_id, s.invoice_number, s.completed_at AS sold_at,
               c.name AS customer_name, c.phone AS customer_phone,
               w.warranty_months,
               (SELECT CASE later.event_type WHEN 'SALE_VOIDED' THEN 'voided' ELSE 'returned' END
@@ -298,6 +301,7 @@ export class SerialRepository extends Repository {
     if (!row) return undefined
     return {
       saleId: row.sale_id,
+      saleItemId: row.sale_item_id,
       invoiceNumber: row.invoice_number,
       soldAt: row.sold_at,
       customerName: row.customer_name,

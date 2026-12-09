@@ -12,6 +12,7 @@ import type { CustomerService } from '../../customers/customerService'
 import type { ExpenseService } from '../../expenses/expenseService'
 import type { SerialService } from '../../electronics/serialService'
 import type { DeviceReportService } from '../../electronics/serialReportService'
+import type { WarrantyClaimService } from '../../electronics/warrantyClaimService'
 import type { SerialStockService } from '../../electronics/serialStockService'
 import type { InventoryService } from '../../inventory/inventoryService'
 import type { PaymentService } from '../../payments/paymentService'
@@ -74,6 +75,7 @@ function setup() {
     serials: {} as SerialService,
     serialStock: {} as SerialStockService,
     deviceReports: {} as DeviceReportService,
+    warrantyClaims: {} as WarrantyClaimService,
     payments: {} as PaymentService,
     sales: {} as SalesService,
     printing: {} as PrintingService,

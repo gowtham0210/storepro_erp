@@ -61,6 +61,8 @@ import { SerialRepository } from './electronics/serialRepository'
 import { SerialService } from './electronics/serialService'
 import { SerialReportRepository } from './electronics/serialReportRepository'
 import { DeviceReportService } from './electronics/serialReportService'
+import { WarrantyClaimRepository } from './electronics/warrantyClaimRepository'
+import { WarrantyClaimService } from './electronics/warrantyClaimService'
 import { SerialStockService } from './electronics/serialStockService'
 import { InventoryRepository } from './inventory/inventoryRepository'
 import { InventoryService } from './inventory/inventoryService'
@@ -291,6 +293,7 @@ function createServices(
   serials: SerialService
   serialStock: SerialStockService
   deviceReports: DeviceReportService
+  warrantyClaims: WarrantyClaimService
   payments: PaymentService
   sales: SalesService
   printing: PrintingService
@@ -581,6 +584,15 @@ function createServices(
     store: storeRepository,
     clock
   })
+  const warrantyClaims = new WarrantyClaimService({
+    db,
+    claims: new WarrantyClaimRepository(db, clock),
+    serials: serialRepository,
+    modules,
+    audit,
+    store: storeRepository,
+    clock
+  })
   const reports = new ReportService({
     reports: new ReportRepository(db, clock),
     store: storeRepository,
@@ -606,6 +618,7 @@ function createServices(
     serials,
     serialStock,
     deviceReports,
+    warrantyClaims,
     payments,
     sales,
     printing,

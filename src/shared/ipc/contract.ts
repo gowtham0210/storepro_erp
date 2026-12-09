@@ -1817,6 +1817,94 @@ export interface CorrectedSerial {
   wasPlaceholder: boolean
 }
 
+// ---------------------------------------------------------------------------
+// Warranty claims (M25-19, Release 1.2.2). Rules: docs/electronics.md §2.2, §4 and §10.
+// ---------------------------------------------------------------------------
+
+/** OPEN until the first step; then the latest step. HANDED_BACK and CANCELLED are final. */
+export type WarrantyClaimStatus =
+  'OPEN' | 'SENT' | 'REPAIRED' | 'REPLACED' | 'REJECTED' | 'HANDED_BACK' | 'CANCELLED'
+
+export type WarrantyClaimStepType = Exclude<WarrantyClaimStatus, 'OPEN'>
+
+/** One step of a claim, oldest first. */
+export interface WarrantyClaimStep {
+  stepId: number
+  type: WarrantyClaimStepType
+  occurredAt: number
+  byUserName: string
+  approvedByUserName: string | null
+  /** SENT only: where the device went. */
+  serviceCentre: string | null
+  /** REPLACED only (M25-20): the new device and the last day of its warranty. */
+  replacementSerialUnitId: number | null
+  warrantyEndsOn: string | null
+  note: string | null
+}
+
+export interface WarrantyClaim {
+  claimId: number
+  claimNumber: string
+  status: WarrantyClaimStatus
+  statusAt: number
+  serialUnitId: number
+  productName: string
+  variantName: string | null
+  serialPrimary: string
+  serialSecondary: string | null
+  /** The sale the warranty comes from. */
+  saleId: number
+  invoiceNumber: string
+  customerName: string | null
+  customerPhone: string | null
+  problem: string
+  /** The warranty had ended (or there was none) when the claim was opened (D2). */
+  outOfWarranty: boolean
+  /** Why it was opened out of warranty; null otherwise. */
+  reason: string | null
+  openedAt: number
+  openedByUserName: string
+  approvedByUserName: string | null
+  steps: WarrantyClaimStep[]
+}
+
+/** A claim in a list: the same, without its steps. */
+export type WarrantyClaimSummary = Omit<WarrantyClaim, 'steps'>
+
+export interface OpenWarrantyClaimInput {
+  serialUnitId: number
+  problem: string
+  /** Needed when the warranty has ended or the device has none. */
+  reason?: string | undefined
+  /** A repeated key returns the claim already opened with it. */
+  requestKey: string
+  overrideId?: string | undefined
+}
+
+/** A step on a claim. The note is needed to reject or cancel. */
+export interface WarrantyClaimStepInput {
+  claimId: number
+  note?: string | undefined
+  overrideId?: string | undefined
+}
+
+export interface SendWarrantyClaimInput extends WarrantyClaimStepInput {
+  serviceCentre: string
+}
+
+export interface WarrantyClaimFilter {
+  /** `unfinished`: every claim not yet handed back or cancelled. Default `all`. */
+  status?: WarrantyClaimStatus | 'unfinished' | 'all' | undefined
+  serialUnitId?: number | undefined
+  offset?: number | undefined
+  limit?: number | undefined
+}
+
+export interface WarrantyClaimList {
+  items: WarrantyClaimSummary[]
+  total: number
+}
+
 export interface SerialImportInput {
   /** The text of the CSV file. */
   csv: string
@@ -3917,6 +4005,14 @@ export interface IpcContract {
   'reports:devices-sold': { input: DevicesSoldFilter; output: DevicesSoldReport }
   'serials:import-preview': { input: SerialImportInput; output: SerialImportPreview }
   'serials:import-commit': { input: SerialImportInput; output: SerialImportResult }
+  'warranty:open': { input: OpenWarrantyClaimInput; output: WarrantyClaim }
+  'warranty:send': { input: SendWarrantyClaimInput; output: WarrantyClaim }
+  'warranty:repaired': { input: WarrantyClaimStepInput; output: WarrantyClaim }
+  'warranty:reject': { input: WarrantyClaimStepInput; output: WarrantyClaim }
+  'warranty:hand-back': { input: WarrantyClaimStepInput; output: WarrantyClaim }
+  'warranty:cancel': { input: WarrantyClaimStepInput; output: WarrantyClaim }
+  'warranty:get': { input: { claimId: number }; output: WarrantyClaim }
+  'warranty:list': { input: WarrantyClaimFilter; output: WarrantyClaimList }
 }
 
 export type IpcChannel = keyof IpcContract
@@ -4165,7 +4261,15 @@ const channelRegistry: Record<IpcChannel, true> = {
   'reports:warranty': true,
   'reports:devices-sold': true,
   'serials:import-preview': true,
-  'serials:import-commit': true
+  'serials:import-commit': true,
+  'warranty:open': true,
+  'warranty:send': true,
+  'warranty:repaired': true,
+  'warranty:reject': true,
+  'warranty:hand-back': true,
+  'warranty:cancel': true,
+  'warranty:get': true,
+  'warranty:list': true
 }
 
 export const IPC_CHANNELS = Object.keys(channelRegistry) as IpcChannel[]

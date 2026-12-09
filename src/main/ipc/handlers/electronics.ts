@@ -5,9 +5,14 @@ import {
   customerDevicesSchema,
   serialLookupSchema,
   serialImportSchema,
+  sendWarrantyClaimSchema,
   serialSettingsQuerySchema,
   setSerialTrackingSchema,
-  trackedVariantsSchema
+  trackedVariantsSchema,
+  openWarrantyClaimSchema,
+  warrantyClaimFilterSchema,
+  warrantyClaimQuerySchema,
+  warrantyClaimStepSchema
 } from '@shared/schemas/electronics'
 import {
   devicesInStockSchema,
@@ -17,6 +22,7 @@ import {
 import type { DeviceReportService } from '../../electronics/serialReportService'
 import type { SerialService } from '../../electronics/serialService'
 import type { SerialStockService } from '../../electronics/serialStockService'
+import type { WarrantyClaimService } from '../../electronics/warrantyClaimService'
 import type { HandlerDefinition } from '../serviceHost'
 
 type Channel =
@@ -33,12 +39,21 @@ type Channel =
   | 'reports:devices-sold'
   | 'serials:import-preview'
   | 'serials:import-commit'
+  | 'warranty:open'
+  | 'warranty:send'
+  | 'warranty:repaired'
+  | 'warranty:reject'
+  | 'warranty:hand-back'
+  | 'warranty:cancel'
+  | 'warranty:get'
+  | 'warranty:list'
 
 /** The Electronics module's requests. All are refused while the module is switched off. */
 export function createElectronicsHandlers(
   serials: SerialService,
   serialStock: SerialStockService,
-  deviceReports: DeviceReportService
+  deviceReports: DeviceReportService,
+  warrantyClaims: WarrantyClaimService
 ): {
   [C in Channel]: HandlerDefinition<C>
 } {
@@ -124,6 +139,62 @@ export function createElectronicsHandlers(
       module: 'electronics',
       input: serialImportSchema,
       handle: (input, { actor }) => serialStock.commitImport(actor, input)
+    },
+    // M25-19: anyone who can sell opens a claim; a claim out of warranty also needs
+    // warranty.manage, which the service checks, so a cashier can bring a manager's approval.
+    'warranty:open': {
+      access: 'sale.create',
+      overridable: true,
+      module: 'electronics',
+      input: openWarrantyClaimSchema,
+      handle: (input, { actor }) => warrantyClaims.open(actor, input)
+    },
+    'warranty:send': {
+      access: 'warranty.manage',
+      overridable: true,
+      module: 'electronics',
+      input: sendWarrantyClaimSchema,
+      handle: (input, { actor }) => warrantyClaims.send(actor, input)
+    },
+    'warranty:repaired': {
+      access: 'warranty.manage',
+      overridable: true,
+      module: 'electronics',
+      input: warrantyClaimStepSchema,
+      handle: (input, { actor }) => warrantyClaims.repaired(actor, input)
+    },
+    'warranty:reject': {
+      access: 'warranty.manage',
+      overridable: true,
+      module: 'electronics',
+      input: warrantyClaimStepSchema,
+      handle: (input, { actor }) => warrantyClaims.reject(actor, input)
+    },
+    'warranty:hand-back': {
+      access: 'warranty.manage',
+      overridable: true,
+      module: 'electronics',
+      input: warrantyClaimStepSchema,
+      handle: (input, { actor }) => warrantyClaims.handBack(actor, input)
+    },
+    'warranty:cancel': {
+      access: 'warranty.manage',
+      overridable: true,
+      module: 'electronics',
+      input: warrantyClaimStepSchema,
+      handle: (input, { actor }) => warrantyClaims.cancel(actor, input)
+    },
+    'warranty:get': {
+      access: 'inventory.view',
+      module: 'electronics',
+      input: warrantyClaimQuerySchema,
+      handle: ({ claimId }, { actor }) => warrantyClaims.get(actor, claimId)
+    },
+    'warranty:list': {
+      access: 'inventory.view',
+      module: 'electronics',
+      input: warrantyClaimFilterSchema,
+      handle: (input, { actor }) => warrantyClaims.list(actor, input)
     }
   }
 }

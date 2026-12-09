@@ -134,7 +134,13 @@ export const AUDIT_CATEGORIES = [
       { code: 'serial.placeholder_created', label: 'Brought in devices with no serial number' },
       { code: 'serial.override_used', label: 'Used the no-serial-number override' },
       { code: 'serial.written_off', label: 'Wrote off a faulty device' },
-      { code: 'serial.imei_warning_confirmed', label: 'Kept an IMEI that fails the check digit' }
+      { code: 'serial.imei_warning_confirmed', label: 'Kept an IMEI that fails the check digit' },
+      { code: 'warranty.claim_opened', label: 'Opened a warranty claim' },
+      { code: 'warranty.claim_sent', label: 'Sent a warranty claim to the service centre' },
+      { code: 'warranty.claim_repaired', label: 'Recorded a warranty claim as repaired' },
+      { code: 'warranty.claim_rejected', label: 'Rejected a warranty claim' },
+      { code: 'warranty.claim_handed_back', label: 'Handed a warranty claim device back' },
+      { code: 'warranty.claim_cancelled', label: 'Cancelled a warranty claim' }
     ]
   },
   {

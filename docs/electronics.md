@@ -490,10 +490,32 @@ who can sell may **open** a claim, because the customer is at the counter. Sendi
 service centre, recording it repaired, replaced or rejected, handing it back, cancelling, and opening
 a claim out of warranty need `warranty.manage`. Each step has its own `warranty.claim_*` audit entry.
 
+**Built in `M25-19`** (`WarrantyClaimService`, channels `warranty:*`):
+
+| Channel              | Needs                                                 | Does                                                                    |
+| -------------------- | ----------------------------------------------------- | ----------------------------------------------------------------------- |
+| `warranty:open`      | `sale.create`; out of warranty also `warranty.manage` | Opens a claim on a sold device. A repeated request key returns it again |
+| `warranty:send`      | `warranty.manage`                                     | OPEN to SENT, with the service centre's name                            |
+| `warranty:repaired`  | `warranty.manage`                                     | SENT to REPAIRED                                                        |
+| `warranty:reject`    | `warranty.manage`                                     | OPEN or SENT to REJECTED, with a note saying why                        |
+| `warranty:hand-back` | `warranty.manage`                                     | REPAIRED, REPLACED or REJECTED to HANDED_BACK                           |
+| `warranty:cancel`    | `warranty.manage`                                     | OPEN to CANCELLED, with a note saying why                               |
+| `warranty:get`       | `inventory.view`                                      | One claim with its steps                                                |
+| `warranty:list`      | `inventory.view`                                      | Claims newest first, by status (or all unfinished) and by device        |
+
+Every `warranty.manage` step takes a manager's approval, which is recorded on the step and in the
+audit entry. The warranty has ended when the store's date today is after the end date worked out
+from the sale (§2.2); a device sold with no warranty counts as out of warranty too, so the claim
+needs a reason. The service checks each step and gives a plain message ("Claim WCL000001 is open, so
+it can't be recorded as repaired now."); the triggers in §4 are the backstop. A claim never changes
+stock or the device's status. The replacement step (`REPLACED`) comes with `M25-20`.
+
 **Audit.** Each business event keeps one entry that lists its serials (first 15, with the count), as
 receipts, sales and returns do. New entries: `serial.corrected`, `serial.placeholder_created`,
-`serial.override_used`, `serial.written_off`, and `serial.imei_warning_confirmed`. See
-[`audit-log.md`](audit-log.md).
+`serial.override_used`, `serial.written_off`, and `serial.imei_warning_confirmed`. Release 1.2.2
+adds `warranty.claim_opened`, `warranty.claim_sent`, `warranty.claim_repaired`,
+`warranty.claim_rejected`, `warranty.claim_handed_back` and `warranty.claim_cancelled`, each about
+the claim (shown by its number). See [`audit-log.md`](audit-log.md).
 
 ## 11. Not in Release 1.2
 

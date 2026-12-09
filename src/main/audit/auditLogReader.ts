@@ -37,6 +37,8 @@ const ENTITY_LABEL = `CASE a.entity_type
   WHEN 'stock_adjustment' THEN (SELECT adjustment_number FROM stock_adjustments
                                 WHERE stock_adjustment_id = a.entity_id)
   WHEN 'stock_count' THEN 'Stock count ' || a.entity_id
+  WHEN 'warranty_claim' THEN (SELECT claim_number FROM warranty_claims
+                              WHERE warranty_claim_id = a.entity_id)
 END`
 
 function person(
