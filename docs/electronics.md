@@ -203,17 +203,55 @@ The four statuses are `IN_STOCK`, `SOLD`, `FAULTY` and `WRITTEN_OFF`.
 | `FAULTY_WRITTEN_OFF`   | none; a reason is required                       | `FAULTY` → `WRITTEN_OFF`              | 0                    |
 | `SERIAL_CORRECTED`     | none; a reason and the new values are required   | status does not change                | 0                    |
 
-**Release 1.2.2 adds** (decided, not built; migration `0025` rebuilds `serial_events` because SQLite
-cannot change its `CHECK` list) two statuses, `WITH_SUPPLIER` and `REPLACED`, and these events. Neither
-new status is sellable, and both keep the serial reserved for ever, like `WRITTEN_OFF`.
+**Release 1.2.2 adds** two statuses, `WITH_SUPPLIER` and `REPLACED`, and these events. Neither new
+status is sellable, and both keep the serial reserved for ever, like `WRITTEN_OFF`. _Built in
+`M25-18`:_ migration `0025_warranty_claims_and_supplier_devices.sql` rebuilds `serial_events`
+(SQLite cannot change its `CHECK` list of types), keeps every row and its id, and adds the two links
+`supplier_credit_note_item_id` (the purchase return line) and `warranty_claim_id`. No service writes
+these events yet: claims come in `M25-19` and `M25-20`, supplier returns in `M15-20`.
 
-| Event                      | Link it must have         | Status: from → to                                   | Effect on core stock        |
-| -------------------------- | ------------------------- | --------------------------------------------------- | --------------------------- |
-| `RETURNED_TO_SUPPLIER`     | `purchase_return_item_id` | `IN_STOCK` → `WITH_SUPPLIER`                        | −1, the purchase return     |
-| `FAULTY_TO_SUPPLIER`       | `purchase_return_item_id` | `FAULTY` → `WITH_SUPPLIER`                          | 0                           |
-| `SUPPLIER_RETURN_REVERSED` | `purchase_return_item_id` | `WITH_SUPPLIER` → the status before it went back    | +1 if it was `IN_STOCK`, else 0 |
-| `WARRANTY_REPLACED_OUT`    | `warranty_claim_id`       | `SOLD` → `REPLACED`                                 | 0                           |
-| `WARRANTY_REPLACEMENT_IN`  | `warranty_claim_id`       | (new device) → `SOLD`                               | 0                           |
+| Event                             | Link it must have                                  | Status: from → to                                          | Effect on core stock    |
+| --------------------------------- | -------------------------------------------------- | ---------------------------------------------------------- | ----------------------- |
+| `RETURNED_TO_SUPPLIER`            | `supplier_credit_note_item_id`                     | `IN_STOCK` → `WITH_SUPPLIER`                               | −1, the purchase return |
+| `FAULTY_TO_SUPPLIER`              | `supplier_credit_note_item_id`                     | `FAULTY` → `WITH_SUPPLIER`                                 | 0 (see the note below)  |
+| `SUPPLIER_RETURN_REVERSED`        | `supplier_credit_note_item_id` (same line)         | `WITH_SUPPLIER` (from `RETURNED_TO_SUPPLIER`) → `IN_STOCK` | +1, the reversal        |
+| `FAULTY_SUPPLIER_RETURN_REVERSED` | `supplier_credit_note_item_id` (same line)         | `WITH_SUPPLIER` (from `FAULTY_TO_SUPPLIER`) → `FAULTY`     | 0                       |
+| `WARRANTY_REPLACED_OUT`           | `warranty_claim_id`                                | `SOLD` → `REPLACED`                                        | 0                       |
+| `WARRANTY_REPLACEMENT_IN`         | `warranty_claim_id` and the claim's `sale_item_id` | (new device) → `SOLD`                                      | 0                       |
+
+A reversal has one type for each way out, so the status and the stock effect can be read from the
+type alone. The rules (trigger `serial_events_rules`):
+
+- A device goes back to the supplier only on the bill line it came in on (its `RECEIVED` event). A
+  device with no `RECEIVED` event (opening stock, a stock adjustment) is refused (D6). A reversed note
+  takes no more devices, and a line takes no more devices than its quantity.
+- A reversal names the line the device went back on, and the note must already be reversed.
+- **Not built yet (D5):** the purchase return still takes its whole quantity out of core stock
+  (`v_inventory_movements`, `0020`). So a `FAULTY_TO_SUPPLIER` would lower stock a second time.
+  `M15-20` changes the stock side before any service writes that event.
+- `WARRANTY_REPLACED_OUT` is for the claim's own device, and `WARRANTY_REPLACEMENT_IN` comes after
+  it, once per claim, and only while the claim is `SENT`. The new device carries the claim's sale
+  line, so it is held under the customer's original invoice: it can have its own claim, and be
+  returned or voided on that invoice, as a device sold on it can.
+- While a device has an open claim (any status but `HANDED_BACK` or `CANCELLED`), it cannot be
+  returned and its sale cannot be voided.
+- `v_serial_warranty` lists the replacement under the original sale line, with the end date written
+  on the claim (`warranty_ends_on`), and no longer lists the replaced device.
+
+**Warranty claims** (`warranty_claims`, `warranty_claim_events`, also in `0025`). Opening a claim is
+the `warranty_claims` row: the device, the sale line it is held under, the problem, and whether it
+is out of warranty (then a reason is required, D2). Each later step is a `warranty_claim_events` row,
+and the claim's status is its latest step, or `OPEN` (`v_warranty_claim_status`):
+
+| From                               | Allowed steps                                                              |
+| ---------------------------------- | -------------------------------------------------------------------------- |
+| `OPEN`                             | `SENT` (names the service centre), `REJECTED`, `CANCELLED`                 |
+| `SENT`                             | `REPAIRED`, `REPLACED` (names the new device and its end date), `REJECTED` |
+| `REPAIRED`, `REPLACED`, `REJECTED` | `HANDED_BACK`                                                              |
+| `HANDED_BACK`, `CANCELLED`         | none: the claim is finished                                                |
+
+`REJECTED` and `CANCELLED` need a note. A device has at most one claim that is not finished. Claims
+and their steps are append-only. Claim numbers are `WCL000001` onwards (`document_sequences`).
 
 Every row's last column agrees with its status change. That is the reason stock and serials cannot
 drift (§6). Other rules:
@@ -312,16 +350,16 @@ StorePro has **no stock column**. Stock is worked out from documents (`v_stock_o
 Core code never reads the new tables. For a product that tracks serials, with the module on, the
 **services** call the Electronics code (the module's own service) in the same transaction:
 
-| Core flow                           | What it must do                                                                                                                                                                                                          |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Goods receipt (posting)             | One serial per unit. The count must equal the quantity. One `RECEIVED` per serial.                                                                                                                                       |
-| Opening stock and stock adjustments | Adding stock needs serials (`ADJUSTED_IN`). Removing stock names the serials (`ADJUSTED_OUT`). A count correction is one of these two.                                                                                   |
-| Checkout                            | One serial per unit on the line. Each gets a `SOLD` event and the line gets its `sale_item_warranties` row.                                                                                                              |
-| Void a sale                         | One `SALE_VOIDED` per sold device (§6.4).                                                                                                                                                                                |
-| Return (with an invoice)            | Names the serials. One `RETURNED_*` per serial, matching the disposition. The count must equal each line's quantity ([`returns.md`](returns.md) §16).                                                                    |
-| Return **without** an invoice       | **Refused** for a tracked product. There is no sale line to match the device to.                                                                                                                                         |
+| Core flow                           | What it must do                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Goods receipt (posting)             | One serial per unit. The count must equal the quantity. One `RECEIVED` per serial.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Opening stock and stock adjustments | Adding stock needs serials (`ADJUSTED_IN`). Removing stock names the serials (`ADJUSTED_OUT`). A count correction is one of these two.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Checkout                            | One serial per unit on the line. Each gets a `SOLD` event and the line gets its `sale_item_warranties` row.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Void a sale                         | One `SALE_VOIDED` per sold device (§6.4).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Return (with an invoice)            | Names the serials. One `RETURNED_*` per serial, matching the disposition. The count must equal each line's quantity ([`returns.md`](returns.md) §16).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Return **without** an invoice       | **Refused** for a tracked product. There is no sale line to match the device to.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | **Supplier return** (credit note)   | **Refused** for a tracked product in 1.2, with a clear message ("Devices go back to the supplier in a later release"). This keeps four statuses and matches the postponed scope. The reversal of a note is not affected. **From 1.2.2 (decided):** the return names its devices, each from the bill line it came in on. An `IN_STOCK` device lowers stock by one; a `FAULTY` device does **not**, because it was never counted back into stock (D5). A device that came in with no supplier bill (opening stock, a stock adjustment) is refused; the shop records a supplier credit note instead (D6). Reversing puts each device back to where it was. |
-| Exchange                            | The return half and the sale half each follow their own row above.                                                                                                                                                       |
+| Exchange                            | The return half and the sale half each follow their own row above.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 
 _Built in `M25-10` and `M25-13`:_ a return on an invoice names its devices (`SerialService.planReturn`), each with a condition; a return without an invoice is refused for a tracked product, as are supplier returns and the reversal of an older supplier note that would put a tracked product back in stock (`TrackedGoodsGuard`).
 

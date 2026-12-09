@@ -413,8 +413,15 @@ describe('Backup and restore with the Electronics data (M20-09)', () => {
       'product_variants',
       'document_sequences'
     ]
+    // 1.2.2 adds one document number row, for warranty claims (WCL, migration 0025).
     const rowsOf = (db: Database) =>
-      tables.map((table) => db.all(`SELECT * FROM ${table} ORDER BY 1, 2`))
+      tables.map((table) =>
+        db.all(
+          table === 'document_sequences'
+            ? "SELECT * FROM document_sequences WHERE document_type <> 'warranty_claim' ORDER BY 1, 2"
+            : `SELECT * FROM ${table} ORDER BY 1, 2`
+        )
+      )
     const viewsOf = (db: Database) =>
       ['v_sale_totals', 'v_sale_return_totals', 'v_stock_on_hand', 'v_supplier_balances'].map(
         (view) => db.all(`SELECT * FROM ${view}`)

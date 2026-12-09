@@ -68,8 +68,15 @@ describe('seeded permissions (migration 0003)', () => {
     }
   })
 
-  it('has no warranty permission yet: claims are not in Release 1.2', () => {
-    expect(PERMISSION_CODES).not.toContain('warranty.manage')
+  // M25-18 (D3): sending, closing and replacing a warranty claim, and a claim out of
+  // warranty, belong to managers and administrators. Anyone who can sell opens a claim.
+  it('give the warranty permission to managers and administrators only (M25-18)', () => {
+    const roles = new RoleRepository(getDb(), clock)
+    expect(PERMISSION_CODES).toContain('warranty.manage')
+    expect(roles.permissionsOf('administrator')).toContain('warranty.manage')
+    expect(roles.permissionsOf('manager')).toContain('warranty.manage')
+    expect(roles.permissionsOf('cashier')).not.toContain('warranty.manage')
+    expect(roles.permissionsOf('inventory_operator')).not.toContain('warranty.manage')
   })
 
   it('keep the restricted operations away from cashiers (FR-012)', () => {

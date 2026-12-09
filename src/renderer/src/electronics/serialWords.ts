@@ -16,6 +16,10 @@ export function statusLabel(status: SerialStatusCode): { text: string; tone: Ton
       return { text: 'Faulty', tone: 'warning' }
     case 'WRITTEN_OFF':
       return { text: 'Written off', tone: 'danger' }
+    case 'WITH_SUPPLIER':
+      return { text: 'Sent back to the supplier', tone: 'neutral' }
+    case 'REPLACED':
+      return { text: 'Replaced under warranty', tone: 'neutral' }
   }
 }
 
@@ -29,14 +33,22 @@ const EVENT_WORDS: Record<SerialEventCode, string> = {
   RETURNED_WRITTEN_OFF: 'Returned by the customer, written off',
   ADJUSTED_OUT: 'Taken out of stock',
   FAULTY_WRITTEN_OFF: 'Faulty device written off',
-  SERIAL_CORRECTED: 'Serial number corrected'
+  SERIAL_CORRECTED: 'Serial number corrected',
+  RETURNED_TO_SUPPLIER: 'Sent back to the supplier',
+  FAULTY_TO_SUPPLIER: 'Faulty device sent back to the supplier',
+  SUPPLIER_RETURN_REVERSED: 'Supplier return reversed, back in stock',
+  FAULTY_SUPPLIER_RETURN_REVERSED: 'Supplier return reversed, faulty',
+  WARRANTY_REPLACED_OUT: 'Replaced under warranty',
+  WARRANTY_REPLACEMENT_IN: 'Given to the customer as a warranty replacement'
 }
 
 const DOCUMENT_WORDS = {
   goods_receipt: 'Goods receipt',
   stock_adjustment: 'Stock adjustment',
   sale: 'Invoice',
-  sale_return: 'Return'
+  sale_return: 'Return',
+  purchase_return: 'Purchase return',
+  warranty_claim: 'Warranty claim'
 } as const
 
 /** One line of a device's history, in plain words. */

@@ -84,7 +84,15 @@ export const returnsReportSchema = z
   .object({ from: businessDate, to: businessDate, ...page })
   .superRefine(checkRange)
 
-const DEVICE_STATUSES = ['all', 'IN_STOCK', 'SOLD', 'FAULTY', 'WRITTEN_OFF'] as const
+const DEVICE_STATUSES = [
+  'all',
+  'IN_STOCK',
+  'SOLD',
+  'FAULTY',
+  'WRITTEN_OFF',
+  'WITH_SUPPLIER',
+  'REPLACED'
+] as const
 const deviceSearch = z.string().max(200).optional()
 /** The warranty report looks 30, 60 or 90 days ahead. */
 const warrantyDays = z.union([z.literal(30), z.literal(60), z.literal(90)], {

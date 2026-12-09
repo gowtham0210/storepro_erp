@@ -30,10 +30,19 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
     'sale_item_warranties',
     'serial_events',
     'serial_settings',
-    'serial_units'
+    'serial_units',
+    'warranty_claim_events',
+    'warranty_claims'
   ]
   /** The two tables 1.2 is meant to change: it adds permissions and gives them to roles. */
   const CHANGED_ON_PURPOSE = ['permissions', 'role_permissions', 'schema_migrations']
+  /** 1.2.2 adds one row, claim numbers (WCL); every other row must stay as it was. */
+  const rowsOf = (db: Database, table: string): unknown[] =>
+    table === 'document_sequences'
+      ? db.all(
+          "SELECT * FROM document_sequences WHERE document_type <> 'warranty_claim' ORDER BY 1, 2"
+        )
+      : db.all(`SELECT * FROM ${table} ORDER BY 1, 2`)
   /** The search index's own storage tables, which hold packed binary data and no figures. */
   const isSearchStorage = (table: string): boolean => table.startsWith('variant_search')
 
@@ -55,7 +64,7 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
       tables: Object.fromEntries(
         tables
           .filter((t) => !CHANGED_ON_PURPOSE.includes(t) && !isSearchStorage(t))
-          .map((t) => [t, db.all(`SELECT * FROM ${t} ORDER BY 1, 2`)])
+          .map((t) => [t, rowsOf(db, t)])
       ),
       views: Object.fromEntries(views.map((v) => [v, db.all(`SELECT * FROM ${v} ORDER BY 1, 2`)]))
     }
@@ -253,12 +262,12 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
       expect(migration.fromVersion).toBe(RELEASE_11_SCHEMA)
       expect(migration.toVersion).toBe(migrations.at(-1)!.version)
       expect(migration.applied).toEqual(migrations.slice(RELEASE_11_SCHEMA).map((m) => m.version))
-      expect(migration.applied).toEqual([21, 22, 23, 24])
+      expect(migration.applied).toEqual([21, 22, 23, 24, 25])
 
       // The safety backup was made first. It is the 1.1 database, unchanged, and could take the
       // shop back to 1.1.
       expect(migration.backupPath).toBeTruthy()
-      expect(migration.backupPath).toContain('pre-migration-v20-to-v24')
+      expect(migration.backupPath).toContain('pre-migration-v20-to-v25')
       expect(existsSync(migration.backupPath!)).toBe(true)
       const safety = Database.open(migration.backupPath!)
       try {
@@ -297,13 +306,19 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
           )
       )
       expect(new Set(added.map((r) => r.permission_code))).toEqual(
-        new Set(['serial.edit', 'serial.override'])
+        new Set(['serial.edit', 'serial.override', 'warranty.manage'])
       )
       const roleOf = (code: string) =>
         db.get<{ role_id: number }>('SELECT role_id FROM roles WHERE role_code = ?', [code])!
           .role_id
       const cashierGrants = roles.filter((r) => r.role_id === roleOf('cashier'))
       expect(cashierGrants.some((r) => r.permission_code.startsWith('serial.'))).toBe(false)
+      expect(cashierGrants.some((r) => r.permission_code === 'warranty.manage')).toBe(false)
+
+      // Claim numbers start at WCL000001.
+      expect(
+        db.get("SELECT * FROM document_sequences WHERE document_type = 'warranty_claim'")
+      ).toEqual({ document_type: 'warranty_claim', prefix: 'WCL', next_number: 1, min_digits: 6 })
 
       // The audit log gains the upgrade entry at start-up, and nothing is rewritten.
       recordStartupEvents(createTestbed(db).auditLog, {

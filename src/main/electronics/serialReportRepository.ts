@@ -154,7 +154,9 @@ export class SerialReportRepository extends Repository {
       IN_STOCK: 0,
       SOLD: 0,
       FAULTY: 0,
-      WRITTEN_OFF: 0
+      WRITTEN_OFF: 0,
+      WITH_SUPPLIER: 0,
+      REPLACED: 0
     }
     for (const r of this.db.all<{ status: SerialStatus; n: number }>(
       'SELECT status, count(*) AS n FROM v_serial_status GROUP BY status'

@@ -139,6 +139,10 @@ export function statusWords(status: SerialHolder['status']): string {
       return 'faulty'
     case 'WRITTEN_OFF':
       return 'written off'
+    case 'WITH_SUPPLIER':
+      return 'sent back to the supplier'
+    case 'REPLACED':
+      return 'replaced under warranty'
   }
 }
 

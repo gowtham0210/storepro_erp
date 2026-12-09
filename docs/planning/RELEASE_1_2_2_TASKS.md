@@ -1,6 +1,6 @@
 # StorePro — Release 1.2.2 Task Breakdown (Electronics follow-ups)
 
-**Status (2026-12-09):** **decided, not started.** The owner accepted every recommended answer in section 3 on 2026-12-09 (`R122-01`). Building starts with the migration (`M25-18`).
+**Status (2026-12-09):** **decided; building has started.** The owner accepted every recommended answer in section 3 on 2026-12-09 (`R122-01`). The migration is done (`M25-18`); no service or screen uses it yet. Next: the claim service (`M25-19`).
 
 **Source:** the parts Release 1.2 and 1.2.1 left out: `RELEASE_1_2_TASKS.md` (Out of Release 1.2 Scope), `docs/electronics.md` §2.2, §6.2, §10 and §11, `A4_INVOICE_PLAN.md` Phase B (`A4-18`), `docs/purchasing.md` §17.
 
@@ -49,15 +49,18 @@ All nine were accepted as recommended. They are also written into `docs/electron
 
 `serial_events.event_type` has a `CHECK` list of the allowed types, and SQLite cannot change a `CHECK`. Adding new event types means **rebuilding `serial_events`** (new table, copy, drop, rename) and creating again its triggers and the views that read it (`v_serial_status`, `v_serial_warranty` and the others in `0022`). This is the **riskiest task in the release**. It is done once, for claims and supplier returns together, and it gets the strongest upgrade test (`M30-21`).
 
-New event types (the design table in `docs/electronics.md` §4 gets these rows):
+New event types. **Built in `M25-18`**, with two changes from the first draft: the link to the purchase return line is `supplier_credit_note_item_id` (a purchase return is a supplier credit note with goods, `0020`), and a reversal has one type for each way out, so the stock effect is read from the type alone. The full rules are in `docs/electronics.md` §4.
 
 | Event | Link it must have | Status: from → to | Effect on core stock |
 | ----- | ----------------- | ----------------- | -------------------- |
-| `RETURNED_TO_SUPPLIER` | `purchase_return_item_id` | `IN_STOCK` → `WITH_SUPPLIER` | −1, the purchase return |
-| `FAULTY_TO_SUPPLIER` | `purchase_return_item_id` | `FAULTY` → `WITH_SUPPLIER` | 0 |
-| `SUPPLIER_RETURN_REVERSED` | `purchase_return_item_id` | `WITH_SUPPLIER` → the status before (`IN_STOCK` +1, or `FAULTY` 0) | +1 or 0 |
+| `RETURNED_TO_SUPPLIER` | `supplier_credit_note_item_id` | `IN_STOCK` → `WITH_SUPPLIER` | −1, the purchase return |
+| `FAULTY_TO_SUPPLIER` | `supplier_credit_note_item_id` | `FAULTY` → `WITH_SUPPLIER` | 0 (needs `M15-20`, see below) |
+| `SUPPLIER_RETURN_REVERSED` | `supplier_credit_note_item_id` | `WITH_SUPPLIER` → `IN_STOCK` | +1, the reversal |
+| `FAULTY_SUPPLIER_RETURN_REVERSED` | `supplier_credit_note_item_id` | `WITH_SUPPLIER` → `FAULTY` | 0 |
 | `WARRANTY_REPLACED_OUT` | `warranty_claim_id` | `SOLD` → `REPLACED` | 0 |
-| `WARRANTY_REPLACEMENT_IN` | `warranty_claim_id` | (new device) → `SOLD` | 0 |
+| `WARRANTY_REPLACEMENT_IN` | `warranty_claim_id` and the claim's `sale_item_id` | (new device) → `SOLD` | 0 |
+
+**Left for `M15-20` (D5):** the purchase return still takes its whole quantity out of core stock through `v_inventory_movements` (`0020`). A faulty device was never counted back into stock, so that would lower stock a second time. The migration does not change the core purchase return view; `M15-20` must change the stock side (for example, a count of faulty devices on each return line) before any service writes `FAULTY_TO_SUPPLIER`. A test in `warrantyClaimSchema.test.ts` shows the gap and must be turned round when it is fixed.
 
 Two new statuses: `WITH_SUPPLIER` and `REPLACED`. Neither is sellable, and both keep the serial reserved for ever, like `WRITTEN_OFF`.
 
@@ -65,7 +68,8 @@ A claim that ends **repaired** or **rejected** adds **no** device event: the pho
 
 ### 4.2 Warranty claims
 
-- New tables `warranty_claims` (number `WCL000001` onwards, the device, the sale line, the problem, who opened it, when) and `warranty_claim_events` (`OPENED`, `SENT`, `REPAIRED`, `REPLACED`, `REJECTED`, `HANDED_BACK`, `CANCELLED`), each with who, when and a note. One open claim per device at a time.
+- New tables `warranty_claims` (number `WCL000001` onwards, the device, the sale line, the problem, who opened it, when, and whether it is out of warranty) and `warranty_claim_events` (`SENT`, `REPAIRED`, `REPLACED`, `REJECTED`, `HANDED_BACK`, `CANCELLED`), each with who, when and a note. Opening is the claim row itself, so there is no `OPENED` step; a claim with no step is `OPEN`. One open claim per device at a time. Built in `M25-18`; the allowed steps are in `docs/electronics.md` §4.
+- While a claim is open, the device cannot be returned and its sale cannot be voided.
 - Where: **Stock → Serial numbers**, on the device card: **Open warranty claim**. A new **Warranty claims** tab lists claims with a status filter and *days open*.
 - A replacement creates the new device (D1), adds both events in §4.1, and moves the warranty to the new serial (D4). The original sale is **not** changed. Lookup by either serial shows the whole story.
 - A **claim slip** prints for the customer (thermal receipt, or A4 when A4 is on) with the claim number, the device, the problem and the shop's phone number.
@@ -88,14 +92,14 @@ A claim that ends **repaired** or **rejected** adds **no** device event: the pho
 | ID | Task | Depends on | Size |
 |---|---|---|---|
 | R122-01 | **Done 2026-12-09.** Answer D1 to D9 and write them into `docs/electronics.md` (§2.2, §4, §6.2, §10, §11) and `docs/purchasing.md` §17 | none | S |
-| M25-18 | Migration `0025`: rebuild `serial_events` with the new types and links, the two new statuses in the views, `warranty_claims` and `warranty_claim_events`, permission `warranty.manage` for administrators and managers | R122-01 | L |
+| M25-18 | **Done 2026-12-09.** Migration `0025`: rebuild `serial_events` with the new types and links, the two new statuses in the views, `warranty_claims` and `warranty_claim_events`, permission `warranty.manage` for administrators and managers | R122-01 | L |
 
 ### Phase 18 — Warranty claims (`M25-15`)
 
 | ID | Task | Depends on | Size |
 |---|---|---|---|
 | M25-19 | **Claim service:** open, send, repaired, rejected, handed back, cancelled; one open claim per device; out-of-warranty rule (D2); audit entries `warranty.claim_*`; channels `warranty:*` | M25-18 | M |
-| M25-20 | **Replacement:** new serial from the service centre (D1), the two device events, warranty moved to the new serial (D4), the old serial reserved | M25-19 | M |
+| M25-20 | **Replacement:** new serial from the service centre (D1), the two device events, warranty moved to the new serial (D4; the end date the service writes on the `REPLACED` step is the old device's end date unless the service centre gave a new one), the old serial reserved. The lookups that find "the devices sold on a sale line" read only `SOLD` events today (void, return, customer devices, invoice): they must also find a replacement (`WARRANTY_REPLACEMENT_IN`), and the warranty end date must use `warranty_ends_on` from `v_serial_warranty` when it is set | M25-19 | M |
 | M25-15 | **Screens:** **Open warranty claim** on the device card, the **Warranty claims** tab with filters and *days open*, the claim history on lookup by either serial, keyboard-only use | M25-19, M25-20 | L |
 | M25-21 | **Claim slip** on the thermal receipt and on A4 | M25-19 | S |
 | M19-20 | **Open claims** on the warranty report: by age and by product, CSV export | M25-19 | S |

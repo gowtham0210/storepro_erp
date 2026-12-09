@@ -86,6 +86,7 @@ always deliberate. Administrators can see this table in the app: **Users → Wha
 | **Electronics**                                   |                     |               |         |         |                    |
 | Correct a serial number or fill in a placeholder  | `serial.edit`       |       ✓       |    ✓    |         |                    |
 | Bring in or sell a device with no serial number   | `serial.override`   |       ✓       |    ✓    |         |                    |
+| Send, close and replace warranty claims           | `warranty.manage`   |       ✓       |    ✓    |         |                    |
 | **Expenses and reports**                          |                     |               |         |         |                    |
 | View expenses                                     | `expense.view`      |       ✓       |    ✓    |         |                    |
 | Record expenses                                   | `expense.manage`    |       ✓       |    ✓    |         |                    |
@@ -116,6 +117,14 @@ serial (a placeholder). Both change what stock and warranty records say, and bot
 only administrators and managers hold them. A cashier who must sell a device with no serial asks a
 manager to approve it for that one request (section 5). `warranty.manage` is **not** added in 1.2:
 warranty claims (`M25-15`) are postponed, so the permission comes with them.
+
+**Release 1.2.2 permission** (migration
+[`0025`](../src/main/db/migrations/0025_warranty_claims_and_supplier_devices.sql), `M25-18`, decision
+D3): `warranty.manage`, for administrators and managers. Anyone who can sell may **open** a warranty
+claim, because the customer is at the counter. Sending the device to the service centre, recording it
+repaired, replaced or rejected, handing it back, cancelling a claim, and opening a claim on a device
+whose warranty has ended need `warranty.manage`. A cashier asks a manager to approve. No screen uses
+it yet: the claim screens come in `M25-15`.
 
 Permissions for screens that don't exist yet (voids, stock adjustments, backups and so on) are
 in the catalogue now, so later modules only declare them on their handlers.

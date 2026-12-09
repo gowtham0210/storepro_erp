@@ -21,6 +21,7 @@ import type { Clock } from '../lib/clock'
 import type { ModuleService } from '../modules/moduleService'
 import { MAX_EXPORT_ROWS, type DeviceReportHooks } from '../reports/reportService'
 import type { StoreRepository } from '../store/storeRepository'
+import type { SerialStatus } from './serialRepository'
 import type { SerialReportRepository } from './serialReportRepository'
 
 export interface DeviceReportServiceDeps {
@@ -52,7 +53,7 @@ export class DeviceReportService implements DeviceReportHooks {
     actor: Actor,
     filter: {
       search?: string | undefined
-      status?: 'all' | 'IN_STOCK' | 'SOLD' | 'FAULTY' | 'WRITTEN_OFF' | undefined
+      status?: SerialStatus | 'all' | undefined
       placeholdersOnly?: boolean | undefined
       offset?: number | undefined
       limit?: number | undefined

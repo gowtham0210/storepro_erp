@@ -1569,7 +1569,9 @@ export interface EnableSerialTrackingInput {
   confirmImeiWarnings?: boolean | undefined
 }
 
-export type SerialStatusCode = 'IN_STOCK' | 'SOLD' | 'FAULTY' | 'WRITTEN_OFF'
+/** WITH_SUPPLIER and REPLACED come with Release 1.2.2 (migration 0025). */
+export type SerialStatusCode =
+  'IN_STOCK' | 'SOLD' | 'FAULTY' | 'WRITTEN_OFF' | 'WITH_SUPPLIER' | 'REPLACED'
 
 export type SerialEventCode =
   | 'RECEIVED'
@@ -1582,6 +1584,13 @@ export type SerialEventCode =
   | 'ADJUSTED_OUT'
   | 'FAULTY_WRITTEN_OFF'
   | 'SERIAL_CORRECTED'
+  // Release 1.2.2 (migration 0025): back to the supplier, and warranty replacements.
+  | 'RETURNED_TO_SUPPLIER'
+  | 'FAULTY_TO_SUPPLIER'
+  | 'SUPPLIER_RETURN_REVERSED'
+  | 'FAULTY_SUPPLIER_RETURN_REVERSED'
+  | 'WARRANTY_REPLACED_OUT'
+  | 'WARRANTY_REPLACEMENT_IN'
 
 /** M25-11: one step in a device's history. */
 export interface SerialLookupEvent {
@@ -1592,7 +1601,13 @@ export interface SerialLookupEvent {
   approvedByUserName: string | null
   /** The document that caused it, e.g. a goods receipt or an invoice. */
   document: {
-    type: 'goods_receipt' | 'stock_adjustment' | 'sale' | 'sale_return'
+    type:
+      | 'goods_receipt'
+      | 'stock_adjustment'
+      | 'sale'
+      | 'sale_return'
+      | 'purchase_return'
+      | 'warranty_claim'
     number: string
   } | null
   returnCondition: 'sealed' | 'opened' | 'faulty' | null

@@ -79,7 +79,7 @@ export const MODULES: readonly ModuleManifest[] = [
         description: 'Find a device by its serial or IMEI number.'
       }
     ],
-    permissions: ['serial.edit', 'serial.override']
+    permissions: ['serial.edit', 'serial.override', 'warranty.manage']
   },
   {
     code: 'restaurant',

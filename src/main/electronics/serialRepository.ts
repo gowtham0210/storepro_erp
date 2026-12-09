@@ -1,6 +1,8 @@
 import { Repository } from '../db/repository'
 
-export type SerialStatus = 'IN_STOCK' | 'SOLD' | 'FAULTY' | 'WRITTEN_OFF'
+/** WITH_SUPPLIER and REPLACED come with Release 1.2.2 (migration 0025). */
+export type SerialStatus =
+  'IN_STOCK' | 'SOLD' | 'FAULTY' | 'WRITTEN_OFF' | 'WITH_SUPPLIER' | 'REPLACED'
 
 export type SerialEventType =
   | 'RECEIVED'
@@ -13,6 +15,13 @@ export type SerialEventType =
   | 'ADJUSTED_OUT'
   | 'FAULTY_WRITTEN_OFF'
   | 'SERIAL_CORRECTED'
+  // Release 1.2.2 (migration 0025): back to the supplier, and warranty replacements.
+  | 'RETURNED_TO_SUPPLIER'
+  | 'FAULTY_TO_SUPPLIER'
+  | 'SUPPLIER_RETURN_REVERSED'
+  | 'FAULTY_SUPPLIER_RETURN_REVERSED'
+  | 'WARRANTY_REPLACED_OUT'
+  | 'WARRANTY_REPLACEMENT_IN'
 
 /** One physical device, with the identifiers it has now and where it is. */
 export interface SerialDevice {
@@ -40,7 +49,13 @@ export interface SerialHistoryEntry {
   approvedByUserName: string | null
   /** The document that caused it, e.g. 'Goods receipt GRN000001'; null for write-offs and corrections. */
   document: {
-    type: 'goods_receipt' | 'stock_adjustment' | 'sale' | 'sale_return'
+    type:
+      | 'goods_receipt'
+      | 'stock_adjustment'
+      | 'sale'
+      | 'sale_return'
+      | 'purchase_return'
+      | 'warranty_claim'
     number: string
   } | null
   returnCondition: 'sealed' | 'opened' | 'faulty' | null
@@ -773,6 +788,8 @@ export class SerialRepository extends Repository {
         adjustment_number: string | null
         invoice_number: string | null
         return_number: string | null
+        purchase_return_number: string | null
+        claim_number: string | null
         return_condition: 'sealed' | 'opened' | 'faulty' | null
         new_serial_primary: string | null
         new_serial_secondary: string | null
@@ -782,7 +799,8 @@ export class SerialRepository extends Repository {
                 bu.display_name AS by_name, au.display_name AS approved_by_name,
                 gr.receipt_number, sa.adjustment_number,
                 coalesce(s.invoice_number, rs.invoice_number) AS invoice_number,
-                srt.return_number,
+                srt.return_number, scn.credit_note_number AS purchase_return_number,
+                wc.claim_number,
                 e.return_condition, e.new_serial_primary, e.new_serial_secondary, e.reason
          FROM serial_events e
          JOIN users bu ON bu.user_id = e.by_user_id
@@ -797,6 +815,10 @@ export class SerialRepository extends Repository {
          LEFT JOIN sale_returns srt ON srt.sale_return_id = sri.sale_return_id
          LEFT JOIN sale_items rsi ON rsi.sale_item_id = sri.sale_item_id
          LEFT JOIN sales rs ON rs.sale_id = rsi.sale_id
+         LEFT JOIN supplier_credit_note_items sci
+           ON sci.supplier_credit_note_item_id = e.supplier_credit_note_item_id
+         LEFT JOIN supplier_credit_notes scn ON scn.supplier_credit_note_id = sci.supplier_credit_note_id
+         LEFT JOIN warranty_claims wc ON wc.warranty_claim_id = e.warranty_claim_id
          WHERE e.serial_unit_id = ?
          ORDER BY e.serial_event_id`,
         [serialUnitId]
@@ -813,9 +835,13 @@ export class SerialRepository extends Repository {
             ? { type: 'stock_adjustment' as const, number: r.adjustment_number }
             : r.return_number
               ? { type: 'sale_return' as const, number: r.return_number }
-              : r.invoice_number
-                ? { type: 'sale' as const, number: r.invoice_number }
-                : null,
+              : r.purchase_return_number
+                ? { type: 'purchase_return' as const, number: r.purchase_return_number }
+                : r.claim_number
+                  ? { type: 'warranty_claim' as const, number: r.claim_number }
+                  : r.invoice_number
+                    ? { type: 'sale' as const, number: r.invoice_number }
+                    : null,
         returnCondition: r.return_condition,
         newSerialPrimary: r.new_serial_primary,
         newSerialSecondary: r.new_serial_secondary,

@@ -72,6 +72,10 @@ export const PERMISSION_GROUPS = [
       {
         code: 'serial.override',
         description: 'Bring in or sell a device with no serial number'
+      },
+      {
+        code: 'warranty.manage',
+        description: 'Send, close and replace warranty claims'
       }
     ]
   },

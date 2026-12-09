@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.2.2 (in progress)
+
+Release 1.2.2 adds warranty claims, sending devices back to the supplier, and A4 bills for every
+store. The plan and its decisions (D1 to D9) are in `docs/planning/RELEASE_1_2_2_TASKS.md`. Only the
+database part is built so far: no screen changes yet.
+
+### Added
+
+- The database for warranty claims and for devices that go back to the supplier (`M25-18`, migration
+  25, `0025_warranty_claims_and_supplier_devices.sql`). The device history table `serial_events` is
+  rebuilt with every row and id kept, and gains six event types and two statuses: **Sent back to the
+  supplier** (`WITH_SUPPLIER`) and **Replaced under warranty** (`REPLACED`). New tables
+  `warranty_claims` and `warranty_claim_events`, with the claim's status worked out by
+  `v_warranty_claim_status`. Claim numbers are `WCL000001` onwards. A device with an open claim can't
+  be returned or have its sale voided. The rules are in `docs/electronics.md` §4.
+- The permission `warranty.manage` for administrators and managers (decision D3). Nothing uses it yet.
+
+### Not yet
+
+- A faulty device sent back to the supplier must not lower stock again (D5). The purchase return
+  still takes its whole quantity out of stock, so no service writes that event until `M15-20`.
+
 ## 1.2.1 (2026-12-09, waiting for the pilot print test)
 
 Release 1.2.1 adds A4 bills for electronics stores. The plan is in

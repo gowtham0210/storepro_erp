@@ -269,7 +269,10 @@ describe('Clean install, version upgrade, and Windows packaging (M30-09, M01-09)
       )
       // Later migrations (0010: customer receipts) add their own; leave those out here.
       const isNew = (type: string) =>
-        type.startsWith('supplier_') || type.startsWith('customer_') || type === 'purchase_return'
+        type.startsWith('supplier_') ||
+        type.startsWith('customer_') ||
+        type === 'purchase_return' ||
+        type === 'warranty_claim'
       expect(sequencesAfter.filter((row) => !isNew(row.document_type))).toEqual(sequencesBefore)
       expect(sequencesAfter.filter((row) => row.document_type.startsWith('supplier_'))).toEqual([
         { document_type: 'supplier_credit_note', prefix: 'SCN', next_number: 1, min_digits: 6 },
@@ -403,7 +406,10 @@ describe('Clean install, version upgrade, and Windows packaging (M30-09, M01-09)
       )
       expect(
         sequencesAfter.filter(
-          (r) => r.document_type !== 'customer_receipt' && r.document_type !== 'purchase_return'
+          (r) =>
+            r.document_type !== 'customer_receipt' &&
+            r.document_type !== 'purchase_return' &&
+            r.document_type !== 'warranty_claim'
         )
       ).toEqual(sequencesBefore)
 

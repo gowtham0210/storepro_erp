@@ -23,6 +23,7 @@ import electronicsPermissions from './0021_electronics_permissions.sql?raw'
 import electronicsSerials from './0022_electronics_serials.sql?raw'
 import saleCustomerDetails from './0023_sale_customer_details.sql?raw'
 import recoveryKeys from './0024_recovery_keys.sql?raw'
+import warrantyClaimsAndSupplierDevices from './0025_warranty_claims_and_supplier_devices.sql?raw'
 
 /**
  * Every schema change, in order. Rules:
@@ -57,5 +58,12 @@ export const migrations: readonly Migration[] = [
   { version: 21, name: 'electronics_permissions', sql: electronicsPermissions },
   { version: 22, name: 'electronics_serials', sql: electronicsSerials },
   { version: 23, name: 'sale_customer_details', sql: saleCustomerDetails },
-  { version: 24, name: 'recovery_keys', sql: recoveryKeys }
+  { version: 24, name: 'recovery_keys', sql: recoveryKeys },
+  // Rebuilds serial_events and document_sequences (Release 1.2.2, M25-18).
+  {
+    version: 25,
+    name: 'warranty_claims_and_supplier_devices',
+    sql: warrantyClaimsAndSupplierDevices,
+    foreignKeysOff: true
+  }
 ]

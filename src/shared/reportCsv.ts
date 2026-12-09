@@ -461,7 +461,9 @@ const DEVICE_STATUS_LABELS: Record<SerialStatusCode, string> = {
   IN_STOCK: 'In stock',
   SOLD: 'Sold',
   FAULTY: 'Faulty (set aside)',
-  WRITTEN_OFF: 'Written off'
+  WRITTEN_OFF: 'Written off',
+  WITH_SUPPLIER: 'Sent back to the supplier',
+  REPLACED: 'Replaced under warranty'
 }
 
 /** M19-16: one row for each device, with when and from whom it came in. */
