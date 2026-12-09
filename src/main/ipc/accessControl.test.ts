@@ -338,6 +338,7 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
   'serials:customer-devices': [{ customerId: 1 }],
   'reports:devices-in-stock': [{}],
   'reports:warranty': [{ withinDays: 30 }],
+  'reports:open-claims': [],
   'reports:devices-sold': [{ from: '2026-12-01', to: '2026-12-08' }],
   'serials:correct': [{ serialUnitId: 1, serialPrimary: 'SN-1', reason: 'Typing mistake' }],
   'serials:import-preview': [{ csv: 'sku,serial_primary' }],

@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import {
   correctSerialSchema,
   enableSerialTrackingSchema,
@@ -38,6 +39,7 @@ type Channel =
   | 'serials:customer-devices'
   | 'reports:devices-in-stock'
   | 'reports:warranty'
+  | 'reports:open-claims'
   | 'reports:devices-sold'
   | 'serials:import-preview'
   | 'serials:import-commit'
@@ -112,6 +114,13 @@ export function createElectronicsHandlers(
       module: 'electronics',
       input: warrantyReportSchema,
       handle: (input, { actor }) => deviceReports.warranty(actor, input)
+    },
+    // M19-20: the warranty claims not yet finished, on the warranty report.
+    'reports:open-claims': {
+      access: 'report.view',
+      module: 'electronics',
+      input: z.void(),
+      handle: (_input, { actor }) => deviceReports.openClaims(actor)
     },
     'reports:devices-sold': {
       access: 'report.view',

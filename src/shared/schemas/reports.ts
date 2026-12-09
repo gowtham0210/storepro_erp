@@ -178,6 +178,7 @@ export const reportExportSchema = z.discriminatedUnion('report', [
     placeholdersOnly: z.boolean().optional()
   }),
   z.object({ report: z.literal('warranty'), withinDays: warrantyDays }),
+  z.object({ report: z.literal('open-claims') }),
   z
     .object({
       report: z.literal('devices-sold'),

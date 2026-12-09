@@ -1,4 +1,5 @@
 import type { SQLInputValue } from 'node:sqlite'
+import type { WarrantyClaimStatus } from '@shared/ipc/contract'
 import { Repository } from '../db/repository'
 import { likePattern } from '../db/search'
 import type { SerialStatus } from './serialRepository'
@@ -49,6 +50,24 @@ export interface ActiveWarrantyRow {
   warrantyMonths: number
   /** M25-20: a replacement device's end date, written on its claim; null for a sale. */
   warrantyEndsOn: string | null
+}
+
+/** M19-20: a claim not yet finished, before its days open are worked out. */
+export interface OpenClaimQueryRow {
+  claimId: number
+  claimNumber: string
+  openedAt: number
+  status: WarrantyClaimStatus
+  outOfWarranty: boolean
+  productName: string
+  variantName: string | null
+  serialPrimary: string
+  serialSecondary: string | null
+  invoiceNumber: string
+  customerName: string | null
+  customerPhone: string | null
+  problem: string
+  serviceCentre: string | null
 }
 
 export interface SoldDeviceQueryRow {
@@ -172,6 +191,60 @@ export class SerialReportRepository extends Repository {
          WHERE c.serial_primary LIKE 'PENDING-SERIAL-%' AND st.status IN ('IN_STOCK', 'SOLD')`
       )?.n ?? 0
     return { byStatus, placeholdersOpen }
+  }
+
+  /** M19-20: claims not handed back or cancelled, oldest first. */
+  openClaims(): OpenClaimQueryRow[] {
+    return this.db
+      .all<{
+        warranty_claim_id: number
+        claim_number: string
+        opened_at: number
+        status: WarrantyClaimStatus
+        out_of_warranty: number
+        product_name: string
+        variant_name: string | null
+        serial_primary: string
+        serial_secondary: string | null
+        invoice_number: string
+        customer_name: string | null
+        customer_phone: string | null
+        problem: string
+        service_centre: string | null
+      }>(
+        `SELECT c.warranty_claim_id, c.claim_number, c.opened_at, st.status, c.out_of_warranty,
+                p.name AS product_name, v.variant_name, cur.serial_primary, cur.serial_secondary,
+                s.invoice_number, cu.name AS customer_name, cu.phone AS customer_phone, c.problem,
+                (SELECT e.service_centre FROM warranty_claim_events e
+                 WHERE e.warranty_claim_id = c.warranty_claim_id AND e.event_type = 'SENT'
+                 ORDER BY e.warranty_claim_event_id DESC LIMIT 1) AS service_centre
+         FROM warranty_claims c
+         JOIN v_warranty_claim_status st ON st.warranty_claim_id = c.warranty_claim_id
+         JOIN v_serial_current cur ON cur.serial_unit_id = c.serial_unit_id
+         JOIN product_variants v ON v.variant_id = cur.variant_id
+         JOIN products p ON p.product_id = v.product_id
+         JOIN sale_items si ON si.sale_item_id = c.sale_item_id
+         JOIN sales s ON s.sale_id = si.sale_id
+         LEFT JOIN customers cu ON cu.customer_id = s.customer_id
+         WHERE st.status NOT IN ('HANDED_BACK', 'CANCELLED')
+         ORDER BY c.opened_at, c.warranty_claim_id`
+      )
+      .map((r) => ({
+        claimId: r.warranty_claim_id,
+        claimNumber: r.claim_number,
+        openedAt: r.opened_at,
+        status: r.status,
+        outOfWarranty: r.out_of_warranty === 1,
+        productName: r.product_name,
+        variantName: r.variant_name,
+        serialPrimary: r.serial_primary,
+        serialSecondary: r.serial_secondary,
+        invoiceNumber: r.invoice_number,
+        customerName: r.customer_name,
+        customerPhone: r.customer_phone,
+        problem: r.problem,
+        serviceCentre: r.service_centre
+      }))
   }
 
   /** Sales that still give a warranty (not voided, not returned) and carry months. */

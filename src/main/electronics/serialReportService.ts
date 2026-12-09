@@ -3,6 +3,8 @@ import type {
   DeviceStockRow,
   DevicesInStockReport,
   DevicesSoldReport,
+  OpenClaimRow,
+  OpenClaimsReport,
   ReportExportRequest,
   WarrantyReport,
   WarrantyReportRow
@@ -11,6 +13,7 @@ import { AppError } from '@shared/ipc/errors'
 import {
   devicesInStockCsvRows,
   devicesSoldCsvRows,
+  openClaimsCsvRows,
   warrantyCsvRows,
   type CsvContext
 } from '@shared/reportCsv'
@@ -32,6 +35,14 @@ export interface DeviceReportServiceDeps {
 }
 
 const DEFAULT_PAGE_SIZE = 100
+
+/** M19-20: how long open claims have waited, in whole days. */
+const CLAIM_AGES = [
+  { label: '0–7 days', from: 0, to: 7 },
+  { label: '8–30 days', from: 8, to: 30 },
+  { label: '31–60 days', from: 31, to: 60 },
+  { label: 'Over 60 days', from: 61, to: Number.POSITIVE_INFINITY }
+] as const
 const DAY_MS = 86_400_000
 
 /** Whole days from one business date to another. */
@@ -133,6 +144,67 @@ export class DeviceReportService implements DeviceReportHooks {
     }
   }
 
+  /**
+   * M19-20: the warranty claims not yet handed back or cancelled, oldest first, with how many
+   * have been open 0–7, 8–30, 31–60 and over 60 days, and which products they are for. Days
+   * open are counted on the store's calendar, from the day the claim was opened to today.
+   */
+  openClaims(actor: Actor): OpenClaimsReport {
+    this.assertAllowed(actor)
+    const timeZone = this.timeZone()
+    const asOf = businessDateOf(this.deps.clock.now(), timeZone)
+    const items = this.deps.reports.openClaims().map((r): OpenClaimRow => {
+      const openedOn = businessDateOf(r.openedAt, timeZone)
+      return {
+        claimId: r.claimId,
+        claimNumber: r.claimNumber,
+        openedOn,
+        daysOpen: Math.max(0, daysBetween(openedOn, asOf)),
+        status: r.status,
+        outOfWarranty: r.outOfWarranty,
+        productName: r.productName,
+        variantName: r.variantName,
+        serialPrimary: r.serialPrimary,
+        serialSecondary: r.serialSecondary,
+        invoiceNumber: r.invoiceNumber,
+        customerName: r.customerName,
+        customerPhone: r.customerPhone,
+        problem: r.problem,
+        serviceCentre: r.serviceCentre
+      }
+    })
+    const byAge = CLAIM_AGES.map(({ label, from, to }) => ({
+      label,
+      count: items.filter((r) => r.daysOpen >= from && r.daysOpen <= to).length
+    }))
+    const products = new Map<string, OpenClaimsReport['byProduct'][number]>()
+    for (const r of items) {
+      const key = `${r.productName}\u0000${r.variantName ?? ''}`
+      const entry = products.get(key) ?? {
+        productName: r.productName,
+        variantName: r.variantName,
+        count: 0,
+        oldestDays: 0
+      }
+      entry.count += 1
+      entry.oldestDays = Math.max(entry.oldestDays, r.daysOpen)
+      products.set(key, entry)
+    }
+    const byProduct = [...products.values()].sort(
+      (a, b) =>
+        b.count - a.count ||
+        b.oldestDays - a.oldestDays ||
+        a.productName.localeCompare(b.productName)
+    )
+    return {
+      asOf,
+      items,
+      byAge,
+      byProduct,
+      outOfWarranty: items.filter((r) => r.outOfWarranty).length
+    }
+  }
+
   /** M19-18: the devices sold in a period, with the totals by day and by product. */
   sold(
     actor: Actor,
@@ -206,7 +278,7 @@ export class DeviceReportService implements DeviceReportHooks {
     actor: Actor,
     request: Extract<
       ReportExportRequest,
-      { report: 'devices-in-stock' | 'warranty' | 'devices-sold' }
+      { report: 'devices-in-stock' | 'warranty' | 'devices-sold' | 'open-claims' }
     >,
     ctx: CsvContext
   ) {
@@ -236,6 +308,15 @@ export class DeviceReportService implements DeviceReportHooks {
           rows: warrantyCsvRows(report, ctx),
           dataRows: report.items.length,
           period: `next ${request.withinDays} days`
+        }
+      }
+      case 'open-claims': {
+        const report = this.openClaims(actor)
+        return {
+          fileName: `open-warranty-claims_${today}.csv`,
+          rows: openClaimsCsvRows(report),
+          dataRows: report.items.length,
+          period: undefined
         }
       }
       case 'devices-sold': {

@@ -38,6 +38,9 @@ warranty claims are built (database, service, replacement and screens); the rest
 - The warranty claim slip (`M25-21`): **Print claim slip** on a claim prints the claim number, the
   device, the problem, where the claim stands and the shop's phone number for the customer, on the
   receipt printer or on A4 (or as a PDF). Each copy is in the audit log.
+- Open warranty claims on the warranty report (`M19-20`): every claim not yet handed back or
+  cancelled, oldest first, with how long each has been open, counts by age (0–7, 8–30, 31–60 and
+  over 60 days) and by product, and **Export CSV**.
 
 ### Not yet
 

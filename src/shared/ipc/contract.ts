@@ -1760,6 +1760,44 @@ export interface WarrantyReport {
   counts: { within30: number; within60: number; within90: number }
 }
 
+/** M19-20: a warranty claim that is not finished yet, on the warranty report. */
+export interface OpenClaimRow {
+  claimId: number
+  claimNumber: string
+  /** The day it was opened, as the store counts it (YYYY-MM-DD). */
+  openedOn: string
+  /** Whole days from the day it was opened to today; 0 when opened today. */
+  daysOpen: number
+  status: WarrantyClaimStatus
+  outOfWarranty: boolean
+  productName: string
+  variantName: string | null
+  serialPrimary: string
+  serialSecondary: string | null
+  invoiceNumber: string
+  customerName: string | null
+  customerPhone: string | null
+  problem: string
+  /** Where the device went, once sent. */
+  serviceCentre: string | null
+}
+
+/** M19-20: the claims not yet handed back or cancelled, oldest first, with their totals. */
+export interface OpenClaimsReport {
+  asOf: string
+  items: OpenClaimRow[]
+  /** How many have been open 0–7, 8–30, 31–60 and over 60 days. */
+  byAge: { label: string; count: number }[]
+  /** Most claims first: products whose devices keep coming back. */
+  byProduct: {
+    productName: string
+    variantName: string | null
+    count: number
+    oldestDays: number
+  }[]
+  outOfWarranty: number
+}
+
 export interface DevicesSoldFilter {
   from: string
   to: string
@@ -3230,6 +3268,7 @@ export type ReportExportRequest =
       placeholdersOnly?: boolean | undefined
     }
   | { report: 'warranty'; withinDays: number }
+  | { report: 'open-claims' }
   | { report: 'devices-sold'; from: string; to: string; search?: string | undefined }
 
 export type ReportExportResult =
@@ -4018,6 +4057,7 @@ export interface IpcContract {
   'serials:customer-devices': { input: { customerId: number }; output: CustomerDevice[] }
   'reports:devices-in-stock': { input: DevicesInStockFilter; output: DevicesInStockReport }
   'reports:warranty': { input: WarrantyReportFilter; output: WarrantyReport }
+  'reports:open-claims': { input: void; output: OpenClaimsReport }
   'reports:devices-sold': { input: DevicesSoldFilter; output: DevicesSoldReport }
   'serials:import-preview': { input: SerialImportInput; output: SerialImportPreview }
   'serials:import-commit': { input: SerialImportInput; output: SerialImportResult }
@@ -4281,6 +4321,7 @@ const channelRegistry: Record<IpcChannel, true> = {
   'serials:customer-devices': true,
   'reports:devices-in-stock': true,
   'reports:warranty': true,
+  'reports:open-claims': true,
   'reports:devices-sold': true,
   'serials:import-preview': true,
   'serials:import-commit': true,

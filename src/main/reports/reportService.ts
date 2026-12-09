@@ -83,7 +83,7 @@ export interface DeviceReportHooks {
     actor: Actor,
     request: Extract<
       ReportExportRequest,
-      { report: 'devices-in-stock' | 'warranty' | 'devices-sold' }
+      { report: 'devices-in-stock' | 'warranty' | 'devices-sold' | 'open-claims' }
     >,
     ctx: CsvContext
   ): {
@@ -112,6 +112,7 @@ const EXPORT_LABELS: Record<ReportExportRequest['report'], string> = {
   payables: 'Payables',
   'devices-in-stock': 'Devices in stock',
   warranty: 'Warranty',
+  'open-claims': 'Open warranty claims',
   'devices-sold': 'Devices sold'
 }
 
@@ -972,6 +973,7 @@ export class ReportService {
       }
       case 'devices-in-stock':
       case 'warranty':
+      case 'open-claims':
       case 'devices-sold': {
         if (!this.deps.devices) {
           throw new AppError('CONFLICT', 'The Electronics module is not available.')

@@ -12,7 +12,9 @@ import type {
   CreditRemindersReport,
   DeviceSoldRow,
   DeviceStockRow,
+  OpenClaimsReport,
   SerialStatusCode,
+  WarrantyClaimStatus,
   WarrantyReport,
   ExpensesReport,
   PayablesReport,
@@ -526,6 +528,54 @@ export function warrantyCsvRows(report: WarrantyReport, ctx: CsvContext): Table 
       r.customerName ?? '',
       r.customerPhone ?? '',
       r.warrantyMonths
+    ])
+  ]
+}
+
+const CLAIM_STATUS_LABELS: Record<WarrantyClaimStatus, string> = {
+  OPEN: 'Open',
+  SENT: 'With the service centre',
+  REPAIRED: 'Repaired, to hand back',
+  REPLACED: 'Replaced, to hand back',
+  REJECTED: 'Rejected, to hand back',
+  HANDED_BACK: 'Handed back',
+  CANCELLED: 'Cancelled'
+}
+
+/** M19-20: the warranty claims not yet finished, oldest first. */
+export function openClaimsCsvRows(report: OpenClaimsReport): Table {
+  return [
+    [
+      'Claim',
+      'Opened on',
+      'Days open',
+      'Status',
+      'Out of warranty',
+      'Product',
+      'Variant',
+      'Serial number',
+      'Second IMEI',
+      'Invoice',
+      'Customer',
+      'Phone',
+      'Problem',
+      'Service centre'
+    ],
+    ...report.items.map((r) => [
+      r.claimNumber,
+      r.openedOn,
+      r.daysOpen,
+      CLAIM_STATUS_LABELS[r.status],
+      r.outOfWarranty ? 'Yes' : 'No',
+      r.productName,
+      r.variantName ?? '',
+      r.serialPrimary,
+      r.serialSecondary ?? '',
+      r.invoiceNumber,
+      r.customerName ?? '',
+      r.customerPhone ?? '',
+      r.problem,
+      r.serviceCentre ?? ''
     ])
   ]
 }

@@ -6,6 +6,7 @@ import type {
   DeviceStockRow,
   DevicesInStockReport,
   DevicesSoldReport,
+  OpenClaimsReport,
   WarrantyReport
 } from '@shared/ipc/contract'
 import { fakeBackend, STORE } from '../test/fakeBackend'
@@ -182,12 +183,77 @@ describe('device reports on the Reports screen (M19-16 to M19-18)', () => {
       await waitFor(() =>
         expect(fakeBackend.callsTo('reports:warranty').at(-1)).toEqual({ withinDays: 90 })
       )
-      await user.click(screen.getByRole('button', { name: 'Export CSV' }))
+      const ending = screen.getByRole('region', { name: 'Warranties ending soon' })
+      await user.click(within(ending).getByRole('button', { name: 'Export CSV' }))
       await waitFor(() =>
         expect(fakeBackend.callsTo('reports:export')).toEqual([
           { report: 'warranty', withinDays: 90 }
         ])
       )
+    })
+
+    const CLAIMS: OpenClaimsReport = {
+      asOf: '2026-12-09',
+      items: [
+        {
+          claimId: 4,
+          claimNumber: 'WCL000004',
+          openedOn: '2026-10-01',
+          daysOpen: 70,
+          status: 'SENT',
+          outOfWarranty: true,
+          productName: 'Phone X',
+          variantName: null,
+          serialPrimary: 'SN-4',
+          serialSecondary: null,
+          invoiceNumber: 'INV000004',
+          customerName: 'Meena Stores',
+          customerPhone: null,
+          problem: 'Screen flickers',
+          serviceCentre: 'Brand service centre'
+        }
+      ],
+      byAge: [
+        { label: '0–7 days', count: 0 },
+        { label: '8–30 days', count: 0 },
+        { label: '31–60 days', count: 0 },
+        { label: 'Over 60 days', count: 1 }
+      ],
+      byProduct: [{ productName: 'Phone X', variantName: null, count: 1, oldestDays: 70 }],
+      outOfWarranty: 1
+    }
+
+    it('lists open claims oldest first, by age and by product, and saves them as CSV', async () => {
+      const user = userEvent.setup()
+      serve()
+      fakeBackend.on('reports:warranty', () => REPORT)
+      fakeBackend.on('reports:open-claims', () => CLAIMS)
+      fakeBackend.on('reports:export', () => ({ status: 'saved', fileName: 'c.csv', rows: 1 }))
+      renderApp('/reports?tab=warranty')
+      const table = await screen.findByRole('table', { name: 'Open warranty claims' })
+      const row = within(table).getByText('WCL000004').closest('tr')!
+      expect(row.textContent).toContain('With the service centre')
+      expect(row.textContent).toContain('Out of warranty')
+      expect(row.textContent).toContain('70 days')
+      expect(row.textContent).toContain('Since 1 Oct 2026')
+      expect(row.textContent).toContain('At Brand service centre')
+      expect(screen.getByText('Open Over 60 days').closest('div')!.textContent).toContain('1')
+      const products = screen.getByRole('table', { name: 'Open claims by product' })
+      expect(within(products).getByText('Phone X').closest('tr')!.textContent).toContain('70 days')
+      expect(screen.getByText('1 open claim is for a device out of warranty.')).toBeTruthy()
+      const claims = screen.getByRole('region', { name: 'Open warranty claims' })
+      await user.click(within(claims).getByRole('button', { name: 'Export CSV' }))
+      await waitFor(() =>
+        expect(fakeBackend.callsTo('reports:export')).toEqual([{ report: 'open-claims' }])
+      )
+    })
+
+    it('says so when no claim is open', async () => {
+      serve()
+      fakeBackend.on('reports:warranty', () => REPORT)
+      renderApp('/reports?tab=warranty')
+      expect(await screen.findByText('No open warranty claims')).toBeTruthy()
+      expect(screen.queryByRole('table', { name: 'Open claims by product' })).toBeNull()
     })
   })
 

@@ -491,6 +491,8 @@ class FakeBackend {
         }
       case 'warranty:list':
         return { items: [], total: 0 }
+      case 'reports:open-claims':
+        return { asOf: '2026-12-09', items: [], byAge: [], byProduct: [], outOfWarranty: 0 }
       case 'grocery:get-weigh-barcode':
       case 'grocery:set-weigh-barcode':
         return {

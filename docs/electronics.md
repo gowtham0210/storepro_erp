@@ -559,6 +559,14 @@ Anyone who can look a claim up may print it (`inventory.view`; channels `warrant
 `warranty:print-slip-a4`). Printing never changes the claim; each copy is audited as
 `warranty.claim_slip_printed` with its format. The builder is `src/shared/warrantyClaimSlip.ts`.
 
+**Open claims on the warranty report (`M19-20`).** **Reports → Warranty** also lists every claim not
+yet handed back or cancelled, oldest first: the claim and where it stands, how many days it has been
+open (on the store's calendar, from the day it was opened), the device, the customer, the problem
+and the service centre. Above it are counts by age (0–7, 8–30, 31–60 and over 60 days); below it,
+**Open claims by product**, most claims first with the oldest for each, and how many are out of
+warranty. **Export CSV** saves the list as `open-warranty-claims_<date>.csv`. It needs
+`report.view` and the module (channel `reports:open-claims`; export `{ report: 'open-claims' }`).
+
 **Audit.** Each business event keeps one entry that lists its serials (first 15, with the count), as
 receipts, sales and returns do. New entries: `serial.corrected`, `serial.placeholder_created`,
 `serial.override_used`, `serial.written_off`, and `serial.imei_warning_confirmed`. Release 1.2.2
