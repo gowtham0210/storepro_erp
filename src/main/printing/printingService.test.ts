@@ -131,6 +131,26 @@ describe('PrintingService, variable-weight barcodes & label printing (M13, M21, 
     expect(printRes.escPosByteLength).toBeGreaterThan(80)
   })
 
+  it('prints the shop logo on the bill of any store, without the Electronics module', async () => {
+    const { ipc, sale } = await setupStore()
+    const PNG =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
+
+    expect((await ipc.invoke('invoices:get-logo')).dataUrl).toBeNull()
+    expect((await ipc.invoke('receipts:preview', { saleId: sale.saleId })).html).not.toContain(
+      '<img'
+    )
+
+    await ipc.invoke('invoices:set-logo', { dataUrl: PNG })
+    const withLogo = await ipc.invoke('receipts:preview', { saleId: sale.saleId })
+    expect(withLogo.html).toContain(`<img class="logo" src="${PNG}" alt="" />`)
+
+    await ipc.invoke('invoices:set-logo', { dataUrl: null })
+    expect((await ipc.invoke('receipts:preview', { saleId: sale.saleId })).html).not.toContain(
+      '<img'
+    )
+  })
+
   it('keeps the saved sale intact when printing fails and allows retry once printer is fixed (M13-04)', async () => {
     const { ipc, sale } = await setupStore()
 

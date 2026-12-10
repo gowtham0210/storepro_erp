@@ -41,6 +41,7 @@ export function ReceiptPrinterSection({ canEdit }: { canEdit: boolean }): React.
           canEdit={canEdit}
         />
       )}
+      {config.data && <StoreLogoSection canEdit={canEdit} />}
     </Card>
   )
 }
@@ -250,12 +251,11 @@ function InvoicePrinterCard({ canEdit }: { canEdit: boolean }): React.JSX.Elemen
           canEdit={canEdit}
         />
       )}
-      {config.data && <StoreLogoSection canEdit={canEdit} />}
     </Card>
   )
 }
 
-/** A4-16: the shop's logo, printed above the store name on every A4 page. */
+/** The shop's logo, printed above the store name on every bill and A4 page. */
 function StoreLogoSection({ canEdit }: { canEdit: boolean }): React.JSX.Element {
   const queryClient = useQueryClient()
   const toast = useToast()
@@ -306,8 +306,8 @@ function StoreLogoSection({ canEdit }: { canEdit: boolean }): React.JSX.Element 
     <div className="mt-4 border-t border-border pt-4">
       <h3 className="text-sm font-semibold text-fg">Store logo</h3>
       <p className="mt-1 text-sm text-fg-muted">
-        Printed above the store name on every A4 page. Use a PNG or JPEG picture smaller than 150
-        KB. It is shown up to 55 × 20 mm.
+        Printed above the store name on every bill and A4 page. Use a PNG or JPEG picture smaller
+        than 150 KB. A black and white picture prints best on a thermal receipt.
       </p>
       {error && (
         <div className="mt-2">

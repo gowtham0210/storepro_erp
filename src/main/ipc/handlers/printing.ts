@@ -75,13 +75,11 @@ export function createPrintingHandlers(printing: PrintingService): {
     },
     'invoices:get-logo': {
       access: 'signed-in',
-      module: 'electronics',
       input: z.void(),
       handle: (_, { actor }) => printing.getStoreLogo(actor)
     },
     'invoices:set-logo': {
       access: 'settings.edit',
-      module: 'electronics',
       input: storeLogoSchema,
       handle: (input, { actor }) => printing.setStoreLogo(actor, input)
     },

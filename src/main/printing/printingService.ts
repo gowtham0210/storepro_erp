@@ -321,16 +321,14 @@ export class PrintingService {
     })
   }
 
-  /** A4-16: the shop's logo for A4 documents. Electronics stores only. */
+  /** The shop's logo, printed on the bill and on A4 documents. Every store can have one. */
   getStoreLogo(_actor: Actor): StoreLogo {
-    this.deps.modules.assertEnabled('electronics')
     return { dataUrl: this.deps.printers.getStoreLogo() }
   }
 
   /** Saves or removes the logo. The picture itself is not written to the audit log. */
   setStoreLogo(actor: Actor, input: StoreLogo): StoreLogo {
     assertCan(actor, 'settings.edit')
-    this.deps.modules.assertEnabled('electronics')
     const { db, printers, audit } = this.deps
     return db.transaction(() => {
       const before = printers.getStoreLogo()
@@ -632,7 +630,7 @@ export class PrintingService {
       paperWidthMm: config.paperWidthMm,
       isReprint
     })
-    const html = renderReceiptHtml(doc)
+    const html = renderReceiptHtml(doc, this.deps.printers.getStoreLogo())
     return { sale, config, doc, html }
   }
 
@@ -799,7 +797,7 @@ export class PrintingService {
     config: PrinterConfig,
     openCashDrawer: boolean
   ): Promise<PrintJobResult> {
-    const html = renderReceiptHtml(doc)
+    const html = renderReceiptHtml(doc, this.deps.printers.getStoreLogo())
     if (config.printMode === 'escpos') {
       const bytes = encodeEscPosReceipt(doc, { openCashDrawer, cutPaper: true })
       await this.adapter.printEscPos(bytes, {

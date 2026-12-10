@@ -7,6 +7,7 @@
  * drivers.
  */
 import type { ReceiptPaperWidthMm, SaleDetail, SaleLineDetail, StoreProfile } from './ipc/contract'
+import { isStoreLogoDataUrl } from './a4Page'
 import { formatMoney, type CurrencyFormat } from './money'
 import { formatQuantity } from './quantity'
 import { isImeiShaped } from './serials'
@@ -174,8 +175,8 @@ export function buildReceiptDocument(
   // Store header
   lines.push(...centerText(store.name.toUpperCase(), columns))
 
-  const addressParts = [store.addressLine1, store.addressLine2].filter(
-    (part): part is string => Boolean(part && part.trim() !== '')
+  const addressParts = [store.addressLine1, store.addressLine2].filter((part): part is string =>
+    Boolean(part && part.trim() !== '')
   )
   const cityLine = [store.city, store.regionCode, store.postalCode]
     .filter((part): part is string => Boolean(part && part.trim() !== ''))
@@ -244,9 +245,7 @@ export function buildReceiptDocument(
     ...leftRight(`Items: ${sale.lines.length}`, formatMoney(sale.grossMinor, currency), columns)
   )
   if (sale.discountMinor > 0) {
-    lines.push(
-      ...leftRight('Discount', `-${formatMoney(sale.discountMinor, currency)}`, columns)
-    )
+    lines.push(...leftRight('Discount', `-${formatMoney(sale.discountMinor, currency)}`, columns))
   }
   lines.push(...leftRight('Taxable amount', formatMoney(sale.taxableMinor, currency), columns))
 
@@ -273,9 +272,7 @@ export function buildReceiptDocument(
   }
 
   lines.push(ruleDouble)
-  lines.push(
-    ...leftRight('TOTAL PAYABLE', formatMoney(sale.grandTotalMinor, currency), columns)
-  )
+  lines.push(...leftRight('TOTAL PAYABLE', formatMoney(sale.grandTotalMinor, currency), columns))
   lines.push(ruleDouble)
 
   // Payments
@@ -288,9 +285,7 @@ export function buildReceiptDocument(
       lines.push(...wrapText(`  * ${p.verificationNotice}`, columns))
     }
     if (p.tenderedMinor !== null && p.tenderedMinor > p.amountMinor) {
-      lines.push(
-        ...leftRight('  Cash tendered', formatMoney(p.tenderedMinor, currency), columns)
-      )
+      lines.push(...leftRight('  Cash tendered', formatMoney(p.tenderedMinor, currency), columns))
     }
   }
   if (sale.changeMinor > 0) {
@@ -341,9 +336,17 @@ export function buildReceiptDocument(
  * Renders a self-contained HTML document sized for 58 mm or 80 mm thermal
  * paper so Electron's silent print driver prints crisp monospace output (M13-03).
  */
-export function renderReceiptHtml(doc: ReceiptDocument): string {
+export function renderReceiptHtml(doc: ReceiptDocument, logoDataUrl: string | null = null): string {
   const widthMm = doc.paperWidthMm
-  const fontSizePt = widthMm === 58 ? 8.5 : 9.5
+  // The text is `doc.columns` characters wide (48 on 80 mm, 32 on 58 mm). The block is exactly that
+  // many characters wide, never wraps, and sits in the middle of the roll, so the lines keep their
+  // shape whatever margins the printer driver adds. The type is sized so the block fits the
+  // printable part of the roll (about 72 mm on 80 mm paper, 48 mm on 58 mm paper).
+  const fontSizePt = widthMm === 58 ? 7.5 : 7.8
+  const logo =
+    logoDataUrl !== null && isStoreLogoDataUrl(logoDataUrl)
+      ? `<img class="logo" src="${logoDataUrl}" alt="" />`
+      : ''
   const bodyText = escapeHtml(doc.lines.join('\n'))
   return `<!DOCTYPE html>
 <html lang="en">
@@ -353,29 +356,39 @@ export function renderReceiptHtml(doc: ReceiptDocument): string {
 <style>
   @page {
     size: ${widthMm}mm auto;
-    margin: 2mm;
+    margin: 0;
   }
   html, body {
     margin: 0;
     padding: 0;
-    width: ${widthMm - 4}mm;
     background: #ffffff;
     color: #000000;
     font-family: "Consolas", "Courier New", monospace;
     font-size: ${fontSizePt}pt;
     line-height: 1.3;
   }
+  body {
+    width: ${widthMm}mm;
+    padding: 1mm 0;
+    box-sizing: border-box;
+  }
+  .logo {
+    display: block;
+    margin: 0 auto 1.5mm;
+    max-width: ${widthMm === 58 ? 36 : 52}mm;
+    max-height: 18mm;
+  }
   pre {
-    margin: 0;
-    white-space: pre-wrap;
-    word-break: break-word;
+    margin: 0 auto;
+    width: ${doc.columns}ch;
+    white-space: pre;
     font-family: inherit;
     font-size: inherit;
   }
 </style>
 </head>
 <body>
-<pre>${bodyText}</pre>
+${logo}<pre>${bodyText}</pre>
 </body>
 </html>`
 }

@@ -14,9 +14,7 @@ const A4_CHANNELS: [IpcChannel, unknown][] = [
   ['customers:print-repayment-receipt-a4', { customerReceiptId: 999 }],
   ['suppliers:print-payment-voucher-a4', { supplierPaymentId: 999 }],
   ['suppliers:print-statement-a4', { supplierId: 999 }],
-  ['printers:test-invoice-print', undefined],
-  ['invoices:get-logo', undefined],
-  ['invoices:set-logo', { dataUrl: null }]
+  ['printers:test-invoice-print', undefined]
 ]
 
 describe('A4 printing: failures and regressions (A4-11)', () => {

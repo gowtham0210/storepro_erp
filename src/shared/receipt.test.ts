@@ -153,6 +153,27 @@ describe('Receipt template engine (M13-02, M13-03, M13-05)', () => {
     }
   })
 
+  it('keeps the receipt in the middle of the roll, never wraps a line, and shows the logo', () => {
+    const PNG =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
+    for (const width of [58, 80] as const) {
+      const doc = buildReceiptDocument(STORE, SAMPLE_SALE, { paperWidthMm: width })
+      const html = renderReceiptHtml(doc)
+      // Exactly the receipt's own columns, centred, no page margin that the driver could add to.
+      expect(html).toContain(`width: ${doc.columns}ch`)
+      expect(html).toContain('margin: 0 auto')
+      expect(html).toContain('white-space: pre;')
+      expect(html).toContain('margin: 0;')
+      expect(html).not.toContain('<img')
+      const withLogo = renderReceiptHtml(doc, PNG)
+      expect(withLogo).toContain(`<img class="logo" src="${PNG}" alt="" />`)
+      expect(withLogo.indexOf('<img')).toBeLessThan(withLogo.indexOf('<pre>'))
+      // A picture that is not a PNG or JPEG data URL is never put in the page.
+      expect(renderReceiptHtml(doc, 'https://example.com/x.png')).not.toContain('<img')
+      expect(renderReceiptHtml(doc, 'data:image/svg+xml;base64,AAAA')).not.toContain('<img')
+    }
+  })
+
   it('marks reprinted receipts with DUPLICATE / REPRINT and voided sales with VOIDED INVOICE (M13-05)', () => {
     const voidedSale: SaleDetail = {
       ...SAMPLE_SALE,
