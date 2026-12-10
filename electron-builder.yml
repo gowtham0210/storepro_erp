@@ -32,17 +32,19 @@ electronFuses:
 win:
   executableName: StorePro
   artifactName: ${productName}-Setup-${version}-${arch}.${ext}
-  # M01-09: Code signing configuration.
-  # When CSC_LINK / WIN_CSC_LINK (or Azure Trusted Signing / hardware token via
-  # scripts/sign-windows.cjs) is configured in the build environment, electron-builder
-  # signs StorePro.exe and the NSIS installer with SHA-256 + RFC 3161 timestamp.
-  # When no certificate is provided in local/CI test builds, signing is skipped cleanly.
+  # M01-09: Code signing. electron-builder calls scripts/sign-windows.cjs for StorePro.exe, the
+  # uninstaller and the installer. It signs with SSL.com eSigner or a certificate when its settings
+  # are in the environment, and leaves the file unsigned (with a warning) when they are not, so
+  # test builds still work. See docs/windows-signing.md.
   signAndEditExecutable: true
   verifyUpdateCodeSignature: false
   # Since electron-builder 26 the timestamp servers are set under signtoolOptions.
   signtoolOptions:
     rfc3161TimeStampServer: http://timestamp.digicert.com
     timeStampServer: http://timestamp.digicert.com
+    # Our own signing step: eSigner (cloud) or a certificate file / token. See docs/windows-signing.md.
+    sign: scripts/sign-windows.cjs
+    signingHashAlgorithms: [sha256]
   target:
     - target: nsis
       arch: [x64]

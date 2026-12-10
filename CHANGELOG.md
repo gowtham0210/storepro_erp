@@ -8,6 +8,9 @@ warranty claims are built (database, service, replacement and screens); the rest
 
 ### Added
 
+- Installer signing (`M01-09`): `scripts/sign-windows.cjs` signs StorePro.exe, the uninstaller and the
+  installer with SSL.com eSigner (cloud, works from a Mac) or a Windows certificate, and leaves a test
+  build unsigned with a warning. Steps are in `docs/windows-signing.md`. A certificate is still needed.
 - A 15-day free trial and a licence (Release 1.3). A new shop starts its trial on the first screen
   by typing its shop name, phone and email (the internet is needed once). The trial gives both the
   retail and the Electronics features and is counted on the computer, so billing works without the
