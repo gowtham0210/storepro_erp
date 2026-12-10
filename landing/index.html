@@ -3,23 +3,24 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>
-      StorePro: GST billing software for grocery and electronics shops | 15-day free trial
-    </title>
+    <title>StorePro: GST billing software for grocery and electronics shops</title>
     <meta
       name="description"
-      content="StorePro is billing, stock and GST software for grocery, retail and electronics shops. Works without internet. Serial numbers and warranty built in. Download the 15-day free trial."
+      content="StorePro is billing, stock and GST software for grocery, retail and electronics shops. Works without internet. IMEI and warranty tracking built in. Download the 15-day free trial."
     />
     <link rel="canonical" href="https://storepro.deepwebstudio.dev/" />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="StorePro: billing that never stops, even without internet" />
+    <meta
+      property="og:title"
+      content="StorePro: billing software for grocery and electronics shops"
+    />
     <meta
       property="og:description"
-      content="GST billing, stock, customers and warranty for your shop. 15-day free trial. Made by Deep Web Studio."
+      content="GST bills, stock, customers, IMEI and warranty. Works without internet. 15-day free trial."
     />
-    <meta property="og:image" content="https://storepro.deepwebstudio.dev/assets/og-image.png" />
+    <meta property="og:image" content="https://storepro.deepwebstudio.dev/assets/hero-laptop.jpg" />
     <meta name="theme-color" content="#0f1e3d" />
-    <link rel="icon" href="assets/favicon.png" />
+    <link rel="icon" type="image/svg+xml" href="assets/logo.svg" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -45,48 +46,42 @@
       :root {
         --nav: #0f1e3d;
         --nav2: #172b52;
-        --nav3: #1d3366;
+        --nav3: #233a66;
         --accent: #1d4ed8;
         --accent-h: #1e40af;
         --soft: #dbeafe;
         --canvas: #f6f8fb;
-        --surface: #fff;
-        --muted: #eef2f7;
         --line: #e2e8f0;
         --fg: #0f172a;
         --fg2: #475569;
-        --ok: #15803d;
-        --ok-soft: #dcfce7;
-        --warn: #b45309;
-        --warn-soft: #fef3c7;
-        --focus: #2563eb;
         --on-dark: #cbd5e1;
+        --focus: #2563eb;
         --font:
           'Segoe UI Variable Text', 'Segoe UI', 'Nirmala UI', system-ui, -apple-system, Roboto,
           sans-serif;
-        --r: 14px;
-        --max: 1160px;
+        --max: 1120px;
       }
       * {
         box-sizing: border-box;
       }
       html {
         scroll-behavior: smooth;
+        scroll-padding-top: 76px;
       }
       body {
         margin: 0;
         font-family: var(--font);
         color: var(--fg);
-        background: var(--surface);
+        background: #fff;
         line-height: 1.6;
         -webkit-font-smoothing: antialiased;
       }
       a {
         color: inherit;
       }
-      img,
-      svg {
+      img {
         max-width: 100%;
+        display: block;
       }
       :focus-visible {
         outline: 3px solid var(--focus);
@@ -96,108 +91,89 @@
       .wrap {
         max-width: var(--max);
         margin: 0 auto;
-        padding: 0 20px;
+        padding: 0 22px;
       }
       h1,
       h2,
       h3 {
-        line-height: 1.2;
+        line-height: 1.15;
         margin: 0;
-      }
-      h2 {
-        font-size: clamp(1.7rem, 3.6vw, 2.4rem);
         letter-spacing: -0.02em;
       }
-      .lead {
-        font-size: 1.125rem;
-        color: var(--fg2);
-        margin: 12px 0 0;
-        max-width: 640px;
+      h2 {
+        font-size: clamp(1.8rem, 3.4vw, 2.5rem);
       }
-      .center {
-        text-align: center;
+      h3 {
+        font-size: 1.2rem;
       }
-      .center .lead {
-        margin-left: auto;
-        margin-right: auto;
+      p {
+        margin: 0;
       }
-      .eyebrow {
-        display: inline-block;
-        font-size: 0.8rem;
+      section {
+        padding: 88px 0;
+      }
+      .kicker {
+        font-size: 0.82rem;
         font-weight: 700;
         letter-spacing: 0.08em;
         text-transform: uppercase;
         color: var(--accent);
-        margin-bottom: 10px;
+        margin-bottom: 12px;
       }
-      section {
-        padding: 84px 0;
+      .lead {
+        font-size: 1.15rem;
+        color: var(--fg2);
+        margin-top: 14px;
       }
       .btn {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: 10px;
         font: inherit;
         font-weight: 700;
-        font-size: 1.05rem;
-        padding: 15px 26px;
-        border-radius: 12px;
+        font-size: 1.02rem;
+        padding: 14px 26px;
+        border-radius: 10px;
         border: 2px solid transparent;
         text-decoration: none;
         cursor: pointer;
-        transition:
-          transform 0.15s,
-          background 0.15s,
-          box-shadow 0.15s;
-      }
-      .btn:hover {
-        transform: translateY(-2px);
+        transition: background 0.15s;
       }
       .btn-primary {
         background: var(--accent);
         color: #fff;
-        box-shadow: 0 8px 24px rgba(29, 78, 216, 0.35);
       }
       .btn-primary:hover {
         background: var(--accent-h);
-      }
-      .btn-ghost {
-        background: transparent;
-        color: #fff;
-        border-color: rgba(255, 255, 255, 0.45);
-      }
-      .btn-ghost:hover {
-        background: rgba(255, 255, 255, 0.1);
       }
       .btn-light {
         background: #fff;
         color: var(--nav);
       }
-      .btn-outline {
-        border-color: var(--accent);
+      .btn-light:hover {
+        background: var(--soft);
+      }
+      .link {
+        font-weight: 700;
         color: var(--accent);
-        background: #fff;
+        text-decoration: none;
       }
-      .btn svg {
-        width: 20px;
-        height: 20px;
-        flex: none;
+      .link:hover {
+        text-decoration: underline;
       }
-      /* top bar */
+      /* header */
       header {
         position: sticky;
         top: 0;
         z-index: 50;
-        background: rgba(15, 30, 61, 0.97);
-        backdrop-filter: blur(8px);
+        background: var(--nav);
         border-bottom: 1px solid var(--nav3);
       }
       .bar {
         display: flex;
         align-items: center;
-        gap: 28px;
-        height: 66px;
+        gap: 30px;
+        height: 68px;
       }
       .logo {
         display: flex;
@@ -205,24 +181,17 @@
         gap: 10px;
         color: #fff;
         font-weight: 800;
-        font-size: 1.3rem;
+        font-size: 1.25rem;
         text-decoration: none;
-        letter-spacing: -0.02em;
       }
-      .logo i {
-        display: grid;
-        place-items: center;
-        width: 34px;
-        height: 34px;
-        border-radius: 9px;
-        background: var(--accent);
-        font-style: normal;
-        font-size: 1.1rem;
+      .logo img {
+        width: 32px;
+        height: 32px;
       }
       nav {
         display: flex;
-        gap: 24px;
-        margin-left: 12px;
+        gap: 26px;
+        margin-left: 10px;
       }
       nav a {
         color: var(--on-dark);
@@ -233,509 +202,411 @@
       nav a:hover {
         color: #fff;
       }
-      .bar .spacer {
+      .sp {
         flex: 1;
       }
-      .phone {
+      .tel {
         color: #fff;
         text-decoration: none;
         font-weight: 700;
-        white-space: nowrap;
+        font-size: 0.95rem;
       }
       .bar .btn {
         padding: 10px 18px;
-        font-size: 0.95rem;
-        border-radius: 10px;
-        box-shadow: none;
+        font-size: 0.93rem;
       }
       /* hero */
       .hero {
-        background:
-          radial-gradient(1100px 520px at 78% -10%, #27458f 0, transparent 60%),
-          linear-gradient(180deg, var(--nav) 0, #0b1730 100%);
-        color: #fff;
-        padding: 72px 0 96px;
-        overflow: hidden;
-      }
-      .hero-grid {
-        display: grid;
-        grid-template-columns: 1.02fr 1fr;
-        gap: 48px;
-        align-items: center;
-      }
-      .badge {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        background: rgba(21, 128, 61, 0.22);
-        color: #bbf7d0;
-        border: 1px solid rgba(134, 239, 172, 0.35);
-        padding: 7px 14px;
-        border-radius: 999px;
-        font-weight: 700;
-        font-size: 0.88rem;
-      }
-      .hero h1 {
-        font-size: clamp(2.2rem, 5vw, 3.5rem);
-        letter-spacing: -0.03em;
-        margin: 20px 0 16px;
-      }
-      .hero h1 em {
-        font-style: normal;
-        color: #93c5fd;
-      }
-      .hero p.sub {
-        font-size: 1.2rem;
-        color: var(--on-dark);
-        max-width: 560px;
-        margin: 0;
-      }
-      .cta-row {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 14px;
-        margin: 30px 0 22px;
-      }
-      .ticks {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 10px 22px;
-        list-style: none;
-        padding: 0;
-        margin: 0;
-        color: var(--on-dark);
-        font-size: 0.95rem;
-      }
-      .ticks li::before {
-        content: '✓';
-        color: #86efac;
-        font-weight: 800;
-        margin-right: 8px;
-      }
-      .note {
-        color: #9fb1d1;
-        font-size: 0.85rem;
-        margin-top: 14px;
-      }
-      /* product mock */
-      .mock {
-        background: #fff;
-        color: var(--fg);
-        border-radius: 16px;
-        box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
-        overflow: hidden;
-        transform: perspective(1600px) rotateY(-6deg) rotateX(2deg);
-      }
-      .mock-top {
-        display: flex;
-        gap: 7px;
-        align-items: center;
-        background: var(--muted);
-        padding: 11px 14px;
-        border-bottom: 1px solid var(--line);
-      }
-      .mock-top b {
-        width: 11px;
-        height: 11px;
-        border-radius: 50%;
-        background: #cbd5e1;
-      }
-      .mock-top span {
-        margin-left: 10px;
-        font-size: 0.78rem;
-        color: var(--fg2);
-        font-weight: 600;
-      }
-      .mock-body {
-        display: grid;
-        grid-template-columns: 128px 1fr;
-        min-height: 340px;
-      }
-      .mock-nav {
         background: var(--nav);
-        color: var(--on-dark);
-        padding: 14px 10px;
-        font-size: 0.78rem;
-        display: grid;
-        gap: 4px;
-        align-content: start;
-      }
-      .mock-nav div {
-        padding: 8px 10px;
-        border-radius: 7px;
-      }
-      .mock-nav .on {
-        background: var(--nav3);
         color: #fff;
-        font-weight: 700;
-      }
-      .mock-main {
-        padding: 16px;
-        font-size: 0.82rem;
-      }
-      .mock-main h4 {
-        margin: 0 0 10px;
-        font-size: 0.95rem;
-      }
-      .row {
-        display: grid;
-        grid-template-columns: 1fr 44px 70px;
-        gap: 8px;
-        padding: 8px 0;
-        border-bottom: 1px solid var(--line);
-      }
-      .row.h {
-        font-weight: 700;
-        color: var(--fg2);
-        font-size: 0.72rem;
-        text-transform: uppercase;
-      }
-      .row span:nth-child(n + 2) {
-        text-align: right;
-      }
-      .total {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        margin-top: 14px;
-        background: var(--canvas);
-        border-radius: 10px;
-        padding: 12px 14px;
-      }
-      .total b {
-        font-size: 1.25rem;
-      }
-      .pay {
-        margin-top: 12px;
-        display: block;
         text-align: center;
-        background: var(--ok);
-        color: #fff;
-        border-radius: 10px;
-        padding: 11px;
-        font-weight: 800;
-      }
-      .float {
-        position: absolute;
-        background: #fff;
-        color: var(--fg);
-        border-radius: 12px;
-        box-shadow: 0 14px 40px rgba(0, 0, 0, 0.35);
-        padding: 12px 16px;
-        font-size: 0.85rem;
-        font-weight: 700;
-      }
-      .hero-visual {
+        padding: 76px 0 0;
+        border-radius: 0 0 36px 36px;
         position: relative;
       }
-      .f1 {
-        left: -26px;
-        bottom: -22px;
-        border-left: 5px solid var(--ok);
+      .hero h1 {
+        font-size: clamp(2.2rem, 5vw, 3.7rem);
+        max-width: 820px;
+        margin: 0 auto;
       }
-      .f2 {
-        right: -8px;
-        top: -22px;
-        border-left: 5px solid var(--accent);
+      .hero .sub {
+        color: var(--on-dark);
+        font-size: 1.2rem;
+        max-width: 660px;
+        margin: 22px auto 0;
       }
-      .float small {
-        display: block;
-        font-weight: 500;
-        color: var(--fg2);
+      .hero .cta {
+        margin-top: 34px;
       }
-      /* trust strip */
-      .strip {
-        background: var(--canvas);
-        padding: 26px 0;
-        border-bottom: 1px solid var(--line);
+      .hero .fine {
+        color: #9fb1d1;
+        font-size: 0.9rem;
+        margin-top: 14px;
       }
-      .strip ul {
+      .hero .fine a {
+        color: #fff;
+      }
+      .hero-img {
+        margin: 54px auto 0;
+        max-width: 900px;
+        transform: translateY(64px);
+        filter: drop-shadow(0 30px 40px rgba(0, 0, 0, 0.35));
+      }
+      .hero-img img {
+        border-radius: 18px;
+        width: 100%;
+        height: auto;
+      }
+      .after-hero {
+        padding-top: 150px;
+      }
+      /* tabs */
+      .center {
+        text-align: center;
+      }
+      .center .lead {
+        max-width: 640px;
+        margin-left: auto;
+        margin-right: auto;
+      }
+      .tabs {
         display: flex;
-        flex-wrap: wrap;
+        gap: 6px;
         justify-content: center;
-        gap: 12px 38px;
+        flex-wrap: wrap;
+        margin: 38px 0 26px;
+      }
+      .tab {
+        font: inherit;
+        font-weight: 700;
+        font-size: 1rem;
+        padding: 10px 22px;
+        border-radius: 999px;
+        border: 1.5px solid var(--line);
+        background: #fff;
+        color: var(--fg2);
+        cursor: pointer;
+      }
+      .tab:hover {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+      .tab[aria-selected='true'] {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #fff;
+      }
+      .panel {
+        display: none;
+        grid-template-columns: 0.8fr 1.5fr;
+        gap: 44px;
+        align-items: center;
+        text-align: left;
+      }
+      .panel.on {
+        display: grid;
+      }
+      .panel h3 {
+        font-size: 1.5rem;
+        margin-bottom: 14px;
+      }
+      .panel ul {
         list-style: none;
         padding: 0;
         margin: 0;
-        font-weight: 700;
+        display: grid;
+        gap: 12px;
         color: var(--fg2);
       }
-      .strip li {
-        display: flex;
-        align-items: center;
-        gap: 9px;
+      .panel li,
+      .dots li {
+        position: relative;
+        padding-left: 22px;
       }
-      .strip svg {
-        width: 22px;
-        height: 22px;
-        color: var(--accent);
+      .panel li::before,
+      .dots li::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 0.62em;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--accent);
       }
-      /* cards */
-      .grid {
-        display: grid;
-        gap: 22px;
-        margin-top: 46px;
-      }
-      .g4 {
-        grid-template-columns: repeat(4, 1fr);
-      }
-      .g3 {
-        grid-template-columns: repeat(3, 1fr);
-      }
-      .g2 {
-        grid-template-columns: repeat(2, 1fr);
-      }
-      .card {
-        background: #fff;
-        border: 1px solid var(--line);
-        border-radius: var(--r);
-        padding: 26px;
-        transition:
-          box-shadow 0.2s,
-          transform 0.2s;
-      }
-      .card:hover {
-        box-shadow: 0 14px 34px rgba(15, 30, 61, 0.1);
-        transform: translateY(-3px);
-      }
-      .ico {
-        display: grid;
-        place-items: center;
-        width: 48px;
-        height: 48px;
+      .shot {
         border-radius: 12px;
-        background: var(--soft);
-        color: var(--accent);
-        margin-bottom: 16px;
+        border: 1px solid var(--line);
+        box-shadow: 0 20px 50px rgba(15, 30, 61, 0.14);
+        overflow: hidden;
+        background: #fff;
       }
-      .ico svg {
-        width: 26px;
-        height: 26px;
+      .shot img {
+        width: 100%;
+        height: auto;
       }
-      .card h3 {
-        font-size: 1.15rem;
-        margin-bottom: 8px;
+      /* facts */
+      .facts {
+        background: var(--canvas);
+        padding: 54px 0;
       }
-      .card p {
-        margin: 0;
+      .facts .wrap {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 24px;
+        text-align: center;
+      }
+      .facts b {
+        display: block;
+        font-size: 2rem;
+        letter-spacing: -0.02em;
+        color: var(--nav);
+      }
+      .facts span {
         color: var(--fg2);
-        font-size: 0.98rem;
+        font-size: 0.95rem;
+      }
+      /* rows */
+      .row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 64px;
+        align-items: center;
+      }
+      .row.flip .media {
+        order: -1;
+      }
+      .row p.lead {
+        margin-top: 16px;
+      }
+      .dots {
+        list-style: none;
+        padding: 0;
+        margin: 24px 0 0;
+        display: grid;
+        gap: 12px;
+        color: var(--fg2);
+      }
+      .photo {
+        border-radius: 16px;
+        overflow: hidden;
+        box-shadow: 0 20px 50px rgba(15, 30, 61, 0.16);
+      }
+      .photo img {
+        width: 100%;
+        height: auto;
       }
       .alt {
         background: var(--canvas);
       }
-      /* industries */
-      .ind .tag {
-        display: inline-block;
-        font-size: 0.75rem;
-        font-weight: 800;
-        padding: 4px 10px;
-        border-radius: 999px;
-        margin-bottom: 14px;
-      }
-      .live {
-        background: var(--ok-soft);
-        color: #14532d;
-      }
-      .soon {
-        background: var(--warn-soft);
-        color: #78350f;
-      }
-      .ind.card.dim {
-        opacity: 0.85;
-        background: var(--canvas);
-      }
-      /* spotlight */
-      .spot {
-        background: linear-gradient(180deg, var(--nav) 0, #0b1730 100%);
-        color: #fff;
-      }
-      .spot .eyebrow {
-        color: #93c5fd;
-      }
-      .spot .lead {
-        color: var(--on-dark);
-      }
-      .spot-grid {
+      .bills {
         display: grid;
         grid-template-columns: 1fr 1fr;
-        gap: 56px;
-        align-items: center;
-      }
-      .checks {
-        list-style: none;
-        padding: 0;
-        margin: 26px 0 0;
-        display: grid;
-        gap: 14px;
-      }
-      .checks li {
-        display: flex;
-        gap: 12px;
-        color: var(--on-dark);
-      }
-      .checks li b {
-        color: #fff;
-      }
-      .checks li::before {
-        content: '✓';
-        flex: none;
-        display: grid;
-        place-items: center;
-        width: 24px;
-        height: 24px;
-        border-radius: 50%;
-        background: rgba(134, 239, 172, 0.2);
-        color: #86efac;
-        font-weight: 800;
-        font-size: 0.85rem;
-        margin-top: 2px;
-      }
-      .dev {
-        background: #fff;
-        color: var(--fg);
+        gap: 22px;
+        align-items: start;
+        justify-items: center;
+        background: #e9eef6;
         border-radius: 16px;
-        padding: 22px;
-        box-shadow: 0 30px 70px rgba(0, 0, 0, 0.4);
+        padding: 26px;
       }
-      .dev h4 {
-        margin: 0 0 4px;
-        font-size: 1.05rem;
-      }
-      .dev .sn {
-        font-family: 'Cascadia Mono', Consolas, monospace;
-        color: var(--fg2);
-        font-size: 0.85rem;
-      }
-      .dev dl {
-        display: grid;
-        grid-template-columns: auto 1fr;
-        gap: 9px 18px;
-        margin: 16px 0;
-        font-size: 0.92rem;
-      }
-      .dev dt {
-        color: var(--fg2);
-      }
-      .dev dd {
+      .bills figure {
         margin: 0;
-        font-weight: 700;
       }
-      .pill {
-        display: inline-block;
-        background: var(--ok-soft);
-        color: #14532d;
-        font-weight: 800;
+      .bills img {
+        background: #fff;
+        box-shadow: 0 10px 26px rgba(15, 30, 61, 0.2);
+        border-radius: 3px;
+        height: auto;
+      }
+      .bills figcaption {
         font-size: 0.8rem;
-        padding: 4px 11px;
+        color: var(--fg2);
+        margin-top: 8px;
+        text-align: center;
+        font-weight: 600;
+      }
+      .bills .a4 {
+        grid-column: 1 / -1;
+        order: -1;
+        width: 100%;
+      }
+      .bills .a4 img {
+        width: 100%;
+      }
+      .bills .b80 img {
+        width: 230px;
+      }
+      .bills .b58 img {
+        width: 180px;
+      }
+      .printers {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+        margin-top: 20px;
+      }
+      .printers img {
+        border-radius: 12px;
+        width: 100%;
+        height: auto;
+      }
+      /* band */
+      .band {
+        position: relative;
+        color: #fff;
+        padding: 0;
+        overflow: hidden;
+      }
+      .band img {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      .band::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(
+          90deg,
+          rgba(11, 23, 48, 0.92) 0,
+          rgba(11, 23, 48, 0.55) 70%,
+          rgba(11, 23, 48, 0.3) 100%
+        );
+      }
+      .band .wrap {
+        position: relative;
+        z-index: 1;
+        padding-top: 110px;
+        padding-bottom: 110px;
+      }
+      .band h2 {
+        max-width: 560px;
+      }
+      .band p {
+        color: var(--on-dark);
+        margin: 16px 0 28px;
+        max-width: 480px;
+        font-size: 1.15rem;
+      }
+      /* shops */
+      .shops {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 0;
+        margin-top: 44px;
+        border-top: 1px solid var(--line);
+      }
+      .shops div {
+        padding: 28px 24px 0 0;
+      }
+      .shops h3 {
+        margin-bottom: 8px;
+      }
+      .shops p {
+        color: var(--fg2);
+        font-size: 0.97rem;
+      }
+      .tag {
+        display: inline-block;
+        font-size: 0.72rem;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        padding: 3px 9px;
         border-radius: 999px;
+        margin-bottom: 12px;
       }
-      .timeline {
-        display: flex;
-        gap: 6px;
-        margin-top: 6px;
+      .on-tag {
+        background: #dcfce7;
+        color: #14532d;
       }
-      .timeline i {
-        flex: 1;
-        height: 8px;
-        border-radius: 4px;
-        background: var(--ok);
-      }
-      .timeline i:last-child {
-        background: var(--line);
+      .soon-tag {
+        background: #fef3c7;
+        color: #78350f;
       }
       /* steps */
       .steps {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 40px;
+        margin-top: 48px;
         counter-reset: s;
-        display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        gap: 26px;
-        margin-top: 46px;
       }
-      .step {
-        position: relative;
-        padding: 28px;
-        border-radius: var(--r);
-        background: #fff;
-        border: 1px solid var(--line);
+      .steps div {
+        border-top: 3px solid var(--accent);
+        padding-top: 20px;
       }
-      .step::before {
+      .steps div::before {
         counter-increment: s;
-        content: counter(s);
-        display: grid;
-        place-items: center;
-        width: 42px;
-        height: 42px;
-        border-radius: 50%;
-        background: var(--accent);
-        color: #fff;
+        content: '0' counter(s);
         font-weight: 800;
-        margin-bottom: 16px;
+        font-size: 2.2rem;
+        color: var(--soft);
+        display: block;
+        line-height: 1;
+        margin-bottom: 10px;
+        -webkit-text-stroke: 1px var(--accent);
       }
-      .step h3 {
-        margin-bottom: 6px;
-      }
-      .step p {
-        margin: 0;
+      .steps p {
         color: var(--fg2);
-      }
-      /* data */
-      .data {
-        display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        gap: 22px;
-        margin-top: 40px;
+        margin-top: 8px;
       }
       /* pricing */
       .price {
-        max-width: 760px;
-        margin: 44px auto 0;
-        background: #fff;
-        border: 2px solid var(--accent);
-        border-radius: 20px;
+        max-width: 700px;
+        margin: 40px auto 0;
+        border: 1px solid var(--line);
+        border-radius: 18px;
         padding: 40px;
         text-align: center;
-        box-shadow: 0 20px 60px rgba(29, 78, 216, 0.15);
+        background: #fff;
       }
       .price .big {
-        font-size: clamp(2rem, 5vw, 3rem);
+        font-size: clamp(2rem, 4.5vw, 2.8rem);
         font-weight: 800;
         letter-spacing: -0.03em;
-        color: var(--accent);
+        color: var(--nav);
       }
       .price ul {
         list-style: none;
         padding: 0;
-        margin: 22px auto;
+        margin: 20px auto 26px;
         display: grid;
-        gap: 9px;
-        max-width: 420px;
+        gap: 8px;
+        max-width: 360px;
         text-align: left;
+        color: var(--fg2);
+      }
+      .price li {
+        position: relative;
+        padding-left: 22px;
       }
       .price li::before {
-        content: '✓';
-        color: var(--ok);
-        font-weight: 800;
-        margin-right: 10px;
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 0.62em;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--accent);
       }
       /* faq */
       .faq {
-        max-width: 820px;
-        margin: 44px auto 0;
-        display: grid;
-        gap: 12px;
+        max-width: 800px;
+        margin: 40px auto 0;
+        border-top: 1px solid var(--line);
       }
       details {
-        background: #fff;
-        border: 1px solid var(--line);
-        border-radius: 12px;
-        padding: 0 22px;
+        border-bottom: 1px solid var(--line);
       }
       summary {
         cursor: pointer;
         font-weight: 700;
-        padding: 18px 0;
-        font-size: 1.05rem;
+        padding: 20px 0;
+        font-size: 1.08rem;
         list-style: none;
         display: flex;
         justify-content: space-between;
@@ -749,34 +620,40 @@
         font-size: 1.5rem;
         line-height: 1;
         color: var(--accent);
-        flex: none;
       }
       details[open] summary::after {
         content: '–';
       }
       details p {
-        margin: 0 0 18px;
         color: var(--fg2);
+        padding: 0 0 20px;
+        max-width: 720px;
       }
       /* final */
       .final {
-        background: linear-gradient(135deg, var(--accent) 0, var(--nav3) 100%);
+        background: var(--nav);
         color: #fff;
         text-align: center;
+        border-radius: 36px 36px 0 0;
       }
       .final h2 {
         color: #fff;
       }
-      .final .lead {
-        color: #dbeafe;
+      .final p {
+        color: var(--on-dark);
+        margin: 14px 0 30px;
+        font-size: 1.15rem;
       }
-      .final .cta-row {
-        justify-content: center;
+      .final .tel {
+        display: inline-block;
+        margin-left: 18px;
+        color: #fff;
+        font-weight: 700;
       }
       footer {
-        background: #0b1730;
+        background: var(--nav);
         color: var(--on-dark);
-        padding: 44px 0 90px;
+        padding: 0 0 90px;
         font-size: 0.92rem;
       }
       .foot {
@@ -784,51 +661,64 @@
         flex-wrap: wrap;
         justify-content: space-between;
         gap: 24px;
+        border-top: 1px solid var(--nav3);
+        padding-top: 34px;
       }
       footer a {
         color: #fff;
         text-decoration: none;
         font-weight: 600;
       }
-      /* mobile sticky bar */
       .sticky {
         display: none;
       }
       @media (max-width: 980px) {
         nav,
-        .bar .phone {
+        .tel.top {
           display: none;
         }
-        .hero-grid,
-        .spot-grid {
+        .panel.on,
+        .row {
           grid-template-columns: 1fr;
         }
-        .mock {
-          transform: none;
+        .row {
+          gap: 34px;
         }
-        .f1,
-        .f2 {
-          display: none;
+        .row.flip .media {
+          order: 0;
         }
-        .g4 {
+        .facts .wrap {
           grid-template-columns: repeat(2, 1fr);
         }
-        .g3,
-        .data,
+        .shops {
+          grid-template-columns: repeat(2, 1fr);
+        }
         .steps {
           grid-template-columns: 1fr;
+        }
+        .hero-img {
+          transform: translateY(40px);
+        }
+        .after-hero {
+          padding-top: 110px;
         }
       }
       @media (max-width: 620px) {
         section {
           padding: 60px 0;
         }
-        .g4,
-        .g2 {
-          grid-template-columns: 1fr;
+        .facts b {
+          font-size: 1.35rem;
+        }
+        .facts .wrap {
+          gap: 18px 10px;
         }
         .hero {
-          padding: 44px 0 64px;
+          padding-top: 48px;
+          border-radius: 0 0 24px 24px;
+        }
+        .shops {
+          grid-template-columns: 1fr;
         }
         .btn {
           width: 100%;
@@ -836,11 +726,18 @@
         .bar .btn {
           width: auto;
         }
-        .mock-body {
-          grid-template-columns: 1fr;
+        .tabs {
+          flex-wrap: nowrap;
+          overflow-x: auto;
+          justify-content: flex-start;
+          padding-bottom: 6px;
         }
-        .mock-nav {
-          display: none;
+        .tab {
+          white-space: nowrap;
+        }
+        .band .wrap {
+          padding-top: 70px;
+          padding-bottom: 70px;
         }
         .sticky {
           display: flex;
@@ -858,13 +755,16 @@
         .sticky .btn {
           flex: 1;
           padding: 13px 10px;
-          font-size: 1rem;
+        }
+        .sticky .btn-call {
+          background: #fff;
+          border-color: var(--accent);
+          color: var(--accent);
         }
       }
       @media (prefers-reduced-motion: reduce) {
-        * {
-          transition: none !important;
-          scroll-behavior: auto !important;
+        html {
+          scroll-behavior: auto;
         }
       }
     </style>
@@ -872,488 +772,423 @@
   <body>
     <header>
       <div class="wrap bar">
-        <a class="logo" href="#top" aria-label="StorePro home"><i>S</i>StorePro</a>
+        <a class="logo" href="#top" aria-label="StorePro home"
+          ><img src="assets/logo.svg" alt="" />StorePro</a
+        >
         <nav aria-label="Main">
-          <a href="#features">Features</a><a href="#industries">Shops</a
-          ><a href="#how">How it works</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a>
+          <a href="#product">Product</a><a href="#electronics">Electronics</a
+          ><a href="#bills">Bills</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a>
         </nav>
-        <span class="spacer"></span>
-        <a class="phone" href="tel:+918883666063">📞 88836 66063</a>
+        <span class="sp"></span>
+        <a class="tel top" href="tel:+918883666063">88836 66063</a>
         <a class="btn btn-primary" href="#download" data-download>Free trial</a>
       </div>
     </header>
 
     <main id="top">
-      <!-- HERO -->
       <section class="hero">
-        <div class="wrap hero-grid">
-          <div>
-            <span class="badge">● 15-day free trial · No card needed</span>
-            <h1>Billing software that <em>never stops</em>, even without internet.</h1>
-            <p class="sub">
-              GST bills, stock, customers and reports for your grocery, retail or electronics shop.
-              Fast at the counter, simple for your staff, and your data stays on your own computer.
-            </p>
-            <div class="cta-row">
-              <a
-                class="btn btn-primary"
-                id="download"
-                href="https://licence.deepwebstudio.dev/"
-                data-download
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2.4"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path d="M12 3v12m0 0 4-4m-4 4-4-4M4 19h16" />
-                </svg>
-                Download free trial
-              </a>
-              <a
-                class="btn btn-ghost"
-                href="https://wa.me/918883666063?text=Hi%2C%20I%20want%20to%20know%20about%20StorePro"
-                rel="noopener"
-                >Talk to us on WhatsApp</a
-              >
-            </div>
-            <ul class="ticks">
-              <li>Windows 10 and 11</li>
-              <li>Set up in minutes</li>
-              <li>Phone and WhatsApp support</li>
-            </ul>
-            <p class="note" id="versionNote">Free for 15 days. Made by Deep Web Studio.</p>
+        <div class="wrap">
+          <h1>Billing software for grocery and electronics shops.</h1>
+          <p class="sub">
+            Make GST bills in seconds, keep your stock right, and track every phone by IMEI and
+            warranty. It keeps working when the internet does not.
+          </p>
+          <div class="cta">
+            <a
+              class="btn btn-primary"
+              id="download"
+              href="https://licence.deepwebstudio.dev/"
+              data-download
+              >Download free trial</a
+            >
           </div>
-
-          <div class="hero-visual" aria-hidden="true">
-            <div class="mock">
-              <div class="mock-top"><b></b><b></b><b></b><span>StorePro · Billing</span></div>
-              <div class="mock-body">
-                <div class="mock-nav">
-                  <div class="on">Billing</div>
-                  <div>Products</div>
-                  <div>Stock</div>
-                  <div>Customers</div>
-                  <div>Purchases</div>
-                  <div>Reports</div>
-                  <div>Settings</div>
-                </div>
-                <div class="mock-main">
-                  <h4>New bill · Counter 1</h4>
-                  <div class="row h"><span>Item</span><span>Qty</span><span>Amount</span></div>
-                  <div class="row">
-                    <span>Basmati rice 5 kg</span><span>2</span><span>₹1,180</span>
-                  </div>
-                  <div class="row">
-                    <span>Sunflower oil 1 L</span><span>3</span><span>₹486</span>
-                  </div>
-                  <div class="row">
-                    <span>Tea powder 250 g</span><span>1</span><span>₹145</span>
-                  </div>
-                  <div class="row">
-                    <span>Phone charger 20 W</span><span>1</span><span>₹699</span>
-                  </div>
-                  <div class="total"><span>Total (GST included)</span><b>₹2,510</b></div>
-                  <span class="pay">Take payment · Cash / UPI / Card</span>
-                </div>
-              </div>
-            </div>
-            <div class="float f1">
-              ✓ Bill printed in 2 seconds<small>58 mm or 80 mm receipt</small>
-            </div>
-            <div class="float f2">Works offline<small>No internet? No problem.</small></div>
+          <p class="fine" id="versionNote">
+            Free for 15 days · Windows 10 and 11 · No card needed ·
+            <a
+              href="https://wa.me/918883666063?text=Hi%2C%20I%20want%20to%20know%20about%20StorePro"
+              rel="noopener"
+              >Talk to us on WhatsApp</a
+            >
+          </p>
+          <div class="hero-img">
+            <img
+              src="assets/hero-laptop.jpg"
+              width="875"
+              height="650"
+              alt="StorePro billing screen open on a laptop"
+            />
           </div>
         </div>
       </section>
 
-      <!-- TRUST STRIP -->
-      <div class="strip">
-        <ul class="wrap">
-          <li>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M7 3h10l3 3v15H4V3h3Zm0 6h10M7 13h10M7 17h6" /></svg
-            >GST invoices
-          </li>
-          <li>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M4 5v14M8 5v14M12 5v14M16 5v14M20 5v14" /></svg
-            >Barcode scanning
-          </li>
-          <li>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M7 9V3h10v6M6 17H4v-6h16v6h-2M7 14h10v7H7z" /></svg
-            >58 mm, 80 mm and A4 printing
-          </li>
-          <li>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path
-                d="M12 20h.01M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 14 0M2 9.5a15 15 0 0 1 20 0M3 3l18 18"
-              /></svg
-            >Works without internet
-          </li>
-        </ul>
+      <section class="after-hero" id="product">
+        <div class="wrap center">
+          <p class="kicker">One program for the whole shop</p>
+          <h2>Everything you do in a day, in one place.</h2>
+          <p class="lead">From the first bill in the morning to the sales report at night.</p>
+          <div class="tabs" role="tablist" aria-label="StorePro screens">
+            <button class="tab" role="tab" id="t1" aria-selected="true" aria-controls="p1">
+              Billing
+            </button>
+            <button class="tab" role="tab" id="t2" aria-selected="false" aria-controls="p2">
+              Stock
+            </button>
+            <button class="tab" role="tab" id="t3" aria-selected="false" aria-controls="p3">
+              Phones and warranty
+            </button>
+            <button class="tab" role="tab" id="t4" aria-selected="false" aria-controls="p4">
+              Sales
+            </button>
+            <button class="tab" role="tab" id="t5" aria-selected="false" aria-controls="p5">
+              Reports
+            </button>
+          </div>
+          <div class="panel on" id="p1" role="tabpanel" aria-labelledby="t1">
+            <div>
+              <h3>Billing</h3>
+              <ul>
+                <li>Scan a barcode or type a code. The item is on the bill.</li>
+                <li>Hold a bill, serve the next customer, come back.</li>
+                <li>Cash, UPI, card or credit, even split on one bill.</li>
+              </ul>
+            </div>
+            <div class="shot">
+              <img
+                src="assets/screens/billing.png"
+                width="1440"
+                height="900"
+                alt="StorePro billing screen with four items and the total"
+                loading="lazy"
+              />
+            </div>
+          </div>
+          <div class="panel" id="p2" role="tabpanel" aria-labelledby="t2">
+            <div>
+              <h3>Stock</h3>
+              <ul>
+                <li>See what is in stock, kg by kg or piece by piece.</li>
+                <li>A warning when an item runs low, before it runs out.</li>
+                <li>Purchases and returns update stock for you.</li>
+              </ul>
+            </div>
+            <div class="shot">
+              <img
+                src="assets/screens/stock.png"
+                width="1440"
+                height="900"
+                alt="StorePro inventory screen with stock levels"
+                loading="lazy"
+              />
+            </div>
+          </div>
+          <div class="panel" id="p3" role="tabpanel" aria-labelledby="t3">
+            <div>
+              <h3>Phones and warranty</h3>
+              <ul>
+                <li>Scan the IMEI or serial number when you sell.</li>
+                <li>Type any IMEI later. See who bought it and when the warranty ends.</li>
+                <li>Open a warranty claim from the same screen.</li>
+              </ul>
+            </div>
+            <div class="shot">
+              <img
+                src="assets/screens/devices.png"
+                width="1440"
+                height="900"
+                alt="StorePro device screen showing an IMEI, the buyer and warranty dates"
+                loading="lazy"
+              />
+            </div>
+          </div>
+          <div class="panel" id="p4" role="tabpanel" aria-labelledby="t4">
+            <div>
+              <h3>Sales</h3>
+              <ul>
+                <li>Every bill of the day in one list.</li>
+                <li>Reprint a bill, or cancel it with a reason.</li>
+                <li>Every change is recorded.</li>
+              </ul>
+            </div>
+            <div class="shot">
+              <img
+                src="assets/screens/sales.png"
+                width="1440"
+                height="900"
+                alt="StorePro list of sales"
+                loading="lazy"
+              />
+            </div>
+          </div>
+          <div class="panel" id="p5" role="tabpanel" aria-labelledby="t5">
+            <div>
+              <h3>Reports</h3>
+              <ul>
+                <li>Sales, profit, stock, GST and expenses, by day or month.</li>
+                <li>See who owes you money, and how long it has been.</li>
+                <li>Figures are explained on the page, not hidden.</li>
+              </ul>
+            </div>
+            <div class="shot">
+              <img
+                src="assets/screens/reports.png"
+                width="1440"
+                height="900"
+                alt="StorePro sales report for the day"
+                loading="lazy"
+              />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="facts">
+        <div class="wrap">
+          <div><b>15 days</b><span>free trial, no card</span></div>
+          <div><b>58 and 80 mm</b><span>receipt printers, and A4</span></div>
+          <div><b>0 internet</b><span>needed to make a bill</span></div>
+          <div><b>1 computer</b><span>your data stays on it</span></div>
+        </div>
       </div>
 
-      <!-- FEATURES -->
-      <section id="features">
-        <div class="wrap center">
-          <span class="eyebrow">Everything your shop needs</span>
-          <h2>One program for the whole shop.</h2>
-          <p class="lead">
-            No more notebooks, Excel sheets and missed bills. Everything is in one place and easy to
-            learn.
-          </p>
-          <div class="grid g4" style="text-align: left">
-            <article class="card">
-              <div class="ico">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path d="M13 2 4 14h7l-1 8 9-12h-7z" />
-                </svg>
-              </div>
-              <h3>Fast billing</h3>
-              <p>
-                Scan, search or tap. Hold a bill and come back to it. Split a payment between cash,
-                UPI and card.
-              </p>
-            </article>
-            <article class="card">
-              <div class="ico">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path d="M7 3h10l3 3v15H4V3h3Zm0 6h10M7 13h10M7 17h6" />
-                </svg>
-              </div>
-              <h3>GST ready</h3>
-              <p>
-                Correct tax on every bill. Clean tax invoices on A4 or a receipt, with your shop
-                name and logo.
-              </p>
-            </article>
-            <article class="card">
-              <div class="ico">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path d="M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8" />
-                </svg>
-              </div>
-              <h3>Stock you can trust</h3>
-              <p>
-                Know what is in stock, what is low, and what to order. Purchases and returns update
-                stock by themselves.
-              </p>
-            </article>
-            <article class="card">
-              <div class="ico">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path
-                    d="M16 20v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 10a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM22 20v-2a4 4 0 0 0-3-3.9M16 2.1a4 4 0 0 1 0 7.8"
-                  />
-                </svg>
-              </div>
-              <h3>Customers and credit</h3>
-              <p>
-                Keep customer and supplier accounts. See who owes you, and who you owe, in one
-                click.
-              </p>
-            </article>
-            <article class="card">
-              <div class="ico">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path d="M3 3v18h18M7 15l4-4 3 3 5-6" />
-                </svg>
-              </div>
-              <h3>Reports that make sense</h3>
-              <p>
-                Daily sales, profit, stock, GST and expenses. Know how the shop is doing without a
-                calculator.
-              </p>
-            </article>
-            <article class="card">
-              <div class="ico">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5" />
-                </svg>
-              </div>
-              <h3>Returns and exchanges</h3>
-              <p>Take goods back, refund or adjust the bill. Stock and accounts stay correct.</p>
-            </article>
-            <article class="card">
-              <div class="ico">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
-                </svg>
-              </div>
-              <h3>Staff with safe access</h3>
-              <p>
-                Give each person their own login. Cashiers bill; only you see profit and settings.
-                Every change is recorded.
-              </p>
-            </article>
-            <article class="card">
-              <div class="ico">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path
-                    d="M4 7c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3Zm0 0v10c0 1.7 3.6 3 8 3s8-1.3 8-3V7M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"
-                  />
-                </svg>
-              </div>
-              <h3>Backup and recovery</h3>
-              <p>
-                Back up your data with one click. Forgot a password? An administrator can reset it
-                safely.
-              </p>
-            </article>
-          </div>
-        </div>
-      </section>
-
-      <!-- INDUSTRIES -->
-      <section id="industries" class="alt">
-        <div class="wrap center">
-          <span class="eyebrow">Made for your kind of shop</span>
-          <h2>One core. A module for every business.</h2>
-          <p class="lead">Start with billing and stock, then switch on what your shop needs.</p>
-          <div class="grid g4 ind" style="text-align: left">
-            <article class="card">
-              <span class="tag live">Available</span>
-              <h3>Grocery and retail</h3>
-              <p>Barcode billing, loose and packed items, GST, suppliers, and fast counter work.</p>
-            </article>
-            <article class="card">
-              <span class="tag live">Available</span>
-              <h3>Electronics</h3>
-              <p>
-                Serial numbers and IMEI for every device, warranty tracking, and warranty claims.
-              </p>
-            </article>
-            <article class="card dim">
-              <span class="tag soon">Coming soon</span>
-              <h3>Restaurant</h3>
-              <p>Tables, orders and kitchen printing. Ask us to be first to know.</p>
-            </article>
-            <article class="card dim">
-              <span class="tag soon">Coming soon</span>
-              <h3>Pharmacy</h3>
-              <p>Batches and expiry dates for medicines. Ask us to be first to know.</p>
-            </article>
-          </div>
-        </div>
-      </section>
-
-      <!-- ELECTRONICS SPOTLIGHT -->
-      <section class="spot">
-        <div class="wrap spot-grid">
+      <section>
+        <div class="wrap row">
           <div>
-            <span class="eyebrow">For electronics shops</span>
-            <h2>Every phone, every serial number, every warranty.</h2>
+            <p class="kicker">At the counter</p>
+            <h2>Bill in seconds, not minutes.</h2>
             <p class="lead">
-              When a customer comes back with a faulty phone, you know in seconds what you sold,
-              when, and whether it is still in warranty.
+              Your staff learn it in a day. The screen shows only what a cashier needs.
             </p>
-            <ul class="checks">
-              <li>
-                <span><b>Serial number or IMEI on every sale.</b> Scan it once while billing.</span>
-              </li>
-              <li>
-                <span
-                  ><b>Warranty dates on the bill.</b> The customer sees them, and so do you.</span
-                >
-              </li>
-              <li>
-                <span
-                  ><b>Warranty claims.</b> Track a claim until it is repaired, replaced or
-                  rejected.</span
-                >
-              </li>
-              <li>
-                <span><b>See open claims</b> and how many days each has waited.</span>
-              </li>
+            <ul class="dots">
+              <li>Barcode scanners that work like a keyboard just work.</li>
+              <li>Keyboard shortcuts for every step, so the mouse is optional.</li>
+              <li>GST is worked out on every bill, correctly.</li>
             </ul>
           </div>
-          <div class="dev" aria-hidden="true">
-            <h4>Smartphone 128 GB · Black</h4>
-            <div class="sn">IMEI 35 678901 234567 8</div>
-            <dl>
-              <dt>Sold to</dt>
-              <dd>Ravi Kumar</dd>
-              <dt>Sold on</dt>
-              <dd>12 Oct 2026</dd>
-              <dt>Warranty till</dt>
-              <dd>11 Oct 2027</dd>
-              <dt>Status</dt>
-              <dd><span class="pill">In warranty</span></dd>
-            </dl>
-            <div class="timeline"><i></i><i></i><i></i><i></i><i></i></div>
-            <small style="color: #475569">Sample data for illustration.</small>
+          <div class="media photo">
+            <img
+              src="assets/counter-grocery-app.jpg"
+              width="1376"
+              height="768"
+              alt="A shopkeeper scanning a product while StorePro is open on the laptop"
+              loading="lazy"
+            />
           </div>
         </div>
       </section>
 
-      <!-- YOUR DATA -->
+      <section class="alt" id="electronics">
+        <div class="wrap row flip">
+          <div>
+            <p class="kicker">For electronics shops</p>
+            <h2>Every phone, every IMEI, every warranty.</h2>
+            <p class="lead">
+              A customer comes back with a faulty phone. You know in seconds what you sold, when,
+              and whether it is still in warranty.
+            </p>
+            <ul class="dots">
+              <li>IMEI or serial number is saved on every sale.</li>
+              <li>Warranty dates are printed on the invoice.</li>
+              <li>Track a claim until it is repaired, replaced or rejected.</li>
+            </ul>
+          </div>
+          <div class="media photo">
+            <img
+              src="assets/counter-electronics-app.jpg"
+              width="1376"
+              height="768"
+              alt="Handing a boxed phone to a customer at a mobile shop counter"
+              loading="lazy"
+            />
+          </div>
+        </div>
+      </section>
+
+      <section class="band" aria-label="Scan and bill">
+        <img src="assets/barcode-scan.jpg" width="1376" height="768" alt="" loading="lazy" />
+        <div class="wrap">
+          <h2>Scan. Bill. Next customer.</h2>
+          <p>See how fast your counter can be. Try StorePro free for 15 days.</p>
+          <a class="btn btn-light" href="#download" data-download>Download free trial</a>
+        </div>
+      </section>
+
+      <section id="bills">
+        <div class="wrap row">
+          <div>
+            <p class="kicker">Printing</p>
+            <h2>Bills that look right on any paper.</h2>
+            <p class="lead">
+              The text fits the roll, in the middle, with your shop name and logo. Use a thermal
+              receipt printer, or a normal A4 printer for a full GST tax invoice.
+            </p>
+            <ul class="dots">
+              <li>58 mm and 80 mm receipts.</li>
+              <li>A4 tax invoice with HSN, CGST, SGST and amount in words.</li>
+              <li>IMEI and warranty dates on the invoice, for phones.</li>
+            </ul>
+            <div class="printers">
+              <img
+                src="assets/printer-80mm.jpg"
+                width="688"
+                height="384"
+                alt="80 mm thermal receipt printer"
+                loading="lazy"
+              /><img
+                src="assets/printer-58mm.jpg"
+                width="688"
+                height="384"
+                alt="58 mm thermal receipt printer"
+                loading="lazy"
+              />
+            </div>
+          </div>
+          <div class="media bills">
+            <figure class="b80">
+              <img
+                src="assets/screens/receipt-80mm.png"
+                alt="A printed 80 mm receipt"
+                loading="lazy"
+              />
+              <figcaption>80 mm</figcaption>
+            </figure>
+            <figure class="b58">
+              <img
+                src="assets/screens/receipt-58mm.png"
+                alt="A printed 58 mm receipt"
+                loading="lazy"
+              />
+              <figcaption>58 mm</figcaption>
+            </figure>
+            <figure class="a4">
+              <img
+                src="assets/screens/invoice-a4.png"
+                alt="An A4 GST tax invoice for a phone, with IMEI and warranty"
+                loading="lazy"
+              />
+              <figcaption>A4 tax invoice</figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+
+      <section class="alt">
+        <div class="wrap row flip">
+          <div>
+            <p class="kicker">Your shop, your data</p>
+            <h2>It lives on your computer, not on someone else's server.</h2>
+            <p class="lead">So billing is fast and never waits for the internet.</p>
+            <ul class="dots">
+              <li>The internet is needed once, to start your free trial.</li>
+              <li>We never see your sales, customers or prices.</li>
+              <li>Back up to a pen drive with one click, and restore any time.</li>
+            </ul>
+          </div>
+          <div class="media photo">
+            <img
+              src="assets/data-safe.jpg"
+              width="1376"
+              height="768"
+              alt="A laptop on a shop desk with a pen drive and a notebook"
+              loading="lazy"
+            />
+          </div>
+        </div>
+      </section>
+
       <section>
-        <div class="wrap center">
-          <span class="eyebrow">Your shop, your data</span>
-          <h2>Runs on your computer. Not on someone else's server.</h2>
-          <p class="lead">
-            Your sales and customers stay in your shop, so billing is fast and never waits for the
-            internet.
-          </p>
-          <div class="data" style="text-align: left">
-            <article class="card">
-              <h3>Works offline</h3>
-              <p>
-                Power on, open, bill. The internet is needed only once, to start your free trial.
-              </p>
-            </article>
-            <article class="card">
-              <h3>Private by design</h3>
-              <p>
-                We never see your sales, customers or prices. Only your shop name, phone and email,
-                to give you the trial.
-              </p>
-            </article>
-            <article class="card">
-              <h3>Easy backups</h3>
-              <p>
-                Save a copy of your data to a pen drive or another folder, and restore it when you
-                need to.
-              </p>
-            </article>
+        <div class="wrap">
+          <p class="kicker">Made for your kind of shop</p>
+          <h2>One core. A module for each business.</h2>
+          <div class="shops">
+            <div>
+              <span class="tag on-tag">Available</span>
+              <h3>Grocery and retail</h3>
+              <p>Loose and packed items, barcodes, GST, suppliers and credit customers.</p>
+            </div>
+            <div>
+              <span class="tag on-tag">Available</span>
+              <h3>Electronics</h3>
+              <p>IMEI and serial numbers, warranty, warranty claims, supplier returns.</p>
+            </div>
+            <div>
+              <span class="tag soon-tag">Coming soon</span>
+              <h3>Restaurant</h3>
+              <p>Tables, orders and kitchen printing.</p>
+            </div>
+            <div>
+              <span class="tag soon-tag">Coming soon</span>
+              <h3>Pharmacy</h3>
+              <p>Batches and expiry dates for medicines.</p>
+            </div>
           </div>
         </div>
       </section>
 
-      <!-- HOW -->
-      <section id="how" class="alt">
+      <section class="alt" id="how">
         <div class="wrap center">
-          <span class="eyebrow">Get started today</span>
+          <p class="kicker">Get started</p>
           <h2>Start billing in three steps.</h2>
           <div class="steps" style="text-align: left">
-            <div class="step">
+            <div>
               <h3>Download</h3>
-              <p>Download StorePro for Windows and install it like any other program.</p>
+              <p>Install StorePro on a Windows computer, like any other program.</p>
             </div>
-            <div class="step">
+            <div>
               <h3>Start your free trial</h3>
-              <p>Enter your shop name, phone and email. Your 15 days begin. No card needed.</p>
+              <p>Type your shop name, phone and email. Your 15 days begin.</p>
             </div>
-            <div class="step">
-              <h3>Add items, start billing</h3>
-              <p>Add your products or import them from a file, and make your first bill.</p>
+            <div>
+              <h3>Add items and bill</h3>
+              <p>Add your products or import them from a file, then make your first bill.</p>
             </div>
           </div>
-          <p style="margin-top: 36px">
-            <a class="btn btn-primary" href="#download" data-download>Download free trial</a>
-          </p>
         </div>
       </section>
 
-      <!-- PRICING -->
       <section id="pricing">
         <div class="wrap center">
-          <span class="eyebrow">Simple pricing</span>
+          <p class="kicker">Pricing</p>
           <h2>Try it free. Then talk to us.</h2>
           <p class="lead">
-            Use everything for 15 days. If StorePro suits your shop, we will help you pick a plan.
+            Use everything for 15 days. If StorePro suits your shop, we will help you choose a plan.
           </p>
           <div class="price">
             <div class="big">15 days free</div>
-            <p style="color: #475569; margin: 6px 0 0">
-              Both grocery and electronics features included
-            </p>
             <ul>
-              <li>All features, no limits during the trial</li>
+              <li>Grocery and electronics features included</li>
               <li>No card, no hidden charges</li>
               <li>Your data stays yours if you stop</li>
               <li>Help on phone and WhatsApp</li>
             </ul>
             <a class="btn btn-primary" href="#download" data-download>Download free trial</a>
-            <p style="margin: 18px 0 0; color: #475569">
-              Questions about plans? Call <a href="tel:+918883666063"><b>88836 66063</b></a>
+            <p style="margin-top: 18px; color: var(--fg2)">
+              Questions about plans? Call <a class="link" href="tel:+918883666063">88836 66063</a>
             </p>
           </div>
         </div>
       </section>
 
-      <!-- FAQ -->
-      <section id="faq" class="alt">
+      <section class="alt" id="faq">
         <div class="wrap">
           <div class="center">
-            <span class="eyebrow">Questions</span>
+            <p class="kicker">Questions</p>
             <h2>Things shop owners ask us.</h2>
           </div>
           <div class="faq">
             <details>
               <summary>Does StorePro need internet?</summary>
               <p>
-                No. You need the internet once, to start the free trial. After that, billing and
-                everything else work without it. If the internet is available, StorePro quietly
-                checks your licence now and then.
+                No. You need it once, to start the free trial. After that, billing and everything
+                else work without it. When the internet is on, StorePro quietly checks your licence
+                now and then.
               </p>
             </details>
             <details>
               <summary>What happens after 15 days?</summary>
               <p>
-                StorePro will ask you to contact Deep Web Studio on 88836 66063. Your data is not
-                deleted. It stays safely on your computer, and billing starts again as soon as you
-                have a licence.
+                StorePro asks you to contact Deep Web Studio on 88836 66063. Your data is not
+                deleted. It stays on your computer, and billing starts again as soon as you have a
+                licence.
               </p>
             </details>
             <details>
@@ -1366,23 +1201,20 @@
             <details>
               <summary>Which computers and printers work?</summary>
               <p>
-                Windows 10 and Windows 11. Receipt printers of 58 mm and 80 mm, and normal A4
-                printers, work with the Windows printer driver. Barcode scanners that act like a
-                keyboard work too.
+                Windows 10 and 11. Receipt printers of 58 mm and 80 mm, and normal A4 printers, work
+                through the Windows printer driver. Barcode scanners that act like a keyboard work
+                too.
               </p>
             </details>
             <details>
-              <summary>
-                Windows shows a blue "Windows protected your PC" screen. Is that normal?
-              </summary>
+              <summary>Windows shows "Windows protected your PC". Is that normal?</summary>
               <p>
-                It can appear for new programs. Click <b>More info</b>, then <b>Run anyway</b>. If
-                your computer blocks it fully (Smart App Control), call us and we will help you in
-                two minutes.
+                It can appear for new programs. Click More info, then Run anyway. If your computer
+                blocks it fully (Smart App Control), call us and we will help you in a few minutes.
               </p>
             </details>
             <details>
-              <summary>Can I move my products from Excel?</summary>
+              <summary>Can I bring my products from Excel?</summary>
               <p>
                 Yes. You can import your product list from a file, so you do not need to type
                 everything again.
@@ -1396,26 +1228,19 @@
               </p>
             </details>
             <details>
-              <summary>Do you offer help and training?</summary>
-              <p>
-                Yes. Call or WhatsApp 88836 66063 and the Deep Web Studio team will help you set up.
-              </p>
+              <summary>Do you help with set-up?</summary>
+              <p>Yes. Call or WhatsApp 88836 66063 and the Deep Web Studio team will help you.</p>
             </details>
           </div>
         </div>
       </section>
 
-      <!-- FINAL CTA -->
       <section class="final">
         <div class="wrap">
-          <h2>Ready to make billing easy?</h2>
-          <p class="lead">
-            Download StorePro and bill your first customer today. Free for 15 days.
-          </p>
-          <div class="cta-row">
-            <a class="btn btn-light" href="#download" data-download>Download free trial</a>
-            <a class="btn btn-ghost" href="tel:+918883666063">Call 88836 66063</a>
-          </div>
+          <h2>Make billing easy from today.</h2>
+          <p>Download StorePro and make your first bill. Free for 15 days.</p>
+          <a class="btn btn-light" href="#download" data-download>Download free trial</a
+          ><a class="tel" href="tel:+918883666063">or call 88836 66063</a>
         </div>
       </section>
     </main>
@@ -1428,22 +1253,47 @@
           <a href="https://deepwebstudio.dev" rel="noopener">Deep Web Studio</a>.
         </div>
         <div>
-          📞 <a href="tel:+918883666063">88836 66063</a><br />💬
-          <a href="https://wa.me/918883666063" rel="noopener">WhatsApp us</a>
+          Phone <a href="tel:+918883666063">88836 66063</a><br /><a
+            href="https://wa.me/918883666063"
+            rel="noopener"
+            >WhatsApp us</a
+          >
         </div>
-        <div>© 2026 Deep Web Studio. All rights reserved.</div>
+        <div>
+          © 2026 Deep Web Studio.<br />The people and shops in the photos are not real customers.
+          The data in the screens is made up.
+        </div>
       </div>
     </footer>
 
     <div class="sticky">
       <a class="btn btn-primary" href="#download" data-download>Free trial</a>
-      <a class="btn btn-outline" href="tel:+918883666063">Call us</a>
+      <a class="btn btn-call" href="tel:+918883666063">Call us</a>
     </div>
 
     <script>
-      // The licence server knows the current installer. If it answers, every download button goes straight to
-      // the file and the version is shown. If not, the buttons open the licence server's own download page.
       ;(function () {
+        // Product tabs
+        var tabs = document.querySelectorAll('.tab')
+        tabs.forEach(function (tab) {
+          tab.addEventListener('click', function () {
+            tabs.forEach(function (t) {
+              var on = t === tab
+              t.setAttribute('aria-selected', on)
+              document.getElementById(t.getAttribute('aria-controls')).classList.toggle('on', on)
+            })
+          })
+          tab.addEventListener('keydown', function (e) {
+            var i = Array.prototype.indexOf.call(tabs, tab)
+            var next =
+              e.key === 'ArrowRight' ? tabs[i + 1] : e.key === 'ArrowLeft' ? tabs[i - 1] : null
+            if (next) {
+              next.focus()
+              next.click()
+            }
+          })
+        })
+        // Download buttons: the licence server knows the current installer and version.
         var API = 'https://licence.deepwebstudio.dev'
         var links = document.querySelectorAll('[data-download]')
         function useLink(url) {
@@ -1461,8 +1311,11 @@
               useLink(c.downloadUrl)
               if (c.version) {
                 var size = c.sizeMb ? ' · ' + c.sizeMb + ' MB' : ''
-                document.getElementById('versionNote').textContent =
-                  'Version ' + c.version + size + ' · Windows 10 and 11 · Free for 15 days.'
+                document.getElementById('versionNote').innerHTML =
+                  'Version ' +
+                  c.version +
+                  size +
+                  ' · Windows 10 and 11 · Free for 15 days · No card needed'
               }
             }
           })
