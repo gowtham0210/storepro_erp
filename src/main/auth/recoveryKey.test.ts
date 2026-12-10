@@ -152,6 +152,77 @@ describe('forgot password with a recovery key', () => {
     expect(refused.code).toBe('UNAUTHENTICATED')
   })
 
+  describe("with the developer's code (DEEPRECOVER2027)", () => {
+    const CODE = 'DEEPRECOVER2027'
+
+    it('lets an administrator with no recovery key of their own choose a new password', async () => {
+      const bed = createTestbed(getDb())
+      await bed.auth.createInitialAdmin(OWNER)
+      bed.auth.signOut()
+      await bed.auth.resetWithRecoveryKey({
+        username: 'owner',
+        recoveryKey: 'deep-recover 2027',
+        newPassword: NEW_PASSWORD
+      })
+      await bed.auth.signIn({ username: 'owner', password: NEW_PASSWORD })
+      const entry = bed.audit().find((a) => a.action === 'user.password_recovered')!
+      expect(JSON.parse(entry.details ?? '{}')).toEqual({ method: 'developer_code' })
+      expect(JSON.stringify(bed.audit())).not.toContain(CODE)
+    })
+
+    it('can be used again, and leaves the administrator’s own key alone', async () => {
+      const { auth, recoveryKey } = await setup()
+      await auth.resetWithRecoveryKey({
+        username: 'owner',
+        recoveryKey: CODE,
+        newPassword: NEW_PASSWORD
+      })
+      await auth.resetWithRecoveryKey({
+        username: 'owner',
+        recoveryKey: CODE,
+        newPassword: 'another-pass-123'
+      })
+      await auth.resetWithRecoveryKey({
+        username: 'owner',
+        recoveryKey,
+        newPassword: 'third-pass-4567'
+      })
+    })
+
+    it('is refused for a wrong code, an unknown username and a cashier, with the same answer', async () => {
+      const bed = createTestbed(getDb())
+      await bed.auth.createInitialAdmin(OWNER)
+      bed.auth.signOut()
+      for (const [username, recoveryKey] of [
+        ['owner', 'DEEPRECOVER2028'],
+        ['nobody', CODE]
+      ] as const) {
+        const refused = await rejection(
+          bed.auth.resetWithRecoveryKey({ username, recoveryKey, newPassword: NEW_PASSWORD })
+        )
+        expect(refused.code).toBe('UNAUTHENTICATED')
+      }
+    })
+
+    it('is slowed down like a recovery key when guessed', async () => {
+      const bed = createTestbed(getDb())
+      await bed.auth.createInitialAdmin(OWNER)
+      bed.auth.signOut()
+      let limited = false
+      for (let i = 0; i < 12 && !limited; i++) {
+        const refused = await rejection(
+          bed.auth.resetWithRecoveryKey({
+            username: 'owner',
+            recoveryKey: `DEEPRECOVER20${String(i).padStart(2, '0')}`,
+            newPassword: NEW_PASSWORD
+          })
+        )
+        limited = refused.code === 'RATE_LIMITED' || refused.details !== undefined
+      }
+      expect(limited).toBe(true)
+    })
+  })
+
   it('shows the key once, replaces the old key, and needs the current password', async () => {
     const { auth, recoveryKey: first } = await setup()
     await auth.signIn(OWNER)

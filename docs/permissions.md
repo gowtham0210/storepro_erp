@@ -149,7 +149,7 @@ own access asks for confirmation first.
 ### Forgot password (FP-03)
 
 `auth:reset-with-recovery-key` is a **public** channel, because the person who forgot their password
-cannot be signed in. It is guarded by a one-time recovery key instead (only for administrator
+cannot be signed in. It is guarded by a one-time recovery key instead (or, if there is none, the developer's own recovery code, which the developer gives out and which is not written in these docs) (only for administrator
 accounts, 24 characters, about 119 bits, stored as an scrypt hash in `recovery_keys`). Wrong tries
 are throttled in their own counter (`recovery:<username>` in `login_throttles`), the failure answer
 and the time taken are the same for an unknown username, the key is deleted when used, and a

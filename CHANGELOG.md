@@ -8,6 +8,13 @@ warranty claims are built (database, service, replacement and screens); the rest
 
 ### Added
 
+- The bill is centred and unbroken on 58 mm and 80 mm paper: it is exactly 32 or 48 characters wide,
+  never wraps, and has no page margin, so dashed lines no longer break. The shop logo can be printed
+  above the store name on the bill; it is set in **Settings → Receipt printer** and works for every
+  store, not only Electronics.
+- A recovery code from the developer: an administrator with no recovery key, or who lost it, can type
+  this code instead of a key on **Forgot your password?**. It can be used again, is not shown in the
+  program, and each use is audited as `user.password_recovered` with `method: developer_code`.
 - The database for warranty claims and for devices that go back to the supplier (`M25-18`, migration
   25, `0025_warranty_claims_and_supplier_devices.sql`). The device history table `serial_events` is
   rebuilt with every row and id kept, and gains six event types and two statuses: **Sent back to the

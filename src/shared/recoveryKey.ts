@@ -8,6 +8,8 @@
 export const RECOVERY_KEY_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'
 export const RECOVERY_KEY_LENGTH = 24
 export const RECOVERY_KEY_GROUP = 4
+/** The developer's own recovery code is 15 letters and digits, so it is allowed beside a 24-character key. */
+export const MASTER_RECOVERY_CODE_LENGTH = 15
 
 /** Upper case, letters and digits only: what is compared, so spaces and dashes don't matter. */
 export function normaliseRecoveryKey(typed: string): string {
