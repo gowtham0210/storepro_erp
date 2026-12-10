@@ -26,7 +26,9 @@ const app = createLicenceApp({
   databasePath,
   privateKeyPem,
   adminToken: env['ADMIN_TOKEN'] ?? '',
-  downloadUrl: env['DOWNLOAD_URL'] ?? ''
+  downloadUrl: env['DOWNLOAD_URL'] ?? '',
+  version: env['APP_VERSION'] ?? '',
+  sizeMb: Number(env['DOWNLOAD_SIZE_MB'] ?? 0)
 })
 
 const pages: Record<string, string> = {
@@ -77,10 +79,13 @@ const server = createServer((req, res) => {
       ip: forwarded || req.socket.remoteAddress || 'unknown',
       authorization: req.headers.authorization
     })
+    // Only the public download details may be read from another website (the landing page).
+    const publicConfig = req.method === 'GET' && path === '/api/config'
     res.writeHead(result.status, {
       'content-type': 'application/json',
       'cache-control': 'no-store',
-      'x-content-type-options': 'nosniff'
+      'x-content-type-options': 'nosniff',
+      ...(publicConfig ? { 'access-control-allow-origin': '*' } : {})
     })
     res.end(JSON.stringify(result.body))
   })

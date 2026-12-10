@@ -16,6 +16,9 @@ export interface AppOptions {
   trialDays?: number
   /** Where the installer can be downloaded (a link). Shown on the home page. */
   downloadUrl?: string
+  /** Shown on the landing page next to the download button. */
+  version?: string
+  sizeMb?: number
   now?: () => number
   /** Requests one address may make to /api in an hour. */
   hourlyLimit?: number
@@ -352,7 +355,13 @@ export function createLicenceApp(options: AppOptions): {
       if (path === '/api/config' && method === 'GET') {
         return {
           status: 200,
-          body: { downloadUrl: options.downloadUrl ?? '', trialDays, phone: '8883666063' }
+          body: {
+            downloadUrl: options.downloadUrl ?? '',
+            version: options.version ?? '',
+            sizeMb: options.sizeMb ?? 0,
+            trialDays,
+            phone: '8883666063'
+          }
         }
       }
       if (path.startsWith('/admin/')) {
