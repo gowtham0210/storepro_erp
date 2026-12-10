@@ -3279,6 +3279,37 @@ export type ReportExportRequest =
   | { report: 'open-claims' }
   | { report: 'devices-sold'; from: string; to: string; search?: string | undefined }
 
+/** The GST on a set of documents, by kind. Minor units. */
+export interface GstTaxFigures {
+  taxableMinor: number
+  cgstMinor: number
+  sgstMinor: number
+  igstMinor: number
+  cessMinor: number
+}
+
+/** The figures the GST tab shows before the workbook is saved, and the same ones the workbook's Summary sheet holds. */
+export interface GstSummary {
+  from: string
+  to: string
+  storeName: string
+  storeGstin: string | null
+  /** Taken from the first two digits of the GSTIN. */
+  storeState: string | null
+  invoiceCount: number
+  b2bInvoiceCount: number
+  creditNoteCount: number
+  voidedCount: number
+  sales: GstTaxFigures
+  creditNotes: GstTaxFigures
+  /** Sales minus credit notes. */
+  net: GstTaxFigures
+  /** Net outward supplies by GST rate, in basis points. */
+  byRate: Array<{ rateBp: number; taxableMinor: number; taxMinor: number }>
+  /** What the file does not cover or could not work out, in plain words. */
+  notes: string[]
+}
+
 export type ReportExportResult =
   /** The file was written; `rows` counts the data rows of its main table. */
   | { status: 'saved'; fileName: string; rows: number }
@@ -4049,6 +4080,8 @@ export interface IpcContract {
   'reports:receivables': { input: void; output: ReceivablesReport }
   'reports:payables': { input: void; output: PayablesReport }
   'reports:export': { input: ReportExportRequest; output: ReportExportResult }
+  'reports:gst-summary': { input: { from: string; to: string }; output: GstSummary }
+  'reports:gst-export': { input: { from: string; to: string }; output: ReportExportResult }
   'backup:get-status': { input: void; output: BackupStatus }
   'backup:set-config': { input: BackupConfig; output: BackupStatus }
   'backup:pick-folder': { input: void; output: string | null }
@@ -4323,6 +4356,8 @@ const channelRegistry: Record<IpcChannel, true> = {
   'reports:receivables': true,
   'reports:payables': true,
   'reports:export': true,
+  'reports:gst-summary': true,
+  'reports:gst-export': true,
   'backup:get-status': true,
   'backup:set-config': true,
   'backup:pick-folder': true,

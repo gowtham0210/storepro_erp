@@ -28,6 +28,8 @@ type Channel =
   | 'reports:receivables'
   | 'reports:payables'
   | 'reports:export'
+  | 'reports:gst-summary'
+  | 'reports:gst-export'
 
 export function createReportHandlers(reports: ReportService): {
   [C in Channel]: HandlerDefinition<C>
@@ -102,6 +104,16 @@ export function createReportHandlers(reports: ReportService): {
       access: 'data.export',
       input: reportExportSchema,
       handle: (input, { actor }) => reports.exportReport(actor, input)
+    },
+    'reports:gst-summary': {
+      access: 'report.view',
+      input: reportRangeSchema,
+      handle: (input, { actor }) => reports.gstSummary(actor, input)
+    },
+    'reports:gst-export': {
+      access: 'data.export',
+      input: reportRangeSchema,
+      handle: (input, { actor }) => reports.exportGst(actor, input)
     }
   }
 }

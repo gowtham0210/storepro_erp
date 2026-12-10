@@ -13,6 +13,7 @@ import type {
 } from '@shared/ipc/contract'
 import type { PaymentKind } from '@shared/payments'
 import { Repository } from '../db/repository'
+import { collectGstData, type GstData } from './gst/gstReport'
 import { buildPrefixMatchQuery } from '../db/search'
 import type { SQLInputValue } from 'node:sqlite'
 
@@ -331,6 +332,11 @@ export class ReportRepository extends Repository {
    * period (M19-05). Ranked by net quantity or net value, highest first;
    * items whose net is nothing or less are left out.
    */
+  /** Invoice and credit note lines with their GST, for the GST export. */
+  gstData(from: number, to: number): GstData {
+    return collectGstData(this.db, from, to)
+  }
+
   topProducts(from: number, to: number, rankBy: TopProductRank, limit: number): TopProductRow[] {
     const order = rankBy === 'quantity' ? 'net_milli' : 'net_value_minor'
     return this.db

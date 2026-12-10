@@ -1,0 +1,368 @@
+import { isGstinShape, normaliseGstin, placeOfSupply } from '@shared/gst'
+import type { Database } from '../../db/database'
+
+/** One line of an invoice or a credit note, with the GST on it split by kind. All money is minor units. */
+export interface GstLine {
+  /** Invoice number, or credit note number. */
+  number: string
+  /** The invoice a credit note is against. */
+  againstInvoice: string | null
+  at: number
+  customerName: string | null
+  /** As typed on the sale; may be empty or not a real GSTIN. */
+  gstin: string | null
+  description: string
+  hsn: string | null
+  unitCode: string
+  quantityMilli: number
+  taxableMinor: number
+  rateBp: number
+  cgstMinor: number
+  sgstMinor: number
+  igstMinor: number
+  cessMinor: number
+  /** Taxable value plus tax. */
+  lineTotalMinor: number
+  /** Invoice round-off, carried on the invoice's first line only. */
+  roundOffMinor: number
+}
+
+export interface GstData {
+  invoiceLines: GstLine[]
+  creditNoteLines: GstLine[]
+  /** Every invoice number in the period, voided ones included. */
+  allInvoiceNumbers: string[]
+  voidedInvoiceNumbers: string[]
+  creditNoteNumbers: string[]
+  /** Returns taken without an invoice carry no tax in StorePro, so they cannot be reported. */
+  noInvoiceReturnCount: number
+}
+
+interface LineRow {
+  number: string
+  against_invoice: string | null
+  at: number
+  customer_name: string | null
+  gstin: string | null
+  description: string
+  hsn_code: string | null
+  unit_code: string
+  quantity_milli: number
+  taxable_minor: number
+  total_minor: number
+  round_off_minor: number
+  rate_bp: number
+  cgst: number
+  sgst: number
+  igst: number
+  cess: number
+  first_line: number
+}
+
+function toLine(r: LineRow): GstLine {
+  return {
+    number: r.number,
+    againstInvoice: r.against_invoice,
+    at: r.at,
+    customerName: r.customer_name,
+    gstin: r.gstin,
+    description: r.description,
+    hsn: r.hsn_code,
+    unitCode: r.unit_code,
+    quantityMilli: r.quantity_milli,
+    taxableMinor: r.taxable_minor,
+    rateBp: r.rate_bp,
+    cgstMinor: r.cgst,
+    sgstMinor: r.sgst,
+    igstMinor: r.igst,
+    cessMinor: r.cess,
+    lineTotalMinor: r.total_minor,
+    roundOffMinor: r.first_line ? r.round_off_minor : 0
+  }
+}
+
+const SALE_TAX = (code: string, column: 'amount_minor' | 'rate_bp'): string =>
+  `(SELECT coalesce(sum(t.${column}), 0) FROM sale_item_taxes t WHERE t.sale_item_id = si.sale_item_id AND t.tax_component_code = '${code}')`
+const RETURN_TAX = (code: string, column: 'amount_minor' | 'rate_bp'): string =>
+  `(SELECT coalesce(sum(t.${column}), 0) FROM sale_return_item_taxes t WHERE t.sale_return_item_id = ri.sale_return_item_id AND t.tax_component_code = '${code}')`
+
+/**
+ * Everything GST needs from finalised documents in [from, to): invoice lines (voided invoices left
+ * out), credit note lines, and the document numbers for the "documents issued" table.
+ * Reads the same views as the other reports, so the figures agree with them.
+ */
+export function collectGstData(db: Database, from: number, to: number): GstData {
+  const customer = `
+    LEFT JOIN sale_customer_details d ON d.sale_id = s.sale_id
+    LEFT JOIN customers c ON c.customer_id = s.customer_id`
+  const invoiceRows = db.all<LineRow>(
+    `SELECT s.invoice_number AS number, NULL AS against_invoice, s.completed_at AS at,
+            coalesce(d.customer_name, c.name) AS customer_name,
+            coalesce(d.tax_registration_number, c.tax_registration_number) AS gstin,
+            si.description, si.hsn_code, si.unit_code, si.quantity_milli,
+            a.taxable_minor, a.total_minor, s.round_off_minor,
+            ${SALE_TAX('CGST', 'rate_bp')} + ${SALE_TAX('SGST', 'rate_bp')} + ${SALE_TAX('IGST', 'rate_bp')} AS rate_bp,
+            ${SALE_TAX('CGST', 'amount_minor')} AS cgst,
+            ${SALE_TAX('SGST', 'amount_minor')} AS sgst,
+            ${SALE_TAX('IGST', 'amount_minor')} AS igst,
+            ${SALE_TAX('CESS', 'amount_minor')} AS cess,
+            si.line_number = 1 AS first_line
+     FROM sales s
+     JOIN sale_items si ON si.sale_id = s.sale_id
+     JOIN v_sale_item_amounts a ON a.sale_item_id = si.sale_item_id
+     ${customer}
+     WHERE s.completed_at >= ?1 AND s.completed_at < ?2
+       AND NOT EXISTS (SELECT 1 FROM sale_voids v WHERE v.sale_id = s.sale_id)
+     ORDER BY s.completed_at, s.sale_id, si.line_number`,
+    [from, to]
+  )
+  const creditRows = db.all<LineRow>(
+    `SELECT r.return_number AS number, s.invoice_number AS against_invoice, r.returned_at AS at,
+            coalesce(d.customer_name, c.name) AS customer_name,
+            coalesce(d.tax_registration_number, c.tax_registration_number) AS gstin,
+            si.description, si.hsn_code, si.unit_code, ri.quantity_milli,
+            CASE WHEN s.prices_include_tax = 1 THEN ri.credit_amount_minor - ra.tax_minor
+                 ELSE ri.credit_amount_minor END AS taxable_minor,
+            CASE WHEN s.prices_include_tax = 1 THEN ri.credit_amount_minor
+                 ELSE ri.credit_amount_minor + ra.tax_minor END AS total_minor,
+            0 AS round_off_minor,
+            ${RETURN_TAX('CGST', 'rate_bp')} + ${RETURN_TAX('SGST', 'rate_bp')} + ${RETURN_TAX('IGST', 'rate_bp')} AS rate_bp,
+            ${RETURN_TAX('CGST', 'amount_minor')} AS cgst,
+            ${RETURN_TAX('SGST', 'amount_minor')} AS sgst,
+            ${RETURN_TAX('IGST', 'amount_minor')} AS igst,
+            ${RETURN_TAX('CESS', 'amount_minor')} AS cess,
+            0 AS first_line
+     FROM sale_returns r
+     JOIN sale_return_items ri ON ri.sale_return_id = r.sale_return_id
+     JOIN v_sale_return_item_amounts ra ON ra.sale_return_item_id = ri.sale_return_item_id
+     JOIN sale_items si ON si.sale_item_id = ri.sale_item_id
+     JOIN sales s ON s.sale_id = si.sale_id
+     ${customer}
+     WHERE r.returned_at >= ?1 AND r.returned_at < ?2
+     ORDER BY r.returned_at, r.sale_return_id, ri.sale_return_item_id`,
+    [from, to]
+  )
+  const invoices = db.all<{ invoice_number: string; voided: number }>(
+    `SELECT s.invoice_number,
+            EXISTS (SELECT 1 FROM sale_voids v WHERE v.sale_id = s.sale_id) AS voided
+     FROM sales s WHERE s.completed_at >= ?1 AND s.completed_at < ?2 ORDER BY s.sale_id`,
+    [from, to]
+  )
+  const notes = db.all<{ return_number: string }>(
+    `SELECT return_number FROM sale_returns WHERE returned_at >= ?1 AND returned_at < ?2 ORDER BY sale_return_id`,
+    [from, to]
+  )
+  const noInvoice = db.get<{ n: number }>(
+    `SELECT count(*) AS n FROM no_invoice_returns WHERE returned_at >= ?1 AND returned_at < ?2`,
+    [from, to]
+  )
+  return {
+    invoiceLines: invoiceRows.map(toLine),
+    creditNoteLines: creditRows.map(toLine),
+    allInvoiceNumbers: invoices.map((i) => i.invoice_number),
+    voidedInvoiceNumbers: invoices.filter((i) => i.voided).map((i) => i.invoice_number),
+    creditNoteNumbers: notes.map((n) => n.return_number),
+    noInvoiceReturnCount: noInvoice?.n ?? 0
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Grouping into the tables an auditor and the GST return use. Pure.
+// ---------------------------------------------------------------------------
+
+export interface TaxAmounts {
+  taxableMinor: number
+  cgstMinor: number
+  sgstMinor: number
+  igstMinor: number
+  cessMinor: number
+}
+
+const ZERO: TaxAmounts = { taxableMinor: 0, cgstMinor: 0, sgstMinor: 0, igstMinor: 0, cessMinor: 0 }
+
+function add(a: TaxAmounts, line: TaxAmounts, sign: 1 | -1 = 1): TaxAmounts {
+  return {
+    taxableMinor: a.taxableMinor + sign * line.taxableMinor,
+    cgstMinor: a.cgstMinor + sign * line.cgstMinor,
+    sgstMinor: a.sgstMinor + sign * line.sgstMinor,
+    igstMinor: a.igstMinor + sign * line.igstMinor,
+    cessMinor: a.cessMinor + sign * line.cessMinor
+  }
+}
+
+export const taxOf = (t: TaxAmounts): number =>
+  t.cgstMinor + t.sgstMinor + t.igstMinor + t.cessMinor
+
+/** A buyer counts as registered only when the number on the sale really looks like a GSTIN. */
+export const isRegistered = (line: GstLine): boolean => isGstinShape(line.gstin)
+
+export interface InvoiceRateRow extends TaxAmounts {
+  number: string
+  date: number
+  customerName: string | null
+  gstin: string
+  placeOfSupply: string
+  rateBp: number
+  /** The whole invoice's value including round-off, repeated on each of its rate rows. */
+  invoiceValueMinor: number
+}
+
+/** B2B: one row per invoice and rate, for buyers with a GSTIN. */
+export function groupB2b(lines: readonly GstLine[], storeGstin: string | null): InvoiceRateRow[] {
+  const rows = new Map<string, InvoiceRateRow>()
+  const values = new Map<string, number>()
+  for (const l of lines.filter(isRegistered)) {
+    values.set(l.number, (values.get(l.number) ?? 0) + l.lineTotalMinor + l.roundOffMinor)
+    const key = `${l.number}|${l.rateBp}`
+    const base: InvoiceRateRow = rows.get(key) ?? {
+      ...ZERO,
+      number: l.number,
+      date: l.at,
+      customerName: l.customerName,
+      gstin: normaliseGstin(l.gstin),
+      placeOfSupply: placeOfSupply(l.gstin) ?? '',
+      rateBp: l.rateBp,
+      invoiceValueMinor: 0
+    }
+    rows.set(key, { ...base, ...add(base, l) })
+  }
+  void storeGstin
+  return [...rows.values()].map((r) => ({ ...r, invoiceValueMinor: values.get(r.number) ?? 0 }))
+}
+
+export interface RateRow extends TaxAmounts {
+  rateBp: number
+  invoiceCount?: number
+}
+
+/** B2C small: everything not B2B, added up by rate. All of it is treated as supplied inside the store's state. */
+export function groupB2c(lines: readonly GstLine[]): RateRow[] {
+  const rows = new Map<number, RateRow>()
+  for (const l of lines.filter((x) => !isRegistered(x))) {
+    const base = rows.get(l.rateBp) ?? { ...ZERO, rateBp: l.rateBp }
+    rows.set(l.rateBp, { ...base, ...add(base, l) })
+  }
+  return [...rows.values()].sort((a, b) => a.rateBp - b.rateBp)
+}
+
+export interface CreditNoteRow extends TaxAmounts {
+  number: string
+  date: number
+  againstInvoice: string | null
+  kind: 'Registered' | 'Unregistered'
+  customerName: string | null
+  gstin: string
+  rateBp: number
+  noteValueMinor: number
+}
+
+export function groupCreditNotes(lines: readonly GstLine[]): CreditNoteRow[] {
+  const rows = new Map<string, CreditNoteRow>()
+  for (const l of lines) {
+    const key = `${l.number}|${l.rateBp}`
+    const base: CreditNoteRow = rows.get(key) ?? {
+      ...ZERO,
+      number: l.number,
+      date: l.at,
+      againstInvoice: l.againstInvoice,
+      kind: isRegistered(l) ? 'Registered' : 'Unregistered',
+      customerName: l.customerName,
+      gstin: isRegistered(l) ? normaliseGstin(l.gstin) : '',
+      rateBp: l.rateBp,
+      noteValueMinor: 0
+    }
+    rows.set(key, {
+      ...base,
+      ...add(base, l),
+      noteValueMinor: base.noteValueMinor + l.lineTotalMinor
+    })
+  }
+  return [...rows.values()]
+}
+
+export interface HsnRow extends TaxAmounts {
+  hsn: string
+  description: string
+  unitCode: string
+  rateBp: number
+  quantityMilli: number
+  totalValueMinor: number
+}
+
+/** HSN summary of sales minus credit notes, for registered buyers or for everyone else. */
+export function groupHsn(
+  invoiceLines: readonly GstLine[],
+  creditLines: readonly GstLine[],
+  registered: boolean
+): HsnRow[] {
+  const rows = new Map<string, HsnRow>()
+  const apply = (l: GstLine, sign: 1 | -1): void => {
+    if (isRegistered(l) !== registered) return
+    const hsn = l.hsn ?? ''
+    const key = `${hsn}|${l.unitCode}|${l.rateBp}`
+    const base: HsnRow = rows.get(key) ?? {
+      ...ZERO,
+      hsn,
+      description: l.description,
+      unitCode: l.unitCode,
+      rateBp: l.rateBp,
+      quantityMilli: 0,
+      totalValueMinor: 0
+    }
+    rows.set(key, {
+      ...base,
+      ...add(base, l, sign),
+      quantityMilli: base.quantityMilli + sign * l.quantityMilli,
+      totalValueMinor: base.totalValueMinor + sign * l.lineTotalMinor
+    })
+  }
+  invoiceLines.forEach((l) => apply(l, 1))
+  creditLines.forEach((l) => apply(l, -1))
+  return [...rows.values()].sort((a, b) => a.hsn.localeCompare(b.hsn) || a.rateBp - b.rateBp)
+}
+
+export interface DocumentSeries {
+  kind: string
+  from: string
+  to: string
+  total: number
+  cancelled: number
+}
+
+export function documentSeries(
+  kind: string,
+  numbers: readonly string[],
+  cancelled: readonly string[]
+): DocumentSeries | null {
+  const first = numbers[0]
+  const last = numbers[numbers.length - 1]
+  if (first === undefined || last === undefined) return null
+  return {
+    kind,
+    from: first,
+    to: last,
+    total: numbers.length,
+    cancelled: cancelled.length
+  }
+}
+
+/** GSTR-3B table 3.1: outward supplies after credit notes. Taxed at a rate above 0, or exempt and nil rated. */
+export function table31(
+  invoiceLines: readonly GstLine[],
+  creditLines: readonly GstLine[]
+): { taxable: TaxAmounts; nilRated: TaxAmounts } {
+  let taxable = ZERO
+  let nilRated = ZERO
+  for (const l of invoiceLines) {
+    if (l.rateBp > 0) taxable = add(taxable, l)
+    else nilRated = add(nilRated, l)
+  }
+  for (const l of creditLines) {
+    if (l.rateBp > 0) taxable = add(taxable, l, -1)
+    else nilRated = add(nilRated, l, -1)
+  }
+  return { taxable, nilRated }
+}
+
+export const sumTax = (rows: readonly TaxAmounts[]): TaxAmounts =>
+  rows.reduce((total, r) => add(total, r), ZERO)

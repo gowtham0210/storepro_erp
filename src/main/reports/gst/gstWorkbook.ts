@@ -1,0 +1,381 @@
+import ExcelJS from 'exceljs'
+import { formatQuantity } from '@shared/quantity'
+import { formatStoreTime } from '@shared/storeTime'
+import {
+  documentSeries,
+  groupB2b,
+  groupB2c,
+  groupCreditNotes,
+  groupHsn,
+  isRegistered,
+  sumTax,
+  table31,
+  taxOf,
+  type GstData,
+  type GstLine,
+  type TaxAmounts
+} from './gstReport'
+
+export interface GstWorkbookInput {
+  data: GstData
+  storeName: string
+  storeGstin: string | null
+  /** From the first two digits of the store's GSTIN; null when there is no valid GSTIN. */
+  storeState: string | null
+  from: string
+  to: string
+  timeZone: string
+  minorUnits: number
+  /** When the file was made, as an instant. */
+  generatedAt: number
+}
+
+type Kind = 'text' | 'date' | 'money' | 'quantity' | 'rate' | 'count'
+interface Column {
+  header: string
+  kind: Kind
+  width?: number
+}
+type Cell = string | number | null
+
+const HEADER_FILL = 'FF1D4ED8'
+
+/** Plain-language lines about what the file does not cover. Shown on the Summary sheet and the Notes sheet. */
+export function gstNotes(input: GstWorkbookInput): string[] {
+  const { data } = input
+  const notes: string[] = [
+    'This file is GST data for your auditor or GST practitioner. It is not a filed return. Check the layouts against the current GST portal or offline tool before uploading anything.',
+    "Every sale is treated as supplied inside the store's own state and split into CGST and SGST. StorePro does not yet charge IGST or record a place of supply, so sales to buyers in other states are not reported as inter-state.",
+    'A buyer counts as registered (B2B) only when the GSTIN on the sale has the correct shape and a real state code. Everything else is listed under B2C.',
+    'HSN summaries show sales minus credit notes. Rates are the sum of CGST, SGST and IGST rates on each line.',
+    'Purchases are not in this file. StorePro does not yet record the GST on supplier bills, so input tax credit is not included.'
+  ]
+  if (!input.storeGstin) {
+    notes.push(
+      'The store has no GSTIN saved in Settings. Add it so the Summary and B2B sheets show it.'
+    )
+  }
+  const unset = new Set(
+    [...data.invoiceLines, ...data.creditNoteLines].filter((l) => !l.hsn).map((l) => l.description)
+  )
+  if (unset.size > 0) {
+    notes.push(
+      `${unset.size} ${unset.size === 1 ? 'item has' : 'items have'} no HSN code, shown as "(not set)" in the HSN summary. Add the code on the product.`
+    )
+  }
+  const badGstin = new Set(
+    [...data.invoiceLines, ...data.creditNoteLines]
+      .filter((l) => (l.gstin ?? '').trim() !== '' && !isRegistered(l))
+      .map((l) => `${l.customerName ?? 'Unnamed'} (${l.gstin})`)
+  )
+  if (badGstin.size > 0) {
+    notes.push(
+      `These customers have a tax number that is not a valid GSTIN, so their sales are listed as B2C: ${[...badGstin].join('; ')}.`
+    )
+  }
+  if (data.noInvoiceReturnCount > 0) {
+    notes.push(
+      `${data.noInvoiceReturnCount} ${data.noInvoiceReturnCount === 1 ? 'return was' : 'returns were'} taken without an invoice. StorePro records no tax on these, so they are not in the credit notes.`
+    )
+  }
+  return notes
+}
+
+/** Builds the workbook. Money is written as numbers in major units (rupees) with two decimals. */
+export async function buildGstWorkbook(input: GstWorkbookInput): Promise<Uint8Array> {
+  const { data, minorUnits, timeZone } = input
+  const scale = 10 ** minorUnits
+  const money = (minor: number): number => minor / scale
+  const date = (at: number): string => formatStoreTime(at, timeZone, 'date')
+  const rate = (bp: number): number => bp / 10_000
+  const customerOf = (l: GstLine): string => l.customerName ?? ''
+
+  const workbook = new ExcelJS.Workbook()
+  workbook.creator = 'StorePro'
+  workbook.created = new Date(input.generatedAt)
+
+  const sheet = (
+    name: string,
+    columns: Column[],
+    rows: Cell[][],
+    totals?: (number | null)[]
+  ): ExcelJS.Worksheet => {
+    const ws = workbook.addWorksheet(name, { views: [{ state: 'frozen', ySplit: 1 }] })
+    ws.columns = columns.map((c, i) => ({
+      header: c.header,
+      key: `c${i}`,
+      width: c.width ?? (c.kind === 'text' ? 28 : 16)
+    }))
+    const head = ws.getRow(1)
+    head.font = { bold: true, color: { argb: 'FFFFFFFF' } }
+    head.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: HEADER_FILL } }
+    head.alignment = { vertical: 'middle', wrapText: true }
+    rows.forEach((r) => ws.addRow(r))
+    if (totals) {
+      const row = ws.addRow(['Total', ...totals.slice(1)])
+      row.font = { bold: true }
+      row.border = { top: { style: 'thin' } }
+    }
+    columns.forEach((c, i) => {
+      const col = ws.getColumn(i + 1)
+      if (c.kind === 'money') col.numFmt = '#,##0.00'
+      else if (c.kind === 'quantity') col.numFmt = '#,##0.###'
+      else if (c.kind === 'rate') col.numFmt = '0.##%'
+      else if (c.kind === 'count') col.numFmt = '0'
+      if (c.kind !== 'text' && c.kind !== 'date') col.alignment = { horizontal: 'right' }
+    })
+    ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: columns.length } }
+    return ws
+  }
+  /** Column totals for the money columns; other columns stay empty. */
+  const totalsFor = (columns: Column[], rows: Cell[][]): (number | null)[] =>
+    columns.map((c, i) =>
+      c.kind === 'money' || c.kind === 'quantity'
+        ? Math.round(rows.reduce((s, r) => s + Number(r[i] ?? 0), 0) * 1000) / 1000
+        : null
+    )
+
+  const taxCols: Column[] = [
+    { header: 'Taxable value', kind: 'money' },
+    { header: 'CGST', kind: 'money' },
+    { header: 'SGST', kind: 'money' },
+    { header: 'IGST', kind: 'money' },
+    { header: 'Cess', kind: 'money' }
+  ]
+  const taxCells = (t: TaxAmounts): Cell[] => [
+    money(t.taxableMinor),
+    money(t.cgstMinor),
+    money(t.sgstMinor),
+    money(t.igstMinor),
+    money(t.cessMinor)
+  ]
+
+  const invoiceLines = data.invoiceLines
+  const creditLines = data.creditNoteLines
+  const salesTotal = sumTax(invoiceLines)
+  const creditTotal = sumTax(creditLines)
+  const b2b = groupB2b(invoiceLines, input.storeGstin)
+  const b2c = groupB2c(invoiceLines)
+  const notes = gstNotes(input)
+
+  // --- Summary -------------------------------------------------------------
+  const summary = workbook.addWorksheet('Summary')
+  summary.columns = [
+    { width: 38 },
+    { width: 18 },
+    { width: 18 },
+    { width: 18 },
+    { width: 18 },
+    { width: 18 }
+  ]
+  const put = (cells: Cell[], bold = false, format = '#,##0.00'): void => {
+    const row = summary.addRow(cells)
+    if (bold) row.font = { bold: true }
+    row.eachCell((cell) => {
+      if (typeof cell.value === 'number') cell.numFmt = format
+    })
+  }
+  put([`GST data: ${input.storeName}`], true)
+  put(['GSTIN', input.storeGstin ?? '(not set)'])
+  put(['State', input.storeState ?? '(not known)'])
+  put(['Period', `${input.from} to ${input.to}`])
+  put(['Made on', formatStoreTime(input.generatedAt, timeZone, 'dateTime')])
+  put([])
+  put(['', 'Taxable value', 'CGST', 'SGST', 'IGST', 'Cess'], true)
+  const line = (label: string, t: TaxAmounts): void => put([label, ...taxCells(t)])
+  line('Sales (invoices)', salesTotal)
+  line('Less: credit notes (returns)', creditTotal)
+  const negated: TaxAmounts = {
+    taxableMinor: -creditTotal.taxableMinor,
+    cgstMinor: -creditTotal.cgstMinor,
+    sgstMinor: -creditTotal.sgstMinor,
+    igstMinor: -creditTotal.igstMinor,
+    cessMinor: -creditTotal.cessMinor
+  }
+  line('Net outward supplies', sumTax([salesTotal, negated]))
+  summary.getRow(summary.rowCount).font = { bold: true }
+  put([])
+  const count = (label: string, n: number): void => put([label, n], false, '0')
+  count('Invoices', new Set(invoiceLines.map((l) => l.number)).size)
+  count(
+    'Of which to registered buyers (B2B)',
+    new Set(invoiceLines.filter(isRegistered).map((l) => l.number)).size
+  )
+  count('Credit notes', new Set(creditLines.map((l) => l.number)).size)
+  count('Voided invoices (left out)', data.voidedInvoiceNumbers.length)
+  put([])
+  put(['Total tax on sales (CGST + SGST + IGST + cess)', money(taxOf(salesTotal))])
+  put(['Total tax on credit notes', money(taxOf(creditTotal))])
+  put([])
+  put(['Notes'], true)
+  notes.forEach((n) => {
+    const row = summary.addRow([n])
+    summary.mergeCells(row.number, 1, row.number, 6)
+    row.alignment = { wrapText: true, vertical: 'top' }
+    row.height = Math.max(30, Math.ceil(n.length / 100) * 16)
+  })
+
+  // --- GSTR-1 B2B ----------------------------------------------------------
+  const b2bCols: Column[] = [
+    { header: 'GSTIN of buyer', kind: 'text', width: 20 },
+    { header: 'Buyer name', kind: 'text' },
+    { header: 'Invoice number', kind: 'text', width: 18 },
+    { header: 'Invoice date', kind: 'date' },
+    { header: 'Invoice value', kind: 'money' },
+    { header: 'Place of supply', kind: 'text' },
+    { header: 'Rate', kind: 'rate', width: 9 },
+    ...taxCols
+  ]
+  const b2bRows = b2b.map((r): Cell[] => [
+    r.gstin,
+    r.customerName ?? '',
+    r.number,
+    date(r.date),
+    money(r.invoiceValueMinor),
+    r.placeOfSupply,
+    rate(r.rateBp),
+    ...taxCells(r)
+  ])
+  const b2bTotals = totalsFor(b2bCols, b2bRows)
+  // The invoice value repeats on each rate row of an invoice, so it is not added up.
+  b2bTotals[4] = null
+  sheet('GSTR-1 B2B', b2bCols, b2bRows, b2bTotals)
+
+  // --- GSTR-1 B2C small ------------------------------------------------------
+  const b2cCols: Column[] = [
+    { header: 'Place of supply', kind: 'text', width: 24 },
+    { header: 'Rate', kind: 'rate', width: 9 },
+    ...taxCols
+  ]
+  const b2cRows = b2c.map((r): Cell[] => [input.storeState ?? '', rate(r.rateBp), ...taxCells(r)])
+  sheet('GSTR-1 B2C', b2cCols, b2cRows, totalsFor(b2cCols, b2cRows))
+
+  // --- Credit notes ------------------------------------------------------------
+  const cnCols: Column[] = [
+    { header: 'Type', kind: 'text', width: 14 },
+    { header: 'GSTIN of buyer', kind: 'text', width: 20 },
+    { header: 'Buyer name', kind: 'text' },
+    { header: 'Credit note number', kind: 'text', width: 18 },
+    { header: 'Credit note date', kind: 'date' },
+    { header: 'Against invoice', kind: 'text', width: 18 },
+    { header: 'Note value', kind: 'money' },
+    { header: 'Rate', kind: 'rate', width: 9 },
+    ...taxCols
+  ]
+  const cnRows = groupCreditNotes(creditLines).map((r): Cell[] => [
+    r.kind,
+    r.gstin,
+    r.customerName ?? '',
+    r.number,
+    date(r.date),
+    r.againstInvoice ?? '',
+    money(r.noteValueMinor),
+    rate(r.rateBp),
+    ...taxCells(r)
+  ])
+  const cnTotals = totalsFor(cnCols, cnRows)
+  sheet('Credit notes', cnCols, cnRows, cnTotals)
+
+  // --- HSN ---------------------------------------------------------------------
+  const hsnCols: Column[] = [
+    { header: 'HSN', kind: 'text', width: 12 },
+    { header: 'Description', kind: 'text', width: 34 },
+    { header: 'Unit', kind: 'text', width: 8 },
+    { header: 'Quantity', kind: 'quantity' },
+    { header: 'Total value', kind: 'money' },
+    { header: 'Rate', kind: 'rate', width: 9 },
+    ...taxCols
+  ]
+  for (const [name, registered] of [
+    ['HSN B2B', true],
+    ['HSN B2C', false]
+  ] as const) {
+    const rows = groupHsn(invoiceLines, creditLines, registered).map((r): Cell[] => [
+      r.hsn || '(not set)',
+      r.description,
+      r.unitCode,
+      Number(formatQuantity(r.quantityMilli).replace(/,/g, '')),
+      money(r.totalValueMinor),
+      rate(r.rateBp),
+      ...taxCells(r)
+    ])
+    sheet(name, hsnCols, rows, totalsFor(hsnCols, rows))
+  }
+
+  // --- Documents issued --------------------------------------------------------
+  const docCols: Column[] = [
+    { header: 'Document type', kind: 'text', width: 24 },
+    { header: 'From number', kind: 'text', width: 18 },
+    { header: 'To number', kind: 'text', width: 18 },
+    { header: 'Total issued', kind: 'count' },
+    { header: 'Cancelled', kind: 'count' },
+    { header: 'Net issued', kind: 'count' }
+  ]
+  const series = [
+    documentSeries('Invoices', data.allInvoiceNumbers, data.voidedInvoiceNumbers),
+    documentSeries('Credit notes', data.creditNoteNumbers, [])
+  ].filter((s) => s !== null)
+  sheet(
+    'Documents issued',
+    docCols,
+    series.map((s): Cell[] => [s.kind, s.from, s.to, s.total, s.cancelled, s.total - s.cancelled])
+  )
+
+  // --- GSTR-3B 3.1 ---------------------------------------------------------------
+  const { taxable, nilRated } = table31(invoiceLines, creditLines)
+  const tbCols: Column[] = [{ header: 'Nature of supply', kind: 'text', width: 56 }, ...taxCols]
+  sheet('GSTR-3B 3.1', tbCols, [
+    [
+      '(a) Outward taxable supplies (other than zero rated, nil rated and exempt)',
+      ...taxCells(taxable)
+    ],
+    ['(b) Outward taxable supplies (zero rated)', ...taxCells(sumTax([]))],
+    ['(c) Other outward supplies (nil rated, exempt)', ...taxCells(nilRated)],
+    ['(d) Inward supplies (liable to reverse charge)', ...taxCells(sumTax([]))],
+    ['(e) Non-GST outward supplies', ...taxCells(sumTax([]))]
+  ])
+
+  // --- Sales register -----------------------------------------------------------
+  const regCols: Column[] = [
+    { header: 'Invoice number', kind: 'text', width: 18 },
+    { header: 'Date', kind: 'date' },
+    { header: 'Customer', kind: 'text' },
+    { header: 'GSTIN', kind: 'text', width: 20 },
+    { header: 'Type', kind: 'text', width: 8 },
+    { header: 'Item', kind: 'text', width: 34 },
+    { header: 'HSN', kind: 'text', width: 12 },
+    { header: 'Unit', kind: 'text', width: 8 },
+    { header: 'Quantity', kind: 'quantity' },
+    { header: 'Rate', kind: 'rate', width: 9 },
+    ...taxCols,
+    { header: 'Line total', kind: 'money' },
+    { header: 'Round-off', kind: 'money' }
+  ]
+  const regRows = invoiceLines.map((l): Cell[] => [
+    l.number,
+    date(l.at),
+    customerOf(l),
+    l.gstin ?? '',
+    isRegistered(l) ? 'B2B' : 'B2C',
+    l.description,
+    l.hsn ?? '',
+    l.unitCode,
+    Number(formatQuantity(l.quantityMilli).replace(/,/g, '')),
+    rate(l.rateBp),
+    ...taxCells(l),
+    money(l.lineTotalMinor),
+    money(l.roundOffMinor)
+  ])
+  sheet('Sales register', regCols, regRows, totalsFor(regCols, regRows))
+
+  // --- Notes -----------------------------------------------------------------------
+  const notesSheet = workbook.addWorksheet('Notes')
+  notesSheet.columns = [{ width: 120 }]
+  notes.forEach((n) => {
+    const row = notesSheet.addRow([n])
+    row.alignment = { wrapText: true, vertical: 'top' }
+  })
+
+  const buffer = await workbook.xlsx.writeBuffer()
+  return new Uint8Array(buffer as ArrayBuffer)
+}

@@ -495,6 +495,8 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
   ],
   'exchanges:find': [{ saleId: 1 }],
   'reports:sales': [{ from: '2026-10-01', to: '2026-10-31' }],
+  'reports:gst-summary': [{ from: '2026-10-01', to: '2026-10-31' }],
+  'reports:gst-export': [{ from: '2026-10-01', to: '2026-10-31' }],
   'reports:top-products': [{ from: '2026-10-01', to: '2026-10-31', rankBy: 'value' }],
   'reports:stock': [{}],
   'reports:stock-movements': [{ from: '2026-10-01', to: '2026-10-31' }],

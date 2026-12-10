@@ -141,7 +141,7 @@ export interface Testbed {
   offerService: OfferService
   reportService: ReportService
   /** Files an export "saved", in order. Set `cancelNextSave` to close the save dialog. */
-  savedFiles: { suggestedName: string; fileName: string; content: string }[]
+  savedFiles: { suggestedName: string; fileName: string; content: string; bytes?: Uint8Array }[]
   fileDialog: { cancelNextSave: boolean }
   /** The signed-in user as the service host resolves them for a request. */
   actor(): Actor
@@ -325,6 +325,19 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
             return null
           }
           savedFiles.push({ suggestedName, fileName: suggestedName, content })
+          return { fileName: suggestedName }
+        },
+        async saveBinary(suggestedName, content) {
+          if (fileDialog.cancelNextSave) {
+            fileDialog.cancelNextSave = false
+            return null
+          }
+          savedFiles.push({
+            suggestedName,
+            fileName: suggestedName,
+            content: '',
+            bytes: content
+          })
           return { fileName: suggestedName }
         }
       }

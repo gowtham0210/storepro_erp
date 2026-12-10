@@ -1,4 +1,5 @@
 import type {
+  GstSummary,
   CreditRemindersReport,
   DailySalesRow,
   CollectionRow,
@@ -49,6 +50,9 @@ import {
 } from '@shared/reportCsv'
 import { addAgeing, ageEntries, ageingTotal, dueThisWeekEnd, emptyAgeing } from '@shared/ageing'
 import { averageBill, marginBp } from '@shared/reports'
+import { buildGstWorkbook, gstNotes, type GstWorkbookInput } from './gst/gstWorkbook'
+import { isRegistered, sumTax, type TaxAmounts } from './gst/gstReport'
+import { placeOfSupply } from '@shared/gst'
 import { addDays, businessDateOf, businessDayRange, startOfBusinessDay } from '@shared/storeTime'
 import type { AuditLog } from '../audit/auditLog'
 import { assertCan, type Actor } from '../auth/access'
@@ -1016,6 +1020,104 @@ export class ReportService {
     return [...byMethod.values()].sort(
       (a, b) => b.collectedMinor - a.collectedMinor || a.methodName.localeCompare(b.methodName)
     )
+  }
+
+  /** The inputs of the GST workbook and its on-screen summary: one query, so they always agree. */
+  private gstInput(range: { from: string; to: string }): GstWorkbookInput {
+    const store = this.deps.store.get()
+    if (!store) throw new AppError('SETUP_REQUIRED', 'Set up the store before running reports')
+    const { from, to } = businessDayRange(range.from, range.to, store.timeZone)
+    const data = this.deps.reports.gstData(from, to)
+    const gstin = store.taxRegistrationNumber?.trim() || null
+    const state = placeOfSupply(gstin)
+    return {
+      data,
+      storeName: store.name,
+      storeGstin: gstin,
+      storeState: state,
+      from: range.from,
+      to: range.to,
+      timeZone: store.timeZone,
+      minorUnits: store.currency.minorUnits,
+      generatedAt: this.deps.clock.now()
+    }
+  }
+
+  /** GST figures for a period, shown on the GST tab before anything is saved. */
+  gstSummary(actor: Actor, range: { from: string; to: string }): GstSummary {
+    assertCan(actor, 'report.view')
+    const input = this.gstInput(range)
+    const { data } = input
+    const sales = sumTax(data.invoiceLines)
+    const credits = sumTax(data.creditNoteLines)
+    const net: TaxAmounts = {
+      taxableMinor: sales.taxableMinor - credits.taxableMinor,
+      cgstMinor: sales.cgstMinor - credits.cgstMinor,
+      sgstMinor: sales.sgstMinor - credits.sgstMinor,
+      igstMinor: sales.igstMinor - credits.igstMinor,
+      cessMinor: sales.cessMinor - credits.cessMinor
+    }
+    const rates = new Map<number, { taxableMinor: number; taxMinor: number }>()
+    const fold = (lines: typeof data.invoiceLines, sign: 1 | -1): void => {
+      for (const l of lines) {
+        const row = rates.get(l.rateBp) ?? { taxableMinor: 0, taxMinor: 0 }
+        row.taxableMinor += sign * l.taxableMinor
+        row.taxMinor += sign * (l.cgstMinor + l.sgstMinor + l.igstMinor + l.cessMinor)
+        rates.set(l.rateBp, row)
+      }
+    }
+    fold(data.invoiceLines, 1)
+    fold(data.creditNoteLines, -1)
+    return {
+      from: range.from,
+      to: range.to,
+      storeName: input.storeName,
+      storeGstin: input.storeGstin,
+      storeState: input.storeState,
+      invoiceCount: new Set(data.invoiceLines.map((l) => l.number)).size,
+      b2bInvoiceCount: new Set(data.invoiceLines.filter(isRegistered).map((l) => l.number)).size,
+      creditNoteCount: new Set(data.creditNoteLines.map((l) => l.number)).size,
+      voidedCount: data.voidedInvoiceNumbers.length,
+      sales,
+      creditNotes: credits,
+      net,
+      byRate: [...rates.entries()]
+        .map(([rateBp, v]) => ({ rateBp, ...v }))
+        .sort((a, b) => a.rateBp - b.rateBp),
+      notes: gstNotes(input)
+    }
+  }
+
+  /** Saves the GST workbook for a period as an Excel file. */
+  async exportGst(actor: Actor, range: { from: string; to: string }): Promise<ReportExportResult> {
+    assertCan(actor, 'report.view')
+    assertCan(actor, 'data.export')
+    const input = this.gstInput(range)
+    const lineCount = input.data.invoiceLines.length + input.data.creditNoteLines.length
+    if (lineCount > MAX_EXPORT_ROWS) {
+      throw new AppError(
+        'VALIDATION_FAILED',
+        'There are too many sales to export at once. Choose a shorter period.'
+      )
+    }
+    const bytes = await buildGstWorkbook(input)
+    const span = range.from === range.to ? range.from : `${range.from}_to_${range.to}`
+    const saved = await this.deps.files.saveBinary(`gst_${span}.xlsx`, bytes, {
+      label: 'Excel workbook',
+      extension: 'xlsx'
+    })
+    if (!saved) return { status: 'cancelled' }
+    this.deps.audit.event({
+      action: 'report.exported',
+      actor,
+      details: {
+        report: 'GST data',
+        period: `${range.from} to ${range.to}`,
+        rows: lineCount,
+        file: saved.fileName
+      }
+    })
+    return { status: 'saved', fileName: saved.fileName, rows: lineCount }
   }
 
   private timeZone(): string {
