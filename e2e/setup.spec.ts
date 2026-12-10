@@ -97,6 +97,11 @@ test.describe('store setup (M03)', () => {
 
       await onStep(ui, 'Check and finish')
       await ui.getByRole('button', { name: 'Finish setup' }).click()
+      // The first recovery key is shown once, before the app opens.
+      await expect(
+        ui.getByRole('heading', { level: 1, name: 'Save your recovery key' })
+      ).toBeVisible()
+      await ui.getByRole('button', { name: 'I have saved it, open StorePro' }).click()
       await expect(ui.getByRole('heading', { level: 1, name: 'Billing' })).toBeVisible()
       await closeStorePro(first)
 
