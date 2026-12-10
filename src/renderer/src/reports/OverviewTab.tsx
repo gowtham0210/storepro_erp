@@ -5,6 +5,7 @@ import { Alert, Card, DataTable, EmptyState, Money, Spinner, type Column } from 
 import { invoke } from '../ipc/client'
 import { describeError } from '../lib/describeError'
 import { CollectionsCard } from './CollectionsCard'
+import { DashboardCharts } from './DashboardCharts'
 import { Stat } from './Stat'
 import type { ReportRangeState } from './useReportRange'
 
@@ -78,6 +79,8 @@ export function OverviewTab({ range }: { range: ReportRangeState }): React.JSX.E
           definition={`${s.refundCount} ${s.refundCount === 1 ? 'return' : 'returns'}. ${REPORT_METRICS.refunds.definition}`}
         />
       </div>
+
+      <DashboardCharts range={range} payments={s.payments} />
 
       <Card title="How the figures are made up">
         <dl className="max-w-2xl divide-y divide-border-subtle">
