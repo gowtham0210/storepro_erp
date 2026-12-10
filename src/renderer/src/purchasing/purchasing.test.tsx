@@ -882,6 +882,78 @@ describe('Purchases screen (M15-02 to M15-06)', () => {
     )
   })
 
+  it('adds a supplier from the order form and chooses it at once', async () => {
+    const user = userEvent.setup()
+    servePurchases()
+    fakeBackend.on('suppliers:create', (input) => ({
+      ...SUPPLIER,
+      supplierId: 7,
+      ...input,
+      paymentTermsDays: input.paymentTermsDays ?? null,
+      documentCount: 0,
+      active: true
+    }))
+    renderApp('/purchases')
+    await screen.findByText('PO000005')
+    await user.click(screen.getByRole('button', { name: 'New purchase order' }))
+    const dialog = await screen.findByRole('dialog', { name: 'New purchase order' })
+
+    await user.click(await within(dialog).findByRole('button', { name: 'New supplier' }))
+    const add = await screen.findByRole('dialog', { name: 'Add supplier' })
+    await user.type(within(add).getByLabelText(/Supplier name/), 'Balaji Traders')
+    await user.click(within(add).getByRole('button', { name: 'Add supplier' }))
+
+    await waitFor(() =>
+      expect((within(dialog).getByLabelText(/Supplier/) as HTMLSelectElement).value).toBe('7')
+    )
+  })
+
+  it('adds a product from the order form and puts it on the order', async () => {
+    const user = userEvent.setup()
+    servePurchases()
+    fakeBackend.on('products:create', (input) => ({
+      productId: 40,
+      name: input.name,
+      categoryId: null,
+      taxClassId: input.taxClassId,
+      hsnCode: null,
+      tracksInventory: true,
+      returnable: true,
+      active: true,
+      createdAt: 0,
+      updatedAt: 0,
+      variants: [
+        {
+          variantId: SOAP.variantId,
+          variantName: null,
+          sku: SOAP.sku,
+          unitCode: 'pcs',
+          sellingPriceMinor: 4500,
+          mrpMinor: null,
+          costPriceMinor: null,
+          reorderLevelMilli: null,
+          barcodes: [],
+          active: true,
+          onHandMilli: 0,
+          hasHistory: false
+        }
+      ]
+    }))
+    renderApp('/purchases')
+    await screen.findByText('PO000005')
+    await user.click(screen.getByRole('button', { name: 'New purchase order' }))
+    const dialog = await screen.findByRole('dialog', { name: 'New purchase order' })
+
+    await user.click(await within(dialog).findByRole('button', { name: 'New product' }))
+    const add = await screen.findByRole('dialog', { name: 'Add product' })
+    await user.type(await within(add).findByLabelText(/^Product name/), 'Neem Soap')
+    await user.type(within(add).getByLabelText(/^Selling price/), '45')
+    await user.click(within(add).getByRole('button', { name: 'Add product' }))
+
+    expect(await within(dialog).findByLabelText('Quantity (pcs)')).toBeTruthy()
+    expect(within(dialog).getByText('SOAP-100')).toBeTruthy()
+  })
+
   it('receives goods against an order, prefilled with what is outstanding', async () => {
     const user = userEvent.setup()
     servePurchases()

@@ -1,11 +1,21 @@
 import { useQuery } from '@tanstack/react-query'
-import { Search, Trash2 } from 'lucide-react'
+import { Plus, Search, Trash2 } from 'lucide-react'
 import { useState } from 'react'
-import type { ItemLookup, PurchaseLineInput } from '@shared/ipc/contract'
+import type { ItemLookup, ProductDetail, PurchaseLineInput } from '@shared/ipc/contract'
+import { useCan } from '../auth/permissions'
+import { NewProductDialog } from '../catalog/ProductDialog'
 import { fieldErrorsFrom } from '../lib/describeError'
 import { multiplyByQuantity, parseMoney, toDecimalString } from '@shared/money'
 import { formatQuantity, parseQuantity } from '@shared/quantity'
-import { Button, Field, Money, NumberInput, TextInput, useCurrency } from '../components/ui'
+import {
+  Button,
+  Field,
+  Money,
+  NumberInput,
+  TextInput,
+  useCurrency,
+  useToast
+} from '../components/ui'
 import { invoke } from '../ipc/client'
 import { useSettled } from '../lib/useSettled'
 
@@ -126,12 +136,18 @@ export function draftTotal(lines: readonly DraftLine[], minorUnits: number): num
 export function ItemPicker({
   excluded,
   onPick,
-  label = 'Add an item'
+  label = 'Add an item',
+  allowNew = false
 }: {
   excluded: ReadonlySet<number>
   onPick: (item: ItemLookup) => void
   label?: string
+  /** Show "New product", so a product that does not exist yet can be added without leaving the form. */
+  allowNew?: boolean
 }): React.JSX.Element {
+  const canAddProduct = useCan()('product.manage')
+  const toast = useToast()
+  const [creating, setCreating] = useState(false)
   const [text, setText] = useState('')
   const query = useSettled(text.trim())
   const results = useQuery({
@@ -145,6 +161,18 @@ export function ItemPicker({
   const pick = (item: ItemLookup): void => {
     onPick(item)
     setText('')
+  }
+
+  /** A product just added: find its first pack size the way a search would, then pick it. */
+  const pickCreated = async (product: ProductDetail): Promise<void> => {
+    setCreating(false)
+    const first = product.variants[0]
+    if (!first) return
+    const found = await invoke('products:search', { query: first.sku, limit: 5 })
+    const item = found.find((f) => f.variantId === first.variantId)
+    if (item?.tracksInventory) pick(item)
+    else
+      toast.info(`${product.name} was added, but it does not track stock, so it cannot be bought.`)
   }
 
   return (
@@ -162,6 +190,19 @@ export function ItemPicker({
           }}
         />
       </Field>
+      {allowNew && canAddProduct && (
+        <div className="mt-2">
+          <Button size="sm" icon={<Plus />} onClick={() => setCreating(true)}>
+            New product
+          </Button>
+        </div>
+      )}
+      {creating && (
+        <NewProductDialog
+          onClose={() => setCreating(false)}
+          onCreated={(product) => void pickCreated(product)}
+        />
+      )}
       {query.length > 0 && !results.isPending && (
         <ul
           aria-label="Matching items"

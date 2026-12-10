@@ -22,6 +22,7 @@ import {
   type Column
 } from '../components/ui'
 import { invoke } from '../ipc/client'
+import { SupplierPicker } from './SupplierPicker'
 import { describeError } from '../lib/describeError'
 import { useStoreTimeZone } from '../store/storeContext'
 import {
@@ -99,10 +100,6 @@ export function PurchaseOrderDialog({
     }
   }
 
-  const supplierOptions = (suppliers.data?.items ?? []).map((s) => ({
-    value: String(s.supplierId),
-    label: s.name
-  }))
   const total = draftTotal(lines, minorUnits)
 
   return (
@@ -146,13 +143,12 @@ export function PurchaseOrderDialog({
               label="Supplier"
               required
               error={supplierError}
-              hint={suppliers.data.items.length === 0 ? 'Add a supplier first.' : undefined}
+              hint={suppliers.data.items.length === 0 ? 'Use New supplier to add one.' : undefined}
             >
-              <Select
+              <SupplierPicker
                 value={supplierId}
-                onChange={(event) => setSupplierId(event.target.value)}
-                placeholder="Choose a supplier…"
-                options={supplierOptions}
+                onChange={setSupplierId}
+                suppliers={suppliers.data.items}
               />
             </Field>
             <Field label="Note" hint="Optional">
@@ -164,6 +160,7 @@ export function PurchaseOrderDialog({
             </Field>
           </div>
           <ItemPicker
+            allowNew
             excluded={new Set(lines.map((l) => l.variantId))}
             onPick={(item) =>
               setLines((current) => [

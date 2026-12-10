@@ -33,6 +33,7 @@ import {
   serialErrorsByLine
 } from '../electronics/serialEntry'
 import { invoke } from '../ipc/client'
+import { SupplierPicker } from './SupplierPicker'
 import { describeError, fieldErrorsFrom } from '../lib/describeError'
 import { useEnabledModules, useStoreTimeZone } from '../store/storeContext'
 import {
@@ -297,14 +298,10 @@ export function GoodsReceiptDialog({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <Field label="Supplier" required error={errors.supplierId}>
               {purchaseOrderId === null ? (
-                <Select
+                <SupplierPicker
                   value={supplierId}
-                  onChange={(event) => setSupplierId(event.target.value)}
-                  placeholder="Choose a supplier…"
-                  options={suppliers.data.items.map((s) => ({
-                    value: String(s.supplierId),
-                    label: s.name
-                  }))}
+                  onChange={setSupplierId}
+                  suppliers={suppliers.data.items}
                 />
               ) : (
                 <TextInput readOnly value={receipt?.supplierName ?? order?.supplierName ?? ''} />
@@ -331,6 +328,7 @@ export function GoodsReceiptDialog({
           </div>
           {purchaseOrderId === null && (
             <ItemPicker
+              allowNew
               excluded={new Set(lines.map((l) => l.variantId))}
               onPick={(item) =>
                 setLines((current) => [
