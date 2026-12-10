@@ -1,0 +1,14 @@
+{
+  "name": "storepro-licence-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Gives StorePro shops a 15-day trial and signs their licences.",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/server.ts",
+    "generate-keys": "node scripts/generate-keys.ts"
+  }
+}

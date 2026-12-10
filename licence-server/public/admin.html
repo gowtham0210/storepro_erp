@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>StorePro licences (admin)</title>
+    <style>
+      body {
+        font-family: system-ui, 'Segoe UI', sans-serif;
+        margin: 20px;
+        color: #0f172a;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 14px;
+      }
+      th,
+      td {
+        border-bottom: 1px solid #e2e8f0;
+        padding: 8px;
+        text-align: left;
+        vertical-align: top;
+      }
+      th {
+        background: #f1f5f9;
+      }
+      input,
+      select,
+      button {
+        font: inherit;
+        padding: 6px 10px;
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        align-items: end;
+        margin: 12px 0;
+      }
+      .bad {
+        color: #b91c1c;
+      }
+      .ok {
+        color: #15803d;
+      }
+      pre {
+        background: #f1f5f9;
+        padding: 10px;
+        white-space: pre-wrap;
+        word-break: break-all;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>StorePro licences</h1>
+    <div class="row">
+      <label
+        >Admin token<br /><input id="token" type="password" size="36" autocomplete="off"
+      /></label>
+      <button id="load">Load licences</button>
+    </div>
+    <p id="message" role="status"></p>
+    <table id="table" hidden>
+      <thead>
+        <tr>
+          <th>Shop</th>
+          <th>Phone / email</th>
+          <th>Plan</th>
+          <th>Ends</th>
+          <th>Last seen</th>
+          <th>Machine code</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+    <h2>Make an activation code by hand</h2>
+    <p>
+      For a computer that cannot reach this server. The shop reads its machine code from the
+      activation screen.
+    </p>
+    <div class="row">
+      <label
+        >Machine code<br /><input id="i-machine" size="24" placeholder="A1B2-C3D4-E5F6-7890"
+      /></label>
+      <label>Shop name<br /><input id="i-name" size="24" /></label>
+      <label
+        >Days<br /><input
+          id="i-days"
+          type="number"
+          value="15"
+          min="1"
+          max="3650"
+          style="width: 90px"
+      /></label>
+      <label
+        >Plan<br /><select id="i-plan">
+          <option value="trial">Trial</option>
+          <option value="paid">Paid</option>
+        </select></label
+      >
+      <button id="issue">Make code</button>
+    </div>
+    <pre id="code" hidden></pre>
+    <script>
+      const $ = (id) => document.getElementById(id)
+      const say = (text, bad) => {
+        $('message').textContent = text
+        $('message').className = bad ? 'bad' : 'ok'
+      }
+      async function call(method, path, body) {
+        const r = await fetch(path, {
+          method,
+          headers: {
+            'content-type': 'application/json',
+            authorization: 'Bearer ' + $('token').value
+          },
+          body: body ? JSON.stringify(body) : undefined
+        })
+        const data = await r.json()
+        if (!r.ok) throw new Error(data.error || r.status)
+        return data
+      }
+      const when = (ms) => (ms ? new Date(ms).toLocaleString() : '')
+      function cell(text) {
+        const td = document.createElement('td')
+        td.textContent = text
+        return td
+      }
+      async function load() {
+        try {
+          const { licences } = await call('GET', '/admin/licences')
+          const body = $('table').querySelector('tbody')
+          body.replaceChildren()
+          for (const l of licences) {
+            const tr = document.createElement('tr')
+            tr.append(
+              cell(l.businessName),
+              cell(l.phone + ' / ' + l.email),
+              cell(l.plan + (l.revoked ? ' (blocked)' : '')),
+              cell(when(l.expiresAt)),
+              cell(when(l.lastSeenAt)),
+              cell(l.machineCode)
+            )
+            const actions = document.createElement('td')
+            const add = (label, fn) => {
+              const b = document.createElement('button')
+              b.textContent = label
+              b.onclick = fn
+              actions.append(b, ' ')
+            }
+            add('+15 days', async () => {
+              await call('POST', '/admin/extend', { licenceId: l.licenceId, days: 15 })
+              load()
+            })
+            add('Make paid 1 year', async () => {
+              await call('POST', '/admin/convert', { licenceId: l.licenceId, days: 365 })
+              load()
+            })
+            add(l.revoked ? 'Unblock' : 'Block', async () => {
+              await call('POST', '/admin/revoke', { licenceId: l.licenceId, revoked: !l.revoked })
+              load()
+            })
+            tr.append(actions)
+            body.append(tr)
+          }
+          $('table').hidden = false
+          say(licences.length + ' licences.')
+        } catch (e) {
+          say(e.message, true)
+        }
+      }
+      $('load').onclick = load
+      $('issue').onclick = async () => {
+        try {
+          const { token } = await call('POST', '/admin/issue', {
+            machineCode: $('i-machine').value.trim(),
+            businessName: $('i-name').value.trim(),
+            days: Number($('i-days').value),
+            plan: $('i-plan').value
+          })
+          $('code').textContent = token
+          $('code').hidden = false
+          say('Give this code to the shop.')
+        } catch (e) {
+          say(e.message, true)
+        }
+      }
+    </script>
+  </body>
+</html>
