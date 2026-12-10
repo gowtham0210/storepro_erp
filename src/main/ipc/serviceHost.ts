@@ -81,7 +81,17 @@ export interface ServiceHostOptions {
   isSetupComplete(): boolean
   /** Whether a module is switched on. */
   isModuleEnabled(code: ModuleCode): boolean
+  /**
+   * Whether StorePro has a usable licence (an active trial or a paid one). While it does not, every
+   * channel except `app:*` and `licence:*` is refused. Left out, nothing is checked.
+   */
+  isLicensed?(): boolean
   logger: Logger
+}
+
+/** The channels that work with no licence: they are how the screen finds out and activates. */
+function worksWithoutLicence(channel: string): boolean {
+  return channel.startsWith('app:') || channel.startsWith('licence:')
 }
 
 /**
@@ -118,7 +128,14 @@ async function dispatch(
   handler: HandlerDefinition<IpcChannel>,
   event: IpcMainInvokeEvent,
   rawInput: unknown,
-  { isTrustedSender, authorizer, isSetupComplete, isModuleEnabled, logger }: ServiceHostOptions
+  {
+    isTrustedSender,
+    authorizer,
+    isSetupComplete,
+    isModuleEnabled,
+    isLicensed,
+    logger
+  }: ServiceHostOptions
 ): Promise<IpcResult<unknown>> {
   if (!isTrustedSender(event)) {
     logger.warn('Rejected IPC call from untrusted sender', {
@@ -126,6 +143,16 @@ async function dispatch(
       senderUrl: event.senderFrame?.url ?? null
     })
     return failure(new AppError('FORBIDDEN', 'This request is not allowed.'))
+  }
+
+  // Before anything is read or checked: with no licence nothing else works.
+  if (isLicensed && !worksWithoutLicence(channel) && !isLicensed()) {
+    return failure(
+      new AppError(
+        'LICENCE_REQUIRED',
+        'StorePro needs an active trial or licence. Please open StorePro again to activate it.'
+      )
+    )
   }
 
   const parsed = handler.input.safeParse(rawInput)

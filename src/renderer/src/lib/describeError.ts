@@ -57,6 +57,11 @@ export function describeError(error: unknown): FriendlyError {
         title: 'This feature is switched off',
         message: specific('An administrator can switch it on in Settings.')
       }
+    case 'LICENCE_REQUIRED':
+      return {
+        title: 'StorePro needs a licence',
+        message: specific('Activate StorePro or contact Deep Web Studio to continue.')
+      }
     case 'UNKNOWN_CHANNEL':
     case 'INTERNAL':
       return SOMETHING_WENT_WRONG

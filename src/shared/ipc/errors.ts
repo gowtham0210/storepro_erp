@@ -21,6 +21,8 @@ export const ERROR_CODES = [
   'SETUP_REQUIRED',
   /** The request belongs to a module that is switched off (M04). */
   'MODULE_DISABLED',
+  /** The trial has ended, or StorePro has not been activated yet. */
+  'LICENCE_REQUIRED',
   'INTERNAL'
 ] as const
 

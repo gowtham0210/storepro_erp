@@ -54,12 +54,14 @@ export function createIpcHarness(
     authorizer = signedOutAuthorizer,
     trusted = true,
     isSetupComplete = () => true,
-    isModuleEnabled = () => true
+    isModuleEnabled = () => true,
+    isLicensed
   }: {
     authorizer?: Authorizer
     trusted?: boolean
     isSetupComplete?: () => boolean
     isModuleEnabled?: (code: ModuleCode) => boolean
+    isLicensed?: () => boolean
   } = {}
 ): IpcHarness {
   const ipc = fakeIpcMain()
@@ -69,6 +71,7 @@ export function createIpcHarness(
     authorizer,
     isSetupComplete,
     isModuleEnabled,
+    ...(isLicensed ? { isLicensed } : {}),
     logger
   })
 

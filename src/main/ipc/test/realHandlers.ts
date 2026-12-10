@@ -1,14 +1,32 @@
 import type { Testbed } from '../../auth/test/testbed'
 import { ConnectivityMonitor } from '../../connectivity/connectivityMonitor'
 import { createTestLogger } from '../../test/helpers'
+import { LicenceRepository } from '../../licence/licenceRepository'
+import { LicenceService } from '../../licence/licenceService'
 import { createHandlers } from '../handlers'
 import type { HandlerMap } from '../serviceHost'
 import { createIpcHarness, type IpcHarness } from './harness'
 
 /** Every real handler, wired to a testbed's services, behind the real service host. */
-export function createRealIpc(bed: Testbed): IpcHarness & { handlers: HandlerMap } {
+export function createRealIpc(
+  bed: Testbed,
+  options: { licence?: LicenceService } = {}
+): IpcHarness & { handlers: HandlerMap } {
+  // A test bed does not check the licence unless a test passes its own service.
+  const licence =
+    options.licence ??
+    new LicenceService({
+      repo: new LicenceRepository(bed.db, bed.clock),
+      clock: bed.clock,
+      publicKeyPem: '',
+      serverUrl: 'http://127.0.0.1:1',
+      machineCode: () => 'TEST-MACH-INE0-0000',
+      appVersion: '0.0.0',
+      enforced: false
+    })
   const handlers = createHandlers({
     logger: createTestLogger(),
+    licence,
     getAppInfo: () => ({
       name: 'StorePro',
       version: '1.0.0',
@@ -66,7 +84,8 @@ export function createRealIpc(bed: Testbed): IpcHarness & { handlers: HandlerMap
     ...createIpcHarness(handlers, {
       authorizer: bed.auth,
       isSetupComplete: () => bed.storeService.isConfigured(),
-      isModuleEnabled: (code) => bed.moduleService.isEnabled(code)
+      isModuleEnabled: (code) => bed.moduleService.isEnabled(code),
+      ...(options.licence ? { isLicensed: () => licence.isUsable() } : {})
     })
   }
 }

@@ -29,6 +29,10 @@ const SAMPLE_VARIANT = {
 const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
   'app:get-info': [],
   'app:get-startup-status': [],
+  'licence:get-status': [],
+  'licence:activate': [{ businessName: 'Test Shop', phone: '9840012345', email: 'a@b.co' }],
+  'licence:apply-code': [{ code: 'not-a-real-licence-code-at-all' }],
+  'licence:refresh': [],
   'log:write': [{ level: 'info', message: 'hello' }],
   'auth:get-state': [],
   'auth:sign-in': [{ username: 'owner', password: 'wrong-password' }],
@@ -557,6 +561,10 @@ describe('access control over IPC', () => {
     expect(IPC_CHANNELS.filter((channel) => handlers[channel].access === 'public')).toEqual([
       'app:get-info',
       'app:get-startup-status',
+      'licence:get-status',
+      'licence:activate',
+      'licence:apply-code',
+      'licence:refresh',
       'log:write',
       'auth:get-state',
       'auth:sign-in',

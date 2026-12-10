@@ -86,6 +86,10 @@ import { ConnectivityMonitor } from './connectivity/connectivityMonitor'
 import { DatabaseIntegrityError, DatabaseTooNewError, openStoreDatabase, type Database } from './db'
 import { createEventPublisher } from './ipc/events'
 import { createHandlers } from './ipc/handlers'
+import { LICENCE_PUBLIC_KEY, LICENCE_SERVER_URL } from './licence/licenceConfig'
+import { LicenceRepository } from './licence/licenceRepository'
+import { LicenceService } from './licence/licenceService'
+import { machineCodeFor } from './licence/machineCode'
 import { systemClock } from './lib/clock'
 import { registerIpcHandlers } from './ipc/serviceHost'
 import { CrashHistory, RendererCrashGuard, SessionMarker } from './lifecycle/crashRecovery'
@@ -239,10 +243,28 @@ function start(logger: Logger, shutdown: ShutdownCoordinator, userData: string):
   powerMonitor.on('unlock-screen', () => connectivity.check())
   shutdown.register('connectivity', () => connectivity.stop())
 
+  // Release 1.3: the 15-day trial and the licence. A developer's own run (not packaged) is never
+  // locked, so working on StorePro and the end-to-end tests are not affected.
+  const licenceRepository = new LicenceRepository(db, systemClock)
+  const licence = new LicenceService({
+    repo: licenceRepository,
+    clock: systemClock,
+    publicKeyPem: LICENCE_PUBLIC_KEY,
+    serverUrl: process.env['STOREPRO_LICENCE_URL'] ?? LICENCE_SERVER_URL,
+    machineCode: () => machineCodeFor(licenceRepository.installId()),
+    appVersion: app.getVersion(),
+    enforced: app.isPackaged || process.env['STOREPRO_ENFORCE_LICENCE'] === '1',
+    fetch: (input, init) => net.fetch(input as string, init),
+    logger: logger.child('licence')
+  })
+  // Quietly pick up a paid licence, an extension or a block when the internet is there.
+  void licence.refresh()
+
   const unregisterIpc = registerIpcHandlers(
     ipcMain,
     createHandlers({
       logger,
+      licence,
       getAppInfo,
       getStartupStatus: () => startupStatus,
       ...services,
@@ -253,6 +275,7 @@ function start(logger: Logger, shutdown: ShutdownCoordinator, userData: string):
       authorizer: services.auth,
       isSetupComplete: () => services.store.isConfigured(),
       isModuleEnabled: (code) => services.modules.isEnabled(code),
+      isLicensed: () => licence.isUsable(),
       logger: logger.child('ipc')
     }
   )

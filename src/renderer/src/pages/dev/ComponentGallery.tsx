@@ -500,6 +500,7 @@ const SAMPLE_MESSAGES: Record<(typeof ERROR_CODES)[number], string> = {
   CONFLICT: 'That username is already taken',
   SETUP_REQUIRED: 'Finish setting up the store first.',
   MODULE_DISABLED: 'Restaurant is switched off. An administrator can switch it on in Settings.',
+  LICENCE_REQUIRED: 'Your 15-day trial has ended. Please contact Deep Web Studio on 8883666063.',
   INTERNAL: 'SQLITE_CORRUPT: database disk image is malformed'
 }
 

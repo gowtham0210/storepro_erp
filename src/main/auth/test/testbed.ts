@@ -82,6 +82,8 @@ import { RoleRepository } from '../roleRepository'
 export const TEST_HASH_PARAMS = { ln: 10, r: 8, p: 1 }
 
 export interface Testbed {
+  /** The database the services run on, for tests that need to read or change it. */
+  db: Database
   auth: AuthService
   userService: UserService
   users: UserRepository
@@ -494,6 +496,7 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
     throttle,
     hasher,
     clock,
+    db,
     auditLog: audit,
     auditLogService: new AuditLogService(new AuditLogReader(db, clock)),
     storeService,

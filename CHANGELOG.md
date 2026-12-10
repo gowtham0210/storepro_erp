@@ -8,6 +8,16 @@ warranty claims are built (database, service, replacement and screens); the rest
 
 ### Added
 
+- A 15-day free trial and a licence (Release 1.3). A new shop starts its trial on the first screen
+  by typing its shop name, phone and email (the internet is needed once). The trial gives both the
+  retail and the Electronics features and is counted on the computer, so billing works without the
+  internet. A bar shows the days left. After 15 days StorePro shows "Your 15-day trial has ended.
+  Please contact Deep Web Studio on 8883666063." and refuses every request until a licence or an
+  activation code is entered. A developer run (not packaged) is never locked.
+- A licence server (`licence-server/`, Node only, no packages): gives one trial for each phone number,
+  email and computer, signs the licence (Ed25519) that StorePro checks, and has an admin page to extend
+  a trial, switch a shop to paid, block it, or make an activation code by hand. It also serves a
+  download page. See `licence-server/README.md`.
 - The bill is centred and unbroken on 58 mm and 80 mm paper: it is exactly 32 or 48 characters wide,
   never wraps, and has no page margin, so dashed lines no longer break. The shop logo can be printed
   above the store name on the bill; it is set in **Settings → Receipt printer** and works for every

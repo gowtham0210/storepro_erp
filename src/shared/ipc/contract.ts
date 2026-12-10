@@ -15,6 +15,7 @@
 import type { Ageing } from '../ageing'
 import type { CreditNoteA4Document } from '../creditNoteA4'
 import type { InvoiceA4Document } from '../invoiceA4'
+import type { LicenceStatus } from '../licence'
 import type { ModuleCode } from '../modules'
 import type { AppliedOffer, OfferKind } from '../offers'
 import type { PaymentKind } from '../payments'
@@ -3682,6 +3683,13 @@ export interface PriceListImportCommitResult {
 export interface IpcContract {
   'app:get-info': { input: void; output: AppInfo }
   'app:get-startup-status': { input: void; output: StartupStatus }
+  'licence:get-status': { input: void; output: LicenceStatus }
+  'licence:activate': {
+    input: { businessName: string; phone: string; email: string }
+    output: LicenceStatus
+  }
+  'licence:apply-code': { input: { code: string }; output: LicenceStatus }
+  'licence:refresh': { input: void; output: LicenceStatus }
   'log:write': { input: RendererLogEntry; output: void }
   'auth:get-state': { input: void; output: AuthState }
   'auth:sign-in': { input: Credentials; output: SessionUser }
@@ -4088,6 +4096,10 @@ export type IpcArgs<C extends IpcChannel> = IpcInput<C> extends void ? [] : [inp
 const channelRegistry: Record<IpcChannel, true> = {
   'app:get-info': true,
   'app:get-startup-status': true,
+  'licence:get-status': true,
+  'licence:activate': true,
+  'licence:apply-code': true,
+  'licence:refresh': true,
   'log:write': true,
   'auth:get-state': true,
   'auth:sign-in': true,

@@ -26,6 +26,7 @@ import type { ReturnReasonService } from '../../returns/returnReasonService'
 import type { ReturnService } from '../../returns/returnService'
 import type { SalesService } from '../../sales/salesService'
 import type { ConnectivityMonitor } from '../../connectivity/connectivityMonitor'
+import type { LicenceService } from '../../licence/licenceService'
 import type { ModuleService } from '../../modules/moduleService'
 import type { StoreService } from '../../store/storeService'
 import type { Logger } from '../../logging/logger'
@@ -45,6 +46,7 @@ import { createExpenseHandlers } from './expenses'
 import { createImportHandlers } from './import'
 import type { CustomerImportService } from '../../customers/customerImportService'
 import { createInventoryHandlers } from './inventory'
+import { createLicenceHandlers } from './licence'
 import { createLogHandlers } from './log'
 import { createModuleHandlers } from './modules'
 import { createPricingHandlers } from './pricing'
@@ -64,6 +66,7 @@ import { createUserHandlers } from './users'
 
 export interface HandlerDeps extends AppHandlerDeps {
   logger: Logger
+  licence: LicenceService
   auth: AuthService
   users: UserService
   auditLog: AuditLogService
@@ -104,6 +107,7 @@ export interface HandlerDeps extends AppHandlerDeps {
 export function createHandlers(deps: HandlerDeps): HandlerMap {
   return {
     ...createAppHandlers(deps),
+    ...createLicenceHandlers(deps.licence),
     ...createLogHandlers(deps.logger.child('renderer')),
     ...createAuthHandlers(deps.auth),
     ...createUserHandlers(deps.users),

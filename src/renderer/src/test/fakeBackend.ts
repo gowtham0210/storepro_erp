@@ -246,6 +246,19 @@ class FakeBackend {
         }
       case 'app:get-startup-status':
         return { recoveredFromUncleanShutdown: false, previousSessionStartedAt: null }
+      case 'licence:refresh':
+      case 'licence:get-status':
+        return {
+          state: 'active',
+          plan: 'paid',
+          businessName: 'Test Shop',
+          startsAt: 0,
+          expiresAt: null,
+          daysLeft: null,
+          message: 'Licensed.',
+          machineCode: 'TEST-MACH-INE0-0000',
+          contact: { company: 'Deep Web Studio', phone: '8883666063' }
+        }
       case 'auth:get-state':
         return this.authState
       case 'auth:get-recovery-key-status':

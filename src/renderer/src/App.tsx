@@ -5,6 +5,7 @@ import { AuthGate } from './auth/AuthGate'
 import { ConfirmProvider } from './components/ui/ConfirmDialog'
 import { ToastProvider } from './components/ui/Toast'
 import { createQueryClient } from './ipc/queryClient'
+import { LicenceGate } from './licence/LicenceGate'
 import { createRoutes } from './navigation/routes'
 import { ShortcutProvider } from './shortcuts/ShortcutProvider'
 
@@ -16,9 +17,11 @@ export function App(): React.JSX.Element {
       <ShortcutProvider>
         <ToastProvider>
           <ConfirmProvider>
-            <AuthGate>
-              <SessionRouter />
-            </AuthGate>
+            <LicenceGate>
+              <AuthGate>
+                <SessionRouter />
+              </AuthGate>
+            </LicenceGate>
           </ConfirmProvider>
         </ToastProvider>
       </ShortcutProvider>
