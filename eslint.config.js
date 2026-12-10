@@ -5,7 +5,7 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
-  { ignores: ['out', 'dist', 'node_modules', 'launch-video'] },
+  { ignores: ['out', 'dist', 'node_modules', 'launch-video', 'scripts/*.cjs'] },
   js.configs.recommended,
   ...tseslint.configs.strict,
   {
