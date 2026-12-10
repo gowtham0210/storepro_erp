@@ -1,10 +1,9 @@
-import type { Page } from '@playwright/test'
-import { invokeIpc } from '../fixtures'
+import type { Invoke } from './invoker'
 
 /**
  * A South Indian provision store's catalogue for exploring the app: loose rice, dals and
  * spices by weight, packed brands with barcodes, oils, dairy, personal care and pooja
- * items, with opening stock. Used by southIndianStore.seed.ts. Prices and GST rates are
+ * items, with opening stock. Used by the sample shop in the app and by e2e/demo/southIndianStore.seed.ts. Prices and GST rates are
  * illustrative demo values, not tax advice.
  */
 
@@ -498,8 +497,8 @@ function barcodeFor(index: number): string {
 const paise = (rupees: number): number => Math.round(rupees * 100)
 
 /** Add the catalogue and its opening stock to the store signed in on `ui`. Returns a summary. */
-export async function fillCatalogue(ui: Page): Promise<string> {
-  const taxes = await invokeIpc<{ taxClassId: number; name: string }[]>(ui, 'tax:list-classes')
+export async function fillCatalogue(invoke: Invoke): Promise<string> {
+  const taxes = await invoke('tax:list-classes')
   const taxId = (name: Tax): number => {
     const found = taxes.find((t) => t.name === name)
     if (!found) throw new Error(`Tax class “${name}” is missing in this store`)
@@ -507,13 +506,11 @@ export async function fillCatalogue(ui: Page): Promise<string> {
   }
 
   const categories = new Map(
-    (await invokeIpc<{ categoryId: number; name: string }[]>(ui, 'catalog:list-categories')).map(
-      (c) => [c.name, c.categoryId]
-    )
+    (await invoke('catalog:list-categories')).map((c) => [c.name, c.categoryId])
   )
   for (const name of new Set(CATALOGUE.map((item) => item.category))) {
     if (categories.has(name)) continue
-    const created = await invokeIpc<{ categoryId: number }>(ui, 'catalog:create-category', {
+    const created = await invoke('catalog:create-category', {
       name
     })
     categories.set(name, created.categoryId)
@@ -528,7 +525,7 @@ export async function fillCatalogue(ui: Page): Promise<string> {
       pack,
       barcode: pack.barcode ? barcodeFor(++barcodeIndex) : null
     }))
-    const existing = await invokeIpc<unknown>(ui, 'products:find-by-barcode', {
+    const existing = await invoke('products:find-by-barcode', {
       barcode: item.packs[0]?.sku ?? ''
     })
     if (existing) {
@@ -537,13 +534,9 @@ export async function fillCatalogue(ui: Page): Promise<string> {
       // in: give stock to any pack with no stock history at all, and leave the rest alone.
       for (const pack of item.packs) {
         if (pack.stock <= 0) continue
-        const found = await invokeIpc<{ variantId: number } | null>(
-          ui,
-          'products:find-by-barcode',
-          { barcode: pack.sku }
-        )
+        const found = await invoke('products:find-by-barcode', { barcode: pack.sku })
         if (!found) continue
-        const history = await invokeIpc<{ total: number }>(ui, 'inventory:movements', {
+        const history = await invoke('inventory:movements', {
           variantId: found.variantId,
           limit: 1
         })
@@ -553,27 +546,23 @@ export async function fillCatalogue(ui: Page): Promise<string> {
       }
       continue
     }
-    const product = await invokeIpc<{ variants: { variantId: number; sku: string }[] }>(
-      ui,
-      'products:create',
-      {
-        name: item.name,
-        categoryId: categories.get(item.category) ?? null,
-        taxClassId: taxId(item.tax),
-        hsnCode: item.hsn,
-        tracksInventory: true,
-        variants: packs.map(({ pack, barcode }) => ({
-          variantName: pack.size,
-          sku: pack.sku,
-          unitCode: pack.unit,
-          sellingPriceMinor: paise(pack.price),
-          mrpMinor: pack.mrp === undefined ? null : paise(pack.mrp),
-          costPriceMinor: paise(pack.cost),
-          reorderLevelMilli: pack.reorder === undefined ? null : pack.reorder * 1000,
-          barcodes: barcode ? [barcode] : []
-        }))
-      }
-    )
+    const product = await invoke('products:create', {
+      name: item.name,
+      categoryId: categories.get(item.category) ?? null,
+      taxClassId: taxId(item.tax),
+      hsnCode: item.hsn,
+      tracksInventory: true,
+      variants: packs.map(({ pack, barcode }) => ({
+        variantName: pack.size,
+        sku: pack.sku,
+        unitCode: pack.unit,
+        sellingPriceMinor: paise(pack.price),
+        mrpMinor: pack.mrp === undefined ? null : paise(pack.mrp),
+        costPriceMinor: paise(pack.cost),
+        reorderLevelMilli: pack.reorder === undefined ? null : pack.reorder * 1000,
+        barcodes: barcode ? [barcode] : []
+      }))
+    })
     createdProducts++
     for (const { pack } of packs) {
       const variant = product.variants.find((v) => v.sku === pack.sku)
@@ -584,7 +573,7 @@ export async function fillCatalogue(ui: Page): Promise<string> {
   }
 
   if (opening.length > 0) {
-    await invokeIpc(ui, 'inventory:adjust', {
+    await invoke('inventory:adjust', {
       reasonCode: 'opening_stock',
       notes: 'Opening stock for the demo catalogue',
       items: opening

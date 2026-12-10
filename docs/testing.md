@@ -6,12 +6,12 @@ push. The release acceptance plan in the PRD (§12) builds on this, and
 
 ## 1. Test layers
 
-| Layer           | Tool                             | Where                               | What it covers                                                                                                                         | Speed         |
-| --------------- | -------------------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| **Unit**        | Vitest (Node)                    | `src/**/*.test.ts` next to the code | Pure logic: money, quantities, validation, shortcuts parsing, redaction, window state                                                  | ms            |
-| **Integration** | Vitest (Node) + real SQLite      | `src/main/**/*.test.ts`             | Services and repositories against a migrated database: constraints, triggers, views, migrations, integrity checks                      | ms per test   |
-| **Component**   | Vitest (jsdom) + Testing Library | `src/renderer/**/*.test.tsx`        | React components, forms, keyboard behaviour, focus, live regions, axe accessibility (without colour contrast)                          | ms            |
-| **End-to-end**  | Playwright + real Electron       | `e2e/*.spec.ts`                     | The built app: security boundaries, start-up and shutdown, crash recovery, navigation, axe accessibility including colour contrast     | ~1 s per test |
+| Layer           | Tool                             | Where                               | What it covers                                                                                                                                                                 | Speed         |
+| --------------- | -------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------- |
+| **Unit**        | Vitest (Node)                    | `src/**/*.test.ts` next to the code | Pure logic: money, quantities, validation, shortcuts parsing, redaction, window state                                                                                          | ms            |
+| **Integration** | Vitest (Node) + real SQLite      | `src/main/**/*.test.ts`             | Services and repositories against a migrated database: constraints, triggers, views, migrations, integrity checks                                                              | ms per test   |
+| **Component**   | Vitest (jsdom) + Testing Library | `src/renderer/**/*.test.tsx`        | React components, forms, keyboard behaviour, focus, live regions, axe accessibility (without colour contrast)                                                                  | ms            |
+| **End-to-end**  | Playwright + real Electron       | `e2e/*.spec.ts`                     | The built app: security boundaries, start-up and shutdown, crash recovery, navigation, axe accessibility including colour contrast                                             | ~1 s per test |
 | **Performance** | Vitest (Node)                    | `src/**/*.perf.test.ts`             | PRD §11 targets on a 10,000-product store; the audit log viewer on 300,000 entries; 1.1 credit on 20,000 customers and 200,000 entries; 1.2 devices with 50,000 serial numbers | ~30 s         |
 
 Most tests are unit, integration or component tests: fast and precise. End-to-end tests are kept
@@ -34,6 +34,24 @@ Run one file or test with `npx vitest run src/main/db/schema.test.ts -t "barcode
 `npx playwright test e2e/lifecycle.spec.ts -g "hard kill"`.
 
 On Linux without a display, prefix end-to-end runs with `xvfb-run -a`.
+
+### The sample shop (for testers, demos and trials)
+
+The first set-up screen has a **Try with a sample shop** button. One click sets up "Sample Provision Store"
+and fills it, in a few seconds, with about 55 grocery products, 7 customers with credit, 3 suppliers with
+bills and payments, three phones sold with an IMEI and warranty (one with a claim at the service centre),
+two weeks of bills dated up to today, repayments, a return, an exchange and expenses. The demo owner is
+signed in at once; to sign in again use `demo` and `sample-shop-2026`, which the banner also shows.
+
+A blue banner stays on every screen of a sample shop. **Start my real shop** (administrators only) asks
+first, then deletes the sample data and restarts at the normal set-up. The licence and the trial days are
+kept, so it does not give a second free trial. It works only on a sample shop: the main process refuses
+for a real one, and the sample button refuses once a store exists.
+
+The code is in `src/main/demo/`. It fills the shop through the real handlers (`invoker.ts`), with the
+clock stepped back (`SteppedClock`) so dates run from a month ago to today. To change the data, edit
+`sampleCatalogue.ts` (products) or `sampleActivity.ts` (people, bills, history) and run
+`npx vitest run src/main/demo`; the test fails if any step of the history fails.
 
 ### Demo data for exploring the app
 

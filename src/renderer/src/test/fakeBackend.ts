@@ -259,6 +259,8 @@ class FakeBackend {
           machineCode: 'TEST-MACH-INE0-0000',
           contact: { company: 'Deep Web Studio', phone: '8883666063' }
         }
+      case 'sample:get-status':
+        return { isSample: false, username: null, password: null }
       case 'auth:get-state':
         return this.authState
       case 'auth:get-recovery-key-status':

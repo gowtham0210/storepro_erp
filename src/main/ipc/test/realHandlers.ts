@@ -1,5 +1,7 @@
 import type { Testbed } from '../../auth/test/testbed'
 import { ConnectivityMonitor } from '../../connectivity/connectivityMonitor'
+import { SampleShopService } from '../../demo/sampleShopService'
+import { SteppedClock } from '../../lib/clock'
 import { createTestLogger } from '../../test/helpers'
 import { LicenceRepository } from '../../licence/licenceRepository'
 import { LicenceService } from '../../licence/licenceService'
@@ -10,7 +12,11 @@ import { createIpcHarness, type IpcHarness } from './harness'
 /** Every real handler, wired to a testbed's services, behind the real service host. */
 export function createRealIpc(
   bed: Testbed,
-  options: { licence?: LicenceService } = {}
+  options: {
+    licence?: LicenceService
+    startRealShop?: () => void
+    steppedClock?: SteppedClock
+  } = {}
 ): IpcHarness & { handlers: HandlerMap } {
   // A test bed does not check the licence unless a test passes its own service.
   const licence =
@@ -73,6 +79,15 @@ export function createRealIpc(
     offers: bed.offerService,
     priceResolver: bed.priceResolver,
     reports: bed.reportService,
+    sample: new SampleShopService({
+      db: bed.db,
+      clock: bed.clock,
+      steppedClock: options.steppedClock ?? new SteppedClock(),
+      store: bed.storeService,
+      auth: bed.auth,
+      logger: createTestLogger(),
+      startRealShop: options.startRealShop ?? (() => undefined)
+    }),
     connectivity: new ConnectivityMonitor({
       isOnline: () => true,
       clock: bed.clock,

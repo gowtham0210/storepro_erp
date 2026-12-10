@@ -35,6 +35,7 @@ import type { SalesService } from '../../sales/salesService'
 import type { ConnectivityMonitor } from '../../connectivity/connectivityMonitor'
 import type { ModuleService } from '../../modules/moduleService'
 import type { StoreService } from '../../store/storeService'
+import type { SampleShopService } from '../../demo/sampleShopService'
 import { createTestLogger } from '../../test/helpers'
 import type { UserService } from '../../users/userService'
 import { createIpcHarness } from '../test/harness'
@@ -95,7 +96,8 @@ function setup() {
     priceListImports: {} as PriceListImportService,
     offers: {} as OfferService,
     priceResolver: {} as PriceResolver,
-    reports: {} as ReportService
+    reports: {} as ReportService,
+    sample: { bind: () => undefined } as unknown as SampleShopService
   })
   const { invoke } = createIpcHarness(handlers)
   return { handlers, logger, appInfo, startup, invoke }

@@ -173,6 +173,20 @@ export function SetupWizard({ mode }: SetupWizardProps): React.JSX.Element {
     else setError(Object.values(plain)[0] ?? 'Check the details and try again.')
   }
 
+  /** "Try with a sample shop": the main process sets up a made-up store and fills it in. Takes a while. */
+  const [loadingSample, setLoadingSample] = useState(false)
+  const trySample = async (): Promise<void> => {
+    setError(null)
+    setLoadingSample(true)
+    try {
+      await invoke('sample:load')
+      await refreshAuth({ forgetData: true })
+    } catch (failure) {
+      setLoadingSample(false)
+      setError(describeError(failure).message)
+    }
+  }
+
   const finish = async (): Promise<void> => {
     setError(null)
     const profile = toProfileInput(draft)
@@ -227,6 +241,17 @@ export function SetupWizard({ mode }: SetupWizardProps): React.JSX.Element {
     )
   }
 
+  if (loadingSample) {
+    return (
+      <AuthLayout
+        title="Setting up your sample shop"
+        description="Adding products, customers, bills and phones. This usually takes under a minute. Please do not close StorePro."
+      >
+        <Spinner label="Setting up your sample shop" />
+      </AuthLayout>
+    )
+  }
+
   const step = steps[index]
   if (!step) throw new Error(`No setup step ${index}`)
 
@@ -261,6 +286,16 @@ export function SetupWizard({ mode }: SetupWizardProps): React.JSX.Element {
               {step.title}
             </h2>
             <p className="mt-1 mb-5 text-fg-muted">{step.description}</p>
+            {mode === 'new-store' && index === 0 && (
+              <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-md border border-divider bg-canvas px-4 py-3">
+                <p className="max-w-md text-sm">
+                  <strong>Just looking?</strong> Try StorePro with a ready-made sample shop:
+                  products, customers, bills and phones are already there. You can switch to your
+                  own shop later.
+                </p>
+                <Button onClick={() => void trySample()}>Try with a sample shop</Button>
+              </div>
+            )}
             {error && (
               <Alert tone="danger" title="Setup isn't finished">
                 {error}

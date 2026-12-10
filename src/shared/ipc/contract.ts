@@ -55,6 +55,13 @@ export interface RendererLogEntry {
 export type RoleCode = 'administrator' | 'manager' | 'cashier' | 'inventory_operator'
 
 /** The signed-in user, as the renderer sees them. Never includes the password hash. */
+/** Whether this store is the built-in sample shop, and the sign-in to use if you sign out of it. */
+export interface SampleShopStatus {
+  isSample: boolean
+  username: string | null
+  password: string | null
+}
+
 export interface SessionUser {
   userId: number
   username: string
@@ -3713,6 +3720,9 @@ export interface IpcContract {
     output: SessionUser
   }
   'setup:complete-store': { input: StoreProfileInput; output: StoreProfile }
+  'sample:load': { input: void; output: SessionUser }
+  'sample:get-status': { input: void; output: SampleShopStatus }
+  'sample:start-real-shop': { input: void; output: void }
   'store:get-profile': { input: void; output: StoreProfile | null }
   'store:update': { input: StoreProfileInput; output: StoreProfile }
   'connectivity:get-status': { input: void; output: ConnectivityStatus }
@@ -4120,6 +4130,9 @@ const channelRegistry: Record<IpcChannel, true> = {
   'setup:get-options': true,
   'setup:complete': true,
   'setup:complete-store': true,
+  'sample:load': true,
+  'sample:get-status': true,
+  'sample:start-real-shop': true,
   'store:get-profile': true,
   'store:update': true,
   'connectivity:get-status': true,

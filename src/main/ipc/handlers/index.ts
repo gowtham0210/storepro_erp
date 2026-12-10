@@ -58,6 +58,8 @@ import { createReportHandlers } from './reports'
 import { createExchangeHandlers } from './exchanges'
 import { createOfferHandlers } from './offers'
 import { createPriceListHandlers } from './priceLists'
+import type { SampleShopService } from '../../demo/sampleShopService'
+import { createSampleHandlers } from './sample'
 import { createReturnReasonHandlers } from './returnReasons'
 import { createReturnHandlers } from './returns'
 import { createSalesHandlers } from './sales'
@@ -102,10 +104,11 @@ export interface HandlerDeps extends AppHandlerDeps {
   offers: OfferService
   priceResolver: PriceResolver
   reports: ReportService
+  sample: SampleShopService
 }
 
 export function createHandlers(deps: HandlerDeps): HandlerMap {
-  return {
+  const handlers: HandlerMap = {
     ...createAppHandlers(deps),
     ...createLicenceHandlers(deps.licence),
     ...createLogHandlers(deps.logger.child('renderer')),
@@ -142,6 +145,10 @@ export function createHandlers(deps: HandlerDeps): HandlerMap {
     ...createReturnReasonHandlers(deps.returnReasons),
     ...createPriceListHandlers(deps.priceLists, deps.priceListImports, deps.priceResolver),
     ...createOfferHandlers(deps.offers),
-    ...createReportHandlers(deps.reports)
+    ...createReportHandlers(deps.reports),
+    ...createSampleHandlers(deps.sample)
   }
+  // The sample shop fills itself in through these same handlers.
+  deps.sample.bind(handlers)
+  return handlers
 }

@@ -1,4 +1,5 @@
 import { TrialBanner } from '../licence/TrialBanner'
+import { SampleBanner } from '../sample/SampleBanner'
 import { Keyboard } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router'
@@ -118,6 +119,7 @@ export function AppShell(): React.JSX.Element {
         Skip to main content
       </a>
       <TrialBanner />
+      <SampleBanner />
       <div className="flex min-h-0 flex-1">
         <Sidebar
           groups={groups}

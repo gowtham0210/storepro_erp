@@ -68,6 +68,9 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
     }
   ],
   'setup:complete-store': [TEST_STORE],
+  'sample:load': [],
+  'sample:get-status': [],
+  'sample:start-real-shop': [],
   'store:get-profile': [],
   'store:update': [{ ...TEST_STORE, name: 'Hijacked Stores' }],
   'modules:list': [],
@@ -573,7 +576,8 @@ describe('access control over IPC', () => {
       'auth:unlock',
       'auth:reset-with-recovery-key',
       'setup:get-options',
-      'setup:complete'
+      'setup:complete',
+      'sample:load'
     ])
   })
 

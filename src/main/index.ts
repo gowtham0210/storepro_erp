@@ -90,7 +90,14 @@ import { LICENCE_PUBLIC_KEY, LICENCE_SERVER_URL } from './licence/licenceConfig'
 import { LicenceRepository } from './licence/licenceRepository'
 import { LicenceService } from './licence/licenceService'
 import { machineCodeFor } from './licence/machineCode'
-import { systemClock } from './lib/clock'
+import { SteppedClock, systemClock, type Clock } from './lib/clock'
+import { SampleShopService } from './demo/sampleShopService'
+import {
+  deleteStoreFiles,
+  LICENCE_CARRY_FILE,
+  restoreLicenceRows,
+  saveLicenceRows
+} from './demo/startRealShop'
 import { registerIpcHandlers } from './ipc/serviceHost'
 import { CrashHistory, RendererCrashGuard, SessionMarker } from './lifecycle/crashRecovery'
 import { installMainProcessCrashHandlers, watchRendererHealth } from './lifecycle/processHandlers'
@@ -217,12 +224,16 @@ function start(logger: Logger, shutdown: ShutdownCoordinator, userData: string):
     db.optimize()
     db.close()
   })
+  // After "Start my real shop" replaced the data file: bring the licence and trial back.
+  restoreLicenceRows(db, join(userData, LICENCE_CARRY_FILE), systemClock.now())
 
   if (app.isPackaged) Menu.setApplicationMenu(null)
   hardenSession(session.defaultSession, { devServerOrigin, logger: logger.child('security') })
   if (devServerUrl === null) serveRendererFromAppScheme(join(import.meta.dirname, '../renderer'))
 
-  const services = createServices(db, logger, join(userData, 'backups'))
+  // The sample shop dates its sales over the last weeks, so the services share a clock it can step back.
+  const steppedClock = new SteppedClock()
+  const services = createServices(db, logger, join(userData, 'backups'), steppedClock)
   services.backups.startScheduler()
   shutdown.register('backup-scheduler', () => services.backups.stopScheduler())
   recordStartupEvents(services.audit, { migration, integrity, startup: startupStatus })
@@ -260,6 +271,27 @@ function start(logger: Logger, shutdown: ShutdownCoordinator, userData: string):
   // Quietly pick up a paid licence, an extension or a block when the internet is there.
   void licence.refresh()
 
+  // "Start my real shop": keep the licence, close the data, delete the sample file, open again.
+  const sample = new SampleShopService({
+    db,
+    clock: systemClock,
+    steppedClock,
+    store: services.store,
+    auth: services.auth,
+    logger: logger.child('sample'),
+    startRealShop: () => {
+      saveLicenceRows(db, join(userData, LICENCE_CARRY_FILE))
+      // Later, so the screen gets its answer before the data closes.
+      setTimeout(() => {
+        void shutdown.run('start-real-shop').finally(() => {
+          deleteStoreFiles(join(userData, 'data'))
+          app.relaunch()
+          app.exit(0)
+        })
+      }, 400)
+    }
+  })
+
   const unregisterIpc = registerIpcHandlers(
     ipcMain,
     createHandlers({
@@ -268,7 +300,8 @@ function start(logger: Logger, shutdown: ShutdownCoordinator, userData: string):
       getAppInfo,
       getStartupStatus: () => startupStatus,
       ...services,
-      connectivity
+      connectivity,
+      sample
     }),
     {
       isTrustedSender: (event) => isAllowedOrigin(event.senderFrame?.url ?? '', allowedOrigins),
@@ -298,7 +331,8 @@ function start(logger: Logger, shutdown: ShutdownCoordinator, userData: string):
 function createServices(
   db: Database,
   logger: Logger,
-  defaultBackupDir: string
+  defaultBackupDir: string,
+  clock: Clock
 ): {
   audit: AuditLog
   auth: AuthService
@@ -336,7 +370,6 @@ function createServices(
   priceResolver: PriceResolver
   reports: ReportService
 } {
-  const clock = systemClock
   const audit = new AuditLog(db, clock)
   const userRepository = new UserRepository(db, clock)
   const roles = new RoleRepository(db, clock)
