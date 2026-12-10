@@ -12,4 +12,4 @@ export const LICENCE_PUBLIC_KEY = `-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEAVuhAmc3tI28p3XAdH8ecmGCsoZTF2B52bTBDMFGweuA=
 -----END PUBLIC KEY-----`
 
-export const LICENCE_SERVER_URL = 'https://licence.deepwebstudio.in'
+export const LICENCE_SERVER_URL = 'https://licence.deepwebstudio.dev'
