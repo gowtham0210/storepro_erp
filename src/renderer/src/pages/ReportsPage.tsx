@@ -4,7 +4,8 @@ import { Button, PageHeader } from '../components/ui'
 import { DevicesInStockTab } from '../electronics/DevicesInStockTab'
 import { DevicesSoldTab } from '../electronics/DevicesSoldTab'
 import { WarrantyTab } from '../electronics/WarrantyTab'
-import { useEnabledModules } from '../store/storeContext'
+import { useEnabledModules, useStore } from '../store/storeContext'
+import { GstTab } from '../reports/GstTab'
 import { ExpensesTab } from '../reports/ExpensesTab'
 import { MovementsTab } from '../reports/MovementsTab'
 import { PayablesTab } from '../reports/PayablesTab'
@@ -32,6 +33,7 @@ const TABS = [
   ['expenses', 'Expenses'],
   ['returns', 'Returns'],
   ['profit', 'Profit'],
+  ['gst', 'GST'],
   ['reminders', 'Credit reminders'],
   ['receivables', 'Owed to us'],
   ['payables', 'We owe'],
@@ -62,9 +64,14 @@ export default function ReportsPage(): React.JSX.Element {
   const can = useCan()
   // Profit is for people who may see it; the others never see the tab.
   const electronics = useEnabledModules().includes('electronics')
+  // GST is for stores in India that are registered for it.
+  const store = useStore()
+  const gst = store.countryCode === 'IN' && Boolean(store.taxRegistrationNumber)
   const tabs = TABS.filter(
     ([id]) =>
-      (id !== 'profit' || can('report.profit')) && (electronics || !DEVICE_TABS.includes(id))
+      (id !== 'profit' || can('report.profit')) &&
+      (id !== 'gst' || gst) &&
+      (electronics || !DEVICE_TABS.includes(id))
   )
   const requested = params.get('tab')
   const tab: TabId = tabs.some(([id]) => id === requested) ? (requested as TabId) : 'overview'
@@ -113,6 +120,7 @@ export default function ReportsPage(): React.JSX.Element {
       {tab === 'expenses' && <ExpensesTab range={range} />}
       {tab === 'returns' && <ReturnsTab range={range} />}
       {tab === 'profit' && <ProfitTab range={range} />}
+      {tab === 'gst' && <GstTab range={range} />}
       {tab === 'reminders' && <RemindersTab />}
       {tab === 'receivables' && <ReceivablesTab />}
       {tab === 'payables' && <PayablesTab />}

@@ -67,10 +67,10 @@ screen without asking; a period is at most 731 days.
   compare across them.
 - **Expenses** carry a business date, not a time, so they are matched on that date as entered.
 - **Returns** (M16-15) counts returns on invoices and returns without an invoice, on the day of the
-  return. *Value refunded* is the refund for the goods, tax included, and adds up to **Refunds** on the
-  sales report (a test checks it). *Goods written off* is the refund value of lines whose goods were
+  return. _Value refunded_ is the refund for the goods, tax included, and adds up to **Refunds** on the
+  sales report (a test checks it). _Goods written off_ is the refund value of lines whose goods were
   marked as written off; it is what the customer was refunded, not what the goods cost. A line with no
-  reason shows as *Not recorded*. An exchange's return is counted like any other return. The CSV
+  reason shows as _Not recorded_. An exchange's return is counted like any other return. The CSV
   (`returns_…`) holds a table for each grouping and then every returned line.
 
 ## 3. How the numbers are kept right (M19-09)
@@ -90,6 +90,42 @@ screen without asking; a period is at most 731 days.
 ago, with phone numbers, for calling them; nothing is sent. Repayments settle the oldest money
 first, so the part owed for longer is what they owe less what was added in those last days. It has
 no period: it is as of today. See [`customers.md`](customers.md) §18.
+
+## 3g. GST data for the auditor (Excel)
+
+**Reports → GST** is shown to stores in India that have a GSTIN saved. Pick a period, check the
+figures on screen, and press **Export to Excel** (needs `data.export`). The plan and the reasons
+behind it are in `docs/planning/GST_EXPORT_PLAN.md`. This is **phase A**: it reports what StorePro
+already records.
+
+The workbook `gst_<from>_to_<to>.xlsx` has these sheets:
+
+| Sheet            | Holds                                                                                                       |
+| ---------------- | ----------------------------------------------------------------------------------------------------------- |
+| Summary          | Store, GSTIN, period, sales, credit notes and net by CGST, SGST, IGST and cess, counts, and the notes       |
+| GSTR-1 B2B       | Invoices to buyers with a valid GSTIN: one row per invoice and rate, with invoice value and place of supply |
+| GSTR-1 B2C       | Every other sale added up by rate                                                                           |
+| Credit notes     | Returns taken against an invoice, one row per note and rate, as registered or unregistered                  |
+| HSN B2B, HSN B2C | HSN, description, unit, quantity, value and tax by rate; sales minus credit notes                           |
+| Documents issued | First and last invoice and credit note numbers, how many, and how many cancelled                            |
+| GSTR-3B 3.1      | Outward supplies after credit notes: taxable, and nil rated or exempt                                       |
+| Sales register   | Every invoice line, for the auditor's checking                                                              |
+| Notes            | What the file does not cover                                                                                |
+
+Rules:
+
+- **Same figures as the other reports.** The query reads the same sale and return views as the
+  Overview tab; a test checks that tax and taxable value add up to its totals. Voided invoices are left
+  out of the figures and counted as cancelled in documents issued.
+- **Registered buyer** means the GSTIN on the sale (or, for older sales, on the customer) has the
+  right shape and a real state code (`src/shared/gst.ts`). A badly typed number is listed as B2C and
+  named in the notes. The check character is not verified.
+- **Money is a number** in rupees with two decimals, not text, so the auditor can add it up.
+- **Not covered yet.** All sales are CGST and SGST inside the store's state; there is no IGST, place
+  of supply or B2CL table. Purchases and input tax credit are not included. Returns taken without an
+  invoice carry no tax and are not credit notes. The notes sheet says so. A GST practitioner should
+  check the layouts before a return is filed from them.
+- The export is written in the audit log as `report.exported` with report "GST data".
 
 ## 3f. Reconciliation of the Release 1.1 reports (M19-15)
 
@@ -150,12 +186,12 @@ equal the two tabs.
 **Profit** (for people with `report.profit`: administrators and managers) shows, for a period, by day,
 category and item:
 
-| Figure | Meaning |
-|---|---|
-| Sales before tax | What was sold after discounts, without tax or round-off, less the same on goods that came back. Voided bills are left out. |
-| Cost of goods sold | The **cost price recorded on the bill line when it was sold** times the quantity. A later change to a cost price does not change past profit. |
-| Profit | Sales before tax minus cost of goods sold, on lines that had a cost price. It is before rent, wages and other expenses. |
-| Margin | Profit as a percentage of those lines' sales before tax. |
+| Figure                   | Meaning                                                                                                                                                    |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sales before tax         | What was sold after discounts, without tax or round-off, less the same on goods that came back. Voided bills are left out.                                 |
+| Cost of goods sold       | The **cost price recorded on the bill line when it was sold** times the quantity. A later change to a cost price does not change past profit.              |
+| Profit                   | Sales before tax minus cost of goods sold, on lines that had a cost price. It is before rent, wages and other expenses.                                    |
+| Margin                   | Profit as a percentage of those lines' sales before tax.                                                                                                   |
 | Sales with no cost price | Sales before tax on lines that had no cost price when sold, and on returns without an invoice. Kept out of profit and margin so they are never overstated. |
 
 How returns count: a return on an invoice takes off the sales before tax it refunded, on the day of

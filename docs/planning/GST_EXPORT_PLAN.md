@@ -1,6 +1,6 @@
 # Plan: GST filing export for the auditor (Excel)
 
-Status: research and plan only. Nothing is built yet. Date: 2026-12-10.
+Status: phase A is built (see `docs/reports.md` section 3g). Phases B to D are not started. Date: 2026-12-10.
 
 ## 1. What the user asked for
 
