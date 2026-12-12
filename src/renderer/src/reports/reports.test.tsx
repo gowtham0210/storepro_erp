@@ -141,9 +141,8 @@ describe('Reports screen (M19)', () => {
     const today = salesCalls()[0]!.from
     await user.click(screen.getByRole('button', { name: 'Last 7 days' }))
     await waitFor(() => {
-      const last = salesCalls().at(-1)!
-      expect(last.to).toBe(today)
-      expect(last.from < today).toBe(true)
+      // The period asked for ends today and starts earlier (other calls are the period before, and the trend).
+      expect(salesCalls().some((c) => c.to === today && c.from < today)).toBe(true)
     })
     expect(screen.getByRole('button', { name: 'Last 7 days' })).toHaveProperty('ariaSelected', null)
   })
