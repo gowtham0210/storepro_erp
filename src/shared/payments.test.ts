@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  calculatePayments,
-  PaymentError,
-  planCashTender,
-  UPI_RECORDED_NOTICE
-} from './payments'
+import { calculatePayments, PaymentError, planCashTender, UPI_RECORDED_NOTICE } from './payments'
 
 describe('planCashTender (M12-02)', () => {
   it('calculates exact cash and change when more cash is handed over', () => {

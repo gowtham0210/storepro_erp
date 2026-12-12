@@ -3286,6 +3286,14 @@ export type ReportExportRequest =
   | { report: 'open-claims' }
   | { report: 'devices-sold'; from: string; to: string; search?: string | undefined }
 
+/** When the store sells: bills and what was billed in each hour of the day, over a period. */
+export interface SalesByHourReport {
+  from: string
+  to: string
+  /** Always 24 rows, hour 0 to 23 at the store. */
+  hours: Array<{ hour: number; billCount: number; billedMinor: number }>
+}
+
 /** The GST on a set of documents, by kind. Minor units. */
 export interface GstTaxFigures {
   taxableMinor: number
@@ -4095,6 +4103,7 @@ export interface IpcContract {
   'reports:receivables': { input: void; output: ReceivablesReport }
   'reports:payables': { input: void; output: PayablesReport }
   'reports:export': { input: ReportExportRequest; output: ReportExportResult }
+  'reports:sales-by-hour': { input: { from: string; to: string }; output: SalesByHourReport }
   'reports:gst-summary': { input: { from: string; to: string }; output: GstSummary }
   'reports:gst-export': { input: { from: string; to: string }; output: ReportExportResult }
   'backup:get-status': { input: void; output: BackupStatus }
@@ -4371,6 +4380,7 @@ const channelRegistry: Record<IpcChannel, true> = {
   'reports:receivables': true,
   'reports:payables': true,
   'reports:export': true,
+  'reports:sales-by-hour': true,
   'reports:gst-summary': true,
   'reports:gst-export': true,
   'backup:get-status': true,

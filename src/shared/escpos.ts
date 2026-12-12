@@ -33,10 +33,7 @@ export function toEscPosAscii(line: string): string {
     .replace(/[^\x20-\x7e]/g, '?')
 }
 
-export function encodeEscPosReceipt(
-  doc: ReceiptDocument,
-  options: EscPosOptions = {}
-): Uint8Array {
+export function encodeEscPosReceipt(doc: ReceiptDocument, options: EscPosOptions = {}): Uint8Array {
   const bytes: number[] = []
   const pushBytes = (...vals: number[]): void => {
     for (const v of vals) bytes.push(v & 0xff)

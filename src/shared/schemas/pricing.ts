@@ -135,7 +135,10 @@ export const priceListBulkSchema = z.object({
   categoryId: id.nullable(),
   roundingMinor: z
     .number()
-    .refine((value) => (ROUNDING_STEPS as readonly number[]).includes(value), 'Choose how to round'),
+    .refine(
+      (value) => (ROUNDING_STEPS as readonly number[]).includes(value),
+      'Choose how to round'
+    ),
   ...acknowledge
 })
 
@@ -239,9 +242,7 @@ function checkOffer(value: OfferShape, ctx: z.RefinementCtx): void {
 
 export const offerInputSchema = z.object(offerFields).superRefine(checkOffer)
 
-export const offerUpdateSchema = z
-  .object({ offerId: id, ...offerFields })
-  .superRefine(checkOffer)
+export const offerUpdateSchema = z.object({ offerId: id, ...offerFields }).superRefine(checkOffer)
 
 export const offerArchiveSchema = z.object({ offerId: id, archived: z.boolean() })
 

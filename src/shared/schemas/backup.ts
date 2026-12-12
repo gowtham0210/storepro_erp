@@ -35,11 +35,7 @@ export const createBackupSchema = z.object({
 })
 
 export const validateBackupSchema = z.object({
-  filePath: z
-    .string()
-    .trim()
-    .min(1, 'Select a backup file')
-    .max(1000, 'File path is too long')
+  filePath: z.string().trim().min(1, 'Select a backup file').max(1000, 'File path is too long')
 })
 
 export const restoreBackupSchema = z.object({

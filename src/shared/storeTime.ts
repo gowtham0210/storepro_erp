@@ -91,6 +91,11 @@ function wallClock(epochMs: number, timeZone: string) {
   }
 }
 
+/** The hour of the day (0 to 23) at the store for an instant. */
+export function hourOf(epochMs: number, timeZone: string): number {
+  return wallClock(epochMs, timeZone).hour % 24
+}
+
 /** Offset of the time zone from UTC at an instant, in milliseconds (IST is +19,800,000). */
 export function timeZoneOffsetMs(epochMs: number, timeZone: string): number {
   const w = wallClock(epochMs, timeZone)

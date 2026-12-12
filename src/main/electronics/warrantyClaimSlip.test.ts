@@ -203,14 +203,12 @@ describe('Warranty claim slip (M25-21)', () => {
     it('saves a PDF, and records nothing when the save window is closed', async () => {
       sell(phone, 'SN-1')
       const { claimId } = open('SN-1')
-      const spy = vi
-        .spyOn(bed.printingService, 'printA4Html')
-        .mockResolvedValue({
-          printed: true,
-          printerName: 'Save as PDF',
-          paperSize: 'A4',
-          savedTo: 'x.pdf'
-        })
+      const spy = vi.spyOn(bed.printingService, 'printA4Html').mockResolvedValue({
+        printed: true,
+        printerName: 'Save as PDF',
+        paperSize: 'A4',
+        savedTo: 'x.pdf'
+      })
       await bed.warrantyClaimService.printSlipA4(bed.actor(), { claimId, pdf: true })
       expect(spy.mock.calls[0]![1]).toEqual({ pdf: true, name: 'Warranty claim WCL000001' })
       expect(slipAudits().at(-1)).toMatchObject({ format: 'pdf' })

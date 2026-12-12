@@ -28,6 +28,7 @@ type Channel =
   | 'reports:receivables'
   | 'reports:payables'
   | 'reports:export'
+  | 'reports:sales-by-hour'
   | 'reports:gst-summary'
   | 'reports:gst-export'
 
@@ -104,6 +105,11 @@ export function createReportHandlers(reports: ReportService): {
       access: 'data.export',
       input: reportExportSchema,
       handle: (input, { actor }) => reports.exportReport(actor, input)
+    },
+    'reports:sales-by-hour': {
+      access: 'report.view',
+      input: reportRangeSchema,
+      handle: (input, { actor }) => reports.salesByHour(actor, input)
     },
     'reports:gst-summary': {
       access: 'report.view',

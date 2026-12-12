@@ -1,5 +1,6 @@
 import type {
   GstSummary,
+  SalesByHourReport,
   CreditRemindersReport,
   DailySalesRow,
   CollectionRow,
@@ -53,7 +54,13 @@ import { averageBill, marginBp } from '@shared/reports'
 import { buildGstWorkbook, gstNotes, type GstWorkbookInput } from './gst/gstWorkbook'
 import { isRegistered, purchaseTax, purchaseTotals, sumTax, type TaxAmounts } from './gst/gstReport'
 import { placeOfSupply } from '@shared/gst'
-import { addDays, businessDateOf, businessDayRange, startOfBusinessDay } from '@shared/storeTime'
+import {
+  addDays,
+  businessDateOf,
+  businessDayRange,
+  hourOf,
+  startOfBusinessDay
+} from '@shared/storeTime'
 import type { AuditLog } from '../audit/auditLog'
 import { assertCan, type Actor } from '../auth/access'
 import type { Clock } from '../lib/clock'
@@ -1041,6 +1048,25 @@ export class ReportService {
       minorUnits: store.currency.minorUnits,
       generatedAt: this.deps.clock.now()
     }
+  }
+
+  /** When the store sells: bills and billed value for each hour of the day over a period. */
+  salesByHour(actor: Actor, range: { from: string; to: string }): SalesByHourReport {
+    assertCan(actor, 'report.view')
+    const timeZone = this.timeZone()
+    const { from, to } = businessDayRange(range.from, range.to, timeZone)
+    const hours = Array.from({ length: 24 }, (_, hour) => ({
+      hour,
+      billCount: 0,
+      billedMinor: 0
+    }))
+    for (const sale of this.deps.reports.saleFigures(from, to)) {
+      const row = hours[hourOf(sale.completedAt, timeZone)]
+      if (!row) continue
+      row.billCount += 1
+      row.billedMinor += sale.billedMinor
+    }
+    return { from: range.from, to: range.to, hours }
   }
 
   /** GST figures for a period, shown on the GST tab before anything is saved. */

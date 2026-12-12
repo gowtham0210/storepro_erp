@@ -1,8 +1,4 @@
-import {
-  buildProductImportTemplate,
-  parseCsv,
-  resolveCsvColumnMapping
-} from '@shared/csv'
+import { buildProductImportTemplate, parseCsv, resolveCsvColumnMapping } from '@shared/csv'
 import type {
   ProductImportCommitResult,
   ProductImportInput,
@@ -205,7 +201,10 @@ export class ProductImportService {
       unitsByName.set(u.name.toLowerCase(), u)
     }
 
-    const categoriesByName = new Map<string, { categoryId: number; name: string; active: boolean }>()
+    const categoriesByName = new Map<
+      string,
+      { categoryId: number; name: string; active: boolean }
+    >()
     for (const c of this.deps.catalog.listCategories()) {
       categoriesByName.set(c.name.toLowerCase(), c)
     }
