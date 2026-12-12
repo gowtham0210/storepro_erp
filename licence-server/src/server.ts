@@ -1,5 +1,5 @@
 import { createServer } from 'node:http'
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { createReadStream, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { createLicenceApp } from './app.ts'
 
@@ -31,6 +31,8 @@ const app = createLicenceApp({
   sizeMb: Number(env['DOWNLOAD_SIZE_MB'] ?? 0)
 })
 
+const downloadsDir = env['DOWNLOADS_DIR'] ?? join(root, 'downloads')
+
 const pages: Record<string, string> = {
   '/': 'index.html',
   '/admin': 'admin.html'
@@ -48,6 +50,26 @@ const server = createServer((req, res) => {
       'x-content-type-options': 'nosniff'
     })
     res.end(readFileSync(join(root, 'public', page)))
+    return
+  }
+
+  // The installer itself: /download/StorePro-Setup-1.2.2-x64.exe, from the downloads folder.
+  const wanted =
+    req.method === 'GET' ? /^\/download\/([A-Za-z0-9._-]+\.exe)$/.exec(path)?.[1] : undefined
+  if (wanted) {
+    const file = join(downloadsDir, wanted)
+    if (!existsSync(file)) {
+      res.writeHead(404, { 'content-type': 'text/plain' })
+      res.end('Not found')
+      return
+    }
+    res.writeHead(200, {
+      'content-type': 'application/octet-stream',
+      'content-length': statSync(file).size,
+      'content-disposition': `attachment; filename="${wanted}"`,
+      'x-content-type-options': 'nosniff'
+    })
+    createReadStream(file).pipe(res)
     return
   }
 
