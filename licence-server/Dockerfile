@@ -3,6 +3,7 @@ WORKDIR /app
 COPY package.json ./
 COPY src ./src
 COPY public ./public
+COPY site ./site
 ENV NODE_ENV=production PORT=8080 DATABASE_PATH=/data/licences.db
 VOLUME /data
 EXPOSE 8080

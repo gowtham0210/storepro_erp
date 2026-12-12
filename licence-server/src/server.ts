@@ -1,6 +1,6 @@
 import { createServer } from 'node:http'
 import { createReadStream, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, extname, join, normalize, resolve, sep } from 'node:path'
 import { createLicenceApp } from './app.ts'
 
 const root = resolve(import.meta.dirname, '..')
@@ -34,8 +34,28 @@ const app = createLicenceApp({
 const downloadsDir = env['DOWNLOADS_DIR'] ?? join(root, 'downloads')
 
 const pages: Record<string, string> = {
-  '/': 'index.html',
   '/admin': 'admin.html'
+}
+
+// The public website (the landing pages), built from the landing folder into ./site.
+const siteDir = join(root, 'site')
+const types: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.webp': 'image/webp',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+  '.jpg': 'image/jpeg'
+}
+const sitePages = new Set(['index', 'download', 'help', 'privacy', 'terms'])
+/** The file in ./site for a web address, or undefined. Never leaves the site folder. */
+function siteFile(path: string): string | undefined {
+  let name = path === '/' ? 'index.html' : path.slice(1)
+  if (sitePages.has(name)) name += '.html'
+  const file = normalize(join(siteDir, name))
+  if (!file.startsWith(siteDir + sep)) return undefined
+  return existsSync(file) && statSync(file).isFile() ? file : undefined
 }
 
 const server = createServer((req, res) => {
@@ -51,6 +71,21 @@ const server = createServer((req, res) => {
     })
     res.end(readFileSync(join(root, 'public', page)))
     return
+  }
+
+  if (req.method === 'GET' && !pages[path]) {
+    const file = siteFile(path)
+    if (file) {
+      const type = types[extname(file)] ?? 'application/octet-stream'
+      const asset = path.startsWith('/assets/')
+      res.writeHead(200, {
+        'content-type': type,
+        'cache-control': asset ? 'public, max-age=604800' : 'no-cache',
+        'x-content-type-options': 'nosniff'
+      })
+      res.end(readFileSync(file))
+      return
+    }
   }
 
   // The installer itself: /download/StorePro-Setup-1.2.2-x64.exe, from the downloads folder.
