@@ -1,3 +1,4 @@
+/* global location, navigator, document, fetch */
 /* StorePro landing page v2: tabs, download details from the licence server, phone behaviour. */
 (function () {
   var onLicenceHost = /(^|\.)deepwebstudio\.dev$/.test(location.hostname)
