@@ -767,6 +767,33 @@ export function PaymentDialog({
     setEntries((prev) => prev.map((entry) => (entry.id === id ? { ...entry, ...patch } : entry)))
   }
 
+  /**
+   * Typing an amount on one of two payments fills the other with what is left, so the two always add
+   * up to the total. (With three or more payments the cashier balances them by hand.)
+   */
+  const changeAmount = (id: number, text: string): void => {
+    setEntries((prev) => {
+      const followTendered = (entry: PaymentEntryDraft, amountText: string): PaymentEntryDraft => ({
+        ...entry,
+        amountText,
+        ...(entry.tenderedText === entry.amountText ? { tenderedText: amountText } : {})
+      })
+      const next = prev.map((entry) => (entry.id === id ? followTendered(entry, text) : entry))
+      if (next.length !== 2) return next
+      let typedMinor: number
+      try {
+        typedMinor = Math.max(0, parseMoney(text, currency.minorUnits))
+      } catch {
+        return next
+      }
+      const left = toDecimalString(
+        Math.max(0, calculated.payableMinor - typedMinor),
+        currency.minorUnits
+      )
+      return next.map((entry) => (entry.id === id ? entry : followTendered(entry, left)))
+    })
+  }
+
   const removeEntry = (id: number): void => {
     setEntries((prev) => prev.filter((entry) => entry.id !== id))
   }
@@ -870,6 +897,7 @@ export function PaymentDialog({
               const method = methodById.get(resolvedId)
               const amountMinor = parsedAmounts[index] ?? 0
               let cashChangeMinor: number | null = null
+              let cashShort = false
               if (method?.kind === 'cash') {
                 try {
                   const tendered =
@@ -878,6 +906,8 @@ export function PaymentDialog({
                       : parseMoney(entry.tenderedText, currency.minorUnits)
                   if (tendered >= amountMinor && amountMinor > 0) {
                     cashChangeMinor = planCashTender(amountMinor, tendered).changeMinor
+                  } else if (tendered < amountMinor) {
+                    cashShort = true
                   }
                 } catch {
                   cashChangeMinor = null
@@ -925,15 +955,7 @@ export function PaymentDialog({
                     <Field label="Amount">
                       <TextInput
                         value={entry.amountText}
-                        onChange={(event) => {
-                          const val = event.target.value
-                          updateEntry(entry.id, {
-                            amountText: val,
-                            ...(entry.tenderedText === entry.amountText
-                              ? { tenderedText: val }
-                              : {})
-                          })
-                        }}
+                        onChange={(event) => changeAmount(entry.id, event.target.value)}
                         inputMode="decimal"
                         disabled={entries.length === 1}
                       />
@@ -942,7 +964,10 @@ export function PaymentDialog({
 
                   {method?.kind === 'cash' && (
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 items-end">
-                      <Field label="Cash tendered">
+                      <Field
+                        label="Cash tendered"
+                        error={cashShort ? 'Less than the amount to take in cash' : undefined}
+                      >
                         <TextInput
                           value={entry.tenderedText}
                           onChange={(event) =>

@@ -188,6 +188,35 @@ describe('POS Billing screen (M11-02 to M11-11, M12-02, M12-03)', () => {
     )
   })
 
+  it('balances two split payments so they always add up to the total', async () => {
+    const user = userEvent.setup()
+    fakeBackend.on('products:search', () => [RICE_ITEM])
+    renderApp('/billing')
+    await screen.findByRole('heading', { level: 1, name: 'Billing' })
+    fireEvent.keyDown(window, { key: 'F4', code: 'F4' })
+    const searchDialog = await screen.findByRole('dialog', { name: 'Find product' })
+    await user.type(within(searchDialog).getByLabelText('Search item'), 'rice')
+    await user.click(
+      await within(searchDialog).findByRole('button', { name: 'Add Ponni Rice 5 kg to bill' })
+    )
+    fireEvent.keyDown(window, { key: 'F12', code: 'F12' })
+    const payDialog = await screen.findByRole('dialog', { name: 'Take payment' })
+
+    await user.click(within(payDialog).getByRole('button', { name: 'Add split payment' }))
+    const amounts = within(payDialog).getAllByLabelText('Amount')
+    // The customer pays 200 in cash: the second payment becomes what is left.
+    await user.clear(amounts[0]!)
+    await user.type(amounts[0]!, '200')
+    expect(amounts[1]).toHaveProperty('value', '120.00')
+    expect(within(payDialog).getByText(/Remaining to allocate/).textContent).toContain('₹0.00')
+
+    // Cash tendered below the cash amount is flagged on the field.
+    const tendered = within(payDialog).getByLabelText('Cash tendered')
+    await user.clear(tendered)
+    await user.type(tendered, '150')
+    expect(await within(payDialog).findByText('Less than the amount to take in cash')).toBeTruthy()
+  })
+
   it('searches products with F4, applies bill discount with F6, and completes split Cash + UPI checkout with F12 (M11-04, M11-05, M11-06, M11-11)', async () => {
     const user = userEvent.setup()
     fakeBackend.on('products:search', () => [RICE_ITEM, OIL_ITEM])
