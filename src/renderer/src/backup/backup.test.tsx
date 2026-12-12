@@ -121,10 +121,7 @@ describe('BackupSection in Settings (M20-01 .. M20-06)', () => {
     await user.click(await screen.findByRole('button', { name: 'Restore from backup…' }))
     const dialog = await screen.findByRole('dialog', { name: 'Restore from backup' })
 
-    await user.type(
-      within(dialog).getByLabelText(/^Backup file/),
-      'E:\\USB\\storepro-backup-v5.db'
-    )
+    await user.type(within(dialog).getByLabelText(/^Backup file/), 'E:\\USB\\storepro-backup-v5.db')
     await user.click(within(dialog).getByRole('button', { name: 'Verify file' }))
 
     expect(await within(dialog).findByText('Lakshmi Stores Backup')).toBeTruthy()

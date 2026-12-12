@@ -34,7 +34,8 @@ import {
 import { invoke } from '../ipc/client'
 import { SupplierPicker } from './SupplierPicker'
 import { describeError, fieldErrorsFrom } from '../lib/describeError'
-import { useEnabledModules, useStoreTimeZone } from '../store/storeContext'
+import { useEnabledModules, useStore, useStoreTimeZone } from '../store/storeContext'
+import { useIpcQuery } from '../ipc/hooks'
 import {
   draftTotal,
   ItemPicker,
@@ -95,6 +96,11 @@ export function GoodsReceiptDialog({
   const queryClient = useQueryClient()
   const toast = useToast()
   const confirm = useConfirm()
+  // A store that charges GST also records the GST its suppliers charged, for tax credit.
+  const store = useStore()
+  const takesGst = store.countryCode === 'IN' && Boolean(store.taxRegistrationNumber)
+  const taxClasses = useIpcQuery('tax:list-classes')
+  const taxRates = new Map((taxClasses.data ?? []).map((t) => [t.taxClassId, t.rateBp]))
   const suppliers = useQuery({
     queryKey: ['suppliers:list', 'active-for-documents'],
     queryFn: () => invoke('suppliers:list', { status: 'active', limit: 200 })
@@ -110,11 +116,27 @@ export function GoodsReceiptDialog({
   const [updateCosts, setUpdateCosts] = useState(false)
   const [lines, setLines] = useState<DraftLine[]>(() => {
     if (receipt) {
-      return receipt.lines.map((l) => newDraftLine(l, minorUnits, l.quantityMilli, l.unitCostMinor))
+      return receipt.lines.map((l) =>
+        newDraftLine(
+          l,
+          minorUnits,
+          l.quantityMilli,
+          l.unitCostMinor,
+          takesGst ? (l.gstRateBp ?? null) : undefined
+        )
+      )
     }
     return (order?.lines ?? [])
       .filter((l) => l.outstandingMilli > 0)
-      .map((l) => newDraftLine(l, minorUnits, l.outstandingMilli, l.unitCostMinor))
+      .map((l) =>
+        newDraftLine(
+          l,
+          minorUnits,
+          l.outstandingMilli,
+          l.unitCostMinor,
+          takesGst ? (l.gstRateBp ?? null) : undefined
+        )
+      )
   })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
@@ -332,12 +354,18 @@ export function GoodsReceiptDialog({
               onPick={(item) =>
                 setLines((current) => [
                   ...current,
-                  newDraftLine(item, minorUnits, undefined, undefined)
+                  newDraftLine(
+                    item,
+                    minorUnits,
+                    undefined,
+                    undefined,
+                    takesGst ? (taxRates.get(item.taxClassId) ?? null) : undefined
+                  )
                 ])
               }
             />
           )}
-          <LineEditor lines={lines} onChange={setLines} />
+          <LineEditor lines={lines} onChange={setLines} showGst={takesGst} />
           <ReceiptSerialsSection
             lines={serialLines}
             texts={serialTexts}

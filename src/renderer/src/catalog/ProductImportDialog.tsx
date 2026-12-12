@@ -92,8 +92,7 @@ const previewColumns: Column<ProductImportRowPreview>[] = [
     cell: (row) =>
       row.categoryName ? (
         <span>
-          {row.categoryName}{' '}
-          {row.willCreateCategory && <Badge tone="info">New</Badge>}
+          {row.categoryName} {row.willCreateCategory && <Badge tone="info">New</Badge>}
         </span>
       ) : (
         <span className="text-fg-muted">None</span>
@@ -258,11 +257,7 @@ export function ProductImportDialog({ onClose }: { onClose: () => void }): React
           <span className="text-fg-muted">
             Download the CSV template with sample rows and column descriptions.
           </span>
-          <Button
-            size="sm"
-            icon={<Download />}
-            onClick={() => void handleDownloadTemplate()}
-          >
+          <Button size="sm" icon={<Download />} onClick={() => void handleDownloadTemplate()}>
             Download CSV template
           </Button>
         </div>
@@ -352,8 +347,8 @@ export function ProductImportDialog({ onClose }: { onClose: () => void }): React
               <Alert tone="danger" title="Fix errors before importing">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span>
-                    {preview.errorRowCount} of {preview.totalRows} row(s) have validation errors.
-                    No products are imported until all rows are valid.
+                    {preview.errorRowCount} of {preview.totalRows} row(s) have validation errors. No
+                    products are imported until all rows are valid.
                   </span>
                   <Button
                     size="sm"

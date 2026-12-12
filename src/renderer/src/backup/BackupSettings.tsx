@@ -9,11 +9,7 @@ import {
   ShieldAlert
 } from 'lucide-react'
 import { useState } from 'react'
-import type {
-  BackupConfig,
-  BackupStatus,
-  BackupValidationResult
-} from '@shared/ipc/contract'
+import type { BackupConfig, BackupStatus, BackupValidationResult } from '@shared/ipc/contract'
 import { backupConfigSchema, SCHEDULE_INTERVAL_HOURS } from '@shared/schemas/backup'
 import { useCan } from '../auth/permissions'
 import {
@@ -67,8 +63,8 @@ export function BackupSection({ canEdit }: { canEdit: boolean }): React.JSX.Elem
   return (
     <Card title="Data backup and restore">
       <p className="mb-4 text-fg-muted">
-        Keep copies of your store data on an external drive or backup folder so you can recover
-        if this computer is lost or damaged.
+        Keep copies of your store data on an external drive or backup folder so you can recover if
+        this computer is lost or damaged.
       </p>
       {status.error ? (
         <Alert tone="danger">{describeError(status.error).message}</Alert>
@@ -248,9 +244,7 @@ function BackupContent({
               }
             />
             <span>
-              <span className="font-medium text-fg block">
-                Automatic scheduled backups
-              </span>
+              <span className="font-medium text-fg block">Automatic scheduled backups</span>
               <span className="text-fg-muted">
                 Automatically saves a verified backup in the background while StorePro is open and
                 removes older automatic backups beyond your retention limit.
@@ -441,9 +435,7 @@ function RestoreBackupDialog({ onClose }: { onClose: () => void }): React.JSX.El
         filePath: validation.filePath
       })
       await queryClient.invalidateQueries()
-      toast.success(
-        `Store data restored. A safety copy was saved to ${result.safetyCopyPath}.`
-      )
+      toast.success(`Store data restored. A safety copy was saved to ${result.safetyCopyPath}.`)
       onClose()
     } catch (failure) {
       setError(describeError(failure).message)
@@ -490,11 +482,7 @@ function RestoreBackupDialog({ onClose }: { onClose: () => void }): React.JSX.El
                 setValidation(null)
               }}
             />
-            <Button
-              type="button"
-              icon={<FolderOpen />}
-              onClick={() => void handleBrowse()}
-            >
+            <Button type="button" icon={<FolderOpen />} onClick={() => void handleBrowse()}>
               Browse…
             </Button>
             <Button
@@ -560,8 +548,8 @@ function RestoreBackupDialog({ onClose }: { onClose: () => void }): React.JSX.El
             )}
 
             <Alert tone="warning" title="Safety copy">
-              Before restoring, StorePro will save a full copy of your current store database in
-              the backups folder so nothing is lost.
+              Before restoring, StorePro will save a full copy of your current store database in the
+              backups folder so nothing is lost.
             </Alert>
           </div>
         )}

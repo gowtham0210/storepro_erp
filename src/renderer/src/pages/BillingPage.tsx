@@ -140,10 +140,7 @@ export default function BillingPage(): React.JSX.Element {
 
   const afterLineDiscountsMinor = useMemo(
     () =>
-      calculated.lines.reduce(
-        (sum, line) => sum + (line.grossMinor - line.lineDiscountMinor),
-        0
-      ),
+      calculated.lines.reduce((sum, line) => sum + (line.grossMinor - line.lineDiscountMinor), 0),
     [calculated.lines]
   )
 
@@ -196,46 +193,49 @@ export default function BillingPage(): React.JSX.Element {
     []
   )
 
-  const lookupAndAddBarcode = useCallback(async (rawCode: string): Promise<void> => {
-    const code = rawCode.trim()
-    if (!code) return
-    setScanError(null)
-    setScanning(true)
-    // Clear the field now, not when the lookup finishes: a scanner can send the next
-    // barcode while this one is still being looked up, and it must not be glued onto
-    // this one or wiped by it. Anything else already typed is left alone.
-    setBarcodeText((current) => (current.trim() === code ? '' : current))
-    try {
-      const found = await invoke('products:find-by-barcode', { barcode: code })
-      if (!found && electronics) {
-        // M25-06: not a barcode or SKU: it may be a device's serial number or IMEI.
-        const problem = await addDeviceByText(code)
-        if (problem === null) {
-          barcodeInputRef.current?.focus()
+  const lookupAndAddBarcode = useCallback(
+    async (rawCode: string): Promise<void> => {
+      const code = rawCode.trim()
+      if (!code) return
+      setScanError(null)
+      setScanning(true)
+      // Clear the field now, not when the lookup finishes: a scanner can send the next
+      // barcode while this one is still being looked up, and it must not be glued onto
+      // this one or wiped by it. Anything else already typed is left alone.
+      setBarcodeText((current) => (current.trim() === code ? '' : current))
+      try {
+        const found = await invoke('products:find-by-barcode', { barcode: code })
+        if (!found && electronics) {
+          // M25-06: not a barcode or SKU: it may be a device's serial number or IMEI.
+          const problem = await addDeviceByText(code)
+          if (problem === null) {
+            barcodeInputRef.current?.focus()
+            return
+          }
+          setScanError(
+            problem.startsWith('No serial number matches')
+              ? `No product or serial number matches “${code}”.`
+              : problem
+          )
+          setBarcodeText((current) => (current === '' ? code : current))
           return
         }
-        setScanError(
-          problem.startsWith('No serial number matches')
-            ? `No product or serial number matches “${code}”.`
-            : problem
-        )
-        setBarcodeText((current) => (current === '' ? code : current))
-        return
+        if (!found) {
+          setScanError(`No product matches barcode or SKU “${code}”.`)
+          // Put an unknown code back so it can be corrected, unless something new is being typed.
+          setBarcodeText((current) => (current === '' ? code : current))
+          return
+        }
+        setCart((prev) => addItemToCart(prev, found, found.scannedQuantityMilli))
+        barcodeInputRef.current?.focus()
+      } catch (failure) {
+        setScanError(describeError(failure).message)
+      } finally {
+        setScanning(false)
       }
-      if (!found) {
-        setScanError(`No product matches barcode or SKU “${code}”.`)
-        // Put an unknown code back so it can be corrected, unless something new is being typed.
-        setBarcodeText((current) => (current === '' ? code : current))
-        return
-      }
-      setCart((prev) => addItemToCart(prev, found, found.scannedQuantityMilli))
-      barcodeInputRef.current?.focus()
-    } catch (failure) {
-      setScanError(describeError(failure).message)
-    } finally {
-      setScanning(false)
-    }
-  }, [electronics, addDeviceByText])
+    },
+    [electronics, addDeviceByText]
+  )
 
   const handleBarcodeSubmit = async (event: React.FormEvent): Promise<void> => {
     event.preventDefault()
@@ -301,334 +301,323 @@ export default function BillingPage(): React.JSX.Element {
         onCancelBill={() => void handleCancelBill()}
       />
       <div className="space-y-5">
-      <PageHeader
-        title="Billing"
-        description="Scan a barcode or SKU, adjust quantities or discounts, and take payment."
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              icon={<Search />}
-              onClick={() => setModal({ kind: 'search' })}
-            >
-              Find item <Kbd>F4</Kbd>
-            </Button>
-            <Button
-              icon={<FolderOpen />}
-              onClick={() => setModal({ kind: 'held-list' })}
-            >
-              Held bills {heldCount > 0 ? `(${heldCount})` : ''} <Kbd>F8</Kbd>
-            </Button>
-            <Button
-              icon={<RotateCcw />}
-              disabled={cart.lines.length === 0}
-              onClick={() => void handleCancelBill()}
-            >
-              Cancel bill <Kbd>F2</Kbd>
-            </Button>
-          </div>
-        }
-      />
-
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
-        {/* Left column: Scan bar + Cart lines */}
-        <div className="lg:col-span-8 space-y-4">
-          <CustomerBar
-            customer={
-              cart.customerId === null
-                ? null
-                : {
-                    customerId: cart.customerId,
-                    name: cart.customerName ?? 'Customer',
-                    allowCredit: cart.customerAllowsCredit,
-                    priceListName: cart.customerPriceListName
-                  }
-            }
-            onChoose={() => setModal({ kind: 'customer' })}
-            onClear={() => setCart((prev) => setCartCustomer(prev, null))}
-          />
-          <Card>
-            <form
-              noValidate
-              onSubmit={(event) => void handleBarcodeSubmit(event)}
-              className="flex flex-col gap-3 sm:flex-row sm:items-end"
-            >
-              <div className="flex-1">
-                <Field label="Scan barcode or enter SKU">
-                  <TextInput
-                    ref={barcodeInputRef}
-                    value={barcodeText}
-                    onChange={(event) => {
-                      setBarcodeText(event.target.value)
-                      if (scanError) setScanError(null)
-                    }}
-                    placeholder="Scan barcode or type SKU and press Enter…"
-                    autoFocus
-                  />
-                </Field>
-              </div>
-              <Button
-                type="submit"
-                variant="primary"
-                icon={<ScanBarcode />}
-                loading={scanning}
-              >
-                Add item
+        <PageHeader
+          title="Billing"
+          description="Scan a barcode or SKU, adjust quantities or discounts, and take payment."
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <Button icon={<Search />} onClick={() => setModal({ kind: 'search' })}>
+                Find item <Kbd>F4</Kbd>
               </Button>
-            </form>
-
-            {scanError && (
-              <div className="mt-3">
-                <Alert tone="danger">{scanError}</Alert>
-              </div>
-            )}
-          </Card>
-
-          {cart.lines.length === 0 ? (
-            <EmptyState
-              icon={<ShoppingCart />}
-              title="No items on this bill yet"
-              description="Scan a barcode above or press F4 to search for a product."
-              action={
-                <Button
-                  variant="primary"
-                  icon={<Search />}
-                  onClick={() => setModal({ kind: 'search' })}
-                >
-                  Find item (F4)
-                </Button>
-              }
-            />
-          ) : (
-            <div className="overflow-x-auto rounded-lg border border-border bg-surface">
-              <table
-                aria-label="Current bill items"
-                className="w-full border-collapse text-left text-base"
+              <Button icon={<FolderOpen />} onClick={() => setModal({ kind: 'held-list' })}>
+                Held bills {heldCount > 0 ? `(${heldCount})` : ''} <Kbd>F8</Kbd>
+              </Button>
+              <Button
+                icon={<RotateCcw />}
+                disabled={cart.lines.length === 0}
+                onClick={() => void handleCancelBill()}
               >
-                <thead className="border-b border-border bg-surface-subtle text-sm font-medium text-fg-muted">
-                  <tr>
-                    <th className="px-4 py-3">Item</th>
-                    <th className="px-3 py-3">Quantity</th>
-                    <th className="px-3 py-3 text-right">Unit price</th>
-                    <th className="px-3 py-3 text-right">Discount</th>
-                    <th className="px-3 py-3 text-right">Total</th>
-                    <th className="px-3 py-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {cart.lines.map((line, index) => {
-                    const calc = calculated.lines[index]
-                    const step = line.item.allowsFraction ? QUANTITY_SCALE : QUANTITY_SCALE
-                    // Typed over the price the lists give (a price list price is not an override).
-                    const priceOverridden = line.unitPriceMinor !== autoPriceMinor(line)
-                    return (
-                      <CartLineRow
-                        key={line.variantId}
-                        line={line}
-                        lineDiscountMinor={calc?.lineDiscountMinor ?? 0}
-                        totalMinor={calc?.totalMinor ?? 0}
-                        priceOverridden={priceOverridden}
-                        step={step}
-                        tracked={tracked.includes(line.variantId)}
-                        onAddSerial={(text) => addDeviceByText(text, line.variantId)}
-                        onRemoveSerial={(serialUnitId) =>
-                          setCart((prev) => removeSerialFromCart(prev, line.variantId, serialUnitId))
-                        }
-                        onQuantityChange={(nextMilli) =>
-                          setCart((prev) =>
-                            updateLineQuantity(prev, line.variantId, nextMilli)
-                          )
-                        }
-                        onEdit={() => setModal({ kind: 'line-edit', line })}
-                        onRemove={() =>
-                          setCart((prev) => removeLineFromCart(prev, line.variantId))
-                        }
-                      />
-                    )
-                  })}
-                </tbody>
-              </table>
+                Cancel bill <Kbd>F2</Kbd>
+              </Button>
             </div>
-          )}
-        </div>
+          }
+        />
 
-        {/* Right column: TotalDisplay + Action buttons. A container, so what is inside fits the
-            column's own width: it is a third of the page, narrow on a laptop screen. */}
-        <div className="@container lg:col-span-4 space-y-4">
-          <TotalDisplay
-            label="Total payable"
-            minor={calculated.payableMinor}
-            breakdown={breakdown}
-          />
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
+          {/* Left column: Scan bar + Cart lines */}
+          <div className="lg:col-span-8 space-y-4">
+            <CustomerBar
+              customer={
+                cart.customerId === null
+                  ? null
+                  : {
+                      customerId: cart.customerId,
+                      name: cart.customerName ?? 'Customer',
+                      allowCredit: cart.customerAllowsCredit,
+                      priceListName: cart.customerPriceListName
+                    }
+              }
+              onChoose={() => setModal({ kind: 'customer' })}
+              onClear={() => setCart((prev) => setCartCustomer(prev, null))}
+            />
+            <Card>
+              <form
+                noValidate
+                onSubmit={(event) => void handleBarcodeSubmit(event)}
+                className="flex flex-col gap-3 sm:flex-row sm:items-end"
+              >
+                <div className="flex-1">
+                  <Field label="Scan barcode or enter SKU">
+                    <TextInput
+                      ref={barcodeInputRef}
+                      value={barcodeText}
+                      onChange={(event) => {
+                        setBarcodeText(event.target.value)
+                        if (scanError) setScanError(null)
+                      }}
+                      placeholder="Scan barcode or type SKU and press Enter…"
+                      autoFocus
+                    />
+                  </Field>
+                </div>
+                <Button type="submit" variant="primary" icon={<ScanBarcode />} loading={scanning}>
+                  Add item
+                </Button>
+              </form>
 
-          {exceedsDiscountCap && (
-            <Alert tone="warning" title="Manager approval needed at checkout">
-              Total discount exceeds the cashier limit ({formatRatePercent(maxDiscountBp)}). A
-              manager will be asked to approve when you complete the sale.
-            </Alert>
-          )}
+              {scanError && (
+                <div className="mt-3">
+                  <Alert tone="danger">{scanError}</Alert>
+                </div>
+              )}
+            </Card>
 
-          {gaps.length > 0 && (
-            <Alert tone="warning" title="Serial numbers needed before payment">
-              <ul className="list-disc pl-5">
-                {gaps.map((gap) => (
-                  <li key={gap.variantId}>
-                    {gap.name}: {gap.message}
-                  </li>
-                ))}
-              </ul>
-            </Alert>
-          )}
-
-          {hasPlaceholder && (
-            <Field
-              label="Why is a device sold without a serial number?"
-              hint="A manager's permission is needed. Fill in the real serial number later."
-              required
-            >
-              <TextInput
-                value={cart.serialReason}
-                maxLength={300}
-                onChange={(event) =>
-                  setCart((prev) => ({ ...prev, serialReason: event.target.value }))
+            {cart.lines.length === 0 ? (
+              <EmptyState
+                icon={<ShoppingCart />}
+                title="No items on this bill yet"
+                description="Scan a barcode above or press F4 to search for a product."
+                action={
+                  <Button
+                    variant="primary"
+                    icon={<Search />}
+                    onClick={() => setModal({ kind: 'search' })}
+                  >
+                    Find item (F4)
+                  </Button>
                 }
               />
-            </Field>
-          )}
-
-          <Card>
-            <div className="space-y-3">
-              <Button
-                variant="primary"
-                className="w-full justify-center py-3 text-lg whitespace-nowrap"
-                icon={<Wallet />}
-                disabled={
-                  cart.lines.length === 0 ||
-                  resolving ||
-                  gaps.length > 0 ||
-                  needsSerialReason ||
-                  serialsPending
-                }
-                onClick={() => setModal({ kind: 'payment' })}
-              >
-                Take payment <Kbd>F12</Kbd>
-              </Button>
-
-              {/* Side by side only when both labels fit on one line; stacked otherwise. */}
-              <div className="grid grid-cols-1 gap-2.5 @md:grid-cols-2">
-                <Button
-                  icon={<Percent />}
-                  className="whitespace-nowrap"
-                  disabled={cart.lines.length === 0}
-                  onClick={() => setModal({ kind: 'bill-discount' })}
+            ) : (
+              <div className="overflow-x-auto rounded-lg border border-border bg-surface">
+                <table
+                  aria-label="Current bill items"
+                  className="w-full border-collapse text-left text-base"
                 >
-                  Bill discount <Kbd>F6</Kbd>
-                </Button>
-                <Button
-                  icon={<PauseCircle />}
-                  className="whitespace-nowrap"
-                  disabled={cart.lines.length === 0}
-                  onClick={() => setModal({ kind: 'hold' })}
-                >
-                  Hold bill <Kbd>F9</Kbd>
-                </Button>
+                  <thead className="border-b border-border bg-surface-subtle text-sm font-medium text-fg-muted">
+                    <tr>
+                      <th className="px-4 py-3">Item</th>
+                      <th className="px-3 py-3">Quantity</th>
+                      <th className="px-3 py-3 text-right">Unit price</th>
+                      <th className="px-3 py-3 text-right">Discount</th>
+                      <th className="px-3 py-3 text-right">Total</th>
+                      <th className="px-3 py-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {cart.lines.map((line, index) => {
+                      const calc = calculated.lines[index]
+                      const step = line.item.allowsFraction ? QUANTITY_SCALE : QUANTITY_SCALE
+                      // Typed over the price the lists give (a price list price is not an override).
+                      const priceOverridden = line.unitPriceMinor !== autoPriceMinor(line)
+                      return (
+                        <CartLineRow
+                          key={line.variantId}
+                          line={line}
+                          lineDiscountMinor={calc?.lineDiscountMinor ?? 0}
+                          totalMinor={calc?.totalMinor ?? 0}
+                          priceOverridden={priceOverridden}
+                          step={step}
+                          tracked={tracked.includes(line.variantId)}
+                          onAddSerial={(text) => addDeviceByText(text, line.variantId)}
+                          onRemoveSerial={(serialUnitId) =>
+                            setCart((prev) =>
+                              removeSerialFromCart(prev, line.variantId, serialUnitId)
+                            )
+                          }
+                          onQuantityChange={(nextMilli) =>
+                            setCart((prev) => updateLineQuantity(prev, line.variantId, nextMilli))
+                          }
+                          onEdit={() => setModal({ kind: 'line-edit', line })}
+                          onRemove={() =>
+                            setCart((prev) => removeLineFromCart(prev, line.variantId))
+                          }
+                        />
+                      )
+                    })}
+                  </tbody>
+                </table>
               </div>
-            </div>
-          </Card>
+            )}
+          </div>
+
+          {/* Right column: TotalDisplay + Action buttons. A container, so what is inside fits the
+            column's own width: it is a third of the page, narrow on a laptop screen. */}
+          <div className="@container lg:col-span-4 space-y-4">
+            <TotalDisplay
+              label="Total payable"
+              minor={calculated.payableMinor}
+              breakdown={breakdown}
+            />
+
+            {exceedsDiscountCap && (
+              <Alert tone="warning" title="Manager approval needed at checkout">
+                Total discount exceeds the cashier limit ({formatRatePercent(maxDiscountBp)}). A
+                manager will be asked to approve when you complete the sale.
+              </Alert>
+            )}
+
+            {gaps.length > 0 && (
+              <Alert tone="warning" title="Serial numbers needed before payment">
+                <ul className="list-disc pl-5">
+                  {gaps.map((gap) => (
+                    <li key={gap.variantId}>
+                      {gap.name}: {gap.message}
+                    </li>
+                  ))}
+                </ul>
+              </Alert>
+            )}
+
+            {hasPlaceholder && (
+              <Field
+                label="Why is a device sold without a serial number?"
+                hint="A manager's permission is needed. Fill in the real serial number later."
+                required
+              >
+                <TextInput
+                  value={cart.serialReason}
+                  maxLength={300}
+                  onChange={(event) =>
+                    setCart((prev) => ({ ...prev, serialReason: event.target.value }))
+                  }
+                />
+              </Field>
+            )}
+
+            <Card>
+              <div className="space-y-3">
+                <Button
+                  variant="primary"
+                  className="w-full justify-center py-3 text-lg whitespace-nowrap"
+                  icon={<Wallet />}
+                  disabled={
+                    cart.lines.length === 0 ||
+                    resolving ||
+                    gaps.length > 0 ||
+                    needsSerialReason ||
+                    serialsPending
+                  }
+                  onClick={() => setModal({ kind: 'payment' })}
+                >
+                  Take payment <Kbd>F12</Kbd>
+                </Button>
+
+                {/* Side by side only when both labels fit on one line; stacked otherwise. */}
+                <div className="grid grid-cols-1 gap-2.5 @md:grid-cols-2">
+                  <Button
+                    icon={<Percent />}
+                    className="whitespace-nowrap"
+                    disabled={cart.lines.length === 0}
+                    onClick={() => setModal({ kind: 'bill-discount' })}
+                  >
+                    Bill discount <Kbd>F6</Kbd>
+                  </Button>
+                  <Button
+                    icon={<PauseCircle />}
+                    className="whitespace-nowrap"
+                    disabled={cart.lines.length === 0}
+                    onClick={() => setModal({ kind: 'hold' })}
+                  >
+                    Hold bill <Kbd>F9</Kbd>
+                  </Button>
+                </div>
+              </div>
+            </Card>
+          </div>
         </div>
-      </div>
 
-      {modal?.kind === 'search' && (
-        <ProductSearchDialog
-          onSelect={(item) => {
-            setCart((prev) => addItemToCart(prev, item))
-            barcodeInputRef.current?.focus()
-          }}
-          onClose={() => setModal(null)}
-        />
-      )}
+        {modal?.kind === 'search' && (
+          <ProductSearchDialog
+            onSelect={(item) => {
+              setCart((prev) => addItemToCart(prev, item))
+              barcodeInputRef.current?.focus()
+            }}
+            onClose={() => setModal(null)}
+          />
+        )}
 
-      {modal?.kind === 'customer' && (
-        <CustomerPickerDialog
-          onPick={(customer) => {
-            setCart((prev) => setCartCustomer(prev, customer))
-            setModal(null)
-            barcodeInputRef.current?.focus()
-          }}
-          onClose={() => setModal(null)}
-        />
-      )}
+        {modal?.kind === 'customer' && (
+          <CustomerPickerDialog
+            onPick={(customer) => {
+              setCart((prev) => setCartCustomer(prev, customer))
+              setModal(null)
+              barcodeInputRef.current?.focus()
+            }}
+            onClose={() => setModal(null)}
+          />
+        )}
 
-      {modal?.kind === 'line-edit' && (
-        <LineEditDialog
-          line={modal.line}
-          onSave={(unitPriceMinor, discount) =>
-            setCart((prev) =>
-              updateLinePriceAndDiscount(
-                prev,
-                modal.line.variantId,
-                unitPriceMinor,
-                discount,
-                autoPriceMinor(modal.line)
+        {modal?.kind === 'line-edit' && (
+          <LineEditDialog
+            line={modal.line}
+            onSave={(unitPriceMinor, discount) =>
+              setCart((prev) =>
+                updateLinePriceAndDiscount(
+                  prev,
+                  modal.line.variantId,
+                  unitPriceMinor,
+                  discount,
+                  autoPriceMinor(modal.line)
+                )
               )
-            )
-          }
-          onClose={() => setModal(null)}
-        />
-      )}
+            }
+            onClose={() => setModal(null)}
+          />
+        )}
 
-      {modal?.kind === 'bill-discount' && (
-        <BillDiscountDialog
-          current={cart.billDiscount}
-          afterLineDiscountsMinor={afterLineDiscountsMinor}
-          maxDiscountBp={maxDiscountBp}
-          onSave={(discount) => setCart((prev) => setBillDiscount(prev, discount))}
-          onClose={() => setModal(null)}
-        />
-      )}
+        {modal?.kind === 'bill-discount' && (
+          <BillDiscountDialog
+            current={cart.billDiscount}
+            afterLineDiscountsMinor={afterLineDiscountsMinor}
+            maxDiscountBp={maxDiscountBp}
+            onSave={(discount) => setCart((prev) => setBillDiscount(prev, discount))}
+            onClose={() => setModal(null)}
+          />
+        )}
 
-      {modal?.kind === 'hold' && (
-        <HoldBillDialog
-          cart={cart}
-          calculated={calculated}
-          onHeld={() => {
-            setCart(createEmptyCart())
-            setModal(null)
-            barcodeInputRef.current?.focus()
-          }}
-          onClose={() => setModal(null)}
-        />
-      )}
+        {modal?.kind === 'hold' && (
+          <HoldBillDialog
+            cart={cart}
+            calculated={calculated}
+            onHeld={() => {
+              setCart(createEmptyCart())
+              setModal(null)
+              barcodeInputRef.current?.focus()
+            }}
+            onClose={() => setModal(null)}
+          />
+        )}
 
-      {modal?.kind === 'held-list' && (
-        <HeldBillsDialog
-          onCounterHeldBillId={cart.heldBillId}
-          onResume={handleResumeHeld}
-          onClose={() => setModal(null)}
-        />
-      )}
+        {modal?.kind === 'held-list' && (
+          <HeldBillsDialog
+            onCounterHeldBillId={cart.heldBillId}
+            onResume={handleResumeHeld}
+            onClose={() => setModal(null)}
+          />
+        )}
 
-      {modal?.kind === 'payment' && (
-        <PaymentDialog
-          cart={cart}
-          calculated={calculated}
-          methods={paymentMethods.data ?? []}
-          onCompleted={(sale) => {
-            setCart(createEmptyCart())
-            setModal({ kind: 'completed', sale })
-          }}
-          onClose={() => setModal(null)}
-        />
-      )}
+        {modal?.kind === 'payment' && (
+          <PaymentDialog
+            cart={cart}
+            calculated={calculated}
+            methods={paymentMethods.data ?? []}
+            onCompleted={(sale) => {
+              setCart(createEmptyCart())
+              setModal({ kind: 'completed', sale })
+            }}
+            onClose={() => setModal(null)}
+          />
+        )}
 
-      {modal?.kind === 'completed' && (
-        <CompletedSaleDialog
-          sale={modal.sale}
-          onDone={() => {
-            setModal(null)
-            barcodeInputRef.current?.focus()
-          }}
-        />
-      )}
+        {modal?.kind === 'completed' && (
+          <CompletedSaleDialog
+            sale={modal.sale}
+            onDone={() => {
+              setModal(null)
+              barcodeInputRef.current?.focus()
+            }}
+          />
+        )}
       </div>
     </ShortcutScope>
   )

@@ -27,7 +27,26 @@ export interface GstLine {
   roundOffMinor: number
 }
 
+/** One received line from a posted goods receipt. Cost is before GST. */
+export interface PurchaseGstLine {
+  receiptNumber: string
+  billNumber: string | null
+  /** The supplier's bill date (YYYY-MM-DD) when entered. */
+  billDate: string | null
+  postedAt: number
+  supplierName: string
+  supplierGstin: string | null
+  description: string
+  hsn: string | null
+  unitCode: string
+  quantityMilli: number
+  taxableMinor: number
+  /** The GST rate entered on the receipt line; null when nobody entered one. */
+  rateBp: number | null
+}
+
 export interface GstData {
+  purchaseLines: PurchaseGstLine[]
   invoiceLines: GstLine[]
   creditNoteLines: GstLine[]
   /** Every invoice number in the period, voided ones included. */
@@ -142,6 +161,37 @@ export function collectGstData(db: Database, from: number, to: number): GstData 
      ORDER BY r.returned_at, r.sale_return_id, ri.sale_return_item_id`,
     [from, to]
   )
+  const purchaseRows = db.all<{
+    receipt_number: string
+    bill_number: string | null
+    bill_date: string | null
+    posted_at: number
+    supplier_name: string
+    supplier_gstin: string | null
+    description: string
+    hsn_code: string | null
+    unit_code: string
+    quantity_milli: number
+    taxable_minor: number
+    gst_rate_bp: number | null
+  }>(
+    `SELECT g.receipt_number, g.supplier_invoice_number AS bill_number,
+            g.supplier_invoice_date AS bill_date, g.posted_at, sp.name AS supplier_name,
+            sp.tax_registration_number AS supplier_gstin,
+            CASE WHEN v.variant_name IS NULL THEN p.name ELSE p.name || ' ' || v.variant_name END
+              AS description,
+            p.hsn_code, v.unit_code, gi.quantity_milli,
+            (gi.quantity_milli * gi.unit_cost_minor * 2 + 1000) / 2000 AS taxable_minor,
+            gi.gst_rate_bp
+     FROM goods_receipts g
+     JOIN goods_receipt_items gi ON gi.goods_receipt_id = g.goods_receipt_id
+     JOIN suppliers sp ON sp.supplier_id = g.supplier_id
+     JOIN product_variants v ON v.variant_id = gi.variant_id
+     JOIN products p ON p.product_id = v.product_id
+     WHERE g.posted_at >= ?1 AND g.posted_at < ?2
+     ORDER BY g.posted_at, g.goods_receipt_id, gi.line_number`,
+    [from, to]
+  )
   const invoices = db.all<{ invoice_number: string; voided: number }>(
     `SELECT s.invoice_number,
             EXISTS (SELECT 1 FROM sale_voids v WHERE v.sale_id = s.sale_id) AS voided
@@ -157,6 +207,20 @@ export function collectGstData(db: Database, from: number, to: number): GstData 
     [from, to]
   )
   return {
+    purchaseLines: purchaseRows.map((r) => ({
+      receiptNumber: r.receipt_number,
+      billNumber: r.bill_number,
+      billDate: r.bill_date,
+      postedAt: r.posted_at,
+      supplierName: r.supplier_name,
+      supplierGstin: r.supplier_gstin,
+      description: r.description,
+      hsn: r.hsn_code,
+      unitCode: r.unit_code,
+      quantityMilli: r.quantity_milli,
+      taxableMinor: r.taxable_minor,
+      rateBp: r.gst_rate_bp
+    })),
     invoiceLines: invoiceRows.map(toLine),
     creditNoteLines: creditRows.map(toLine),
     allInvoiceNumbers: invoices.map((i) => i.invoice_number),
@@ -366,3 +430,71 @@ export function table31(
 
 export const sumTax = (rows: readonly TaxAmounts[]): TaxAmounts =>
   rows.reduce((total, r) => add(total, r), ZERO)
+
+// ---------------------------------------------------------------------------
+// Purchases and input tax credit
+// ---------------------------------------------------------------------------
+
+/** Why a purchase line does or does not carry tax that can be claimed. */
+export type PurchaseKind = 'claimable' | 'unregistered' | 'rate-missing'
+
+export interface PurchaseTaxLine extends TaxAmounts {
+  line: PurchaseGstLine
+  kind: PurchaseKind
+  rateBp: number | null
+}
+
+/**
+ * The GST on a purchase line. The supplier's GSTIN decides the kind of tax: the same state as the
+ * store means CGST and SGST (half each), another state means IGST. A supplier with no valid GSTIN
+ * cannot pass on tax credit, and a line with no rate entered is not guessed at.
+ */
+export function purchaseTax(line: PurchaseGstLine, storeGstin: string | null): PurchaseTaxLine {
+  const none = { ...ZERO, taxableMinor: line.taxableMinor }
+  if (!isGstinShape(line.supplierGstin)) {
+    return { line, kind: 'unregistered', rateBp: line.rateBp, ...none }
+  }
+  if (line.rateBp === null) return { line, kind: 'rate-missing', rateBp: null, ...none }
+  const tax = Math.round((line.taxableMinor * line.rateBp) / 10_000)
+  const sameState =
+    !isGstinShape(storeGstin) ||
+    normaliseGstin(storeGstin).slice(0, 2) === normaliseGstin(line.supplierGstin).slice(0, 2)
+  if (!sameState) {
+    return { line, kind: 'claimable', rateBp: line.rateBp, ...none, igstMinor: tax }
+  }
+  const half = Math.floor(tax / 2)
+  return {
+    line,
+    kind: 'claimable',
+    rateBp: line.rateBp,
+    ...none,
+    cgstMinor: half,
+    sgstMinor: tax - half
+  }
+}
+
+export interface PurchaseTotals {
+  /** Tax that can be claimed, from suppliers with a GSTIN and a rate. */
+  itc: TaxAmounts
+  /** Goods bought from suppliers with no valid GSTIN: no tax credit. */
+  unregisteredTaxableMinor: number
+  rateMissingLines: number
+  billCount: number
+}
+
+export function purchaseTotals(lines: readonly PurchaseTaxLine[]): PurchaseTotals {
+  let itc = ZERO
+  let unregistered = 0
+  let missing = 0
+  for (const l of lines) {
+    if (l.kind === 'claimable') itc = add(itc, l)
+    else if (l.kind === 'unregistered') unregistered += l.taxableMinor
+    else missing += 1
+  }
+  return {
+    itc,
+    unregisteredTaxableMinor: unregistered,
+    rateMissingLines: missing,
+    billCount: new Set(lines.map((l) => l.line.receiptNumber)).size
+  }
+}

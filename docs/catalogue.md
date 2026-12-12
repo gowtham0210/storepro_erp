@@ -4,14 +4,14 @@ What the store sells, at what price, under which barcodes (PRD FR-020 to FR-026;
 
 ## 1. Model
 
-| Thing     | What it is                                                                      | Table              |
-| --------- | ------------------------------------------------------------------------------- | ------------------ |
+| Thing     | What it is                                                                                     | Table              |
+| --------- | ---------------------------------------------------------------------------------------------- | ------------------ |
 | Product   | What every pack size shares: name, category, tax rate, HSN code, tracks stock, can be returned | `products`         |
-| Pack size | What is priced, scanned, sold and counted (a _variant_, the SKU): unit, prices  | `product_variants` |
-| Barcode   | A code that identifies one pack size. A pack size may have several (FR-022)     | `barcodes`         |
-| Category  | A group for searching and reports                                               | `categories`       |
-| Unit      | How quantities are measured. kg, L and dozens allow fractions; pcs, g, mL don't | `units`            |
-| Tax rate  | A tax class: GST rate plus an optional cess (see `pricing-and-tax.md`)          | `tax_classes`      |
+| Pack size | What is priced, scanned, sold and counted (a _variant_, the SKU): unit, prices                 | `product_variants` |
+| Barcode   | A code that identifies one pack size. A pack size may have several (FR-022)                    | `barcodes`         |
+| Category  | A group for searching and reports                                                              | `categories`       |
+| Unit      | How quantities are measured. kg, L and dozens allow fractions; pcs, g, mL don't                | `units`            |
+| Tax rate  | A tax class: GST rate plus an optional cess (see `pricing-and-tax.md`)                         | `tax_classes`      |
 
 A product has at least one pack size. One may be left unnamed ("Neem Soap"); the others need
 names that differ ("Toor Dal 500 g", "Toor Dal 1 kg"). Bills print the product name followed by the

@@ -1,6 +1,6 @@
 # Plan: GST filing export for the auditor (Excel)
 
-Status: phase A is built (see `docs/reports.md` section 3g). Phases B to D are not started. Date: 2026-12-10.
+Status: phases A and B are built (see `docs/reports.md` section 3g). Phases C and D are not started. Date: 2026-12-10.
 
 ## 1. What the user asked for
 

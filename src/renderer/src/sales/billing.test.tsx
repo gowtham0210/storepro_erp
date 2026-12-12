@@ -172,9 +172,7 @@ describe('POS Billing screen (M11-02 to M11-11, M12-02, M12-03)', () => {
 
     // Unknown barcode shows clear inline feedback
     await user.type(scanInput, '9999999999{Enter}')
-    expect(
-      await screen.findByText('No product matches barcode or SKU “9999999999”.')
-    ).toBeTruthy()
+    expect(await screen.findByText('No product matches barcode or SKU “9999999999”.')).toBeTruthy()
 
     // Scan valid barcode twice -> 1 line with quantity 2
     await user.clear(scanInput)
@@ -184,9 +182,9 @@ describe('POS Billing screen (M11-02 to M11-11, M12-02, M12-03)', () => {
 
     await user.type(scanInput, '8901234000011{Enter}')
     await waitFor(() =>
-      expect(
-        (screen.getByLabelText('Quantity of Ponni Rice 5 kg') as HTMLInputElement).value
-      ).toBe('2')
+      expect((screen.getByLabelText('Quantity of Ponni Rice 5 kg') as HTMLInputElement).value).toBe(
+        '2'
+      )
     )
   })
 
@@ -212,10 +210,7 @@ describe('POS Billing screen (M11-02 to M11-11, M12-02, M12-03)', () => {
     // Press F6 to apply a 5% bill discount (₹320.00 -> ₹304.00)
     fireEvent.keyDown(window, { key: 'F6', code: 'F6' })
     const discountDialog = await screen.findByRole('dialog', { name: 'Bill discount' })
-    await user.type(
-      within(discountDialog).getByLabelText('Discount percentage (%)'),
-      '5'
-    )
+    await user.type(within(discountDialog).getByLabelText('Discount percentage (%)'), '5')
     await user.click(within(discountDialog).getByRole('button', { name: 'Apply discount' }))
 
     // Press F12 to open payment dialog (payable = ₹304.00)
@@ -236,10 +231,7 @@ describe('POS Billing screen (M11-02 to M11-11, M12-02, M12-03)', () => {
 
     await user.clear(amountInputs[1]!)
     await user.type(amountInputs[1]!, '104.00')
-    await user.type(
-      within(payDialog).getByLabelText('UPI reference (optional)'),
-      'UTR-8899'
-    )
+    await user.type(within(payDialog).getByLabelText('UPI reference (optional)'), 'UTR-8899')
 
     await user.click(within(payDialog).getByRole('button', { name: 'Complete sale' }))
 
@@ -344,9 +336,9 @@ describe('POS Billing screen (M11-02 to M11-11, M12-02, M12-03)', () => {
     await user.click(within(heldDialog).getByRole('button', { name: 'Resume Counter 2' }))
 
     expect(await screen.findByText('Gingelly Oil 1 L')).toBeTruthy()
-    expect(
-      (screen.getByLabelText('Quantity of Gingelly Oil 1 L') as HTMLInputElement).value
-    ).toBe('2')
+    expect((screen.getByLabelText('Quantity of Gingelly Oil 1 L') as HTMLInputElement).value).toBe(
+      '2'
+    )
 
     // It is still listed, marked as the bill on the counter, and can't be resumed twice.
     await user.click(screen.getByRole('button', { name: /Held bills/ }))
@@ -449,10 +441,7 @@ describe('Sales history and Void sale workflow (M11-10, M11-12)', () => {
 
     await user.click(within(detailDialog).getByRole('button', { name: 'Void sale' }))
     const voidDialog = await screen.findByRole('dialog', { name: 'Void invoice INV000001' })
-    await user.type(
-      within(voidDialog).getByLabelText('Reason for voiding'),
-      'Wrong item scanned'
-    )
+    await user.type(within(voidDialog).getByLabelText('Reason for voiding'), 'Wrong item scanned')
     await user.click(within(voidDialog).getByRole('button', { name: 'Confirm void' }))
 
     // Cashier is prompted for Manager approval
@@ -460,10 +449,7 @@ describe('Sales history and Void sale workflow (M11-10, M11-12)', () => {
       name: 'Manager approval needed'
     })
     await user.type(within(approvalDialog).getByLabelText("Approver's username"), 'owner')
-    await user.type(
-      within(approvalDialog).getByLabelText("Approver's password"),
-      'counter-top-42'
-    )
+    await user.type(within(approvalDialog).getByLabelText("Approver's password"), 'counter-top-42')
     await user.click(within(approvalDialog).getByRole('button', { name: 'Approve' }))
 
     await waitFor(() =>

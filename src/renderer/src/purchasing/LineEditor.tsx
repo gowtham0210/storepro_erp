@@ -28,6 +28,8 @@ export interface DraftLine {
   allowsFraction: boolean
   quantityText: string
   costText: string
+  /** GST the supplier charged, as a percentage ("5", "2.5"). Left out on forms that do not take GST. */
+  gstText?: string | undefined
   error?: string | undefined
 }
 
@@ -43,7 +45,9 @@ export function newDraftLine(
   item: LineItemInfo,
   minorUnits: number,
   quantityMilli?: number,
-  unitCostMinor?: number | null
+  unitCostMinor?: number | null,
+  /** Give a rate (or null for none yet) on a form that takes GST; leave out on forms that do not. */
+  gstRateBp?: number | null
 ): DraftLine {
   return {
     variantId: item.variantId,
@@ -55,12 +59,26 @@ export function newDraftLine(
     costText:
       unitCostMinor === undefined || unitCostMinor === null
         ? ''
-        : toDecimalString(unitCostMinor, minorUnits)
+        : toDecimalString(unitCostMinor, minorUnits),
+    ...(gstRateBp === undefined
+      ? {}
+      : { gstText: gstRateBp === null ? '' : String(gstRateBp / 100) })
   }
 }
 
 type Parsed =
-  { ok: true; quantityMilli: number; unitCostMinor: number } | { ok: false; error: string }
+  | { ok: true; quantityMilli: number; unitCostMinor: number; gstRateBp: number | null | undefined }
+  | { ok: false; error: string }
+
+/** "5" or "2.5" as basis points; blank is no rate; anything else is refused. */
+function parseGst(text: string | undefined): number | null | undefined | 'invalid' {
+  if (text === undefined) return undefined
+  const trimmed = text.trim()
+  if (trimmed === '') return null
+  if (!/^\d{1,3}(\.\d{1,2})?$/.test(trimmed)) return 'invalid'
+  const bp = Math.round(Number(trimmed) * 100)
+  return bp > 10_000 ? 'invalid' : bp
+}
 
 function parseLine(line: DraftLine, minorUnits: number): Parsed {
   let quantityMilli: number
@@ -77,7 +95,10 @@ function parseLine(line: DraftLine, minorUnits: number): Parsed {
     if (line.costText.trim() === '') return { ok: false, error: 'Enter the cost per unit' }
     const unitCostMinor = parseMoney(line.costText, minorUnits)
     if (unitCostMinor < 0) return { ok: false, error: "Cost can't be negative" }
-    return { ok: true, quantityMilli, unitCostMinor }
+    const gstRateBp = parseGst(line.gstText)
+    if (gstRateBp === 'invalid')
+      return { ok: false, error: 'Enter the GST rate as a percentage, like 5 or 18' }
+    return { ok: true, quantityMilli, unitCostMinor, gstRateBp }
   } catch (error) {
     return {
       ok: false,
@@ -101,7 +122,8 @@ export function parseLines(
         return {
           variantId: line.variantId,
           quantityMilli: p.quantityMilli,
-          unitCostMinor: p.unitCostMinor
+          unitCostMinor: p.unitCostMinor,
+          ...(p.gstRateBp === undefined ? {} : { gstRateBp: p.gstRateBp })
         }
       })
     }
@@ -246,11 +268,14 @@ export function ItemPicker({
 export function LineEditor({
   lines,
   onChange,
-  allowRemove = true
+  allowRemove = true,
+  showGst = false
 }: {
   lines: readonly DraftLine[]
   onChange: (lines: DraftLine[]) => void
   allowRemove?: boolean
+  /** Show the GST rate the supplier charged on each line (goods receipts of a GST store). */
+  showGst?: boolean
 }): React.JSX.Element {
   const { minorUnits } = useCurrency()
   const update = (variantId: number, patch: Partial<DraftLine>): void =>
@@ -287,7 +312,9 @@ export function LineEditor({
                 />
               )}
             </div>
-            <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[1fr_1fr_auto]">
+            <div
+              className={`grid grid-cols-1 items-end gap-3 ${showGst ? 'sm:grid-cols-[1fr_1fr_8rem_auto]' : 'sm:grid-cols-[1fr_1fr_auto]'}`}
+            >
               <Field label={`Quantity (${line.unitCode})`} error={line.error}>
                 <NumberInput
                   value={line.quantityText}
@@ -305,6 +332,17 @@ export function LineEditor({
                   inputMode="decimal"
                 />
               </Field>
+              {showGst && (
+                <Field label="GST %" hint="Charged by supplier">
+                  <NumberInput
+                    value={line.gstText ?? ''}
+                    onValueChange={(value) => update(line.variantId, { gstText: value })}
+                    decimals={2}
+                    suffix="%"
+                    inputMode="decimal"
+                  />
+                </Field>
+              )}
               <div className="pb-2 text-right">
                 <div className="text-sm text-fg-muted">Line total</div>
                 {parsed.ok ? (

@@ -101,13 +101,13 @@ describe('ProductImportDialog (M22-01 & M22-02)', () => {
     await user.type(csvInput, 'product_name,unit_code,selling_price\nRice,pcs,320')
     await user.click(within(dialog).getByRole('button', { name: 'Validate & preview' }))
 
-    expect(
-      await within(dialog).findByText(/1 of 2 row\(s\) have validation errors/)
-    ).toBeTruthy()
+    expect(await within(dialog).findByText(/1 of 2 row\(s\) have validation errors/)).toBeTruthy()
     expect(within(dialog).getByText(/Unknown unit "unknown_unit"/)).toBeTruthy()
-    expect(within(dialog).getByRole('button', { name: /Import 1 product/ }).matches(':disabled')).toBe(
-      true
-    )
+    expect(
+      within(dialog)
+        .getByRole('button', { name: /Import 1 product/ })
+        .matches(':disabled')
+    ).toBe(true)
 
     // Fix CSV and re-validate
     previewResult = VALID_PREVIEW

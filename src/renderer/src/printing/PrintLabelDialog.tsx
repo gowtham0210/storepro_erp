@@ -97,10 +97,7 @@ export function PrintLabelDialog({
             {preview.packedDate && (
               <div className="text-xs text-fg-muted">Packed: {preview.packedDate}</div>
             )}
-            <div
-              className="pt-1"
-              dangerouslySetInnerHTML={{ __html: preview.svgBarcode }}
-            />
+            <div className="pt-1" dangerouslySetInnerHTML={{ __html: preview.svgBarcode }} />
             <div className="font-mono text-xs tracking-widest text-fg">{preview.codeText}</div>
           </div>
         )}

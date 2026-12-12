@@ -95,22 +95,23 @@ no period: it is as of today. See [`customers.md`](customers.md) §18.
 
 **Reports → GST** is shown to stores in India that have a GSTIN saved. Pick a period, check the
 figures on screen, and press **Export to Excel** (needs `data.export`). The plan and the reasons
-behind it are in `docs/planning/GST_EXPORT_PLAN.md`. This is **phase A**: it reports what StorePro
-already records.
+behind it are in `docs/planning/GST_EXPORT_PLAN.md`. Phase A reports sales; **phase B** adds purchases and input tax credit (ITC).
 
 The workbook `gst_<from>_to_<to>.xlsx` has these sheets:
 
-| Sheet            | Holds                                                                                                       |
-| ---------------- | ----------------------------------------------------------------------------------------------------------- |
-| Summary          | Store, GSTIN, period, sales, credit notes and net by CGST, SGST, IGST and cess, counts, and the notes       |
-| GSTR-1 B2B       | Invoices to buyers with a valid GSTIN: one row per invoice and rate, with invoice value and place of supply |
-| GSTR-1 B2C       | Every other sale added up by rate                                                                           |
-| Credit notes     | Returns taken against an invoice, one row per note and rate, as registered or unregistered                  |
-| HSN B2B, HSN B2C | HSN, description, unit, quantity, value and tax by rate; sales minus credit notes                           |
-| Documents issued | First and last invoice and credit note numbers, how many, and how many cancelled                            |
-| GSTR-3B 3.1      | Outward supplies after credit notes: taxable, and nil rated or exempt                                       |
-| Sales register   | Every invoice line, for the auditor's checking                                                              |
-| Notes            | What the file does not cover                                                                                |
+| Sheet             | Holds                                                                                                                            |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Summary           | Store, GSTIN, period, sales, credit notes and net by CGST, SGST, IGST and cess, counts, and the notes                            |
+| GSTR-1 B2B        | Invoices to buyers with a valid GSTIN: one row per invoice and rate, with invoice value and place of supply                      |
+| GSTR-1 B2C        | Every other sale added up by rate                                                                                                |
+| Credit notes      | Returns taken against an invoice, one row per note and rate, as registered or unregistered                                       |
+| HSN B2B, HSN B2C  | HSN, description, unit, quantity, value and tax by rate; sales minus credit notes                                                |
+| Documents issued  | First and last invoice and credit note numbers, how many, and how many cancelled                                                 |
+| GSTR-3B 3.1       | Outward supplies after credit notes: taxable, and nil rated or exempt                                                            |
+| Purchase register | Every received line: supplier, GSTIN, bill number and date, item, HSN, rate, taxable value, GST, and whether credit is claimable |
+| GSTR-3B ITC       | Table 4(A)(5): credit by CGST, SGST and IGST, plus what could not be counted                                                     |
+| Sales register    | Every invoice line, for the auditor's checking                                                                                   |
+| Notes             | What the file does not cover                                                                                                     |
 
 Rules:
 
@@ -121,8 +122,16 @@ Rules:
   right shape and a real state code (`src/shared/gst.ts`). A badly typed number is listed as B2C and
   named in the notes. The check character is not verified.
 - **Money is a number** in rupees with two decimals, not text, so the auditor can add it up.
+- **Purchases and ITC (phase B).** A goods receipt line now stores the GST rate the supplier charged
+  (`goods_receipt_items.gst_rate_bp`, migration 0026). The receipt form shows a **GST %** field on each
+  line for stores in India with a GSTIN, starting from the item's own rate (for lines against an order,
+  from the item's current rate). The cost on a line is the price **before** GST. Posted receipts in the
+  period count, by the day they were posted. The supplier's GSTIN decides the tax: the same state as the
+  store gives CGST and SGST (half each), another state gives IGST. A supplier with no valid GSTIN gives
+  no credit, and a line with no rate is marked "Rate missing"; neither is guessed at.
 - **Not covered yet.** All sales are CGST and SGST inside the store's state; there is no IGST, place
-  of supply or B2CL table. Purchases and input tax credit are not included. Returns taken without an
+  of supply or B2CL table on the sales side. Purchase returns to suppliers carry no GST and are not
+  taken off the credit. Credit to be reversed (table 4B) is not worked out. Returns taken without an
   invoice carry no tax and are not credit notes. The notes sheet says so. A GST practitioner should
   check the layouts before a return is filed from them.
 - The export is written in the audit log as `report.exported` with report "GST data".

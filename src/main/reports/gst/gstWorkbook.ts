@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs'
+import { normaliseGstin } from '@shared/gst'
 import { formatQuantity } from '@shared/quantity'
 import { formatStoreTime } from '@shared/storeTime'
 import {
@@ -8,6 +9,8 @@ import {
   groupCreditNotes,
   groupHsn,
   isRegistered,
+  purchaseTax,
+  purchaseTotals,
   sumTax,
   table31,
   taxOf,
@@ -48,11 +51,27 @@ export function gstNotes(input: GstWorkbookInput): string[] {
     "Every sale is treated as supplied inside the store's own state and split into CGST and SGST. StorePro does not yet charge IGST or record a place of supply, so sales to buyers in other states are not reported as inter-state.",
     'A buyer counts as registered (B2B) only when the GSTIN on the sale has the correct shape and a real state code. Everything else is listed under B2C.',
     'HSN summaries show sales minus credit notes. Rates are the sum of CGST, SGST and IGST rates on each line.',
-    'Purchases are not in this file. StorePro does not yet record the GST on supplier bills, so input tax credit is not included.'
+    "Input tax credit comes from posted goods receipts. The cost on a receipt line is taken as the price before GST, and the tax is the GST rate entered on that line. Tax credit is claimable only from suppliers with a valid GSTIN; CGST and SGST are used when the supplier is in the store's state and IGST when it is in another.",
+    'Purchase returns to suppliers (debit notes) carry no GST in StorePro, so they are not taken off the tax credit.'
   ]
   if (!input.storeGstin) {
     notes.push(
       'The store has no GSTIN saved in Settings. Add it so the Summary and B2B sheets show it.'
+    )
+  }
+  const taxed = data.purchaseLines.map((l) => purchaseTax(l, input.storeGstin))
+  const missing = taxed.filter((l) => l.kind === 'rate-missing').length
+  if (missing > 0) {
+    notes.push(
+      `${missing} received ${missing === 1 ? 'line has' : 'lines have'} no GST rate, so no tax credit is counted for ${missing === 1 ? 'it' : 'them'}. They are marked "Rate missing" in the purchase register.`
+    )
+  }
+  const unregisteredSuppliers = new Set(
+    taxed.filter((l) => l.kind === 'unregistered').map((l) => l.line.supplierName)
+  )
+  if (unregisteredSuppliers.size > 0) {
+    notes.push(
+      `No tax credit is counted for goods from suppliers with no valid GSTIN: ${[...unregisteredSuppliers].join('; ')}.`
     )
   }
   const unset = new Set(
@@ -206,6 +225,11 @@ export async function buildGstWorkbook(input: GstWorkbookInput): Promise<Uint8Ar
   put([])
   put(['Total tax on sales (CGST + SGST + IGST + cess)', money(taxOf(salesTotal))])
   put(['Total tax on credit notes', money(taxOf(creditTotal))])
+  const purchaseSummary = purchaseTotals(
+    data.purchaseLines.map((l) => purchaseTax(l, input.storeGstin))
+  )
+  put(['Input tax credit from purchases', money(taxOf(purchaseSummary.itc))])
+  count('Supplier bills received', purchaseSummary.billCount)
   put([])
   put(['Notes'], true)
   notes.forEach((n) => {
@@ -367,6 +391,78 @@ export async function buildGstWorkbook(input: GstWorkbookInput): Promise<Uint8Ar
     money(l.roundOffMinor)
   ])
   sheet('Sales register', regCols, regRows, totalsFor(regCols, regRows))
+
+  // --- Purchase register -----------------------------------------------------------
+  const purchases = data.purchaseLines.map((l) => purchaseTax(l, input.storeGstin))
+  const purCols: Column[] = [
+    { header: 'Supplier', kind: 'text' },
+    { header: 'Supplier GSTIN', kind: 'text', width: 20 },
+    { header: 'Supplier bill number', kind: 'text', width: 18 },
+    { header: 'Supplier bill date', kind: 'text' },
+    { header: 'Receipt number', kind: 'text', width: 16 },
+    { header: 'Received on', kind: 'date' },
+    { header: 'Item', kind: 'text', width: 34 },
+    { header: 'HSN', kind: 'text', width: 12 },
+    { header: 'Quantity', kind: 'quantity' },
+    { header: 'Tax credit', kind: 'text', width: 16 },
+    { header: 'Rate', kind: 'rate', width: 9 },
+    ...taxCols
+  ]
+  const kindLabel = {
+    claimable: 'Claimable',
+    unregistered: 'No GSTIN',
+    'rate-missing': 'Rate missing'
+  }
+  const purRows = purchases.map((t): Cell[] => [
+    t.line.supplierName,
+    normaliseGstin(t.line.supplierGstin),
+    t.line.billNumber ?? '',
+    t.line.billDate ?? '',
+    t.line.receiptNumber,
+    date(t.line.postedAt),
+    t.line.description,
+    t.line.hsn ?? '',
+    Number(formatQuantity(t.line.quantityMilli).replace(/,/g, '')),
+    kindLabel[t.kind],
+    t.rateBp === null ? null : rate(t.rateBp),
+    ...taxCells(t)
+  ])
+  sheet('Purchase register', purCols, purRows, totalsFor(purCols, purRows))
+
+  // --- GSTR-3B input tax credit -----------------------------------------------------
+  const pt = purchaseTotals(purchases)
+  const itcCols: Column[] = [
+    { header: 'Details', kind: 'text', width: 60 },
+    { header: 'CGST', kind: 'money' },
+    { header: 'SGST', kind: 'money' },
+    { header: 'IGST', kind: 'money' },
+    { header: 'Cess', kind: 'money' }
+  ]
+  sheet('GSTR-3B ITC', itcCols, [
+    [
+      '4(A)(5) All other input tax credit',
+      money(pt.itc.cgstMinor),
+      money(pt.itc.sgstMinor),
+      money(pt.itc.igstMinor),
+      money(pt.itc.cessMinor)
+    ],
+    ['4(B) Credit to be reversed (not worked out by StorePro)', 0, 0, 0, 0],
+    [
+      'Net input tax credit available',
+      money(pt.itc.cgstMinor),
+      money(pt.itc.sgstMinor),
+      money(pt.itc.igstMinor),
+      money(pt.itc.cessMinor)
+    ],
+    [
+      `Purchases from suppliers with no GSTIN (taxable value, no credit): ${money(pt.unregisteredTaxableMinor).toFixed(2)}`,
+      null,
+      null,
+      null,
+      null
+    ],
+    [`Received lines with no GST rate entered: ${pt.rateMissingLines}`, null, null, null, null]
+  ])
 
   // --- Notes -----------------------------------------------------------------------
   const notesSheet = workbook.addWorksheet('Notes')

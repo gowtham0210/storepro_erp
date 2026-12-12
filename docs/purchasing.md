@@ -40,6 +40,8 @@ deleting a draft leaves a gap; the sequence only has to be unique.
 
 ### Goods receipts (M15-03, M15-04)
 
+In a store with a GSTIN, each receipt line also has a **GST %**: what the supplier charged on it (the cost is before GST). It feeds the GST export's purchase register and input tax credit (`docs/reports.md` section 3g). Leaving it blank is allowed; the export lists such lines as "Rate missing".
+
 A receipt records what actually arrived and what was paid. It is either:
 
 - **against an order**, started with **Receive goods** on a confirmed order, prefilled with what is

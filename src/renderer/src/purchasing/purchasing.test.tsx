@@ -1002,13 +1002,53 @@ describe('Purchases screen (M15-02 to M15-06)', () => {
           purchaseOrderId: 5,
           supplierInvoiceNumber: 'AW-1042',
           supplierInvoiceDate: null,
-          lines: [{ variantId: SOAP.variantId, quantityMilli: 14_000, unitCostMinor: 3200 }],
+          lines: [
+            {
+              variantId: SOAP.variantId,
+              quantityMilli: 14_000,
+              unitCostMinor: 3200,
+              gstRateBp: null
+            }
+          ],
           post: true,
           updateCosts: false
         }
       ])
     )
     expect(await screen.findByText(/GRN000009 was posted/)).toBeTruthy()
+  })
+
+  it('offers the item’s GST rate on a received line and sends what is typed', async () => {
+    const user = userEvent.setup()
+    servePurchases()
+    fakeBackend.on('purchases:get-order', () => ({
+      ...ORDER,
+      lines: ORDER.lines.map((l) => ({ ...l, gstRateBp: 1800 }))
+    }))
+    fakeBackend.on('purchases:save-receipt', () => {
+      throw new Error('stop')
+    })
+    renderApp('/purchases')
+
+    await user.click(await screen.findByText('PO000005'))
+    const detail = await screen.findByRole('dialog', { name: 'Order PO000005' })
+    await user.click(await within(detail).findByRole('button', { name: 'Receive goods' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Receive goods for PO000005' })
+
+    const gst = within(dialog).getByLabelText(/GST %/)
+    expect(gst).toHaveProperty('value', '18')
+    await user.clear(gst)
+    await user.type(gst, '12.5')
+    await user.click(within(dialog).getByRole('button', { name: 'Save draft' }))
+
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('purchases:save-receipt')).toEqual([
+        expect.objectContaining({
+          lines: [expect.objectContaining({ gstRateBp: 1250 })],
+          post: false
+        })
+      ])
+    )
   })
 
   it('hides ordering and receiving from someone who can only view purchases', async () => {

@@ -20,6 +20,12 @@ const SUMMARY: GstSummary = {
   sales: { ...none, taxableMinor: 100_000, cgstMinor: 2_500, sgstMinor: 2_500 },
   creditNotes: { ...none, taxableMinor: 10_000, cgstMinor: 250, sgstMinor: 250 },
   net: { ...none, taxableMinor: 90_000, cgstMinor: 2_250, sgstMinor: 2_250 },
+  purchases: {
+    receiptCount: 2,
+    itc: { ...none, taxableMinor: 50_000, cgstMinor: 1_250, sgstMinor: 1_250 },
+    unregisteredTaxableMinor: 10_000,
+    rateMissingLines: 1
+  },
   byRate: [{ rateBp: 500, taxableMinor: 90_000, taxMinor: 4_500 }],
   notes: ['Every sale is treated as supplied inside the store’s own state.']
 }
@@ -39,6 +45,8 @@ describe('GST tab', () => {
     expect(within(table).getByText('Net outward supplies')).toBeTruthy()
     expect(within(table).getByText('₹900.00')).toBeTruthy()
     expect(screen.getByText(/Store GSTIN 27AAPFU0939F1ZV/)).toBeTruthy()
+    const credit = screen.getByRole('region', { name: 'Input tax credit from purchases' })
+    expect(within(credit).getByText('₹25.00')).toBeTruthy()
     expect(screen.getByText(/supplied inside the store/)).toBeTruthy()
 
     await user.click(screen.getByRole('button', { name: 'Export to Excel' }))

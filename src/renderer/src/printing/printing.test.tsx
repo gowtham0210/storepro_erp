@@ -110,17 +110,9 @@ describe('Printing, hardware & grocery UI workflows (M13, M21, M24)', () => {
     expect(await screen.findByRole('heading', { name: 'Receipt printer' })).toBeTruthy()
     expect(await screen.findByRole('heading', { name: 'Scale barcodes (Grocery)' })).toBeTruthy()
 
-    await userEvent.selectOptions(
-      screen.getByLabelText('Thermal paper width'),
-      '58'
-    )
-    await userEvent.selectOptions(
-      screen.getByLabelText('Print mode'),
-      'escpos'
-    )
-    await userEvent.click(
-      screen.getByLabelText(/Automatically print receipt after checkout/i)
-    )
+    await userEvent.selectOptions(screen.getByLabelText('Thermal paper width'), '58')
+    await userEvent.selectOptions(screen.getByLabelText('Print mode'), 'escpos')
+    await userEvent.click(screen.getByLabelText(/Automatically print receipt after checkout/i))
 
     await userEvent.click(screen.getByRole('button', { name: 'Save printer settings' }))
 
@@ -181,13 +173,18 @@ describe('Printing, hardware & grocery UI workflows (M13, M21, M24)', () => {
 
     const table = await screen.findByRole('table', { name: 'Current bill items' })
     expect(within(table).getByText('Ponni Rice Loose')).toBeTruthy()
-    const qtyInput = within(table).getByLabelText('Quantity of Ponni Rice Loose') as HTMLInputElement
+    const qtyInput = within(table).getByLabelText(
+      'Quantity of Ponni Rice Loose'
+    ) as HTMLInputElement
     expect(qtyInput.value).toBe('1.25')
   })
 
   it('keeps the sale when receipt printing fails after checkout and allows retrying print (M13-04)', async () => {
     let shouldFailPrint = true
-    fakeBackend.on('products:find-by-barcode', () => ({ ...LOOSE_RICE, scannedQuantityMilli: 1250 }))
+    fakeBackend.on('products:find-by-barcode', () => ({
+      ...LOOSE_RICE,
+      scannedQuantityMilli: 1250
+    }))
     fakeBackend.on('printers:get-config', () => ({
       printerName: 'Offline-USB-Printer',
       paperWidthMm: 80,
@@ -218,7 +215,9 @@ describe('Printing, hardware & grocery UI workflows (M13, M21, M24)', () => {
     const dialog = await screen.findByRole('dialog', { name: /Take payment/i })
     await userEvent.click(within(dialog).getByRole('button', { name: /Complete sale/i }))
 
-    const completedDialog = await screen.findByRole('dialog', { name: /Sale completed · INV000001/i })
+    const completedDialog = await screen.findByRole('dialog', {
+      name: /Sale completed · INV000001/i
+    })
     expect(
       await within(completedDialog).findByText('Sale is saved, but receipt printing failed')
     ).toBeTruthy()
@@ -299,7 +298,10 @@ describe('Printing, hardware & grocery UI workflows (M13, M21, M24)', () => {
     // Cashier is prompted for manager approval
     const approvalDialog = await screen.findByRole('dialog', { name: /Manager approval needed/i })
     await userEvent.type(within(approvalDialog).getByLabelText("Approver's username"), 'owner')
-    await userEvent.type(within(approvalDialog).getByLabelText("Approver's password"), 'secret-pass')
+    await userEvent.type(
+      within(approvalDialog).getByLabelText("Approver's password"),
+      'secret-pass'
+    )
     await userEvent.click(within(approvalDialog).getByRole('button', { name: 'Approve' }))
 
     const previewPre = await screen.findByLabelText('Duplicate receipt preview')
@@ -373,7 +375,9 @@ describe('Printing, hardware & grocery UI workflows (M13, M21, M24)', () => {
     const printLabelBtn = await screen.findByRole('button', { name: 'Print label for 5 kg' })
     await userEvent.click(printLabelBtn)
 
-    const labelDialog = await screen.findByRole('dialog', { name: /Print price label · Ponni Rice · 5 kg/i })
+    const labelDialog = await screen.findByRole('dialog', {
+      name: /Print price label · Ponni Rice · 5 kg/i
+    })
     expect(await within(labelDialog).findByLabelText('Price label preview')).toBeTruthy()
 
     const copiesInput = within(labelDialog).getByLabelText('Number of copies (1–50)')

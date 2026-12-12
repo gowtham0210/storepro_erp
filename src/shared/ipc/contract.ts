@@ -3311,6 +3311,14 @@ export interface GstSummary {
   creditNotes: GstTaxFigures
   /** Sales minus credit notes. */
   net: GstTaxFigures
+  /** Goods received in the period: tax credit that can be claimed, and what could not be counted. */
+  purchases: {
+    /** Posted goods receipts in the period. */
+    receiptCount: number
+    itc: GstTaxFigures
+    unregisteredTaxableMinor: number
+    rateMissingLines: number
+  }
   /** Net outward supplies by GST rate, in basis points. */
   byRate: Array<{ rateBp: number; taxableMinor: number; taxMinor: number }>
   /** What the file does not cover or could not work out, in plain words. */

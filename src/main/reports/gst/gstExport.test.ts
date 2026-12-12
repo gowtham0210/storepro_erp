@@ -143,6 +143,8 @@ describe('GST export', () => {
       'Documents issued',
       'GSTR-3B 3.1',
       'Sales register',
+      'Purchase register',
+      'GSTR-3B ITC',
       'Notes'
     ])
     const b2b = book.getWorksheet('GSTR-1 B2B')!
@@ -159,6 +161,63 @@ describe('GST export', () => {
     expect(docs.getCell('E2').value).toBe(1)
     const cn = book.getWorksheet('Credit notes')!
     expect(cn.getCell('A2').value).toBe('Registered')
+  })
+
+  it('works out input tax credit from received goods by supplier and rate', async () => {
+    const actor = bed.actor()
+    const supplier = (name: string, gstin: string | null) =>
+      bed.supplierService.create(actor, {
+        name,
+        contactPerson: null,
+        phone: null,
+        email: null,
+        address: null,
+        taxRegistrationNumber: gstin,
+        paymentTermsDays: null
+      }).supplierId
+    // The store is in Maharashtra (27).
+    const local = supplier('Local Traders', '27AAPFU0939F1ZV')
+    const faraway = supplier('Chennai Mills', '33AAPFU0939F1ZV')
+    const plain = supplier('Village Farm', null)
+    const receive = (supplierId: number, key: string, gstRateBp: number | null) =>
+      bed.purchaseService.saveReceipt(actor, {
+        supplierId,
+        purchaseOrderId: null,
+        supplierInvoiceNumber: key,
+        supplierInvoiceDate: '2026-10-19',
+        lines: [{ variantId: rice, quantityMilli: 10_000, unitCostMinor: 100_00, gstRateBp }],
+        post: true
+      })
+    receive(local, 'L-1', 500) // 1000.00 taxable, 50.00 tax: 25 + 25
+    receive(faraway, 'F-1', 1800) // 1000.00 taxable, 180.00 IGST
+    receive(plain, 'P-1', 500) // no GSTIN: no credit
+    receive(local, 'L-2', null) // rate missing
+
+    const summary = bed.reportService.gstSummary(actor, range())
+    expect(summary.purchases.receiptCount).toBe(4)
+    expect(summary.purchases.itc).toEqual({
+      taxableMinor: 2_000_00,
+      cgstMinor: 25_00,
+      sgstMinor: 25_00,
+      igstMinor: 180_00,
+      cessMinor: 0
+    })
+    expect(summary.purchases.unregisteredTaxableMinor).toBe(1_000_00)
+    expect(summary.purchases.rateMissingLines).toBe(1)
+    expect(summary.notes.join(' ')).toContain('Village Farm')
+
+    await bed.reportService.exportGst(actor, range())
+    const book = new ExcelJS.Workbook()
+    await book.xlsx.load(bed.savedFiles.at(-1)!.bytes! as never)
+    const register = book.getWorksheet('Purchase register')!
+    // Four lines and a total row, after the header.
+    expect(register.rowCount).toBe(6)
+    expect(register.getCell('J2').value).toBe('Claimable')
+    expect(register.getCell('J4').value).toBe('No GSTIN')
+    expect(register.getCell('J5').value).toBe('Rate missing')
+    const itc = book.getWorksheet('GSTR-3B ITC')!
+    expect(itc.getCell('B2').value).toBe(25)
+    expect(itc.getCell('D2').value).toBe(180)
   })
 
   it('needs permission to export, and cancelling saves nothing', async () => {

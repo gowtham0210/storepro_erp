@@ -51,7 +51,7 @@ import {
 import { addAgeing, ageEntries, ageingTotal, dueThisWeekEnd, emptyAgeing } from '@shared/ageing'
 import { averageBill, marginBp } from '@shared/reports'
 import { buildGstWorkbook, gstNotes, type GstWorkbookInput } from './gst/gstWorkbook'
-import { isRegistered, sumTax, type TaxAmounts } from './gst/gstReport'
+import { isRegistered, purchaseTax, purchaseTotals, sumTax, type TaxAmounts } from './gst/gstReport'
 import { placeOfSupply } from '@shared/gst'
 import { addDays, businessDateOf, businessDayRange, startOfBusinessDay } from '@shared/storeTime'
 import type { AuditLog } from '../audit/auditLog'
@@ -1077,6 +1077,17 @@ export class ReportService {
       invoiceCount: new Set(data.invoiceLines.map((l) => l.number)).size,
       b2bInvoiceCount: new Set(data.invoiceLines.filter(isRegistered).map((l) => l.number)).size,
       creditNoteCount: new Set(data.creditNoteLines.map((l) => l.number)).size,
+      purchases: (() => {
+        const totals = purchaseTotals(
+          data.purchaseLines.map((l) => purchaseTax(l, input.storeGstin))
+        )
+        return {
+          receiptCount: totals.billCount,
+          itc: totals.itc,
+          unregisteredTaxableMinor: totals.unregisteredTaxableMinor,
+          rateMissingLines: totals.rateMissingLines
+        }
+      })(),
       voidedCount: data.voidedInvoiceNumbers.length,
       sales,
       creditNotes: credits,

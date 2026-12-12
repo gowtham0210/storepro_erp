@@ -143,6 +143,47 @@ export function GstTab({ range }: { range: ReportRangeState }): React.JSX.Elemen
         />
       </Card>
 
+      <Card title="Input tax credit from purchases">
+        <p className="text-sm text-fg-muted">
+          From {s.purchases.receiptCount} posted goods{' '}
+          {s.purchases.receiptCount === 1 ? 'receipt' : 'receipts'} in this period. Tax is worked
+          out from the GST rate entered on each received line, for suppliers with a valid GSTIN.
+        </p>
+        <dl className="mt-3 grid max-w-md grid-cols-[1fr_auto] gap-x-6 gap-y-1.5 text-sm">
+          <dt>CGST</dt>
+          <dd className="text-right">
+            <Money minor={s.purchases.itc.cgstMinor} />
+          </dd>
+          <dt>SGST</dt>
+          <dd className="text-right">
+            <Money minor={s.purchases.itc.sgstMinor} />
+          </dd>
+          <dt>IGST</dt>
+          <dd className="text-right">
+            <Money minor={s.purchases.itc.igstMinor} />
+          </dd>
+          <dt className="font-semibold">Tax credit available</dt>
+          <dd className="text-right font-semibold">
+            <Money
+              minor={
+                s.purchases.itc.cgstMinor +
+                s.purchases.itc.sgstMinor +
+                s.purchases.itc.igstMinor +
+                s.purchases.itc.cessMinor
+              }
+            />
+          </dd>
+        </dl>
+        {(s.purchases.rateMissingLines > 0 || s.purchases.unregisteredTaxableMinor > 0) && (
+          <p className="mt-3 text-sm text-warning-fg">
+            {s.purchases.rateMissingLines > 0 &&
+              `${s.purchases.rateMissingLines} received ${s.purchases.rateMissingLines === 1 ? 'line has' : 'lines have'} no GST rate, so no credit is counted. `}
+            {s.purchases.unregisteredTaxableMinor > 0 &&
+              'Some goods came from suppliers with no GSTIN, so no credit is counted for them.'}
+          </p>
+        )}
+      </Card>
+
       <Card title="By GST rate" flush>
         <DataTable
           caption="Net outward supplies by GST rate"
