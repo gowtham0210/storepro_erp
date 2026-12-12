@@ -698,9 +698,7 @@ export class BackupService {
             )?.n ?? 0)
           : 0
       const saleCount =
-        hasSales > 0
-          ? (candidate.get<{ n: number }>('SELECT count(*) AS n FROM sales')?.n ?? 0)
-          : 0
+        hasSales > 0 ? (candidate.get<{ n: number }>('SELECT count(*) AS n FROM sales')?.n ?? 0) : 0
 
       return {
         valid: true,
