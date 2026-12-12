@@ -1,0 +1,19 @@
+{
+  "name": "storepro-launch-video",
+  "private": true,
+  "type": "module",
+  "description": "StorePro launch film by Deepwebstudio: HTML timeline, rendered frame by frame with Playwright and muxed with ffmpeg",
+  "scripts": {
+    "capture": "playwright test --config capture/playwright.config.ts",
+    "audio": "node audio/music.mjs",
+    "render": "node render.mjs",
+    "mux": "node mux.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.0",
+    "@fontsource/caveat": "^5.3.0",
+    "@fontsource/jetbrains-mono": "^5.3.0",
+    "@fontsource/space-grotesk": "^5.3.0",
+    "gsap": "3.13.0"
+  }
+}

@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>StorePro launch film</title>
+<meta name="viewport" content="width=1920, height=1080">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="stage">
+
+  <!-- 1. Hook -->
+  <section class="scene dark" id="s1">
+    <div class="grid-bg"></div>
+    <div id="clock" class="abs"><span id="hh">6</span><span>:</span><span id="mmA">5</span><span id="mmB">9</span><span class="ampm">PM</span></div>
+    <svg id="wifi" class="abs" viewBox="0 0 300 220" fill="none" stroke-linecap="round">
+      <g id="wifiArcs" stroke="#9db8ff" stroke-width="22">
+        <path d="M20 80 Q150 -20 280 80"/><path d="M62 124 Q150 52 238 124"/><path d="M104 166 Q150 128 196 166"/>
+      </g>
+      <circle id="wifiDot" cx="150" cy="200" r="16" fill="#9db8ff" stroke="none"/>
+      <path id="wifiSlash" d="M40 10 L260 215" stroke="#ff4d5e" stroke-width="22" opacity="0"/>
+    </svg>
+    <div class="center-lines">
+      <h1 class="line display" id="l1">It’s seven in the evening.</h1>
+      <h1 class="line display" id="l2">The queue is out the door.</h1>
+      <h1 class="line display" id="l3">And the internet just *went* *down.*</h1>
+    </div>
+    <div id="queue" class="abs"></div>
+    <div id="nosignal">NO SIGNAL</div>
+    <div id="flash"></div>
+  </section>
+
+  <!-- 2. Pain -->
+  <section class="scene dark" id="s2">
+    <div class="grid-bg"></div>
+    <div class="beat" id="beatA">
+      <h2 class="beat-text display" id="tA">Slow billing.</h2>
+      <div class="beat-art">
+        <div class="card" style="left:20px;top:60px;width:580px;height:420px;padding:44px">
+          <div style="font:600 28px var(--ui);color:#64748b;letter-spacing:.08em">BILL #2047</div>
+          <svg id="spin" width="150" height="150" viewBox="0 0 150 150" style="margin:34px 0 0 0" fill="none"><circle cx="75" cy="75" r="58" stroke="#e2e8f0" stroke-width="16"/><path d="M75 17 A58 58 0 0 1 133 75" stroke="#2340ff" stroke-width="16" stroke-linecap="round"/></svg>
+          <div style="position:absolute;left:220px;top:134px;font:700 46px var(--display);letter-spacing:-.02em;white-space:nowrap">Please wait…</div>
+          <div style="position:absolute;left:44px;right:44px;bottom:44px;height:18px;border-radius:9px;background:#e2e8f0;overflow:hidden"><div id="stuck" style="height:100%;width:38%;background:#2340ff;border-radius:9px"></div></div>
+        </div>
+        <div class="card" style="left:70px;top:520px;width:480px;height:90px;display:flex;align-items:center;padding:0 34px;gap:14px;border-radius:999px">
+          <span style="font:700 32px var(--display);color:#b91c1c">Next customer waiting…</span>
+        </div>
+      </div>
+    </div>
+    <div class="beat" id="beatB">
+      <h2 class="beat-text display" id="tB">Wrong stock.</h2>
+      <div class="beat-art">
+        <div class="card" style="left:0;top:70px;width:290px;height:340px;padding:34px;text-align:center"><div style="font:600 26px var(--ui);color:#64748b;letter-spacing:.1em">SYSTEM</div><div class="tag-num" style="font-size:150px;line-height:1.1;margin-top:20px">12</div></div>
+        <div class="card" style="left:350px;top:70px;width:290px;height:340px;padding:34px;text-align:center"><div style="font:600 26px var(--ui);color:#64748b;letter-spacing:.1em">ON SHELF</div><div class="tag-num" style="font-size:150px;line-height:1.1;margin-top:20px;color:#b91c1c">7</div></div>
+        <div id="neq" class="display" style="position:absolute;left:250px;top:150px;width:140px;height:140px;border-radius:50%;background:#ff4d5e;color:#fff;font-size:110px;text-align:center;line-height:1.1;box-shadow:0 0 60px rgba(255,77,94,.6)">≠</div>
+        <div style="position:absolute;left:0;right:0;top:470px;text-align:center;font:600 34px var(--ui);color:#9db8ff">Which one do you trust?</div>
+      </div>
+    </div>
+    <div class="beat" id="beatC">
+      <h2 class="beat-text display" id="tC" style="font-size:132px;width:860px">Supplier dues in a notebook.</h2>
+      <div class="beat-art" id="notebook">
+        <div class="card" style="left:20px;top:10px;width:600px;height:600px;background:#fbf3dc;border-radius:10px;transform:rotate(3deg);padding:50px 40px;background-image:repeating-linear-gradient(transparent 0 69px,#c9d6ee 69px 71px)">
+          <div class="nbline" style="font:600 56px Caveat,cursive;color:#1e3a8a;line-height:71px">Aavin — 4,200 ?</div>
+          <div class="nbline" style="font:600 56px Caveat,cursive;color:#1e3a8a;line-height:71px;text-decoration:line-through;text-decoration-color:#b91c1c">Sakthi — 9,6?0</div>
+          <div class="nbline" style="font:600 56px Caveat,cursive;color:#1e3a8a;line-height:71px">Madurai grain — ??</div>
+          <div class="nbline" style="font:600 56px Caveat,cursive;color:#b91c1c;line-height:71px">paid or not??</div>
+          <div class="nbline" style="font:600 56px Caveat,cursive;color:#1e3a8a;line-height:71px">ask Anna tomorrow…</div>
+          <div style="position:absolute;right:50px;bottom:30px;width:150px;height:150px;border-radius:50%;border:12px solid rgba(120,70,20,.18)"></div>
+        </div>
+      </div>
+    </div>
+    <div class="beat" id="beatD"><h2 class="beat-text display" id="tD">Running a store *shouldn’t* feel like this.</h2></div>
+  </section>
+
+  <!-- 3. Reveal -->
+  <section class="scene" id="s3">
+    <div class="rays" id="rays"></div>
+    <div id="meet" class="abs">Meet</div>
+    <h1 id="wordmark" class="abs display"></h1>
+    <p id="tagline" class="abs"></p>
+    <div id="from" class="abs"><span>from</span><img src="../assets/logo/bird-standing.png" alt=""><b>Deepwebstudio</b></div>
+    <img id="bird-fly" class="abs" src="../assets/logo/bird-flying-keyed.png" alt="">
+  </section>
+
+  <!-- 4. Billing -->
+  <section class="scene light" id="s4">
+    <div class="blob" style="left:-200px;top:-200px;width:800px;height:800px;background:#9db8ff"></div>
+    <div class="blob" style="right:-200px;bottom:-250px;width:900px;height:900px;background:#c7b6ff"></div>
+    <div class="abs" style="left:0;top:0;width:1920px;height:896px;overflow:hidden"><div id="cam4" class="abs" style="left:0;top:0;width:1920px;height:1080px">
+      <div class="win" id="win4" style="left:260px;top:56px"><div class="titlebar"><span>StorePro</span><span class="ctl"><i>–</i><i>▢</i><i>✕</i></span></div><div class="screen" id="screen4"></div></div>
+    </div></div>
+    <div id="scanner"><div class="bars" id="bars"></div><div class="num">8901052001012</div><div id="laser"></div></div>
+    <div class="cap" id="cap4" style="top:915px;height:140px">
+      <div class="capline" id="c4a">Scan a barcode, and the bill builds itself.</div>
+      <div class="capline" id="c4c">GST-ready invoices, and receipts in *one* *click.*</div>
+    </div>
+    <div class="chiprow" id="chips4" style="top:915px"><span class="chip">Cash</span><span class="chip">UPI</span><span class="chip">Card</span><span class="chip">Split payment</span></div>
+  </section>
+
+  <!-- 5. Offline -->
+  <section class="scene dark" id="s5">
+    <div class="grid-bg"></div>
+    <svg id="bigwifi" class="abs" viewBox="0 0 300 220" fill="none" stroke-linecap="round">
+      <g id="bwArcs" stroke="#9db8ff" stroke-width="20"><path d="M20 80 Q150 -20 280 80"/><path d="M62 124 Q150 52 238 124"/><path d="M104 166 Q150 128 196 166"/></g>
+      <circle cx="150" cy="200" r="15" fill="#9db8ff"/>
+      <path id="bwSlash" d="M40 10 L260 215" stroke="#ff4d5e" stroke-width="20"/>
+    </svg>
+    <h2 class="abs display" id="offq" style="left:0;right:0;top:640px;text-align:center;font-size:120px">And when the internet drops?</h2>
+    <div class="abs" style="left:0;top:0;width:1920px;height:896px;overflow:hidden"><div id="cam5" class="abs" style="left:0;top:0;width:1920px;height:1080px">
+      <div class="win" id="win5" style="left:260px;top:56px"><div class="titlebar"><span>StorePro</span><span class="ctl"><i>–</i><i>▢</i><i>✕</i></span></div><div class="screen" id="screen5"></div></div>
+    </div></div>
+    <div id="backupWrap"><img src="../assets/screens/backup-card.png" alt=""><div class="backup-arrows" id="bkTitle"></div></div>
+    <div class="cap" id="cap5" style="top:915px;height:140px">
+      <div class="capline" id="c5a">Billing keeps working.</div>
+      <div class="capline" id="c5b">Your data lives on your *own* computer,</div>
+      <div class="capline" id="c5c">with *automatic* backups.</div>
+    </div>
+  </section>
+
+  <!-- 6. Stock and reports -->
+  <section class="scene light" id="s6">
+    <div class="blob" style="left:-250px;bottom:-300px;width:900px;height:900px;background:#9db8ff"></div>
+    <div class="blob" style="right:-200px;top:-250px;width:800px;height:800px;background:#ffd9a0"></div>
+    <div class="abs" style="left:0;top:0;width:1920px;height:896px;overflow:hidden"><div id="cam6" class="abs" style="left:0;top:0;width:1920px;height:1080px">
+      <div class="win" id="win6" style="left:260px;top:56px"><div class="titlebar"><span>StorePro</span><span class="ctl"><i>–</i><i>▢</i><i>✕</i></span></div><div class="screen" id="screen6"></div></div>
+    </div></div>
+    <div class="cap" id="cap6" style="top:915px;height:90px">
+      <div class="capline" id="c6a">Know your stock before it runs out.</div>
+    </div>
+    <div class="chiprow" id="chips6" style="top:925px;gap:18px"><span class="chip sm">Low-stock alerts</span><span class="chip sm">Purchases</span><span class="chip sm">Suppliers</span><span class="chip sm">Expenses</span><span class="chip sm">Sales reports</span></div>
+  </section>
+
+  <!-- 7. Outro -->
+  <section class="scene" id="s7">
+    <div class="rays"></div>
+    <div id="s7main">
+      <h1 id="s7big" class="abs display">StorePro.</h1>
+      <div id="s7first" class="abs"><span id="s7firstText">Our *first* ERP.</span><div class="u" id="s7u"></div></div>
+      <div id="mods" class="abs">
+        <div class="mod live">Grocery &amp; retail<small>Available now</small></div>
+        <div class="mod">Electronics<small>Next</small></div>
+        <div class="mod">Restaurant<small>Next</small></div>
+        <div class="mod">Pharmacy<small>Next</small></div>
+      </div>
+    </div>
+    <img id="bird-fly2" class="abs" src="../assets/logo/bird-flying-keyed.png" alt="" style="left:-420px;top:200px;width:400px;opacity:0;z-index:5">
+    <div id="lockup">
+      <div class="disk" id="lkDisk"></div>
+      <img class="bird" id="lkBird" src="../assets/logo/bird-standing.png" alt="">
+      <div class="name display" id="lkName">Deepwebstudio</div>
+      <div class="url" id="lkUrl">deepwebstudio.dev</div>
+      <div class="tagl" id="lkTag">StorePro · our first ERP</div>
+    </div>
+  </section>
+
+  <div id="wipe"></div>
+  <div id="fade"></div>
+</div>
+<script type="module" src="film.js"></script>
+</body>
+</html>

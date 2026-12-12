@@ -1,0 +1,111 @@
+@font-face { font-family: 'Space Grotesk'; font-weight: 500; src: url('../node_modules/@fontsource/space-grotesk/files/space-grotesk-latin-500-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Space Grotesk'; font-weight: 700; src: url('../node_modules/@fontsource/space-grotesk/files/space-grotesk-latin-700-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Inter'; font-weight: 100 900; src: url('../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Caveat'; font-weight: 600; src: url('../node_modules/@fontsource/caveat/files/caveat-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-weight: 700; src: url('../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-700-normal.woff2') format('woff2'); }
+
+:root {
+  --ink: #060a18; --ink2: #0d1533; --cobalt: #2340ff; --blue: #3d63ff; --sky: #9db8ff;
+  --paper: #eef2fb; --white: #fff; --amber: #ffb020; --red: #ff4d5e; --green: #2fd17c;
+  --display: 'Space Grotesk', 'Inter', sans-serif; --ui: 'Inter', sans-serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--ink); }
+#stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; font-family: var(--ui); color: #fff; }
+.scene { position: absolute; inset: 0; opacity: 0; visibility: hidden; overflow: hidden; }
+.dark { background: radial-gradient(1200px 800px at 50% 40%, #0f1a45 0%, var(--ink) 70%); }
+.light { background: linear-gradient(160deg, #f4f7ff 0%, #e4ebfb 100%); color: var(--ink); }
+.abs { position: absolute; }
+.display { font-family: var(--display); font-weight: 700; letter-spacing: -0.03em; line-height: 1.02; }
+.w { display: inline-block; overflow: hidden; vertical-align: top; padding: 0.06em 0.04em 0.12em; margin: -0.06em -0.04em -0.12em; }
+.wi { display: inline-block; will-change: transform; }
+.emph .wi, .emph { color: var(--amber); }
+.sky { color: var(--sky); }
+.grid-bg { position: absolute; inset: 0; background-image: linear-gradient(rgba(157,184,255,.07) 1px, transparent 1px), linear-gradient(90deg, rgba(157,184,255,.07) 1px, transparent 1px); background-size: 80px 80px; mask-image: radial-gradient(900px 600px at 50% 45%, #000 20%, transparent 75%); }
+.blob { position: absolute; border-radius: 50%; filter: blur(80px); opacity: .55; }
+
+/* ---------- Scene 1 ---------- */
+#clock { left: 0; right: 0; top: 80px; text-align: center; font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 84px; color: var(--sky); letter-spacing: .02em; }
+#clock .ampm { font-size: 44px; margin-left: 14px; color: var(--amber); }
+.center-lines { position: absolute; left: 0; right: 0; top: 430px; text-align: center; }
+.line { position: absolute; left: 40px; right: 40px; top: 0; font-size: 132px; white-space: nowrap; }
+#l3 { font-size: 116px; }
+#queue { left: 0; right: 0; bottom: 70px; height: 220px; }
+.person { position: absolute; bottom: 0; width: 96px; height: 200px; }
+#wifi { left: 860px; top: 215px; width: 200px; height: 147px; }
+#nosignal { position: absolute; left: 0; right: 0; top: 650px; text-align: center; font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 44px; letter-spacing: .3em; color: var(--red); }
+#flash { position: absolute; inset: 0; background: var(--red); opacity: 0; mix-blend-mode: screen; }
+
+/* ---------- Scene 2 ---------- */
+#s2 { background: radial-gradient(1100px 800px at 70% 50%, #1a1030 0%, var(--ink) 70%); }
+.beat { position: absolute; inset: 0; }
+.beat-text { position: absolute; left: 130px; top: 360px; width: 900px; font-size: 168px; }
+.beat-art { position: absolute; right: 150px; top: 230px; width: 640px; height: 620px; }
+.card { position: absolute; background: #fff; color: var(--ink); border-radius: 28px; box-shadow: 0 40px 100px rgba(0,0,0,.45); }
+#beatD .beat-text { left: 130px; right: 130px; width: auto; top: 330px; font-size: 150px; text-align: center; }
+.tag-num { font-family: 'JetBrains Mono', monospace; font-weight: 700; }
+
+/* ---------- Scene 3 ---------- */
+#s3 { background: radial-gradient(1400px 1000px at 50% 45%, #3a58ff 0%, var(--cobalt) 40%, #0b1a8f 100%); }
+.rays { position: absolute; left: 50%; top: 45%; width: 2600px; height: 2600px; margin: -1300px 0 0 -1300px; background: repeating-conic-gradient(from 0deg, rgba(255,255,255,.07) 0deg 6deg, transparent 6deg 18deg); mask-image: radial-gradient(circle, #000 0%, transparent 60%); }
+#bird-fly { left: -520px; top: 330px; width: 520px; filter: drop-shadow(0 0 26px rgba(214,228,255,.75)); }
+#bird-fly2 { filter: drop-shadow(0 0 26px rgba(214,228,255,.75)); }
+#meet { left: 0; right: 0; top: 230px; text-align: center; font-size: 70px; font-family: var(--display); font-weight: 500; color: rgba(255,255,255,.85); letter-spacing: .02em; }
+#wordmark { left: 0; right: 0; top: 330px; text-align: center; font-size: 330px; white-space: nowrap; }
+#wordmark .pro { color: #cfe0ff; }
+#wordmark .l { display: inline-block; }
+#tagline { left: 0; right: 0; top: 690px; text-align: center; font-family: var(--display); font-weight: 500; font-size: 64px; letter-spacing: -0.01em; }
+#from { left: 0; right: 0; bottom: 70px; display: flex; align-items: center; justify-content: center; gap: 22px; font-family: var(--display); font-weight: 500; font-size: 50px; }
+#from img { height: 124px; }
+#from b { font-weight: 700; }
+
+/* ---------- Window frame (scenes 4-6) ---------- */
+.win { position: absolute; border-radius: 16px; overflow: hidden; background: #fff; box-shadow: 0 50px 120px rgba(8,20,80,.35), 0 0 0 1px rgba(8,20,80,.12); }
+.titlebar { height: 38px; background: #0b1230; display: flex; align-items: center; justify-content: space-between; padding: 0 0 0 16px; color: #aebbe0; font: 600 15px var(--ui); }
+.titlebar .ctl { display: flex; height: 100%; }
+.titlebar .ctl i { width: 46px; display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 16px; color: #aebbe0; }
+.screen { position: relative; width: 1400px; height: 787.5px; background: #fff; }
+.screen img { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+.ring { position: absolute; border: 6px solid var(--amber); border-radius: 14px; box-shadow: 0 0 0 6px rgba(255,176,32,.25), 0 0 40px rgba(255,176,32,.6); opacity: 0; }
+.ring.blue { border-color: var(--blue); box-shadow: 0 0 0 6px rgba(61,99,255,.25), 0 0 40px rgba(61,99,255,.6); }
+.cap { position: absolute; left: 0; right: 0; text-align: center; font-family: var(--display); font-weight: 700; letter-spacing: -0.02em; font-size: 66px; line-height: 1.05; }
+.cap .capline { position: absolute; left: 60px; right: 60px; top: 0; opacity: 0; visibility: hidden; }
+.chiprow { position: absolute; left: 0; right: 0; display: flex; justify-content: center; gap: 28px; }
+.chip { font-family: var(--display); font-weight: 700; font-size: 58px; padding: 14px 40px 20px; border-radius: 999px; background: #fff; color: var(--ink); box-shadow: 0 14px 40px rgba(20,40,120,.18); border: 3px solid rgba(35,64,255,.18); letter-spacing: -0.02em; }
+.chip.on { background: var(--cobalt); color: #fff; border-color: var(--cobalt); }
+.chip.sm { font-size: 40px; padding: 10px 28px 14px; }
+#scanner { position: absolute; left: 90px; top: 640px; width: 420px; height: 250px; border-radius: 24px; background: #fff; box-shadow: 0 30px 80px rgba(8,20,80,.35); overflow: hidden; }
+#scanner .bars { position: absolute; left: 36px; right: 36px; top: 40px; height: 130px; display: flex; gap: 3px; align-items: stretch; }
+#scanner .bars i { background: var(--ink); display: block; }
+#scanner .num { position: absolute; left: 0; right: 0; bottom: 22px; text-align: center; font: 700 26px 'JetBrains Mono', monospace; letter-spacing: .18em; color: var(--ink); }
+#laser { position: absolute; left: 0; right: 0; top: 40px; height: 4px; background: var(--red); box-shadow: 0 0 22px 6px rgba(255,77,94,.65); opacity: 0; }
+
+/* ---------- Scene 5 ---------- */
+#bigwifi { left: 690px; top: 170px; width: 540px; height: 400px; }
+#s5 .cap { color: #fff; }
+.glowpill { position: absolute; padding: 18px 44px 24px; border-radius: 999px; font: 700 54px var(--display); letter-spacing: -0.02em; background: rgba(255,176,32,.14); color: var(--amber); border: 3px solid var(--amber); }
+#backupWrap { position: absolute; left: 160px; width: 1600px; top: 380px; }
+#backupWrap img { width: 100%; border-radius: 22px; box-shadow: 0 50px 120px rgba(0,0,0,.6); display: block; }
+.backup-arrows { position: absolute; left: 0; right: 0; top: 150px; text-align: center; font: 700 120px var(--display); }
+
+/* ---------- Scene 7 ---------- */
+#s7 { background: radial-gradient(1500px 1100px at 30% 40%, #3454ff 0%, var(--cobalt) 35%, #07104f 100%); }
+#s7big { left: 140px; top: 190px; font-size: 300px; }
+#s7first { left: 148px; top: 520px; font-size: 118px; font-family: var(--display); font-weight: 700; letter-spacing: -0.03em; }
+#s7first .u { position: absolute; left: 0; bottom: -6px; height: 10px; width: 100%; background: var(--amber); border-radius: 6px; transform-origin: left; }
+#mods { left: 148px; top: 740px; display: flex; gap: 24px; }
+.mod { padding: 22px 36px 28px; border-radius: 22px; background: rgba(255,255,255,.1); border: 2px solid rgba(255,255,255,.3); font: 700 44px var(--display); letter-spacing: -0.02em; color: #fff; }
+.mod small { display: block; font: 600 24px var(--ui); letter-spacing: .08em; text-transform: uppercase; margin-top: 6px; opacity: .8; }
+.mod.live { background: #fff; color: var(--cobalt); border-color: #fff; }
+.mod.live small { color: #159a57; opacity: 1; }
+#lockup { position: absolute; inset: 0; opacity: 0; visibility: hidden; }
+#lockup .disk { position: absolute; left: 190px; top: 250px; width: 520px; height: 520px; border-radius: 50%; background: radial-gradient(circle at 50% 40%, #ffffff 0%, #dbe5ff 100%); box-shadow: 0 40px 120px rgba(2,10,80,.5); }
+#lockup .bird { position: absolute; left: 215px; top: 330px; width: 470px; }
+#lockup .name { position: absolute; left: 790px; top: 330px; font-size: 128px; white-space: nowrap; }
+#lockup .url { position: absolute; left: 798px; top: 510px; font: 500 74px var(--display); color: #dbe6ff; letter-spacing: -0.01em; }
+#lockup .tagl { position: absolute; left: 800px; top: 630px; font: 500 36px var(--ui); color: rgba(255,255,255,.75); letter-spacing: .02em; }
+
+/* ---------- Wipe ---------- */
+#wipe { position: absolute; left: -12%; top: -5%; width: 124%; height: 110%; background: var(--cobalt); transform: skewX(-9deg); visibility: hidden; z-index: 50; }
+#fade { position: absolute; inset: 0; background: var(--ink); opacity: 0; z-index: 60; pointer-events: none; }
+svg { overflow: visible; }

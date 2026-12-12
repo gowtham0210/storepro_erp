@@ -1,13 +1,20 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { AGEING_BUCKETS } from '@shared/ageing'
 import type { DailySalesRow, PaymentTotal } from '@shared/ipc/contract'
 import { addDays } from '@shared/storeTime'
 import { useCan } from '../auth/permissions'
-import { Card, EmptyState, Money, Spinner } from '../components/ui'
+import { Card, EmptyState, Spinner } from '../components/ui'
 import { invoke } from '../ipc/client'
-import { Delta, Donut, HBars, Segmented, TimeChart, type BarRow } from './charts/chartKit'
+import {
+  ChartCard,
+  Delta,
+  Donut,
+  HBars,
+  Segmented,
+  TimeChart,
+  type BarRow
+} from './charts/chartKit'
 import type { ReportRangeState } from './useReportRange'
 
 /** The trend needs several days to mean anything: a shorter period shows the 14 days up to its end. */
@@ -32,13 +39,6 @@ export function previousPeriod(from: string, to: string): { from: string; to: st
   const length = daysBetween(from, to)
   const end = addDays(from, -1)
   return { from: addDays(end, -(length - 1)), to: end }
-}
-
-const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
-
-/** 0 = Monday, for a YYYY-MM-DD date. */
-function weekdayIndex(date: string): number {
-  return (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7
 }
 
 const dayLabel = (date: string): string => `${date.slice(8)}/${date.slice(5, 7)}`
@@ -75,64 +75,9 @@ function useDrill(): (tab: string, period?: { from: string; to: string }) => voi
     )
 }
 
-function ChartCard({
-  title,
-  note,
-  controls,
-  children
-}: {
-  title: string
-  note?: string | undefined
-  controls?: React.ReactNode
-  children: React.ReactNode
-}): React.JSX.Element {
-  return (
-    <Card title={title}>
-      {(note || controls) && (
-        <div className="-mt-1 mb-3 flex flex-wrap items-center justify-between gap-2">
-          {note && <p className="text-sm text-fg-subtle">{note}</p>}
-          {controls}
-        </div>
-      )}
-      {children}
-    </Card>
-  )
-}
-
 const failed = (what: string): React.JSX.Element => (
   <p className="text-sm text-danger">{what} could not be loaded.</p>
 )
-
-function KpiCard({
-  label,
-  minor,
-  previous,
-  higherIsBetter,
-  note
-}: {
-  label: string
-  minor: number
-  previous?: number | null | undefined
-  higherIsBetter?: boolean
-  note: string
-}): React.JSX.Element {
-  return (
-    <Card>
-      <p className="text-sm font-medium text-fg-muted">{label}</p>
-      <p className="mt-1 text-2xl font-semibold">
-        <Money minor={minor} />
-      </p>
-      <div className="mt-1">
-        <Delta
-          current={minor}
-          previous={previous}
-          {...(higherIsBetter === undefined ? {} : { higherIsBetter })}
-        />
-      </div>
-      <p className="mt-1 text-sm text-fg-subtle">{note}</p>
-    </Card>
-  )
-}
 
 /**
  * The dashboard: key figures against the previous period, then charts you can hover for exact
@@ -173,51 +118,24 @@ export function DashboardCharts({
       queryFn: () => invoke('reports:profit', { from: a, to: b }),
       enabled
     })
-  const useExpenses = (a: string, b: string) =>
-    useQuery({
-      queryKey: ['reports:expenses', { from: a, to: b }],
-      queryFn: () => invoke('reports:expenses', { from: a, to: b })
-    })
-
   const now = useSales(from, to)
   const prevSales = useSales(before.from, before.to)
   const trend = useSales(period.from, period.to)
   const trendPrev = useSales(trendBefore.from, trendBefore.to, compare && metric !== 'profit')
-  const profitNow = useProfit(from, to, canProfit)
-  const profitPrev = useProfit(before.from, before.to, canProfit)
   const profitTrend = useProfit(period.from, period.to, canProfit && metric === 'profit')
   const profitTrendPrev = useProfit(
     trendBefore.from,
     trendBefore.to,
     canProfit && metric === 'profit' && compare
   )
-  const expensesNow = useExpenses(from, to)
-  const expensesPrev = useExpenses(before.from, before.to)
   const hours = useQuery({
     queryKey: ['reports:sales-by-hour', { from, to }],
     queryFn: () => invoke('reports:sales-by-hour', { from, to })
-  })
-  const byCategory = useQuery({
-    queryKey: ['reports:sales-by', { by: 'category', from, to }],
-    queryFn: () => invoke('reports:sales-by', { by: 'category', from, to })
-  })
-  const byCustomer = useQuery({
-    queryKey: ['reports:sales-by', { by: 'customer', from, to }],
-    queryFn: () => invoke('reports:sales-by', { by: 'customer', from, to })
   })
   const top = useQuery({
     queryKey: ['reports:top-products', { from, to, rankBy: rank, limit: 5 }],
     queryFn: () => invoke('reports:top-products', { from, to, rankBy: rank, limit: 5 })
   })
-  const receivables = useQuery({
-    queryKey: ['reports:receivables'],
-    queryFn: () => invoke('reports:receivables')
-  })
-  const stock = useQuery({
-    queryKey: ['reports:stock', { limit: 1, offset: 0 }],
-    queryFn: () => invoke('reports:stock', { limit: 1, offset: 0 })
-  })
-
   // --- The sales trend: one measure over the days, optionally against the period before. ---
   const days: DailySalesRow[] = trend.data?.days ?? []
   const average = (d: DailySalesRow): number =>
@@ -270,72 +188,12 @@ export function DashboardCharts({
     ...(canProfit ? ([['profit', 'Gross profit']] as const) : [])
   ]
 
-  // --- Weekday pattern, from the same days. ---
-  const byWeekday = WEEKDAYS.map((name, i) => ({
-    name,
-    value: days.filter((d) => weekdayIndex(d.date) === i).reduce((s, d) => s + d.netSalesMinor, 0)
-  }))
-
-  // --- Categories: the biggest five, and the rest together. ---
-  const categories = (byCategory.data?.rows ?? [])
-    .filter((r) => r.netSalesMinor > 0)
-    .sort((a, b) => b.netSalesMinor - a.netSalesMinor)
-  const categorySlices = [
-    ...categories.slice(0, 5).map((r) => ({ key: r.key, label: r.label, value: r.netSalesMinor })),
-    ...(categories.length > 5
-      ? [
-          {
-            key: 'other',
-            label: 'Everything else',
-            value: categories.slice(5).reduce((s, r) => s + r.netSalesMinor, 0)
-          }
-        ]
-      : [])
-  ]
-
-  const customerRows: BarRow[] = (byCustomer.data?.rows ?? [])
-    .filter((r) => r.key !== 0 && r.netSalesMinor > 0)
-    .sort((a, b) => b.netSalesMinor - a.netSalesMinor)
-    .slice(0, 5)
-    .map((r) => ({
-      key: r.key,
-      label: r.label,
-      value: r.netSalesMinor,
-      note: `${r.billCount} ${r.billCount === 1 ? 'bill' : 'bills'}`
-    }))
-
-  const expenseRows: BarRow[] = [...(expensesNow.data?.byCategory ?? [])]
-    .sort((a, b) => b.totalMinor - a.totalMinor)
-    .slice(0, 6)
-    .map((r) => ({ key: r.expenseCategoryId, label: r.name, value: r.totalMinor }))
-
-  const ageingRows: BarRow[] = receivables.data
-    ? AGEING_BUCKETS.map((b) => ({
-        key: b.key,
-        label: b.label,
-        value: receivables.data.ageing[b.key]
-      }))
-    : []
-
   const topRows: BarRow[] = (top.data?.items ?? []).map((i) => ({
     key: i.variantId,
     label: i.name,
     value: rank === 'value' ? i.netValueMinor : Math.round(i.netMilli / 100) / 10,
     ...(rank === 'quantity' ? { note: i.unitCode } : {})
   }))
-
-  const totals = stock.data?.totals
-  const stockSlices = totals
-    ? [
-        {
-          key: 'ok',
-          label: 'Enough in stock',
-          value: Math.max(0, totals.itemCount - totals.lowCount)
-        },
-        { key: 'low', label: 'Running low', value: Math.max(0, totals.lowCount - totals.outCount) },
-        { key: 'out', label: 'Out of stock', value: totals.outCount }
-      ]
-    : []
 
   const s = now.data?.summary
   const p = prevSales.data?.summary
@@ -345,25 +203,6 @@ export function DashboardCharts({
 
   return (
     <div className="space-y-4" data-testid="dashboard-charts">
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {canProfit && profitNow.data && (
-          <KpiCard
-            label="Gross profit"
-            minor={profitNow.data.summary.profitMinor}
-            previous={profitPrev.data?.summary.profitMinor}
-            note="Sales before tax minus what the goods cost."
-          />
-        )}
-        {expensesNow.data && (
-          <KpiCard
-            label="Expenses"
-            minor={expensesNow.data.totalMinor}
-            previous={expensesPrev.data?.totalMinor}
-            higherIsBetter={false}
-            note="Rent, wages and other running costs."
-          />
-        )}
-      </div>
       {s && p && (
         <p className="text-sm text-fg-subtle">
           <Delta current={s.netSalesMinor} previous={p.netSalesMinor} /> (net sales,{' '}
@@ -454,29 +293,6 @@ export function DashboardCharts({
           )}
         </ChartCard>
 
-        <ChartCard
-          title="Which days sell most"
-          note="Net sales by day of the week, over the trend period."
-        >
-          {!trend.data ? (
-            <Spinner label="Loading" />
-          ) : byWeekday.every((d) => d.value === 0) ? (
-            <EmptyState title="No sales in this period" />
-          ) : (
-            <TimeChart
-              labels={byWeekday.map((d) => d.name)}
-              series={[{ name: 'Net sales', values: byWeekday.map((d) => d.value) }]}
-              kind="money"
-              mode="bars"
-              highlight={byWeekday.reduce(
-                (a, d, i) => (d.value > (byWeekday[a]?.value ?? 0) ? i : a),
-                0
-              )}
-              summary="Net sales by day of the week"
-            />
-          )}
-        </ChartCard>
-
         <ChartCard title="How customers paid" note="Money received in the chosen period.">
           {payments.every((m) => m.collectedMinor <= 0) ? (
             <EmptyState title="No payments in this period" />
@@ -498,23 +314,8 @@ export function DashboardCharts({
           )}
         </ChartCard>
 
-        <ChartCard title="Sales by category" note="Click a category to open the full breakdown.">
-          {byCategory.error ? (
-            failed('The categories')
-          ) : !byCategory.data ? (
-            <Spinner label="Loading the categories" />
-          ) : categorySlices.length === 0 ? (
-            <EmptyState title="No sales in this period" />
-          ) : (
-            <Donut
-              slices={categorySlices}
-              summary={`Net sales by category: ${categorySlices.map((c) => c.label).join(', ')}`}
-              onSelect={() => drill('salesBy')}
-            />
-          )}
-        </ChartCard>
-
         <ChartCard
+          className="xl:col-span-2"
           title={rank === 'value' ? 'Top 5 items by sales' : 'Top 5 items by quantity'}
           controls={
             <Segmented
@@ -540,69 +341,6 @@ export function DashboardCharts({
               kind={rank === 'value' ? 'money' : 'count'}
               label="Top items"
               onSelect={() => drill('products')}
-            />
-          )}
-        </ChartCard>
-
-        <ChartCard
-          title="Top customers"
-          note="Net sales to named customers. Walk-in sales are not counted."
-        >
-          {byCustomer.error ? (
-            failed('The customers')
-          ) : !byCustomer.data ? (
-            <Spinner label="Loading the customers" />
-          ) : customerRows.length === 0 ? (
-            <EmptyState title="No sales to named customers in this period" />
-          ) : (
-            <HBars rows={customerRows} label="Top customers" onSelect={() => drill('salesBy')} />
-          )}
-        </ChartCard>
-
-        <ChartCard title="Where the money goes" note="Expenses by category, for the chosen period.">
-          {expensesNow.error ? (
-            failed('The expenses')
-          ) : !expensesNow.data ? (
-            <Spinner label="Loading the expenses" />
-          ) : expenseRows.length === 0 ? (
-            <EmptyState title="No expenses in this period" />
-          ) : (
-            <HBars
-              rows={expenseRows}
-              label="Expenses by category"
-              onSelect={() => drill('expenses')}
-            />
-          )}
-        </ChartCard>
-
-        <ChartCard title="How old is what customers owe" note="Unpaid credit by age, as of today.">
-          {receivables.error ? (
-            failed('The credit figures')
-          ) : !receivables.data ? (
-            <Spinner label="Loading" />
-          ) : receivables.data.totalOwedMinor === 0 ? (
-            <EmptyState title="Nobody owes anything" />
-          ) : (
-            <HBars rows={ageingRows} label="Credit by age" onSelect={() => drill('receivables')} />
-          )}
-        </ChartCard>
-
-        <ChartCard
-          title="Stock health"
-          note="Items by stock level, as of now. Click for the stock report."
-        >
-          {stock.error ? (
-            failed('The stock figures')
-          ) : !stock.data ? (
-            <Spinner label="Loading the stock" />
-          ) : stockSlices.every((x) => x.value === 0) ? (
-            <EmptyState title="No items yet" />
-          ) : (
-            <Donut
-              slices={stockSlices}
-              kind="count"
-              summary={`Items by stock level: ${stockSlices.map((x) => `${x.label} ${x.value}`).join(', ')}`}
-              onSelect={() => drill('stock')}
             />
           )}
         </ChartCard>

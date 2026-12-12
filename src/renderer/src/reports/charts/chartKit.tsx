@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { formatMoney } from '@shared/money'
-import { Button, useCurrency } from '../../components/ui'
+import { Button, Card, useCurrency } from '../../components/ui'
 
 /** Series colours that stay apart in light and in grey: the first is the accent. */
 export const SERIES = ['#1d4ed8', '#0f766e', '#b45309', '#7c3aed', '#be123c', '#475569']
@@ -55,6 +55,8 @@ interface Tip {
 }
 
 export interface TipApi {
+  /** The width of the box in pixels (640 until it is measured), so charts can keep their text size. */
+  width: number
   show: (event: { clientX: number; clientY: number }, content: React.ReactNode) => void
   hide: () => void
 }
@@ -71,7 +73,18 @@ export function TooltipArea({
 }): React.JSX.Element {
   const [box, setBox] = useState<HTMLDivElement | null>(null)
   const [tip, setTip] = useState<Tip | null>(null)
+  const [width, setWidth] = useState(640)
+  useEffect(() => {
+    if (!box || typeof ResizeObserver === 'undefined') return
+    const watch = new ResizeObserver(() => {
+      const w = Math.round(box.getBoundingClientRect().width)
+      if (w > 0) setWidth(w)
+    })
+    watch.observe(box)
+    return () => watch.disconnect()
+  }, [box])
   const api: TipApi = {
+    width,
     show: (event, content) => {
       if (!box) return
       const rect = box.getBoundingClientRect()
@@ -173,8 +186,7 @@ export interface LineSeries {
   values: ReadonlyArray<number | null>
 }
 
-const W = 640
-const H = 230
+const H = 240
 const LEFT = 46
 const TOP = 10
 const BOTTOM = 26
@@ -183,7 +195,21 @@ const BOTTOM = 26
  * Bars or lines over an ordered list of labels (days, hours). Hover shows every series at that point;
  * click (or Enter) on a point calls `onSelect` with its index.
  */
-export function TimeChart({
+interface TimeChartProps {
+  labels: readonly string[]
+  /** A fuller label for the tooltip than the axis shows. */
+  tooltipLabels?: readonly string[]
+  series: readonly LineSeries[]
+  kind: ValueKind
+  mode: 'bars' | 'line'
+  /** What a screen reader hears for the whole chart. */
+  summary: string
+  onSelect?: ((index: number) => void) | undefined
+  /** An index to draw in a stronger colour, such as the busiest hour. */
+  highlight?: number | null | undefined
+}
+
+function TimeChartBody({
   labels,
   tooltipLabels,
   series,
@@ -191,7 +217,10 @@ export function TimeChart({
   mode,
   summary,
   onSelect,
-  highlight
+  highlight,
+  tip,
+  hover,
+  setHover
 }: {
   labels: readonly string[]
   /** A fuller label for the tooltip than the axis shows. */
@@ -204,11 +233,14 @@ export function TimeChart({
   onSelect?: ((index: number) => void) | undefined
   /** An index to draw in a stronger colour, such as the busiest hour. */
   highlight?: number | null | undefined
+  tip: TipApi
+  hover: number | null
+  setHover: (index: number | null) => void
 }): React.JSX.Element {
   const fmt = useValueFormat(kind)
-  const [hover, setHover] = useState<number | null>(null)
   const all = series.flatMap((s) => s.values.filter((v): v is number => v !== null))
   const { lo, hi } = domainOf(all)
+  const W = tip.width
   const plotW = W - LEFT
   const plotH = H - TOP - BOTTOM
   const y = (v: number): number => TOP + plotH - ((v - lo) / (hi - lo || 1)) * plotH
@@ -253,127 +285,132 @@ export function TimeChart({
   )
 
   return (
-    <TooltipArea onLeave={() => setHover(null)}>
-      {(tip) => (
-        <svg role="img" aria-label={summary} viewBox={`0 0 ${W} ${H}`} className="h-auto w-full">
-          {ticks.map((t) => (
-            <g key={t}>
-              <line x1={LEFT} x2={W} y1={y(t)} y2={y(t)} stroke={GRID} strokeWidth={1} />
-              <text x={LEFT - 6} y={y(t) + 4} textAnchor="end" fontSize={11} fill={AXIS_TEXT}>
-                {fmt.short(t)}
-              </text>
+    <svg
+      role="img"
+      aria-label={summary}
+      viewBox={`0 0 ${tip.width} ${H}`}
+      width={tip.width}
+      height={H}
+      className="block"
+    >
+      {ticks.map((t) => (
+        <g key={t}>
+          <line x1={LEFT} x2={W} y1={y(t)} y2={y(t)} stroke={GRID} strokeWidth={1} />
+          <text x={LEFT - 6} y={y(t) + 4} textAnchor="end" fontSize={11} fill={AXIS_TEXT}>
+            {fmt.short(t)}
+          </text>
+        </g>
+      ))}
+      {mode === 'bars' && primary
+        ? primary.values.map((v, i) => {
+            if (v === null) return null
+            const barW = Math.max(2, Math.min(28, slot * (compareMode ? 0.55 : 0.7)))
+            const top = y(Math.max(v, 0))
+            const base = y(0)
+            return (
+              <rect
+                key={labels[i]}
+                x={cx(i) - barW / 2}
+                y={top}
+                width={barW}
+                height={Math.max(0, Math.abs(base - y(v)))}
+                rx={2}
+                fill={highlight === i ? '#1e3a8a' : (primary.color ?? SERIES[0])}
+                opacity={hover === null || hover === i ? 1 : 0.55}
+              />
+            )
+          })
+        : series.map((s, k) => (
+            <g key={s.name}>
+              <path
+                d={path(s)}
+                fill="none"
+                stroke={s.color ?? SERIES[k % SERIES.length]}
+                strokeWidth={2.25}
+                strokeDasharray={s.dashed ? '5 4' : undefined}
+                strokeLinejoin="round"
+              />
+              {!s.dashed &&
+                s.values.map((v, i) =>
+                  v === null || (labels.length > 45 && hover !== i) ? null : (
+                    <circle
+                      key={labels[i]}
+                      cx={cx(i)}
+                      cy={y(v)}
+                      r={hover === i ? 5 : 3}
+                      fill={s.color ?? SERIES[k % SERIES.length]}
+                    />
+                  )
+                )}
             </g>
           ))}
-          {mode === 'bars' && primary
-            ? primary.values.map((v, i) => {
-                if (v === null) return null
-                const barW = Math.max(2, Math.min(28, slot * (compareMode ? 0.55 : 0.7)))
-                const top = y(Math.max(v, 0))
-                const base = y(0)
-                return (
-                  <rect
-                    key={labels[i]}
-                    x={cx(i) - barW / 2}
-                    y={top}
-                    width={barW}
-                    height={Math.max(0, Math.abs(base - y(v)))}
-                    rx={2}
-                    fill={highlight === i ? '#1e3a8a' : (primary.color ?? SERIES[0])}
-                    opacity={hover === null || hover === i ? 1 : 0.55}
-                  />
-                )
-              })
-            : series.map((s, k) => (
-                <g key={s.name}>
-                  <path
-                    d={path(s)}
-                    fill="none"
-                    stroke={s.color ?? SERIES[k % SERIES.length]}
-                    strokeWidth={2.25}
-                    strokeDasharray={s.dashed ? '5 4' : undefined}
-                    strokeLinejoin="round"
-                  />
-                  {!s.dashed &&
-                    s.values.map((v, i) =>
-                      v === null || (labels.length > 45 && hover !== i) ? null : (
-                        <circle
-                          key={labels[i]}
-                          cx={cx(i)}
-                          cy={y(v)}
-                          r={hover === i ? 5 : 3}
-                          fill={s.color ?? SERIES[k % SERIES.length]}
-                        />
-                      )
-                    )}
-                </g>
-              ))}
-          {mode === 'bars' &&
-            series
-              .slice(1)
-              .map((s, k) => (
-                <path
-                  key={s.name}
-                  d={path(s)}
-                  fill="none"
-                  stroke={s.color ?? SERIES[(k + 1) % SERIES.length]}
-                  strokeWidth={2}
-                  strokeDasharray="5 4"
-                />
-              ))}
-          {hover !== null && (
-            <line
-              x1={cx(hover)}
-              x2={cx(hover)}
-              y1={TOP}
-              y2={TOP + plotH}
-              stroke="#94a3b8"
-              strokeDasharray="3 3"
-            />
-          )}
-          {labels.map((label, i) =>
-            i % labelEvery === 0 ? (
-              <text
-                key={label}
-                x={cx(i)}
-                y={H - 8}
-                textAnchor="middle"
-                fontSize={11}
-                fill={AXIS_TEXT}
-              >
-                {label}
-              </text>
-            ) : null
-          )}
-          {/* One wide target per point, so hovering is easy even on thin bars. */}
-          {labels.map((label, i) => (
-            <rect
-              key={`hit-${label}`}
-              x={LEFT + slot * i}
-              y={TOP}
-              width={slot}
-              height={plotH}
-              fill="transparent"
-              className={onSelect ? 'cursor-pointer' : undefined}
-              role={onSelect ? 'button' : undefined}
-              tabIndex={onSelect ? 0 : undefined}
-              aria-label={onSelect ? `${tooltipLabels?.[i] ?? label}: show this day` : undefined}
-              onMouseMove={(event) => {
-                setHover(i)
-                tip.show(event, describe(i))
-              }}
-              onFocus={() => setHover(i)}
-              onBlur={() => setHover(null)}
-              onClick={() => onSelect?.(i)}
-              onKeyDown={(event) => {
-                if (onSelect && (event.key === 'Enter' || event.key === ' ')) {
-                  event.preventDefault()
-                  onSelect(i)
-                }
-              }}
+      {mode === 'bars' &&
+        series
+          .slice(1)
+          .map((s, k) => (
+            <path
+              key={s.name}
+              d={path(s)}
+              fill="none"
+              stroke={s.color ?? SERIES[(k + 1) % SERIES.length]}
+              strokeWidth={2}
+              strokeDasharray="5 4"
             />
           ))}
-        </svg>
+      {hover !== null && (
+        <line
+          x1={cx(hover)}
+          x2={cx(hover)}
+          y1={TOP}
+          y2={TOP + plotH}
+          stroke="#94a3b8"
+          strokeDasharray="3 3"
+        />
       )}
+      {labels.map((label, i) =>
+        i % labelEvery === 0 ? (
+          <text key={label} x={cx(i)} y={H - 8} textAnchor="middle" fontSize={11} fill={AXIS_TEXT}>
+            {label}
+          </text>
+        ) : null
+      )}
+      {/* One wide target per point, so hovering is easy even on thin bars. */}
+      {labels.map((label, i) => (
+        <rect
+          key={`hit-${label}`}
+          x={LEFT + slot * i}
+          y={TOP}
+          width={slot}
+          height={plotH}
+          fill="transparent"
+          className={onSelect ? 'cursor-pointer' : undefined}
+          role={onSelect ? 'button' : undefined}
+          tabIndex={onSelect ? 0 : undefined}
+          aria-label={onSelect ? `${tooltipLabels?.[i] ?? label}: show this day` : undefined}
+          onMouseMove={(event) => {
+            setHover(i)
+            tip.show(event, describe(i))
+          }}
+          onFocus={() => setHover(i)}
+          onBlur={() => setHover(null)}
+          onClick={() => onSelect?.(i)}
+          onKeyDown={(event) => {
+            if (onSelect && (event.key === 'Enter' || event.key === ' ')) {
+              event.preventDefault()
+              onSelect(i)
+            }
+          }}
+        />
+      ))}
+    </svg>
+  )
+}
+
+export function TimeChart(props: TimeChartProps): React.JSX.Element {
+  const [hover, setHover] = useState<number | null>(null)
+  return (
+    <TooltipArea onLeave={() => setHover(null)}>
+      {(tip) => <TimeChartBody {...props} tip={tip} hover={hover} setHover={setHover} />}
     </TooltipArea>
   )
 }
@@ -529,5 +566,32 @@ export function HBars({
         )
       })}
     </ul>
+  )
+}
+
+/** A titled card for a chart, with an optional one-line note and controls above it. */
+export function ChartCard({
+  title,
+  note,
+  controls,
+  className,
+  children
+}: {
+  title: string
+  note?: string | undefined
+  controls?: React.ReactNode
+  className?: string
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <Card title={title} {...(className ? { className } : {})}>
+      {(note || controls) && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          {note && <p className="text-sm text-fg-subtle">{note}</p>}
+          {controls}
+        </div>
+      )}
+      {children}
+    </Card>
   )
 }
