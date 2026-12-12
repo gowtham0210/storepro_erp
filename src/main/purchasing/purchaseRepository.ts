@@ -94,6 +94,7 @@ interface LineRow {
   quantity_milli: number
   unit_cost_minor: number
   received_milli?: number
+  gst_rate_bp?: number | null
 }
 
 interface ReceiptRow {
@@ -146,7 +147,8 @@ function toLine(row: LineRow): PurchaseLineDetail {
     allowsFraction: row.allows_fraction === 1,
     quantityMilli: row.quantity_milli,
     unitCostMinor: row.unit_cost_minor,
-    totalMinor: multiplyByQuantity(row.unit_cost_minor, row.quantity_milli)
+    totalMinor: multiplyByQuantity(row.unit_cost_minor, row.quantity_milli),
+    gstRateBp: row.gst_rate_bp ?? null
   }
 }
 
@@ -307,10 +309,11 @@ export class PurchaseRepository extends Repository {
       .all<LineRow>(
         `SELECT l.line_number, l.variant_id, p.name AS product_name, v.variant_name, v.sku,
                 v.unit_code, un.allows_fraction, l.quantity_milli, l.unit_cost_minor,
-                r.received_milli
+                r.received_milli, tc.rate_bp AS gst_rate_bp
          FROM purchase_order_items l
          JOIN product_variants v ON v.variant_id = l.variant_id
          JOIN products p ON p.product_id = v.product_id
+         LEFT JOIN tax_classes tc ON tc.tax_class_id = p.tax_class_id
          JOIN units un ON un.unit_code = v.unit_code
          JOIN v_purchase_order_receipts r
            ON r.purchase_order_item_id = l.purchase_order_item_id
@@ -521,7 +524,8 @@ export class PurchaseRepository extends Repository {
         line_number: index + 1,
         variant_id: line.variantId,
         quantity_milli: line.quantityMilli,
-        unit_cost_minor: line.unitCostMinor
+        unit_cost_minor: line.unitCostMinor,
+        gst_rate_bp: line.gstRateBp ?? null
       })
     })
   }
@@ -553,7 +557,8 @@ export class PurchaseRepository extends Repository {
     return this.db
       .all<LineRow>(
         `SELECT l.line_number, l.variant_id, p.name AS product_name, v.variant_name, v.sku,
-                v.unit_code, un.allows_fraction, l.quantity_milli, l.unit_cost_minor
+                v.unit_code, un.allows_fraction, l.quantity_milli, l.unit_cost_minor,
+                l.gst_rate_bp
          FROM goods_receipt_items l
          JOIN product_variants v ON v.variant_id = l.variant_id
          JOIN products p ON p.product_id = v.product_id

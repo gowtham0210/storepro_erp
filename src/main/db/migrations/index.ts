@@ -23,6 +23,7 @@ import electronicsPermissions from './0021_electronics_permissions.sql?raw'
 import electronicsSerials from './0022_electronics_serials.sql?raw'
 import saleCustomerDetails from './0023_sale_customer_details.sql?raw'
 import recoveryKeys from './0024_recovery_keys.sql?raw'
+import purchaseGst from './0026_purchase_gst.sql?raw'
 import warrantyClaimsAndSupplierDevices from './0025_warranty_claims_and_supplier_devices.sql?raw'
 
 /**
@@ -65,5 +66,6 @@ export const migrations: readonly Migration[] = [
     name: 'warranty_claims_and_supplier_devices',
     sql: warrantyClaimsAndSupplierDevices,
     foreignKeysOff: true
-  }
+  },
+  { version: 26, name: 'purchase_gst', sql: purchaseGst }
 ]

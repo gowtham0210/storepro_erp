@@ -251,7 +251,15 @@ export const purchaseLineSchema = z.object({
     .number()
     .int('Cost must be in whole minor units')
     .min(0, "Cost can't be negative")
-    .max(MAX_UNIT_COST_MINOR, 'Cost is too large')
+    .max(MAX_UNIT_COST_MINOR, 'Cost is too large'),
+  /** The GST the supplier charged on this line, in basis points. Used on receipts only. */
+  gstRateBp: z
+    .number()
+    .int('The GST rate must be in whole basis points')
+    .min(0, "The GST rate can't be negative")
+    .max(10_000, 'The GST rate is too large')
+    .nullable()
+    .optional()
 })
 
 const purchaseLines = z

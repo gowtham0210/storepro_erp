@@ -1460,6 +1460,8 @@ export interface PurchaseLineInput {
   variantId: number
   quantityMilli: number
   unitCostMinor: number
+  /** GST the supplier charged on this line, in basis points (500 = 5%). Receipts only; null or left out when not known. */
+  gstRateBp?: number | null | undefined
 }
 
 export interface PurchaseOrderInput {
@@ -1483,6 +1485,11 @@ export interface PurchaseLineDetail {
   unitCostMinor: number
   /** Quantity × unit cost, rounded to the minor unit. */
   totalMinor: number
+  /**
+   * On a receipt: the GST rate entered for the line, or null. On an order: the item's current GST
+   * rate, offered as the starting point when the goods arrive.
+   */
+  gstRateBp?: number | null | undefined
 }
 
 /** An order line with how much of it has arrived (FR-062). */

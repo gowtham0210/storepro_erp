@@ -59,12 +59,19 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
       .map((t) => t.name)
 
   /** Every row of every Release 1.1 table, and every Release 1.1 view, exactly as stored. */
+  /** Columns added after Release 1.1 (empty on old rows): the old figures must not change, so they are left out. */
+  function withoutNewColumns<T>(row: T): T {
+    if (typeof row !== 'object' || row === null) return row
+    const { gst_rate_bp: _rate, ...rest } = row as Record<string, unknown>
+    return rest as T
+  }
+
   function everything(db: Database, tables: string[], views: string[]) {
     return {
       tables: Object.fromEntries(
         tables
           .filter((t) => !CHANGED_ON_PURPOSE.includes(t) && !isSearchStorage(t))
-          .map((t) => [t, rowsOf(db, t)])
+          .map((t) => [t, rowsOf(db, t).map(withoutNewColumns)])
       ),
       views: Object.fromEntries(views.map((v) => [v, db.all(`SELECT * FROM ${v} ORDER BY 1, 2`)]))
     }
@@ -262,12 +269,12 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
       expect(migration.fromVersion).toBe(RELEASE_11_SCHEMA)
       expect(migration.toVersion).toBe(migrations.at(-1)!.version)
       expect(migration.applied).toEqual(migrations.slice(RELEASE_11_SCHEMA).map((m) => m.version))
-      expect(migration.applied).toEqual([21, 22, 23, 24, 25])
+      expect(migration.applied).toEqual([21, 22, 23, 24, 25, 26])
 
       // The safety backup was made first. It is the 1.1 database, unchanged, and could take the
       // shop back to 1.1.
       expect(migration.backupPath).toBeTruthy()
-      expect(migration.backupPath).toContain('pre-migration-v20-to-v25')
+      expect(migration.backupPath).toContain('pre-migration-v20-to-v26')
       expect(existsSync(migration.backupPath!)).toBe(true)
       const safety = Database.open(migration.backupPath!)
       try {
