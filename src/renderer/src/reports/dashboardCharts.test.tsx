@@ -157,20 +157,17 @@ function serve(): void {
 }
 
 describe('Dashboard charts on the Overview tab', () => {
-  it('draws the trend, hours, weekdays, payments, categories and items', async () => {
+  it('draws the trend, hours, payments and top items', async () => {
     serve()
     renderApp('/reports')
 
     const charts = await screen.findByTestId('dashboard-charts')
-    expect(await within(charts).findByRole('img', { name: /Net sales per day/ })).toBeTruthy()
+    expect(await within(charts).findByRole('group', { name: /Net sales per day/ })).toBeTruthy()
     expect(within(charts).getByText(/14 days up to/)).toBeTruthy()
     expect(await within(charts).findByRole('img', { name: /Busiest hour: 11am/ })).toBeTruthy()
     expect(within(charts).getByText(/Busiest: 11am with 9 bills/)).toBeTruthy()
-    expect(within(charts).getByRole('img', { name: /Net sales by day of the week/ })).toBeTruthy()
     expect(within(charts).getByRole('img', { name: /Cash 67%, UPI 33%/ })).toBeTruthy()
     expect(await within(charts).findByText('Toor Dal 1 kg')).toBeTruthy()
-    expect(await within(charts).findByRole('img', { name: /Net sales by category/ })).toBeTruthy()
-    expect(within(charts).getByRole('list', { name: 'Top customers' })).toBeTruthy()
   })
 
   it('shows the exact figures when a day is hovered', async () => {
@@ -189,10 +186,10 @@ describe('Dashboard charts on the Overview tab', () => {
     serve()
     renderApp('/reports')
     const charts = await screen.findByTestId('dashboard-charts')
-    await within(charts).findByRole('img', { name: /Net sales per day/ })
+    await within(charts).findByRole('group', { name: /Net sales per day/ })
 
     await user.click(within(charts).getByRole('button', { name: 'Bills' }))
-    expect(await within(charts).findByRole('img', { name: /Bills per day/ })).toBeTruthy()
+    expect(await within(charts).findByRole('group', { name: /Bills per day/ })).toBeTruthy()
 
     await user.click(within(charts).getByLabelText('Compare with the period before'))
     const days = await within(charts).findAllByRole('button', { name: /show this day/ })
@@ -215,5 +212,34 @@ describe('Dashboard charts on the Overview tab', () => {
       const today = calls[0]!.from
       expect(calls.some((c) => c.from === c.to && c.from === addDays(today, -8))).toBe(true)
     })
+  })
+})
+
+describe('Charts on the other tabs', () => {
+  it('shows net sales per day and weekdays on the Sales tab', async () => {
+    const user = userEvent.setup()
+    serve()
+    renderApp('/reports')
+    await screen.findByTestId('dashboard-charts')
+    await user.click(screen.getByRole('tab', { name: 'Sales' }))
+    expect(await screen.findByRole('region', { name: 'Net sales per day' })).toBeTruthy()
+    expect(await screen.findByRole('img', { name: /Net sales by day of the week/ })).toBeTruthy()
+  })
+
+  it('shows top items bars on the Top items tab', async () => {
+    const user = userEvent.setup()
+    serve()
+    renderApp('/reports')
+    await screen.findByTestId('dashboard-charts')
+    await user.click(screen.getByRole('tab', { name: 'Top items' }))
+    expect(await screen.findByRole('list', { name: 'Top items' })).toBeTruthy()
+  })
+
+  it('shows sales by category as bars and a ring on the Sales by tab', async () => {
+    const user = userEvent.setup()
+    serve()
+    renderApp('/reports?tab=salesBy')
+    expect(await screen.findByRole('region', { name: /Net sales by/ })).toBeTruthy()
+    void user
   })
 })

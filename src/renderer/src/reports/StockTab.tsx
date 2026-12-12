@@ -21,6 +21,7 @@ import { useSettled } from '../lib/useSettled'
 import { ExportButton } from './ExportButton'
 import { Pager } from './Pager'
 import { Stat } from './Stat'
+import { StockChart } from './TabCharts'
 
 const PAGE_SIZE = 100
 
@@ -173,6 +174,7 @@ export function StockTab(): React.JSX.Element {
         <Spinner label="Loading the figures" />
       ) : (
         <>
+          <StockChart totals={stock.data.totals} />
           <Card
             title="Stock on hand"
             flush

@@ -18,6 +18,7 @@ import { describeError } from '../lib/describeError'
 import { ExportButton } from './ExportButton'
 import { Stat } from './Stat'
 import type { ReportRangeState } from './useReportRange'
+import { SalesByCharts } from './TabCharts'
 
 const OPTIONS: { value: SalesBreakdownDimension; label: string }[] = [
   { value: 'cashier', label: 'Cashier' },
@@ -137,6 +138,7 @@ export function SalesByTab({ range }: { range: ReportRangeState }): React.JSX.El
               definition={REPORT_METRICS.bills.definition}
             />
           </div>
+          <SalesByCharts report={data} title={`by ${first.toLowerCase()}`} />
           <Card
             title={`Sales by ${first.toLowerCase()}`}
             flush

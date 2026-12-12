@@ -17,6 +17,7 @@ import { invoke } from '../ipc/client'
 import { describeError } from '../lib/describeError'
 import { ExportButton } from './ExportButton'
 import type { ReportRangeState } from './useReportRange'
+import { TopItemsChart } from './TabCharts'
 
 /** M19-05: top-selling items by quantity or by value, after returns. */
 export function ProductsTab({ range }: { range: ReportRangeState }): React.JSX.Element {
@@ -98,30 +99,33 @@ export function ProductsTab({ range }: { range: ReportRangeState }): React.JSX.E
       ) : !top.data ? (
         <Spinner label="Loading the figures" />
       ) : (
-        <Card
-          title="Top-selling items"
-          flush
-          actions={<ExportButton request={{ report: 'top-products', from, to, rankBy }} />}
-        >
-          <DataTable
-            caption="Top-selling items"
-            columns={columns}
-            rows={top.data.items}
-            getRowId={(r) => r.variantId}
-            density="compact"
-            empty={
-              <EmptyState
-                title="Nothing sold in this period"
-                description="Items appear here once they have net sales."
-              />
-            }
-          />
-          <p className="border-t border-divider px-5 py-3 text-sm text-fg-subtle">
-            Net is what was sold minus what came back on returns in the same period. Value is what
-            customers paid for the items after discounts. Quantities in different units (kg and
-            pieces) aren’t comparable, so rank by value to compare across them.
-          </p>
-        </Card>
+        <>
+          <TopItemsChart items={top.data.items} rankBy={rankBy} />
+          <Card
+            title="Top-selling items"
+            flush
+            actions={<ExportButton request={{ report: 'top-products', from, to, rankBy }} />}
+          >
+            <DataTable
+              caption="Top-selling items"
+              columns={columns}
+              rows={top.data.items}
+              getRowId={(r) => r.variantId}
+              density="compact"
+              empty={
+                <EmptyState
+                  title="Nothing sold in this period"
+                  description="Items appear here once they have net sales."
+                />
+              }
+            />
+            <p className="border-t border-divider px-5 py-3 text-sm text-fg-subtle">
+              Net is what was sold minus what came back on returns in the same period. Value is what
+              customers paid for the items after discounts. Quantities in different units (kg and
+              pieces) aren’t comparable, so rank by value to compare across them.
+            </p>
+          </Card>
+        </>
       )}
     </div>
   )

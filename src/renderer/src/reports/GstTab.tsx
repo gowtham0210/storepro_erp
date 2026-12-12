@@ -17,6 +17,7 @@ import { invoke } from '../ipc/client'
 import { describeError } from '../lib/describeError'
 import { Stat } from './Stat'
 import type { ReportRangeState } from './useReportRange'
+import { GstChart } from './TabCharts'
 
 interface Row {
   label: string
@@ -133,6 +134,8 @@ export function GstTab({ range }: { range: ReportRangeState }): React.JSX.Elemen
           definition="Left out of every figure. Listed as cancelled in documents issued."
         />
       </div>
+
+      <GstChart byRate={s.byRate} />
 
       <Card title="Outward supplies and tax" flush>
         <DataTable

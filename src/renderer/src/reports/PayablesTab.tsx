@@ -8,6 +8,7 @@ import { describeError } from '../lib/describeError'
 import { ageingColumns } from './AgeingCells'
 import { ExportButton } from './ExportButton'
 import { Stat } from './Stat'
+import { OwedCharts } from './TabCharts'
 
 const COLUMNS: Column<PayableRow>[] = [
   {
@@ -86,6 +87,17 @@ export function PayablesTab(): React.JSX.Element {
           definition={REPORT_METRICS.advances.definition}
         />
       </div>
+      <OwedCharts
+        ageing={data.ageing}
+        people={data.items.map((i) => ({
+          id: i.supplierId,
+          name: i.name,
+          amountMinor: i.balanceMinor
+        }))}
+        ageingTitle="What the store owes, by age"
+        peopleTitle="Suppliers owed most"
+        empty="The store owes nothing"
+      />
       <Card
         title="Whom the store owes"
         flush

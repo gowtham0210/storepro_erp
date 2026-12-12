@@ -7,6 +7,7 @@ import { describeError } from '../lib/describeError'
 import { ExportButton } from './ExportButton'
 import { Stat } from './Stat'
 import type { ReportRangeState } from './useReportRange'
+import { ProfitCharts } from './TabCharts'
 
 /** 1,250 basis points as "12.5%". */
 const percent = (bp: number | null): string => (bp === null ? '–' : `${(bp / 100).toFixed(1)}%`)
@@ -115,6 +116,7 @@ export function ProfitTab({ range }: { range: ReportRangeState }): React.JSX.Ele
           definition={REPORT_METRICS.noCostSales.definition}
         />
       </div>
+      <ProfitCharts days={data.days} byCategory={data.byCategory} />
       <Card
         title="By day"
         flush

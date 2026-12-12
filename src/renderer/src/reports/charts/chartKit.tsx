@@ -286,7 +286,7 @@ function TimeChartBody({
 
   return (
     <svg
-      role="img"
+      role={onSelect ? 'group' : 'img'}
       aria-label={summary}
       viewBox={`0 0 ${tip.width} ${H}`}
       width={tip.width}

@@ -18,6 +18,7 @@ import { useIpcQuery } from '../ipc/hooks'
 import { describeError } from '../lib/describeError'
 import { ExportButton } from './ExportButton'
 import { Stat } from './Stat'
+import { RemindersChart } from './TabCharts'
 
 const date = (value: string | null): React.ReactNode =>
   value === null ? <span className="text-fg-muted">–</span> : formatBusinessDate(value)
@@ -102,6 +103,14 @@ export function RemindersTab(): React.JSX.Element {
               definition="The part of what they owe that is older than that. No interest or fee is added."
             />
           </div>
+          <RemindersChart
+            rows={report.data.items.map((i) => ({
+              id: i.customerId,
+              name: i.name,
+              amountMinor: i.olderMinor
+            }))}
+            days={report.data.olderThanDays}
+          />
           <Card title="Customers to remind" flush>
             <DataTable
               caption="Customers to remind"

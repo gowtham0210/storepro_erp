@@ -26,6 +26,7 @@ import { ExportButton } from './ExportButton'
 import { Pager } from './Pager'
 import { Stat } from './Stat'
 import type { ReportRangeState } from './useReportRange'
+import { ReturnsCharts } from './TabCharts'
 
 const PAGE_SIZE = 100
 
@@ -191,6 +192,7 @@ export function ReturnsTab({ range }: { range: ReportRangeState }): React.JSX.El
           definition="Refund value of the goods that went back on the shelf."
         />
       </div>
+      <ReturnsCharts days={data.days} byReason={data.byReason} />
       {table('By reason', 'Reason', data.byReason, true)}
       {table('By what became of the goods', 'The goods', data.byDisposition)}
       {table('By cashier', 'Cashier', data.byCashier)}

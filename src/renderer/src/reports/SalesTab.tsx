@@ -6,6 +6,7 @@ import { invoke } from '../ipc/client'
 import { describeError } from '../lib/describeError'
 import { ExportButton } from './ExportButton'
 import type { ReportRangeState } from './useReportRange'
+import { SalesCharts } from './TabCharts'
 
 type Row = DailySalesRow & { isTotal?: boolean }
 
@@ -85,21 +86,24 @@ export function SalesTab({ range }: { range: ReportRangeState }): React.JSX.Elem
     }
   ]
   return (
-    <Card
-      title="Sales by day"
-      flush
-      actions={<ExportButton request={{ report: 'sales', from, to }} />}
-    >
-      <DataTable
-        caption="Sales by day"
-        columns={columns}
-        rows={[...days, total]}
-        getRowId={(r) => r.date}
-        density="compact"
-      />
-      <p className="border-t border-divider px-5 py-3 text-sm text-fg-subtle">
-        {REPORT_METRICS.netSales.definition} {REPORT_METRICS.refunds.definition}
-      </p>
-    </Card>
+    <div className="space-y-4">
+      <SalesCharts days={days} />
+      <Card
+        title="Sales by day"
+        flush
+        actions={<ExportButton request={{ report: 'sales', from, to }} />}
+      >
+        <DataTable
+          caption="Sales by day"
+          columns={columns}
+          rows={[...days, total]}
+          getRowId={(r) => r.date}
+          density="compact"
+        />
+        <p className="border-t border-divider px-5 py-3 text-sm text-fg-subtle">
+          {REPORT_METRICS.netSales.definition} {REPORT_METRICS.refunds.definition}
+        </p>
+      </Card>
+    </div>
   )
 }

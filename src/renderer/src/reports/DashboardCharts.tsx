@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router'
 import type { DailySalesRow, PaymentTotal } from '@shared/ipc/contract'
 import { addDays } from '@shared/storeTime'
 import { useCan } from '../auth/permissions'
-import { Card, EmptyState, Spinner } from '../components/ui'
+import { EmptyState, Spinner } from '../components/ui'
 import { invoke } from '../ipc/client'
 import {
   ChartCard,

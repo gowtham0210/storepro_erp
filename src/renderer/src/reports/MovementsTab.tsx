@@ -20,6 +20,7 @@ import { useStoreTimeZone } from '../store/storeContext'
 import { ExportButton } from './ExportButton'
 import { Pager } from './Pager'
 import type { ReportRangeState } from './useReportRange'
+import { MovementsChart } from './TabCharts'
 
 const PAGE_SIZE = 100
 
@@ -108,6 +109,11 @@ export function MovementsTab({ range }: { range: ReportRangeState }): React.JSX.
         <Spinner label="Loading the figures" />
       ) : (
         <>
+          <MovementsChart
+            items={movements.data.items}
+            total={movements.data.total}
+            labels={LABELS}
+          />
           <Card
             title="Stock movements"
             flush

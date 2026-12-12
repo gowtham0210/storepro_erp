@@ -20,6 +20,7 @@ import { ExportButton } from './ExportButton'
 import { Pager } from './Pager'
 import { Stat } from './Stat'
 import type { ReportRangeState } from './useReportRange'
+import { PurchasesChart } from './TabCharts'
 
 const PAGE_SIZE = 100
 
@@ -121,6 +122,7 @@ export function PurchasesTab({ range }: { range: ReportRangeState }): React.JSX.
               definition="Posted receipts. Drafts don't count until they are posted."
             />
           </div>
+          <PurchasesChart bySupplier={report.data.bySupplier} />
           <Card
             title="By supplier"
             flush

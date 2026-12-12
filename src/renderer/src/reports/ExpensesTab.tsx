@@ -6,6 +6,7 @@ import { describeError } from '../lib/describeError'
 import { Stat } from './Stat'
 import { ExportButton } from './ExportButton'
 import type { ReportRangeState } from './useReportRange'
+import { ExpensesCharts } from './TabCharts'
 
 const CATEGORY_COLUMNS: Column<ExpenseCategoryTotal>[] = [
   { id: 'category', header: 'Category', cell: (r) => r.name },
@@ -63,6 +64,7 @@ export function ExpensesTab({ range }: { range: ReportRangeState }): React.JSX.E
           <Money minor={data.voidedMinor} />) {data.voidedCount === 1 ? 'is' : 'are'} not counted.
         </p>
       )}
+      <ExpensesCharts report={data} />
       <Card
         title="By category"
         flush
