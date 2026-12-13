@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { LICENCE_SERVER_URL } from '../../src/main/licence/licenceConfig.ts'
 import {
+  addMinimumVersion,
   artifactNames,
   checkArtifacts,
   ensureNewer,
@@ -16,7 +17,7 @@ import {
 } from './releaseLib.ts'
 
 /**
- * npm run release -- --notes "What is new"
+ * npm run release -- --notes "What is new" [--minimum 1.2.5]
  *
  * Builds the signed installer, signs latest.yml with our update key, uploads the files to the
  * licence server and makes the version live. Nothing is uploaded unless every check passes.
@@ -73,6 +74,11 @@ async function main(): Promise<void> {
 
   step('Checking what the build made')
   await checkArtifacts(dist, version)
+
+  if (options.minimum) {
+    step(`Shops older than ${options.minimum} will be asked to update first`)
+    addMinimumVersion(join(dist, names.feed), version, options.minimum)
+  }
 
   step('Signing latest.yml with the update key')
   const feedBytes = readFileSync(join(dist, names.feed))

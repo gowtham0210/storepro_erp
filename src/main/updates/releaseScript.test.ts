@@ -4,9 +4,10 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest'
 import { createLicenceApp } from '../../../licence-server/src/app.ts'
 import {
+  addMinimumVersion,
   artifactNames,
   checkArtifacts,
   ensureNewer,
@@ -46,14 +47,18 @@ function writeBuild(dir: string, version: string, tamper = false): void {
 
 describe('npm run release: options and keys', () => {
   it('reads the options and refuses unknown ones', () => {
-    expect(parseArgs([])).toEqual({ notes: '', dryRun: false, skipBuild: false })
+    expect(parseArgs([])).toEqual({ notes: '', minimum: '', dryRun: false, skipBuild: false })
     expect(parseArgs(['--notes', ' Faster billing ', '--dry-run', '--skip-build'])).toEqual({
       notes: 'Faster billing',
+      minimum: '',
       dryRun: true,
       skipBuild: true
     })
     expect(() => parseArgs(['--notes'])).toThrow(/needs some text/)
     expect(() => parseArgs(['--notes', '--dry-run'])).toThrow(/needs some text/)
+    expect(parseArgs(['--minimum', '1.2.5']).minimum).toBe('1.2.5')
+    expect(() => parseArgs(['--minimum'])).toThrow(/needs a version/)
+    expect(() => parseArgs(['--minimum', 'soon'])).toThrow(/needs a version/)
     expect(() => parseArgs(['--force'])).toThrow(/Unknown option/)
   })
 
@@ -80,6 +85,27 @@ describe('npm run release: options and keys', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+
+  it('adds the minimum version to latest.yml once, never above the release, and the build still checks', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'storepro-min-'))
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+    writeBuild(join(dir, 'm'), '1.3.0')
+    const file = join(dir, 'm', 'latest.yml')
+    addMinimumVersion(file, '1.3.0', '')
+    expect(readFileSync(file, 'utf8')).not.toContain('minimumVersion')
+    addMinimumVersion(file, '1.3.0', '1.2.5')
+    addMinimumVersion(file, '1.3.0', '1.2.6')
+    const text = readFileSync(file, 'utf8')
+    expect(text.match(/minimumVersion:/g)).toHaveLength(1)
+    expect(text).toContain('minimumVersion: 1.2.6\n')
+    expect(() => addMinimumVersion(file, '1.3.0', '1.4.0')).toThrow(
+      /higher than the version being released/
+    )
+    // The server and the checks still read the file as before.
+    await expect(checkArtifacts(join(dir, 'm'), '1.3.0')).resolves.toMatchObject({
+      version: '1.3.0'
+    })
   })
 
   it('stops a release that is not higher than the live version', () => {

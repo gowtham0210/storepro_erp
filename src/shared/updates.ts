@@ -32,6 +32,12 @@ export interface UpdateStatus {
   currentVersion: string
   /** The newest version the server offers, once known. */
   latestVersion: string | null
+  /**
+   * The oldest version allowed to keep running, from the signed update list. When the running
+   * version is older, `required` is true and StorePro asks for the update before anything else.
+   */
+  minimumVersion: string | null
+  required: boolean
   /** What is new in `latestVersion`, in plain words from the developers. Empty when not known. */
   notes: string
   /** 0 to 100 while downloading, otherwise null. */

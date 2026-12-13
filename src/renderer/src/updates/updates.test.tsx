@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import axe from 'axe-core'
 import { describe, expect, it } from 'vitest'
 import { AppError } from '@shared/ipc/errors'
 import { UPDATE_BACKUP_FAILED, type UpdateStatus } from '@shared/updates'
@@ -10,6 +11,8 @@ const status = (over: Partial<UpdateStatus>): UpdateStatus => ({
   phase: 'idle',
   currentVersion: '1.2.2',
   latestVersion: null,
+  minimumVersion: null,
+  required: false,
   notes: '',
   percent: null,
   message: '',
@@ -150,5 +153,131 @@ describe('Updates in Settings', () => {
     expect(screen.getByText(/Ask an administrator/)).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Download update' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Check for updates' })).toBeTruthy()
+  })
+})
+
+const ready = status({ ...available, phase: 'ready', message: 'Ready.' })
+const shell = async (): Promise<void> => {
+  renderApp('/billing')
+  await screen.findByRole('heading', { level: 1, name: 'Billing' })
+}
+
+async function axeViolations(): Promise<string[]> {
+  const results = await axe.run(document.body, {
+    runOnly: {
+      type: 'tag',
+      values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']
+    },
+    rules: { 'color-contrast': { enabled: false } }
+  })
+  return results.violations.map((v) => `${v.id}: ${v.help}`)
+}
+
+describe('The update bar', () => {
+  it('shows nothing when there is no update', async () => {
+    await shell()
+    expect(screen.queryByText(/is ready to download|is downloaded/)).toBeNull()
+  })
+
+  it('tells everyone a new version is ready to download, and links to Settings', async () => {
+    fakeBackend.on('update:get-status', () => available)
+    await shell()
+    expect(await screen.findByText('StorePro 1.3.0 is ready to download.')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'See details' }).getAttribute('href')).toBe('/settings')
+  })
+
+  it('appears when the background check finds something, with no click needed', async () => {
+    await shell()
+    fakeBackend.emit('update:changed', available)
+    expect(await screen.findByText('StorePro 1.3.0 is ready to download.')).toBeTruthy()
+  })
+
+  it('lets an administrator install a downloaded update, and "Later" hides the bar', async () => {
+    fakeBackend.on('update:get-status', () => ready)
+    fakeBackend.on('update:install', () =>
+      status({ ...available, phase: 'installing', message: 'Closing to install.' })
+    )
+    await shell()
+    await userEvent.click(await screen.findByRole('button', { name: 'Install now' }))
+    await userEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Install now' })
+    )
+    await waitFor(() => expect(fakeBackend.callsTo('update:install')).toHaveLength(1))
+  })
+
+  it('hides for the rest of the session after "Later"', async () => {
+    fakeBackend.on('update:get-status', () => ready)
+    await shell()
+    await userEvent.click(await screen.findByRole('button', { name: 'Later' }))
+    expect(screen.queryByText(/is downloaded/)).toBeNull()
+  })
+
+  it('does not offer a non-administrator the install button', async () => {
+    fakeBackend.authState = { status: 'signed-in', user: userWithRole('cashier') }
+    fakeBackend.on('update:get-status', () => ready)
+    await shell()
+    expect(await screen.findByText(/is downloaded/)).toBeTruthy()
+    expect(screen.getByText('Ask an administrator to install it.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Install now' })).toBeNull()
+  })
+
+  it('has no accessibility problems', async () => {
+    fakeBackend.on('update:get-status', () => ready)
+    await shell()
+    await screen.findByText(/is downloaded/)
+    expect(await axeViolations()).toEqual([])
+  })
+})
+
+describe('A required update', () => {
+  const required = status({
+    ...available,
+    required: true,
+    minimumVersion: '1.2.5'
+  })
+
+  it('replaces the page with an explanation and the download button', async () => {
+    fakeBackend.on('update:get-status', () => required)
+    renderApp('/billing')
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'StorePro needs to be updated' })
+    ).toBeTruthy()
+    expect(screen.queryByRole('heading', { level: 1, name: 'Billing' })).toBeNull()
+    expect(screen.getByText(/All your shop's data is kept/)).toBeTruthy()
+    expect(screen.getByText('Faster billing.')).toBeTruthy()
+    expect(screen.getByText(/8883666063/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Download update' })).toBeTruthy()
+    // The bar would only repeat the same message.
+    expect(screen.queryByText('StorePro 1.3.0 is ready to download.')).toBeNull()
+  })
+
+  it('goes from download to install on the same screen', async () => {
+    fakeBackend.on('update:get-status', () => required)
+    fakeBackend.on('update:download', () => ({ ...required, phase: 'ready', message: 'Ready.' }))
+    renderApp('/billing')
+    await userEvent.click(await screen.findByRole('button', { name: 'Download update' }))
+    expect(await screen.findByRole('button', { name: 'Restart and install' })).toBeTruthy()
+  })
+
+  it('tells a non-administrator who can do it, and still lets them sign out', async () => {
+    fakeBackend.authState = { status: 'signed-in', user: userWithRole('cashier') }
+    fakeBackend.on('update:get-status', () => required)
+    renderApp('/billing')
+    expect(await screen.findByText(/Ask an administrator to download and install it/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Download update' })).toBeNull()
+    expect(screen.getByRole('button', { name: /Meena Sundar|account|user/i })).toBeTruthy()
+  })
+
+  it('has no accessibility problems', async () => {
+    fakeBackend.on('update:get-status', () => required)
+    renderApp('/billing')
+    await screen.findByRole('heading', { level: 1, name: 'StorePro needs to be updated' })
+    expect(await axeViolations()).toEqual([])
+  })
+
+  it('does not block the page once the update is installed (no longer required)', async () => {
+    fakeBackend.on('update:get-status', () => status({ phase: 'up_to_date', message: 'Latest.' }))
+    await shell()
+    expect(screen.queryByText('StorePro needs to be updated')).toBeNull()
   })
 })

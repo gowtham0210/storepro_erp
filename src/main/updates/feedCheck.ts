@@ -35,6 +35,8 @@ export interface FeedInfo {
   path: string
   sha512: string
   releaseDate: string
+  /** Oldest version that may keep running (added by `npm run release -- --minimum`), or null. */
+  minimumVersion: string | null
 }
 
 /** The exact text that was signed, and what it says. Only the text that was checked is ever used. */
@@ -81,7 +83,10 @@ export function parseFeedText(text: string): FeedInfo | null {
     files: list,
     path: top['path'] ?? first.url,
     sha512: top['sha512'] ?? first.sha512,
-    releaseDate: top['releaseDate'] ?? ''
+    releaseDate: top['releaseDate'] ?? '',
+    minimumVersion: parseVersion(top['minimumVersion'] ?? '')
+      ? (top['minimumVersion'] ?? null)
+      : null
   }
 }
 

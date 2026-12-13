@@ -1,5 +1,8 @@
 import { TrialBanner } from '../licence/TrialBanner'
 import { SampleBanner } from '../sample/SampleBanner'
+import { RequiredUpdateScreen } from '../updates/RequiredUpdateScreen'
+import { UpdateBar } from '../updates/UpdateBar'
+import { useUpdateStatus } from '../updates/useUpdateStatus'
 import { Keyboard } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router'
@@ -66,6 +69,7 @@ export function AppShell(): React.JSX.Element {
   const currentGroup = groups.find((group) => group.items.some((item) => item.id === current?.id))
 
   const { data: appInfo } = useIpcQuery('app:get-info')
+  const update = useUpdateStatus()
   const { data: startup } = useIpcQuery('app:get-startup-status')
 
   useEffect(() => {
@@ -120,6 +124,7 @@ export function AppShell(): React.JSX.Element {
       </a>
       <TrialBanner />
       <SampleBanner />
+      <UpdateBar />
       <div className="flex min-h-0 flex-1">
         <Sidebar
           groups={groups}
@@ -164,7 +169,7 @@ export function AppShell(): React.JSX.Element {
               </Alert>
             )}
             <RecoveryKeyReminder />
-            <Outlet />
+            {update?.required ? <RequiredUpdateScreen status={update} /> : <Outlet />}
           </main>
           <footer className="flex h-8 shrink-0 items-center justify-between border-t border-divider bg-surface px-6 text-xs text-fg-muted">
             <span>

@@ -1,6 +1,6 @@
 import { createPrivateKey, createPublicKey, sign, verify } from 'node:crypto'
 import { createHash } from 'node:crypto'
-import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs'
+import { createReadStream, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { compareVersions, parseFeed, type FeedFile } from '../../licence-server/src/releases.ts'
@@ -13,6 +13,8 @@ import { compareVersions, parseFeed, type FeedFile } from '../../licence-server/
 
 export interface ReleaseOptions {
   notes: string
+  /** Shops older than this must update before they can keep using StorePro. Empty: none. */
+  minimum: string
   /** Build and check everything, but upload nothing. */
   dryRun: boolean
   /** Use the files already in dist/ (for trying an upload again). */
@@ -20,7 +22,7 @@ export interface ReleaseOptions {
 }
 
 export function parseArgs(argv: string[]): ReleaseOptions {
-  const options: ReleaseOptions = { notes: '', dryRun: false, skipBuild: false }
+  const options: ReleaseOptions = { notes: '', minimum: '', dryRun: false, skipBuild: false }
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
     if (arg === '--dry-run') options.dryRun = true
@@ -30,7 +32,18 @@ export function parseArgs(argv: string[]): ReleaseOptions {
       if (value === undefined || value.startsWith('--')) throw new Error('--notes needs some text.')
       options.notes = value.trim()
       i += 1
-    } else throw new Error(`Unknown option ${arg}. Use --notes "text", --dry-run or --skip-build.`)
+    } else if (arg === '--minimum') {
+      const value = argv[i + 1]
+      if (value === undefined || !/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(value)) {
+        throw new Error('--minimum needs a version like 1.2.5.')
+      }
+      options.minimum = value
+      i += 1
+    } else {
+      throw new Error(
+        `Unknown option ${arg}. Use --notes "text", --minimum 1.2.5, --dry-run or --skip-build.`
+      )
+    }
   }
   return options
 }
@@ -48,6 +61,22 @@ export function artifactNames(version: string): {
     feed: 'latest.yml',
     signature: 'latest.yml.sig'
   }
+}
+
+/**
+ * Adds `minimumVersion` to latest.yml (before it is signed), so shops older than that are asked to
+ * update first. It can never be higher than the version being released, or no shop could satisfy it.
+ * Running it again replaces the line instead of adding another.
+ */
+export function addMinimumVersion(feedFile: string, version: string, minimum: string): void {
+  if (!minimum) return
+  if (compareVersions(minimum, version) > 0) {
+    throw new Error(`--minimum ${minimum} is higher than the version being released (${version}).`)
+  }
+  const kept = readFileSync(feedFile, 'utf8')
+    .split(/\r?\n/)
+    .filter((line) => !line.startsWith('minimumVersion:') && line !== '')
+  writeFileSync(feedFile, `${[...kept, `minimumVersion: ${minimum}`].join('\n')}\n`)
 }
 
 /** Signs the exact bytes of latest.yml. The signature is base64 text. */

@@ -249,6 +249,8 @@ class FakeBackend {
           phase: 'idle',
           currentVersion: '0.1.0-test',
           latestVersion: null,
+          minimumVersion: null,
+          required: false,
           notes: '',
           percent: null,
           message: '',

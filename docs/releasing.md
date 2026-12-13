@@ -41,10 +41,29 @@ and makes the new version live. Shops with StorePro installed are then offered t
 
 ## Useful options
 
-| Option         | What it does                                                       |
-| -------------- | ------------------------------------------------------------------ |
-| `--dry-run`    | Does everything except the upload. Use it to try a release safely. |
-| `--skip-build` | Uses the files already in `dist/`. Use it to try the upload again. |
+| Option            | What it does                                                                 |
+| ----------------- | ---------------------------------------------------------------------------- |
+| `--dry-run`       | Does everything except the upload. Use it to try a release safely.           |
+| `--minimum 1.2.5` | Shops older than 1.2.5 must update before they can keep working. See below.  |
+| `--skip-build`    | Uses the files already in `dist/`. Use it to try the upload again.           |
+| `--minimum 1.2.5` | Shops older than 1.2.5 must update before they can keep working (see below). |
+
+## Making an update required
+
+Most updates are optional: shops see a thin bar at the top and update when they choose. For a change
+that cannot wait (for example a fix for wrong GST), add `--minimum`:
+
+```bash
+npm run release -- --notes "Fixes GST on credit notes" --minimum 1.2.5
+```
+
+Shops running a version **older than 1.2.5** then see "StorePro needs to be updated" instead of their
+pages, with the download button for an administrator. Their data is kept. The sidebar and sign out
+still work. The minimum is written into `latest.yml` before it is signed, so nobody can add one
+without the update key. It can never be higher than the version being released.
+
+**Use it rarely.** A shop with no administrator nearby, or no internet, cannot use StorePro until
+it is updated. Call Deep Web Studio (shown on the screen) is the only help they have.
 
 ## If something goes wrong
 

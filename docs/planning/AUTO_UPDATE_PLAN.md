@@ -176,7 +176,7 @@ Each phase is its own commit and can be checked on its own.
 - Tests with a fake updater: every state change, failure while downloading, no downgrade, backup before
   install, checks stay quiet offline.
 
-**Phase 4: Screens**
+**Phase 4: Screens** — **done** (the required minimum is written into the signed `latest.yml`, not kept in the server's database)
 - Settings card with states and progress; top bar when ready; required-update screen.
 - Screen tests for each state; the accessibility test (`axe`) covers the new screens.
 

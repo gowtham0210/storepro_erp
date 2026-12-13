@@ -24,8 +24,10 @@ warranty claims are built (database, service, replacement and screens); the rest
   hours. Every update list must carry our signature (`latest.yml.sig`) or it is never used, and the
   installer must match its SHA-512 checksum. It sends nothing about the shop. Updates stay off until
   the public key is set in `src/main/updates/updateConfig.ts` (see `docs/releasing.md`), and work in
-  the installed Windows app only. Still to come: the "update ready" bar and the required-update
-  screen (phase 4).
+  the installed Windows app only. A thin bar at the top tells everyone when a version is ready to download or install, and
+  "Later" hides it for the session. An update can be made required (`npm run release -- --minimum 1.2.5`):
+  older shops then see "StorePro needs to be updated" instead of their pages, with the same download
+  and install buttons (phase 4).
 - Installer signing (`M01-09`): `scripts/sign-windows.cjs` signs StorePro.exe, the uninstaller and the
   installer with SSL.com eSigner (cloud, works from a Mac) or a Windows certificate, and leaves a test
   build unsigned with a warning. Steps are in `docs/windows-signing.md`. A certificate is still needed.

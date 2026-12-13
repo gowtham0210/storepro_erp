@@ -19,9 +19,13 @@ const OTHER = generateKeyPairSync('ed25519').publicKey.export({
 const FEED_URL = 'https://licence.example.com/updates/stable'
 const SERVER = 'https://licence.example.com'
 
-const feedText = (version: string, installer = `StorePro-Setup-${version}-x64.exe`): string => {
+const feedText = (
+  version: string,
+  installer = `StorePro-Setup-${version}-x64.exe`,
+  minimum = ''
+): string => {
   const sha512 = createHash('sha512').update(version).digest('base64')
-  return `version: ${version}\nfiles:\n  - url: ${installer}\n    sha512: ${sha512}\n    size: 1234\npath: ${installer}\nsha512: ${sha512}\nreleaseDate: '2026-12-13T00:00:00.000Z'\n`
+  return `version: ${version}\nfiles:\n  - url: ${installer}\n    sha512: ${sha512}\n    size: 1234\npath: ${installer}\nsha512: ${sha512}\nreleaseDate: '2026-12-13T00:00:00.000Z'\n${minimum ? `minimumVersion: ${minimum}\n` : ''}`
 }
 const signed = (text: string): string =>
   sign(null, Buffer.from(text), keys.privateKey).toString('base64')
@@ -157,6 +161,37 @@ describe('reading and checking the update list', () => {
     expect(
       await fetchNotes({ serverUrl: SERVER, version: '1.3.0', send: server({ down: true }).send })
     ).toBe('')
+  })
+})
+
+describe('Required updates', () => {
+  const check = async (minimum: string, latest = '1.3.0') =>
+    make({ text: feedText(latest, undefined, minimum) }).service.check()
+
+  it('asks for the update first when the signed list says this version is too old', async () => {
+    expect(await check('1.2.5')).toMatchObject({
+      phase: 'available',
+      required: true,
+      minimumVersion: '1.2.5'
+    })
+  })
+
+  it('is not required when this version is new enough, or no minimum is given', async () => {
+    expect((await check('1.2.2')).required).toBe(false)
+    expect((await check('1.1.0')).required).toBe(false)
+    expect(await check('')).toMatchObject({ required: false, minimumVersion: null })
+  })
+
+  it('ignores a minimum that the offered update could not satisfy, or that is not a version', async () => {
+    expect((await check('2.0.0')).required).toBe(false)
+    expect((await check('soon')).minimumVersion).toBeNull()
+  })
+
+  it('is part of what was signed: a changed minimum fails the signature', async () => {
+    const text = feedText('1.3.0')
+    const tampered = `${text}minimumVersion: 1.3.0\n`
+    const { service } = make({ text: tampered, signature: signed(text) })
+    expect((await service.check()).phase).toBe('error')
   })
 })
 

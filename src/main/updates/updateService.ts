@@ -92,9 +92,17 @@ export class UpdateService {
       })
       const latest = feed.info.version
       const checkedAt = deps.clock.now()
+      // Required only when the signed list says so and this very update satisfies it.
+      const minimum = feed.info.minimumVersion
+      const required =
+        minimum !== null &&
+        isNewerVersion(minimum, deps.appVersion) &&
+        !isNewerVersion(minimum, latest)
       if (!isNewerVersion(latest, deps.appVersion) || !(await deps.port.check(feed))) {
         return this.set('up_to_date', {
           latestVersion: latest,
+          minimumVersion: minimum,
+          required: false,
           notes: '',
           checkedAt,
           message: `StorePro ${deps.appVersion} is the latest version.`
@@ -107,6 +115,8 @@ export class UpdateService {
       })
       return this.set('available', {
         latestVersion: latest,
+        minimumVersion: minimum,
+        required,
         notes,
         checkedAt,
         message: `StorePro ${latest} is ready. You have ${deps.appVersion}.`
@@ -220,6 +230,8 @@ export class UpdateService {
       phase,
       currentVersion: this.deps.appVersion,
       latestVersion: null,
+      minimumVersion: null,
+      required: false,
       notes: '',
       percent: null,
       message: '',
