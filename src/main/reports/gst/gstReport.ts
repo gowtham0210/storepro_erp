@@ -1,4 +1,5 @@
-import { isGstinShape, normaliseGstin, placeOfSupply } from '@shared/gst'
+import { GST_STATES, isGstinShape, normaliseGstin, placeOfSupply } from '@shared/gst'
+import { gstinProblem } from '@shared/regions'
 import type { Database } from '../../db/database'
 
 /** One line of an invoice or a credit note, with the GST on it split by kind. All money is minor units. */
@@ -11,6 +12,8 @@ export interface GstLine {
   customerName: string | null
   /** As typed on the sale; may be empty or not a real GSTIN. */
   gstin: string | null
+  /** The state an inter-state sale was supplied in (IGST); null for the store's own state. */
+  placeOfSupplyCode: string | null
   description: string
   hsn: string | null
   unitCode: string
@@ -63,6 +66,7 @@ interface LineRow {
   at: number
   customer_name: string | null
   gstin: string | null
+  place_of_supply_code: string | null
   description: string
   hsn_code: string | null
   unit_code: string
@@ -85,6 +89,7 @@ function toLine(r: LineRow): GstLine {
     at: r.at,
     customerName: r.customer_name,
     gstin: r.gstin,
+    placeOfSupplyCode: r.place_of_supply_code,
     description: r.description,
     hsn: r.hsn_code,
     unitCode: r.unit_code,
@@ -118,6 +123,7 @@ export function collectGstData(db: Database, from: number, to: number): GstData 
     `SELECT s.invoice_number AS number, NULL AS against_invoice, s.completed_at AS at,
             coalesce(d.customer_name, c.name) AS customer_name,
             coalesce(d.tax_registration_number, c.tax_registration_number) AS gstin,
+            s.place_of_supply_code,
             si.description, si.hsn_code, si.unit_code, si.quantity_milli,
             a.taxable_minor, a.total_minor, s.round_off_minor,
             ${SALE_TAX('CGST', 'rate_bp')} + ${SALE_TAX('SGST', 'rate_bp')} + ${SALE_TAX('IGST', 'rate_bp')} AS rate_bp,
@@ -139,6 +145,7 @@ export function collectGstData(db: Database, from: number, to: number): GstData 
     `SELECT r.return_number AS number, s.invoice_number AS against_invoice, r.returned_at AS at,
             coalesce(d.customer_name, c.name) AS customer_name,
             coalesce(d.tax_registration_number, c.tax_registration_number) AS gstin,
+            s.place_of_supply_code,
             si.description, si.hsn_code, si.unit_code, ri.quantity_milli,
             CASE WHEN s.prices_include_tax = 1 THEN ri.credit_amount_minor - ra.tax_minor
                  ELSE ri.credit_amount_minor END AS taxable_minor,
@@ -257,8 +264,27 @@ function add(a: TaxAmounts, line: TaxAmounts, sign: 1 | -1 = 1): TaxAmounts {
 export const taxOf = (t: TaxAmounts): number =>
   t.cgstMinor + t.sgstMinor + t.igstMinor + t.cessMinor
 
-/** A buyer counts as registered only when the number on the sale really looks like a GSTIN. */
-export const isRegistered = (line: GstLine): boolean => isGstinShape(line.gstin)
+/**
+ * A buyer counts as registered only when the number on the sale is a real GSTIN: the right shape, a
+ * real state and the right last character. A number with a typing mistake is reported as unregistered
+ * and listed in the notes.
+ */
+export const isRegistered = (line: GstLine): boolean =>
+  isGstinShape(line.gstin) && gstinProblem(normaliseGstin(line.gstin)) === null
+
+/** "33-Tamil Nadu", the way the place of supply is written in the tables. */
+export function stateLabel(code: string): string {
+  return `${code}-${GST_STATES[code] ?? code}`
+}
+
+/** An unregistered buyer's inter-state invoice above this value is reported as B2C large (₹1 lakh). */
+export const B2CL_LIMIT_MINOR = 1_00_000_00
+
+/** The state a line was supplied in: the one kept for IGST, else the store's own. */
+function stateOf(line: GstLine, storeGstin: string | null): string {
+  if (line.placeOfSupplyCode) return stateLabel(line.placeOfSupplyCode)
+  return isGstinShape(storeGstin) ? stateLabel(normaliseGstin(storeGstin).slice(0, 2)) : ''
+}
 
 export interface InvoiceRateRow extends TaxAmounts {
   number: string
@@ -284,29 +310,71 @@ export function groupB2b(lines: readonly GstLine[], storeGstin: string | null): 
       date: l.at,
       customerName: l.customerName,
       gstin: normaliseGstin(l.gstin),
-      placeOfSupply: placeOfSupply(l.gstin) ?? '',
+      placeOfSupply: stateOf(l, storeGstin) || (placeOfSupply(l.gstin) ?? ''),
       rateBp: l.rateBp,
       invoiceValueMinor: 0
     }
     rows.set(key, { ...base, ...add(base, l) })
   }
-  void storeGstin
   return [...rows.values()].map((r) => ({ ...r, invoiceValueMinor: values.get(r.number) ?? 0 }))
 }
 
 export interface RateRow extends TaxAmounts {
   rateBp: number
   invoiceCount?: number
+  /** The state the goods were supplied in, such as "27-Maharashtra". */
+  placeOfSupply: string
 }
 
-/** B2C small: everything not B2B, added up by rate. All of it is treated as supplied inside the store's state. */
-export function groupB2c(lines: readonly GstLine[]): RateRow[] {
-  const rows = new Map<number, RateRow>()
-  for (const l of lines.filter((x) => !isRegistered(x))) {
-    const base = rows.get(l.rateBp) ?? { ...ZERO, rateBp: l.rateBp }
-    rows.set(l.rateBp, { ...base, ...add(base, l) })
+/** The numbers of unregistered, inter-state invoices worth more than ₹1 lakh (B2C large). */
+function b2clInvoices(lines: readonly GstLine[]): Set<string> {
+  const values = new Map<string, number>()
+  for (const l of lines) {
+    if (isRegistered(l) || !l.placeOfSupplyCode) continue
+    values.set(l.number, (values.get(l.number) ?? 0) + l.lineTotalMinor + l.roundOffMinor)
   }
-  return [...rows.values()].sort((a, b) => a.rateBp - b.rateBp)
+  return new Set([...values].filter(([, value]) => value > B2CL_LIMIT_MINOR).map(([n]) => n))
+}
+
+/**
+ * B2C small: every sale not in B2B or B2C large, added up by the state it was supplied in and the
+ * rate. A sale inside the store's state carries the store's state.
+ */
+export function groupB2c(lines: readonly GstLine[], storeGstin: string | null): RateRow[] {
+  const large = b2clInvoices(lines)
+  const rows = new Map<string, RateRow>()
+  for (const l of lines.filter((x) => !isRegistered(x) && !large.has(x.number))) {
+    const state = stateOf(l, storeGstin)
+    const key = `${state}|${l.rateBp}`
+    const base = rows.get(key) ?? { ...ZERO, rateBp: l.rateBp, placeOfSupply: state }
+    rows.set(key, { ...base, ...add(base, l) })
+  }
+  return [...rows.values()].sort(
+    (a, b) => a.placeOfSupply.localeCompare(b.placeOfSupply) || a.rateBp - b.rateBp
+  )
+}
+
+/** B2C large: one row per invoice and rate, for an unregistered buyer in another state above ₹1 lakh. */
+export function groupB2cl(lines: readonly GstLine[], storeGstin: string | null): InvoiceRateRow[] {
+  const large = b2clInvoices(lines)
+  const rows = new Map<string, InvoiceRateRow>()
+  const values = new Map<string, number>()
+  for (const l of lines.filter((x) => large.has(x.number) && !isRegistered(x))) {
+    values.set(l.number, (values.get(l.number) ?? 0) + l.lineTotalMinor + l.roundOffMinor)
+    const key = `${l.number}|${l.rateBp}`
+    const base: InvoiceRateRow = rows.get(key) ?? {
+      ...ZERO,
+      number: l.number,
+      date: l.at,
+      customerName: l.customerName,
+      gstin: '',
+      placeOfSupply: stateOf(l, storeGstin),
+      rateBp: l.rateBp,
+      invoiceValueMinor: 0
+    }
+    rows.set(key, { ...base, ...add(base, l) })
+  }
+  return [...rows.values()].map((r) => ({ ...r, invoiceValueMinor: values.get(r.number) ?? 0 }))
 }
 
 export interface CreditNoteRow extends TaxAmounts {

@@ -141,6 +141,7 @@ describe('GST export', () => {
       'Summary',
       'GSTR-1 B2B',
       'GSTR-1 B2C',
+      'GSTR-1 B2C large',
       'Credit notes',
       'HSN B2B',
       'HSN B2C',
@@ -165,6 +166,97 @@ describe('GST export', () => {
     expect(docs.getCell('E2').value).toBe(1)
     const cn = book.getWorksheet('Credit notes')!
     expect(cn.getCell('A2').value).toBe('Registered')
+  })
+
+  it('reports an inter-state sale as IGST with its state, and splits B2C by state and B2C large (GST phase C)', async () => {
+    const actor = bed.actor()
+    const customer = (
+      name: string,
+      taxRegistrationNumber: string | null,
+      stateCode: string | null
+    ) =>
+      bed.customerService.create(actor, {
+        name,
+        phone: null,
+        email: null,
+        address: null,
+        taxRegistrationNumber,
+        stateCode
+      }).customerId
+    const chennai = customer('Chennai Traders', '33AAPFU0939F1Z2', '33')
+    const madurai = customer('Madurai Retail', null, '33')
+    const sell = (
+      key: string,
+      customerId: number | null,
+      variantId: number,
+      quantityMilli: number,
+      unitPriceMinor: number,
+      supply?: 'inter'
+    ) =>
+      bed.salesService.checkout(actor, {
+        checkoutKey: key,
+        customerId,
+        ...(supply ? { supply } : {}),
+        lines: [{ variantId, quantityMilli, unitPriceMinor }],
+        payments: [
+          {
+            paymentMethodId: cash,
+            amountMinor: Math.round((unitPriceMinor * quantityMilli) / 1000)
+          }
+        ]
+      })
+    sell('igst-b2b', chennai, soap, 2000, 50_00) // registered buyer in Tamil Nadu: IGST
+    sell('local', null, soap, 1000, 50_00) // walk-in, Maharashtra: CGST and SGST
+    sell('small', madurai, soap, 2000, 50_00, 'inter') // unregistered, delivered, small
+    sell('large', madurai, soap, 2000, 60_000_00, 'inter') // unregistered, delivered, ₹1.2 lakh
+
+    const summary = bed.reportService.gstSummary(actor, range())
+    expect(summary.sales.igstMinor).toBeGreaterThan(0)
+    const result = await bed.reportService.exportGst(actor, range())
+    expect(result.status).toBe('saved')
+    const book = new ExcelJS.Workbook()
+    await book.xlsx.load(bed.savedFiles.at(-1)!.bytes! as never)
+
+    // B2B: the registered buyer's invoice is IGST in Tamil Nadu.
+    const b2b = book.getWorksheet('GSTR-1 B2B')!
+    expect(b2b.getCell('F2').value).toBe('33-Tamil Nadu')
+    expect(Number(b2b.getCell('K2').value)).toBeGreaterThan(0) // IGST
+    expect(Number(b2b.getCell('I2').value)).toBe(0) // CGST
+
+    // B2C large: only the ₹1.2 lakh delivered invoice.
+    const large = book.getWorksheet('GSTR-1 B2C large')!
+    expect(large.getCell('A2').value).toMatch(/^INV/)
+    expect(large.getCell('D2').value).toBe('33-Tamil Nadu')
+    expect(Number(large.getCell('C2').value)).toBeGreaterThan(100_000)
+    expect(large.rowCount).toBe(3)
+
+    // B2C small: by state and rate. Maharashtra (the walk-in) and Tamil Nadu (the small delivery).
+    const b2c = book.getWorksheet('GSTR-1 B2C')!
+    const places = [2, 3].map((row) => b2c.getCell(`A${row}`).value)
+    expect(places).toEqual(['27-Maharashtra', '33-Tamil Nadu'])
+    expect(b2c.rowCount).toBe(4)
+    expect(summary.notes.join(' ')).not.toContain('does not yet charge IGST')
+  })
+
+  it('lists a customer whose GSTIN has a typing mistake as unregistered, with a note', async () => {
+    const actor = bed.actor()
+    // Written to the table directly: the customer screen no longer saves such a number.
+    const wrong = bed.customerRepository.create({
+      name: 'Typo Traders',
+      phone: null,
+      email: null,
+      address: null,
+      taxRegistrationNumber: '33AAPFU0939F1Z3'
+    })
+    bed.salesService.checkout(actor, {
+      checkoutKey: 'typo',
+      customerId: wrong,
+      lines: [{ variantId: soap, quantityMilli: 1000, unitPriceMinor: 50_00 }],
+      payments: [{ paymentMethodId: cash, amountMinor: 50_00 }]
+    })
+    const summary = bed.reportService.gstSummary(actor, range())
+    expect(summary.b2bInvoiceCount).toBe(0)
+    expect(summary.notes.join(' ')).toContain('33AAPFU0939F1Z3')
   })
 
   it('works out input tax credit from received goods by supplier and rate', async () => {

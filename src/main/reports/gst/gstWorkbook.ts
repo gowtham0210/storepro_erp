@@ -6,6 +6,7 @@ import {
   documentSeries,
   groupB2b,
   groupB2c,
+  groupB2cl,
   groupCreditNotes,
   groupHsn,
   isRegistered,
@@ -48,8 +49,8 @@ export function gstNotes(input: GstWorkbookInput): string[] {
   const { data } = input
   const notes: string[] = [
     'This file is GST data for your auditor or GST practitioner. It is not a filed return. Check the layouts against the current GST portal or offline tool before uploading anything.',
-    "Every sale is treated as supplied inside the store's own state and split into CGST and SGST. StorePro does not yet charge IGST or record a place of supply, so sales to buyers in other states are not reported as inter-state.",
-    'A buyer counts as registered (B2B) only when the GSTIN on the sale has the correct shape and a real state code. Everything else is listed under B2C.',
+    "Each sale carries the state it was supplied in. A sale inside the store's own state is split into CGST and SGST; a sale delivered to another state carries IGST and that state. The place of supply is what the cashier chose on the bill, and it is the part a GST practitioner should confirm.",
+    'A buyer counts as registered (B2B) only when the GSTIN on the sale is a real one: the right shape, a real state code and the right last character. Everything else is listed under B2C. An unregistered buyer in another state with an invoice above ₹1 lakh is listed under B2C large.',
     'HSN summaries show sales minus credit notes. Rates are the sum of CGST, SGST and IGST rates on each line.',
     "Input tax credit comes from posted goods receipts. The cost on a receipt line is taken as the price before GST, and the tax is the GST rate entered on that line. Tax credit is claimable only from suppliers with a valid GSTIN; CGST and SGST are used when the supplier is in the store's state and IGST when it is in another.",
     'Purchase returns to suppliers (debit notes) carry no GST in StorePro, so they are not taken off the tax credit.'
@@ -174,7 +175,8 @@ export async function buildGstWorkbook(input: GstWorkbookInput): Promise<Uint8Ar
   const salesTotal = sumTax(invoiceLines)
   const creditTotal = sumTax(creditLines)
   const b2b = groupB2b(invoiceLines, input.storeGstin)
-  const b2c = groupB2c(invoiceLines)
+  const b2c = groupB2c(invoiceLines, input.storeGstin)
+  const b2cl = groupB2cl(invoiceLines, input.storeGstin)
   const notes = gstNotes(input)
 
   // --- Summary -------------------------------------------------------------
@@ -271,8 +273,34 @@ export async function buildGstWorkbook(input: GstWorkbookInput): Promise<Uint8Ar
     { header: 'Rate', kind: 'rate', width: 9 },
     ...taxCols
   ]
-  const b2cRows = b2c.map((r): Cell[] => [input.storeState ?? '', rate(r.rateBp), ...taxCells(r)])
+  const b2cRows = b2c.map((r): Cell[] => [
+    r.placeOfSupply || (input.storeState ?? ''),
+    rate(r.rateBp),
+    ...taxCells(r)
+  ])
   sheet('GSTR-1 B2C', b2cCols, b2cRows, totalsFor(b2cCols, b2cRows))
+
+  // --- GSTR-1 B2C large ------------------------------------------------------
+  const b2clCols: Column[] = [
+    { header: 'Invoice number', kind: 'text', width: 18 },
+    { header: 'Invoice date', kind: 'date' },
+    { header: 'Invoice value', kind: 'money' },
+    { header: 'Place of supply', kind: 'text', width: 24 },
+    { header: 'Rate', kind: 'rate', width: 9 },
+    ...taxCols
+  ]
+  const b2clRows = b2cl.map((r): Cell[] => [
+    r.number,
+    date(r.date),
+    money(r.invoiceValueMinor),
+    r.placeOfSupply,
+    rate(r.rateBp),
+    ...taxCells(r)
+  ])
+  const b2clTotals = totalsFor(b2clCols, b2clRows)
+  // The invoice value repeats on each rate row of an invoice, so it is not added up.
+  b2clTotals[2] = null
+  sheet('GSTR-1 B2C large', b2clCols, b2clRows, b2clTotals)
 
   // --- Credit notes ------------------------------------------------------------
   const cnCols: Column[] = [
