@@ -1,6 +1,8 @@
 import {
   BarChart3,
   Boxes,
+  ClipboardList,
+  FileOutput,
   Code2,
   FileText,
   Package,
@@ -80,6 +82,24 @@ const CORE_NAVIGATION: readonly NavGroup[] = [
         permission: 'quote.manage',
         plannedIn: 'M31 · Sales documents',
         description: 'Price goods for a customer before they buy.'
+      },
+      {
+        id: 'orders',
+        label: 'Sale orders',
+        path: '/orders',
+        icon: <ClipboardList />,
+        permission: 'order.manage',
+        plannedIn: 'M31 · Sales documents',
+        description: 'Goods a customer has ordered, to be delivered and invoiced.'
+      },
+      {
+        id: 'challans',
+        label: 'Delivery challans',
+        path: '/challans',
+        icon: <FileOutput />,
+        permission: 'challan.manage',
+        plannedIn: 'M31 · Sales documents',
+        description: 'Goods sent to a customer before the invoice.'
       },
       {
         id: 'customers',

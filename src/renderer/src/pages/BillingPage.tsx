@@ -13,7 +13,8 @@ import {
   Wallet
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { HeldBillDetail, SaleDetail } from '@shared/ipc/contract'
+import { useLocation, useNavigate } from 'react-router'
+import type { HeldBillDetail, ItemLookup, SaleDetail } from '@shared/ipc/contract'
 import { discountExceedsLimit, type PricingRules } from '@shared/pricing'
 import { formatQuantity, parseQuantity, QUANTITY_SCALE } from '@shared/quantity'
 import { ScannerBurstDetector } from '@shared/scanner'
@@ -58,6 +59,7 @@ import {
   addSerialToCart,
   autoPriceMinor,
   createEmptyCart,
+  documentToCart,
   describePriceSource,
   priceCart,
   removeLineFromCart,
@@ -101,6 +103,47 @@ export default function BillingPage(): React.JSX.Element {
     ;(scanInputRef.current ?? findInputRef.current)?.focus()
   }, [])
   const [typedCart, setCart] = useState<CartState>(() => createEmptyCart())
+  // Phase C: "Make invoice" on a quotation, order or challan brings its lines to the counter.
+  const location = useLocation()
+  const navigate = useNavigate()
+  const fromDocumentId = (location.state as { fromDocumentId?: number } | null)?.fromDocumentId
+  useEffect(() => {
+    if (fromDocumentId === undefined) return
+    let cancelled = false
+    void (async () => {
+      try {
+        const document = await invoke('documents:get', { salesDocumentId: fromDocumentId })
+        const items = new Map<number, ItemLookup>()
+        for (const line of document.lines) {
+          const matches = await invoke('products:search', {
+            query: line.sku || line.description,
+            limit: 20
+          })
+          const found = matches.find((m) => m.variantId === line.variantId)
+          if (found) items.set(line.variantId, found)
+        }
+        if (cancelled) return
+        const next = documentToCart(document, items)
+        if (next.lines.length === 0) {
+          toast.info(`Nothing is left to invoice on ${document.documentNumber}.`)
+        } else {
+          setCart(next)
+          toast.info(
+            `${document.documentNumber} is on the bill. Change anything, then take payment.`
+          )
+        }
+      } catch (failure) {
+        toast.error(describeError(failure).message)
+      } finally {
+        // Forget it, so a reload or a back step does not load it again.
+        if (!cancelled) navigate('.', { replace: true, state: null })
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each document sent here
+  }, [fromDocumentId])
   // The bill as it is now, for checks made after a lookup (a device may already be on it).
   const cartRef = useRef(typedCart)
   useEffect(() => {

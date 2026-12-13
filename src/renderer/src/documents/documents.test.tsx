@@ -53,6 +53,7 @@ const DETAIL: SalesDocumentDetail = {
   roundOffMinor: 0,
   lines: [
     {
+      documentItemId: 101,
       lineNumber: 1,
       variantId: 11,
       description: 'Neem Soap',
@@ -203,5 +204,70 @@ describe('Quotations (M31-02)', () => {
     await screen.findByRole('dialog', { name: 'New quotation' })
     expect((await axe.run(document.body, rules)).violations).toEqual([])
     fireEvent.keyDown(document.body, { key: 'Escape' })
+  })
+})
+
+describe('Sale orders and delivery challans', () => {
+  it('lists sale orders with their due date and marks an overdue one', async () => {
+    fakeBackend.on('documents:list', (filter) => ({
+      items: [{ ...ROW, kind: filter.kind, documentNumber: 'SO000001', dueOn: '2020-01-01' }],
+      total: 1
+    }))
+    renderApp('/orders')
+    const table = await screen.findByRole('table', { name: 'Sale orders' })
+    expect(await within(table).findByText('SO000001')).toBeTruthy()
+    expect(within(table).getByText('Due on')).toBeTruthy()
+    expect(within(table).getByText('Overdue')).toBeTruthy()
+    expect(fakeBackend.callsTo('documents:list')[0]).toMatchObject({ kind: 'sale_order' })
+  })
+
+  it('lists delivery challans without a date column', async () => {
+    fakeBackend.on('documents:list', (filter) => ({
+      items: [{ ...ROW, kind: filter.kind, documentNumber: 'DC000001', dueOn: null }],
+      total: 1
+    }))
+    renderApp('/challans')
+    const table = await screen.findByRole('table', { name: 'Delivery challans' })
+    expect(await within(table).findByText('DC000001')).toBeTruthy()
+    expect(within(table).queryByText('Due on')).toBeNull()
+  })
+
+  it('needs a customer for a sale order, and says so', async () => {
+    const user = userEvent.setup()
+    serve()
+    renderApp('/orders')
+    await user.click(await screen.findByRole('button', { name: 'New sale order' }))
+    const dialog = await screen.findByRole('dialog', { name: 'New sale order' })
+    await user.type(within(dialog).getByLabelText('Find items'), 'soap')
+    await user.click(await within(dialog).findByRole('button', { name: 'Add Neem Soap to bill' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Save sale order' }))
+    expect(await within(dialog).findByText('Choose the customer for this sale order.')).toBeTruthy()
+    expect(fakeBackend.callsTo('documents:create')).toHaveLength(0)
+  })
+
+  it('makes an invoice: the bill opens with the document’s lines left to invoice', async () => {
+    const user = userEvent.setup()
+    serve()
+    fakeBackend.on('documents:get', () => ({
+      ...DETAIL,
+      documentNumber: 'SO000001',
+      kind: 'sale_order',
+      lines: [{ ...DETAIL.lines[0]!, invoicedMilli: 500 }]
+    }))
+    fakeBackend.on('documents:list', (filter) => ({
+      items: [{ ...ROW, kind: filter.kind, documentNumber: 'SO000001', dueOn: null }],
+      total: 1
+    }))
+    fakeBackend.on('sales:checkout', (input) => {
+      throw new AppError('CONFLICT', `seen ${JSON.stringify(input.lines)}`)
+    })
+    renderApp('/orders')
+    await user.click(await screen.findByRole('button', { name: 'Actions for SO000001' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Make invoice' }))
+    await screen.findByRole('heading', { level: 1, name: 'Billing' })
+    const quantity = await screen.findByLabelText('Quantity of Neem Soap')
+    // Two were ordered and half a unit is already on an invoice.
+    expect((quantity as HTMLInputElement).value).toBe('1.5')
+    expect(screen.getByText('Anand Stores')).toBeTruthy()
   })
 })

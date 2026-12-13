@@ -189,6 +189,7 @@ export class SalesDocumentRepository extends Repository {
     customerId: number | null
     variantId: number
     quantityMilli: number
+    unitPriceMinor: number
     invoicedMilli: number
   } | null {
     const row = this.db.get<{
@@ -199,10 +200,11 @@ export class SalesDocumentRepository extends Repository {
       customer_id: number | null
       variant_id: number
       quantity_milli: number
+      unit_price_minor: number
       invoiced_milli: number
     }>(
       `SELECT d.sales_document_id, d.document_number, d.kind, d.status, d.customer_id,
-              i.variant_id, i.quantity_milli, inv.invoiced_milli
+              i.variant_id, i.quantity_milli, i.unit_price_minor, inv.invoiced_milli
        FROM sales_document_items i
        JOIN sales_documents d ON d.sales_document_id = i.sales_document_id
        JOIN v_sales_document_item_invoiced inv
@@ -219,6 +221,7 @@ export class SalesDocumentRepository extends Repository {
           customerId: row.customer_id,
           variantId: row.variant_id,
           quantityMilli: row.quantity_milli,
+          unitPriceMinor: row.unit_price_minor,
           invoicedMilli: row.invoiced_milli
         }
       : null
@@ -354,6 +357,7 @@ export class SalesDocumentRepository extends Repository {
         })
       }
       return {
+        documentItemId: r.sales_document_item_id,
         lineNumber: r.line_number,
         variantId: r.variant_id,
         description: r.description,

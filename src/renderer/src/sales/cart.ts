@@ -4,6 +4,7 @@ import type {
   HoldBillInput,
   ItemLookup,
   ResolvedLinePrice,
+  SalesDocumentDetail,
   TaxClassSummary
 } from '@shared/ipc/contract'
 import {
@@ -27,6 +28,8 @@ export interface CartSerial {
 
 export interface CartLine {
   variantId: number
+  /** Phase C: the quotation, order or challan line this puts on the invoice. */
+  documentItemId?: number | undefined
   item: ItemLookup
   quantityMilli: number
   /** The unit price used. For a line that is not locked it follows the price lists. */
@@ -363,6 +366,45 @@ export function resumeHeldBillToCart(held: HeldBillDetail): CartState {
   }
 }
 
+/**
+ * Phase C: a bill made from a quotation, sale order or delivery challan. Each line is what is still
+ * to be invoiced, at the price and discount of the document. `items` are the products as the
+ * counter knows them, one for each line of the document.
+ */
+export function documentToCart(
+  document: SalesDocumentDetail,
+  items: ReadonlyMap<number, ItemLookup>
+): CartState {
+  const lines: CartLine[] = []
+  for (const line of document.lines) {
+    const left = line.quantityMilli - line.invoicedMilli
+    const item = items.get(line.variantId)
+    if (left <= 0 || !item) continue
+    // The discount of a part is its share of the discount on the whole line.
+    const discountMinor = Math.round((line.discountMinor * left) / line.quantityMilli)
+    lines.push({
+      variantId: line.variantId,
+      documentItemId: line.documentItemId,
+      item,
+      quantityMilli: left,
+      unitPriceMinor: line.unitPriceMinor,
+      discount: discountMinor > 0 ? { kind: 'amount', minor: discountMinor } : null,
+      // The price agreed on the document stays, whatever the price lists say today.
+      priceLocked: true,
+      price: null,
+      serials: []
+    })
+  }
+  return {
+    ...createEmptyCart(),
+    customerId: document.customerId,
+    customerName: document.customerName,
+    supply: document.placeOfSupplyCode ? 'inter' : null,
+    shippingAddress: document.shippingAddress ?? '',
+    lines
+  }
+}
+
 export function priceCart(
   cart: CartState,
   rules: PricingRules,
@@ -426,6 +468,7 @@ export function toCheckoutInput(
       quantityMilli: line.quantityMilli,
       unitPriceMinor: line.unitPriceMinor,
       discount: line.discount,
+      ...(line.documentItemId === undefined ? {} : { documentItemId: line.documentItemId }),
       ...(line.serials.length > 0 ? { serialUnitIds: line.serials.map((s) => s.serialUnitId) } : {})
     })),
     billDiscount: cart.billDiscount,

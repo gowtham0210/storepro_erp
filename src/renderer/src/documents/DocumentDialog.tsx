@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Trash2 } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
-import type { ItemLookup, SalesDocumentDetail } from '@shared/ipc/contract'
+import type { ItemLookup, SalesDocumentDetail, SalesDocumentKind } from '@shared/ipc/contract'
 import { calculateBill, type PricingRules } from '@shared/pricing'
 import { formatMoney, multiplyByQuantity, parseMoney } from '@shared/money'
 import { formatQuantity, parseQuantity } from '@shared/quantity'
@@ -24,6 +24,7 @@ import { describeError, fieldErrorsFrom } from '../lib/describeError'
 import { FindItemsBar } from '../sales/FindItemsBar'
 import { SupplyLine } from '../sales/SupplyLine'
 import { useStoreTimeZone } from '../store/storeContext'
+import { DOCUMENT_WORDS } from './documentWords'
 
 interface Line {
   item: ItemLookup
@@ -38,13 +39,16 @@ const refresh = (queryClient: ReturnType<typeof useQueryClient>): Promise<void> 
  * Phase C, M31-02: make or change a quotation. It prices the goods the way a bill does, so the tax is
  * what the invoice will carry; it never touches stock or money.
  */
-export function QuotationDialog({
+export function DocumentDialog({
+  kind,
   quotation,
   onClose
 }: {
+  kind: SalesDocumentKind
   quotation?: SalesDocumentDetail | undefined
   onClose: () => void
 }): React.JSX.Element {
+  const words = DOCUMENT_WORDS[kind]
   const currency = useCurrency()
   const timeZone = useStoreTimeZone()
   const toast = useToast()
@@ -185,7 +189,13 @@ export function QuotationDialog({
   const save = async (): Promise<void> => {
     setError(null)
     const found: Record<string, string> = {}
-    if (dueOn !== '' && dueOn < today) found.dueOn = "The valid-until date can't be in the past"
+    if (words.dueLabel !== null && dueOn !== '' && dueOn < today) {
+      found.dueOn = "The date can't be in the past"
+    }
+    if (words.needsCustomer && customer === null) {
+      setError(`Choose the customer for this ${words.singular.toLowerCase()}.`)
+      return
+    }
     lines.forEach((l, index) => {
       if (read(l) === null) found[`line-${index}`] = 'Check the quantity and the price'
     })
@@ -197,7 +207,7 @@ export function QuotationDialog({
     if (Object.keys(found).length > 0) return
     const body = {
       customerId: customer?.customerId ?? null,
-      dueOn: dueOn === '' ? null : dueOn,
+      dueOn: words.dueLabel === null || dueOn === '' ? null : dueOn,
       notes: notes.trim() === '' ? null : notes.trim(),
       supply,
       lines: lines.flatMap((l) => {
@@ -209,9 +219,9 @@ export function QuotationDialog({
     try {
       const saved = quotation
         ? await invoke('documents:update', { salesDocumentId: quotation.salesDocumentId, ...body })
-        : await invoke('documents:create', { kind: 'estimate', ...body })
+        : await invoke('documents:create', { kind, ...body })
       toast.success(
-        `Quotation ${saved.documentNumber} of ${formatMoney(saved.grandTotalMinor, currency)} was saved.`
+        `${words.singular} ${saved.documentNumber} of ${formatMoney(saved.grandTotalMinor, currency)} was saved.`
       )
       await refresh(queryClient)
       onClose()
@@ -233,14 +243,18 @@ export function QuotationDialog({
         open
         size="lg"
         onClose={onClose}
-        title={quotation ? `Change quotation ${quotation.documentNumber}` : 'New quotation'}
-        description="A quotation prices the goods like a bill. It does not take anything out of stock and no money changes hands."
+        title={
+          quotation
+            ? `Change ${words.singular.toLowerCase()} ${quotation.documentNumber}`
+            : words.newLabel
+        }
+        description={words.effect}
         closeOnBackdrop={false}
         footer={
           <>
             <Button onClick={onClose}>Cancel</Button>
             <Button variant="primary" loading={busy} onClick={() => void save()}>
-              Save quotation
+              Save {words.singular.toLowerCase()}
             </Button>
           </>
         }
@@ -268,7 +282,7 @@ export function QuotationDialog({
           {lines.length === 0 ? (
             <p className="text-fg-muted">No items yet. Search above to add one.</p>
           ) : (
-            <table aria-label="Quotation items" className="w-full text-left">
+            <table aria-label="Items" className="w-full text-left">
               <thead className="text-sm text-fg-muted">
                 <tr>
                   <th className="py-1">Item</th>
@@ -368,7 +382,7 @@ export function QuotationDialog({
                 onChange={(event) => setDueOn(event.target.value)}
               />
             </Field>
-            <Field label="Note" hint="Printed on the quotation">
+            <Field label="Note" hint="Kept with the document">
               <TextArea
                 rows={2}
                 maxLength={500}

@@ -1,0 +1,47 @@
+# Quotations, sale orders and delivery challans
+
+Phase C of the Vyapar gap plan (`docs/planning/VYAPAR_SALES_GAP_PLAN.md`, tasks `M31-01` to `M31-09`).
+Migrations `0029` and `0030`. Screens: **Sell → Quotations**, **Sale orders**, **Delivery challans**.
+
+## What each one is
+
+|            | Quotation                                        | Sale order                                                         | Delivery challan                                                 |
+| ---------- | ------------------------------------------------ | ------------------------------------------------------------------ | ---------------------------------------------------------------- |
+| Number     | `EST000001`                                      | `SO000001`                                                         | `DC000001`                                                       |
+| Customer   | Optional                                         | Required                                                           | Required                                                         |
+| Date       | Valid until                                      | Due on                                                             | None                                                             |
+| Stock      | No effect                                        | Open orders **reserve** stock (`v_reserved_stock`); nothing leaves | **Goods leave stock when it is made**; cancelling puts them back |
+| Money      | None                                             | None (an advance is not built yet)                                 | None                                                             |
+| Permission | `quote.manage` (administrator, manager, cashier) | `order.manage` (administrator, manager)                            | `challan.manage` (administrator, manager)                        |
+
+All three are priced and taxed the way a bill is (CGST and SGST, or IGST for a customer in another state;
+`SalesService.priceForDocument`), and keep a delivery address. Each item can be on a document once.
+While a document is open, and nothing of it is on an invoice, it can be changed; a cancelled one cannot.
+An item that has serial numbers cannot go on a challan yet: make a bill for it.
+
+## Putting one on an invoice
+
+**Make invoice** in the list opens Billing with what is still to be invoiced, at the price and discount of the
+document. Change the quantities or add more goods, then take payment. The bill line carries `documentItemId`.
+
+- A line can take less than is left. The document is then **Part invoiced** and stays open for the rest.
+  It is **Invoiced** when all of it is on invoices.
+- The price on the document stands: a cashier does not need a price override for it.
+- The customer on the bill must be the document's customer (a quotation with no customer can go to anyone).
+- The invoice does not take a challan's goods out of stock again: its stock movement is the invoiced
+  quantity less the part that came from a challan (`v_inventory_movements`, migration `0030`).
+- **Voiding the invoice reopens the document** by itself, with an audit entry (`…reopened`). The goods of a
+  challan stay out. How much of a line is invoiced is never stored: it is worked out from `document_links`
+  of invoices that have not been voided (`v_sales_document_item_invoiced`).
+- A document with any of it on an invoice cannot be changed or cancelled.
+
+## Audit
+
+`estimate.`, `sale_order.` and `delivery_challan.` followed by `created`, `updated`, `cancelled`, `invoiced`
+(when it goes on an invoice) and `reopened` (when that invoice is voided).
+
+## Not built yet
+
+A4 print and PDF of each document; an advance payment on an order; making one invoice from several
+documents of a customer (`M31-06`); the reports for open and overdue orders (`M19-22`); showing the reserved
+quantity on the Inventory screen; the customer's own price list on a document.

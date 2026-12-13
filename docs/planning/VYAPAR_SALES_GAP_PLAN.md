@@ -130,14 +130,14 @@ Build `GST_PHASE_C_PLAN.md`. Additions from this comparison:
 |---|---|---|
 | M31-01 | **Done 2026-12-13** (migration `0029`: `sales_documents`, items and tax rows, numbers EST/SO/DC; the `document_links` table comes with M31-05). Migration: `sales_documents` (estimate, sale_order, delivery_challan) with lines and taxes; statuses open → partial → closed / cancelled; sequences `EST`, `SO`, `DC`; `document_links(source line → invoice line, qty)` | L |
 | M31-02 | **Service and screens done 2026-12-13** (create, edit while open, cancel, list; priced and taxed like a bill, IGST included; Sell → Quotations); the A4 print and PDF are still to do. Estimate/quotation: create, edit while open, validity date, A4 print and PDF; no stock or money effect | M |
-| M31-03 | Sale order: customer required; advance through the existing receipt ledger; due date; `v_reserved_stock` shown in Inventory | L |
-| M31-04 | Delivery challan: goods out before the invoice (stock rule per Q1), A4 print with "Received by" | M |
-| M31-05 | Convert to invoice: load into Billing, edits allowed, **partial** leaves the remainder open, the source closes when fully invoiced, editing a converted source is blocked; the order's advance is applied to the invoice | L |
+| M31-03 | **Done 2026-12-13 except the advance payment** (screens, reserved stock view; see `docs/sales-documents.md`). Sale order: customer required; advance through the existing receipt ledger; due date; `v_reserved_stock` shown in Inventory | L |
+| M31-04 | **Done 2026-12-13** except the A4 print (goods leave stock when it is made). Delivery challan: goods out before the invoice (stock rule per Q1), A4 print with "Received by" | M |
+| M31-05 | **Done 2026-12-13** except the advance applied to the invoice. Convert to invoice: load into Billing, edits allowed, **partial** leaves the remainder open, the source closes when fully invoiced, editing a converted source is blocked; the order's advance is applied to the invoice | L |
 | M31-06 | Bulk convert several challans/orders of one customer into one invoice, with mismatch warnings | M |
-| M31-07 | Lists under Sell: Quotations, Orders, Challans; filters (status, overdue, customer, dates); links both ways | M |
-| M31-08 | Voiding a converted invoice reopens the source quantities (per Q2) | S |
+| M31-07 | **Lists done 2026-12-13** (status, search, overdue; links both ways still to do). Lists under Sell: Quotations, Orders, Challans; filters (status, overdue, customer, dates); links both ways | M |
+| M31-08 | **Done 2026-12-13.** Voiding a converted invoice reopens the source quantities (per Q2) | S |
 | M31-09 | **Done 2026-12-13** (`quote.manage`, `order.manage`, `challan.manage`; a cashier may quote; audit actions `estimate.*`, `sale_order.*`, `delivery_challan.*`). Permissions `quote.manage`, `order.manage`, `challan.manage`; audit actions; role matrix | S |
-| M31-10 | Tests: partial arithmetic, reserved stock, atomic conversion, void reopen, permissions, upgrade | M |
+| M31-10 | **Mostly done** (`documents/*.test.ts`; upgrade covered by the migration tests). Tests: partial arithmetic, reserved stock, atomic conversion, void reopen, permissions, upgrade | M |
 
 ### Phase D — Sharing and invoice finish (new module M33)
 | Task | Description | Size |

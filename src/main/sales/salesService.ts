@@ -89,6 +89,8 @@ export interface SaleDocumentHooks {
     customerId: number | null
   ): {
     alreadyOutMilli(lineIndex: number): number
+    /** The price agreed on the document for this line, or null when the line is not from one. */
+    agreedPriceMinor(lineIndex: number): number | null
     record(actor: Actor, saleId: number, saleItemIds: readonly number[]): void
   } | null
   /** A sale was voided: the documents it was made from open again, for what it covered. */
@@ -174,6 +176,13 @@ export class SalesService {
       const supply = this.decideSupply(buyerGstin, buyerStateCode, input.supply ?? null)
       const { resolvedLines, rules, calculated } = this.priceBill(input, supply?.supply)
 
+      // Phase C: lines that come from a quotation, order or challan. Goods already out on a challan
+      // do not leave stock again, and the price agreed on the document stands.
+      if (input.lines.some((line) => line.documentItemId !== undefined) && !this.documentHooks) {
+        throw invalid('lines', 'Quotations, orders and challans are not available')
+      }
+      const documentPlan = this.documentHooks?.checkInvoice(actor, input.lines, customerId) ?? null
+
       // M10-11: the price each line should have is the customer's list price, a quantity
       // price or the catalogue price. Anything else typed in is a price override.
       const expected = resolvedLines.map(({ reqLine, snapshot }) =>
@@ -193,7 +202,8 @@ export class SalesService {
       const kept = resolvedLines.map(
         ({ reqLine, snapshot }, index) =>
           reqLine.unitPriceMinor !== expected[index]?.unitPriceMinor &&
-          heldPrices.get(snapshot.variantId)?.has(reqLine.unitPriceMinor) === true
+          (heldPrices.get(snapshot.variantId)?.has(reqLine.unitPriceMinor) === true ||
+            documentPlan?.agreedPriceMinor(index) === reqLine.unitPriceMinor)
       )
 
       pricing.authorizeBill(
@@ -248,12 +258,6 @@ export class SalesService {
         }
       }
 
-      // Phase C: lines that come from a quotation, order or challan. Goods already out on a challan
-      // do not leave stock again.
-      if (input.lines.some((line) => line.documentItemId !== undefined) && !this.documentHooks) {
-        throw invalid('lines', 'Quotations, orders and challans are not available')
-      }
-      const documentPlan = this.documentHooks?.checkInvoice(actor, input.lines, customerId) ?? null
       inventory.assertOutflowAllowed(
         input.lines.map((line, index) => ({
           variantId: line.variantId,

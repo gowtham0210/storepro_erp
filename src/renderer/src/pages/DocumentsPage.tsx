@@ -1,8 +1,10 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
-import { FilePlus2, Pencil, XCircle } from 'lucide-react'
+import { FilePlus2, Pencil, Receipt, XCircle } from 'lucide-react'
+import { useNavigate } from 'react-router'
 import { useState } from 'react'
 import type {
   SalesDocumentDetail,
+  SalesDocumentKind,
   SalesDocumentStatus,
   SalesDocumentSummary
 } from '@shared/ipc/contract'
@@ -25,7 +27,8 @@ import {
   type MenuItem
 } from '../components/ui'
 import { CancelDocumentDialog } from '../documents/CancelDocumentDialog'
-import { QuotationDialog } from '../documents/QuotationDialog'
+import { DocumentDialog } from '../documents/DocumentDialog'
+import { DOCUMENT_WORDS } from '../documents/documentWords'
 import { invoke } from '../ipc/client'
 import { describeError } from '../lib/describeError'
 import { useSettled } from '../lib/useSettled'
@@ -40,10 +43,12 @@ const STATUS_LABEL: Record<SalesDocumentStatus, string> = {
   cancelled: 'Cancelled'
 }
 
-/** Phase C, M31-02 and M31-07: quotations. */
-export default function QuotationsPage(): React.JSX.Element {
+/** Phase C, M31-02 and M31-07: quotations, sale orders and delivery challans, one list for each. */
+export default function DocumentsPage({ kind }: { kind: SalesDocumentKind }): React.JSX.Element {
+  const words = DOCUMENT_WORDS[kind]
+  const navigate = useNavigate()
   const can = useCan()
-  const canManage = can('quote.manage')
+  const canManage = can(words.permission)
   const timeZone = useStoreTimeZone()
   const toast = useToast()
   const queryClient = useQueryClient()
@@ -55,7 +60,7 @@ export default function QuotationsPage(): React.JSX.Element {
   const [today] = useState(() => businessDateOf(Date.now(), timeZone))
 
   const filter = {
-    kind: 'estimate' as const,
+    kind,
     status,
     ...(settled ? { search: settled } : {}),
     limit: PAGE_SIZE
@@ -79,7 +84,7 @@ export default function QuotationsPage(): React.JSX.Element {
   const columns: Column<SalesDocumentSummary>[] = [
     {
       id: 'number',
-      header: 'Quotation',
+      header: words.singular,
       cell: (d) => <span className="font-mono">{d.documentNumber}</span>
     },
     {
@@ -88,21 +93,25 @@ export default function QuotationsPage(): React.JSX.Element {
       cell: (d) => d.customerName ?? <span className="text-fg-muted">Not a customer yet</span>
     },
     { id: 'date', header: 'Date', cell: (d) => formatStoreTime(d.issuedAt, timeZone, 'date') },
-    {
-      id: 'valid',
-      header: 'Valid until',
-      cell: (d) =>
-        d.dueOn === null ? (
-          <span className="text-fg-muted">No end date</span>
-        ) : (
-          <span>
-            {d.dueOn}{' '}
-            {d.dueOn < today && (d.status === 'open' || d.status === 'partial') && (
-              <Badge tone="warning">Expired</Badge>
-            )}
-          </span>
-        )
-    },
+    ...(words.dueLabel === null
+      ? []
+      : [
+          {
+            id: 'valid',
+            header: words.dueLabel,
+            cell: (d: SalesDocumentSummary) =>
+              d.dueOn === null ? (
+                <span className="text-fg-muted">No date</span>
+              ) : (
+                <span>
+                  {d.dueOn}{' '}
+                  {d.dueOn < today && (d.status === 'open' || d.status === 'partial') && (
+                    <Badge tone="warning">{kind === 'estimate' ? 'Expired' : 'Overdue'}</Badge>
+                  )}
+                </span>
+              )
+          }
+        ]),
     {
       id: 'total',
       header: 'Total',
@@ -127,11 +136,22 @@ export default function QuotationsPage(): React.JSX.Element {
       cell: (d) => {
         const items: MenuItem[] = [
           { id: 'open', label: 'Open', icon: <Pencil />, onSelect: () => void open(d) },
+          ...(canManage && (d.status === 'open' || d.status === 'partial')
+            ? [
+                {
+                  id: 'invoice',
+                  label: 'Make invoice',
+                  icon: <Receipt />,
+                  onSelect: () =>
+                    navigate('/billing', { state: { fromDocumentId: d.salesDocumentId } })
+                }
+              ]
+            : []),
           ...(canManage && d.status === 'open'
             ? [
                 {
                   id: 'cancel',
-                  label: 'Cancel quotation',
+                  label: `Cancel ${words.singular.toLowerCase()}`,
                   icon: <XCircle />,
                   onSelect: () => setCancelling(d)
                 }
@@ -146,23 +166,23 @@ export default function QuotationsPage(): React.JSX.Element {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Quotations"
-        description="Price goods for a customer before they buy. A quotation does not move stock or money."
+        title={words.title}
+        description={words.description}
         actions={
           canManage && (
             <Button variant="primary" icon={<FilePlus2 />} onClick={() => setEditing({})}>
-              New quotation
+              {words.newLabel}
             </Button>
           )
         }
       />
       <form
         role="search"
-        aria-label="Find quotations"
+        aria-label={`Find ${words.plural}`}
         onSubmit={(event) => event.preventDefault()}
         className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[2fr_1fr]"
       >
-        <Field label="Search" hint="Quotation number or customer">
+        <Field label="Search" hint="Number or customer">
           <TextInput type="search" value={search} onChange={(e) => setSearch(e.target.value)} />
         </Field>
         <Field label="Show">
@@ -181,27 +201,25 @@ export default function QuotationsPage(): React.JSX.Element {
         <Alert tone="danger">{describeError(list.error).message}</Alert>
       ) : (
         <DataTable
-          caption="Quotations"
+          caption={words.title}
           columns={columns}
           rows={list.data?.items ?? []}
           getRowId={(d) => d.salesDocumentId}
           empty={
             <EmptyState
-              title="No quotations"
-              description={
-                canManage
-                  ? 'Choose New quotation to price goods for a customer.'
-                  : 'Nothing to show.'
-              }
+              title={`No ${words.plural}`}
+              description={canManage ? `Choose ${words.newLabel} to make one.` : 'Nothing to show.'}
             />
           }
         />
       )}
-      {editing && <QuotationDialog quotation={editing.detail} onClose={() => setEditing(null)} />}
+      {editing && (
+        <DocumentDialog kind={kind} quotation={editing.detail} onClose={() => setEditing(null)} />
+      )}
       {cancelling && (
         <CancelDocumentDialog
           document={cancelling}
-          label="quotation"
+          label={words.singular.toLowerCase()}
           onClose={() => setCancelling(null)}
           onDone={() => void queryClient.invalidateQueries({ queryKey: ['documents:list'] })}
         />

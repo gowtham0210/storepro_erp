@@ -14,8 +14,14 @@ before release: a real A4 printer test (`A4-13`), the GST practitioner's review 
   cancels them. A quotation prices the goods the way a bill does (CGST and SGST, or IGST for a buyer in another
   state), can be for someone who is not a customer yet, and has an optional valid-until date. It does not move
   stock or money. New permissions: `quote.manage` (administrators, managers and cashiers), `order.manage` and
-  `challan.manage` (administrators and managers). The database (migration `0029`) also holds sale orders and
-  delivery challans, which come in the next steps. Printing a quotation on A4 is still to do.
+  `challan.manage` (administrators and managers). Printing a quotation on A4 is still to do.
+- **Sale orders and delivery challans** (`M31-03` to `M31-05`, `M31-08`; see `docs/sales-documents.md`). **Sell → Sale
+  orders** and **Delivery challans** work like quotations, with a customer required. An open order reserves stock;
+  a delivery challan takes its goods out of stock when it is made (migration `0030`) and puts them back if it is
+  cancelled. **Make invoice** opens Billing with what is still to be invoiced, at the document's price; part of it
+  can be invoiced and the rest stays open. An invoice made from a challan does not take the goods out again.
+  Voiding the invoice reopens the document. An advance payment on an order, A4 printing and bulk conversion are
+  still to do.
 
 ### Added (GST phase C, not released yet)
 

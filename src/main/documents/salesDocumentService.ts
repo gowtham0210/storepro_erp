@@ -153,6 +153,7 @@ export class SalesDocumentService implements SaleDocumentHooks {
       lineIndex: number
       quantityMilli: number
       kind: SalesDocumentKind
+      priceMinor: number
     }[] = []
     lines.forEach((line, index) => {
       if (line.documentItemId === undefined) return
@@ -183,7 +184,8 @@ export class SalesDocumentService implements SaleDocumentHooks {
         documentItemId: line.documentItemId,
         lineIndex: index,
         quantityMilli: line.quantityMilli,
-        kind: item.kind
+        kind: item.kind,
+        priceMinor: item.unitPriceMinor
       })
     })
     if (links.length === 0) return null
@@ -192,6 +194,8 @@ export class SalesDocumentService implements SaleDocumentHooks {
       alreadyOutMilli: (lineIndex: number): number =>
         links.find((l) => l.lineIndex === lineIndex && l.kind === 'delivery_challan')
           ?.quantityMilli ?? 0,
+      agreedPriceMinor: (lineIndex: number): number | null =>
+        links.find((l) => l.lineIndex === lineIndex)?.priceMinor ?? null,
       record: (recorder: Actor, saleId: number, saleItemIds: readonly number[]): void => {
         const touched = new Set<number>()
         for (const link of links) {

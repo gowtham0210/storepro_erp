@@ -718,6 +718,8 @@ export interface SalesDocumentUpdate extends Omit<SalesDocumentInput, 'kind'> {
 }
 
 export interface SalesDocumentLine {
+  /** The id a bill line carries to put this line on an invoice. */
+  documentItemId: number
   lineNumber: number
   variantId: number
   description: string

@@ -303,6 +303,35 @@ describe('Orders, challans and invoices (M31)', () => {
     })
   })
 
+  it('lets a cashier invoice at the price agreed on the quotation, without a price override', async () => {
+    await bed.signInAs('manager')
+    const quote = bed.documentService.create(bed.actor(), {
+      kind: 'estimate',
+      customerId: anand,
+      lines: [{ variantId: soap, quantityMilli: 2_000, unitPriceMinor: 40_00 }]
+    })
+    await bed.signInAs('cashier')
+    const line = { variantId: soap, quantityMilli: 2_000, unitPriceMinor: 40_00 }
+    // The same price typed by hand needs a manager's approval.
+    const typed = await rejection(() =>
+      bed.salesService.checkout(bed.actor(), {
+        checkoutKey: 'typed',
+        customerId: anand,
+        lines: [line],
+        payments: [{ paymentMethodId: cash, amountMinor: 80_00 }]
+      })
+    )
+    expect(typed.code).toBe('FORBIDDEN')
+    const sale = bed.salesService.checkout(bed.actor(), {
+      checkoutKey: 'from-quote',
+      customerId: anand,
+      lines: [{ ...line, documentItemId: itemOf(quote) }],
+      payments: [{ paymentMethodId: cash, amountMinor: 80_00 }]
+    })
+    expect(sale.lines[0]!.unitPriceMinor).toBe(40_00)
+    expect(status(quote.salesDocumentId).status).toBe('closed')
+  })
+
   it('does not let a document line be linked to two bills beyond its quantity, even by two requests', async () => {
     const order = make('sale_order', anand, [soap, 3_000])
     const item = itemOf(order)
