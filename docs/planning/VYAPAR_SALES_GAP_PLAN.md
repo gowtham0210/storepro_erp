@@ -190,14 +190,27 @@ GSTR-1 JSON; GSP choice; e-invoice (IRN, signed QR, cancel window, void blocked 
 
 The remaining ~15% is the "Later" list.
 
-## 6. Open decisions
-- Q1: does a delivery challan move stock out or only reserve it?
-- Q2: does voiding a converted invoice reopen the order?
-- Q3: GST treatment of free quantity?
-- Q4: GSP provider for e-invoice/e-way, and is internet required?
+## 6. Decisions: recommended answers (2026-12-13)
+
+Status: **recommended, not yet confirmed by the owner.** Have a GST practitioner check Q3 and Q4 as part of `A4-01`.
+
+| # | Question | Recommendation | Reason |
+|---|---|---|---|
+| Q1 | Does a delivery challan move stock out or only reserve it? | **Move it out.** The invoice made from the challan does not move it again; a quantity changed at conversion is moved back. | The goods have physically left the shop. Reserving only would make a stock count disagree with the books. Fits StorePro's document-derived stock ledger. (Vyapar only reserves.) |
+| Q2 | Does voiding a converted invoice reopen the order? | **Yes, automatically, with an audit entry.** The owner can then cancel the order. A challan-based invoice reopens its challan, with the goods still out. | The void gives the stock back and the customer still hasn't been supplied, so the order is open again. Vyapar's behaviour: unknown. |
+| Q3 | GST treatment of free quantity? | **No separate GST on free units in a sale offer** (CBIC Circular 92/11/2019). Free qty is its own zero-value column; stock goes out; tax only on the paid value; input credit not reversed. Free samples with no sale stay out of this feature. | "Buy 10 get 1 free" is one supply, taxed on what is paid. |
+| Q4 | GSP for e-invoice / e-way bill; is internet needed? | **Internet: always** (the IRN and e-way bill number come from government systems). **No GSP for now.** Add fields to type in the IRN and e-way bill number made on the portal; integrate a GSP (e.g. ClearTax, Masters India, IRIS) when a customer needs it. | E-invoice is mandatory only above ₹5 crore turnover; an e-way bill only for goods moved above ₹50,000. Direct government API access is meant for large taxpayers. |
+| Q5 | After 1.2.2, IGST or sales documents first? | **IGST first** (Phase B before Phase C). | It fixes a correctness bug: the A4 can print another state as place of supply while charging CGST + SGST. The plan exists and the work is smaller. |
+| Q6 | Is the target grocery + electronics only, or also wholesale? | **Owner to decide.** | Retail only: put sharing, form extras and reports ahead of IGST, sales documents and e-way bills. Also wholesale: IGST, quotation/order/challan, payment terms and e-way bills become top priority. |
+| Q7 | Is e-filing in scope at all? | **Not now.** Keep the GST Excel export for the practitioner, plus the manual IRN / e-way bill number fields from Q4. Revisit if wholesale or larger customers ask. | Direct filing and a GSP add cost, internet dependence and legal risk that most target shops (under ₹5 crore) don't need. |
+
+Effect on the plan if accepted:
+- Phase G shrinks to two fields for typing in the IRN and e-way bill number. GSTR-1 JSON and GSP integration move to "Later".
+- M31-04 moves stock out on the challan.
+- M31-08 reopens the source automatically.
+- M11-14 follows Q3.
 
 ## Unresolved questions
-- After 1.2.2, which first: IGST or sales documents?
-- Is the target grocery + electronics only, or also B2B wholesale?
-- Is e-filing in scope at all?
+- Q6: retail only, or also wholesale?
+- Accept Q1–Q5 and Q7 as recommended?
 - Do these phases become Release 1.3?
