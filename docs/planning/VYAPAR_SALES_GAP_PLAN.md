@@ -129,7 +129,7 @@ Build `GST_PHASE_C_PLAN.md`. Additions from this comparison:
 | Task | Description | Size |
 |---|---|---|
 | M31-01 | **Done 2026-12-13** (migration `0029`: `sales_documents`, items and tax rows, numbers EST/SO/DC; the `document_links` table comes with M31-05). Migration: `sales_documents` (estimate, sale_order, delivery_challan) with lines and taxes; statuses open → partial → closed / cancelled; sequences `EST`, `SO`, `DC`; `document_links(source line → invoice line, qty)` | L |
-| M31-02 | **Service done 2026-12-13** (create, edit while open, cancel, list; priced and taxed like a bill, IGST included); screens and A4 print still to do. Estimate/quotation: create, edit while open, validity date, A4 print and PDF; no stock or money effect | M |
+| M31-02 | **Service and screens done 2026-12-13** (create, edit while open, cancel, list; priced and taxed like a bill, IGST included; Sell → Quotations); the A4 print and PDF are still to do. Estimate/quotation: create, edit while open, validity date, A4 print and PDF; no stock or money effect | M |
 | M31-03 | Sale order: customer required; advance through the existing receipt ledger; due date; `v_reserved_stock` shown in Inventory | L |
 | M31-04 | Delivery challan: goods out before the invoice (stock rule per Q1), A4 print with "Received by" | M |
 | M31-05 | Convert to invoice: load into Billing, edits allowed, **partial** leaves the remainder open, the source closes when fully invoiced, editing a converted source is blocked; the order's advance is applied to the invoice | L |

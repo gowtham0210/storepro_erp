@@ -2,6 +2,7 @@ import {
   BarChart3,
   Boxes,
   Code2,
+  FileText,
   Package,
   Pill,
   Puzzle,
@@ -70,6 +71,15 @@ const CORE_NAVIGATION: readonly NavGroup[] = [
         permission: 'sale.view',
         plannedIn: 'M11 · Point of Sale',
         description: 'Find past bills, reprint receipts and process returns.'
+      },
+      {
+        id: 'quotations',
+        label: 'Quotations',
+        path: '/quotations',
+        icon: <FileText />,
+        permission: 'quote.manage',
+        plannedIn: 'M31 · Sales documents',
+        description: 'Price goods for a customer before they buy.'
       },
       {
         id: 'customers',

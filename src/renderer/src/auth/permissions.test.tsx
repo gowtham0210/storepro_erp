@@ -33,7 +33,14 @@ describe('screens by role (M06-04)', () => {
     fakeBackend.authState = { status: 'signed-in', user: userWithRole('cashier') }
     renderApp('/')
     await screen.findByRole('heading', { level: 1, name: 'Billing' })
-    expect(navItems()).toEqual(['Billing', 'Sales', 'Customers', 'Products', 'Inventory'])
+    expect(navItems()).toEqual([
+      'Billing',
+      'Sales',
+      'Quotations',
+      'Customers',
+      'Products',
+      'Inventory'
+    ])
   })
 
   it('starts an inventory operator on the first screen they may open, not on Billing', async () => {

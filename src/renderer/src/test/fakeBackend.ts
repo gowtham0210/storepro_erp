@@ -46,7 +46,9 @@ export const ROLE_PERMISSIONS = {
     'inventory.view',
     // Release 1.1 (migration 0008): cashiers sell on credit and take repayments.
     'credit.sell',
-    'credit.collect'
+    'credit.collect',
+    // Phase C (migration 0029): a cashier may make quotations.
+    'quote.manage'
   ],
   inventory_operator: [
     'product.view',

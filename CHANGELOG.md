@@ -8,6 +8,15 @@ acceptance list is `docs/planning/ACCEPTANCE_1_2_2.md`. Everything is built. Thr
 before release: a real A4 printer test (`A4-13`), the GST practitioner's review (`A4-01`) and a pilot shop
 (`PILOT-03`).
 
+### Added (Phase C, sales documents, not released yet)
+
+- **Quotations** (`M31-01`, `M31-02`, `M31-09`). **Sell → Quotations** lists quotations and makes, changes and
+  cancels them. A quotation prices the goods the way a bill does (CGST and SGST, or IGST for a buyer in another
+  state), can be for someone who is not a customer yet, and has an optional valid-until date. It does not move
+  stock or money. New permissions: `quote.manage` (administrators, managers and cashiers), `order.manage` and
+  `challan.manage` (administrators and managers). The database (migration `0029`) also holds sale orders and
+  delivery challans, which come in the next steps. Printing a quotation on A4 is still to do.
+
 ### Added (GST phase C, not released yet)
 
 - **IGST for sales to another state** (steps 1 and 2 of `docs/planning/GST_PHASE_C_PLAN.md`). A store that
