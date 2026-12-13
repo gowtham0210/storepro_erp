@@ -56,6 +56,8 @@ export interface CartState {
   /** M17-07: whether that customer may buy on credit, so "On account" is offered. */
   customerAllowsCredit: boolean
   heldBillId: number | null
+  /** GST phase C: the cashier's choice of where the goods are supplied; null: decided from the customer. */
+  supply: 'intra' | 'inter' | null
   /** M25-06: why a device with no serial number is sold; needed when one is on the bill. */
   serialReason: string
 }
@@ -77,6 +79,7 @@ export function createEmptyCart(): CartState {
     customerPriceListName: null,
     customerAllowsCredit: false,
     heldBillId: null,
+    supply: null,
     serialReason: ''
   }
 }
@@ -317,7 +320,9 @@ export function setCartCustomer(
     customerId: customer?.customerId ?? null,
     customerName: customer?.name ?? null,
     customerPriceListName: customer?.priceListName ?? null,
-    customerAllowsCredit: customer?.allowCredit ?? false
+    customerAllowsCredit: customer?.allowCredit ?? false,
+    // A choice made for one customer is not carried to the next.
+    supply: null
   }
 }
 
@@ -330,6 +335,7 @@ export function resumeHeldBillToCart(held: HeldBillDetail): CartState {
     customerAllowsCredit: held.customerAllowsCredit,
     heldBillId: held.heldBillId,
     billDiscount: null,
+    supply: null,
     serialReason: '',
     lines: held.items.map((row) => ({
       variantId: row.item.variantId,
@@ -420,6 +426,7 @@ export function toCheckoutInput(
     billDiscount: cart.billDiscount,
     payments,
     heldBillId: cart.heldBillId,
+    ...(cart.supply === null ? {} : { supply: cart.supply }),
     ...(cart.lines.some((l) => l.serials.some((s) => s.isPlaceholder)) &&
     cart.serialReason.trim() !== ''
       ? { serialReason: cart.serialReason.trim() }

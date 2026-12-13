@@ -138,6 +138,11 @@ export const holdBillSchema = z.object({
   replacesHeldBillId: id.nullable().optional()
 })
 
+export const supplyPreviewSchema = z.object({
+  customerId: id.nullable(),
+  supply: z.enum(['intra', 'inter']).nullable().optional()
+})
+
 export const heldBillIdSchema = z.object({
   heldBillId: id
 })

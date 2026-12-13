@@ -160,6 +160,7 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
     }
   ],
   'sales:list-held': [],
+  'sales:preview-supply': [{ customerId: null }],
   'sales:resume-held': [{ heldBillId: 1 }],
   'sales:discard-held': [{ heldBillId: 1 }],
   'printers:list': [],

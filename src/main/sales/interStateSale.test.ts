@@ -100,6 +100,42 @@ describe('Inter-state sales (GST phase C, step 2)', () => {
     expect(delivered.placeOfSupplyCode).toBe('33')
   })
 
+  it('previews the tax for the till screen, the same way the checkout decides', () => {
+    const preview = (customerId: number | null, supply?: 'intra' | 'inter' | null) =>
+      bed.salesService.previewSupply(bed.actor(), { customerId, supply })
+    expect(preview(null)).toEqual({
+      supply: 'intra',
+      placeOfSupplyName: null,
+      canChoose: false,
+      otherStateName: null
+    })
+    expect(preview(mumbai).canChoose).toBe(false)
+    expect(preview(chennai)).toEqual({
+      supply: 'inter',
+      placeOfSupplyName: '33 Tamil Nadu',
+      canChoose: true,
+      otherStateName: '33 Tamil Nadu'
+    })
+    expect(preview(chennai, 'intra')).toMatchObject({
+      supply: 'intra',
+      placeOfSupplyName: null,
+      canChoose: true
+    })
+    // A choice that cannot be used falls back to the default: the checkout is what refuses it.
+    expect(preview(mumbai, 'inter').supply).toBe('intra')
+    expect(preview(walkIn, 'inter').supply).toBe('intra')
+  })
+
+  it('previews no choice for a store that does not charge GST', () => {
+    bed.storeService.update(bed.actor(), { ...TEST_STORE, taxRegistrationNumber: null })
+    expect(bed.salesService.previewSupply(bed.actor(), { customerId: chennai })).toEqual({
+      supply: 'intra',
+      placeOfSupplyName: null,
+      canChoose: false,
+      otherStateName: null
+    })
+  })
+
   it('refuses IGST when there is no buyer in another state, and saves nothing', async () => {
     const refused = await rejection(() => sell(mumbai, 'inter'))
     expect(refused.code).toBe('VALIDATION_FAILED')

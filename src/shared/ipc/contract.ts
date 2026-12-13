@@ -681,6 +681,24 @@ export interface CheckoutPaymentInput {
   reference?: string | null | undefined
 }
 
+/** GST phase C: ask which tax a bill for this customer would carry. Saves nothing. */
+export interface SupplyPreviewInput {
+  customerId: number | null
+  /** The cashier's choice so far, if any. */
+  supply?: 'intra' | 'inter' | null | undefined
+}
+
+export interface SupplyPreview {
+  /** Which tax the bill carries: `intra` is CGST and SGST, `inter` is IGST. */
+  supply: 'intra' | 'inter'
+  /** Where the goods are supplied, such as "33 Tamil Nadu"; null when it is the store's own state. */
+  placeOfSupplyName: string | null
+  /** True when the cashier can switch to the other choice (the buyer is in another state). */
+  canChoose: boolean
+  /** The state the goods would be delivered to if the cashier chooses IGST; null if none known. */
+  otherStateName: string | null
+}
+
 export interface CheckoutInput {
   /** Client-generated idempotency key so retries/double-clicks never create duplicate bills (M11-08). */
   checkoutKey: string
@@ -3884,6 +3902,7 @@ export interface IpcContract {
   'sales:void': { input: VoidSaleInput; output: SaleDetail }
   'sales:hold': { input: HoldBillInput; output: HeldBillSummary }
   'sales:list-held': { input: void; output: HeldBillSummary[] }
+  'sales:preview-supply': { input: SupplyPreviewInput; output: SupplyPreview }
   'sales:resume-held': { input: { heldBillId: number }; output: HeldBillDetail }
   'sales:discard-held': { input: { heldBillId: number }; output: void }
   'printers:list': { input: void; output: PrinterDeviceInfo[] }
@@ -4283,6 +4302,7 @@ const channelRegistry: Record<IpcChannel, true> = {
   'sales:void': true,
   'sales:hold': true,
   'sales:list-held': true,
+  'sales:preview-supply': true,
   'sales:resume-held': true,
   'sales:discard-held': true,
   'printers:list': true,

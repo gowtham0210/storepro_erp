@@ -7,6 +7,8 @@ import type {
   SaleDetail,
   SaleListFilter,
   SaleListPage,
+  SupplyPreview,
+  SupplyPreviewInput,
   VoidSaleInput
 } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
@@ -345,6 +347,47 @@ export class SalesService {
       input.supply ?? null
     )
     return { payableMinor: this.priceBill(input, supply?.supply).calculated.payableMinor }
+  }
+
+  /**
+   * GST phase C: which tax a bill for this customer would carry, for the till screen to show. The
+   * same decision the checkout makes. An unusable choice falls back to the default, since this
+   * only previews and the checkout refuses it.
+   */
+  previewSupply(actor: Actor, input: SupplyPreviewInput): SupplyPreview {
+    assertCan(actor, 'sale.create')
+    const customer =
+      input.customerId === null ? null : this.deps.sales.findCustomer(input.customerId)
+    const gstin = customer?.taxRegistrationNumber ?? null
+    const stateCode = customer?.stateCode ?? null
+    const storeState = this.deps.pricing.rules().regime === 'gst' ? this.storeStateCode() : null
+    if (storeState === null) {
+      return { supply: 'intra', placeOfSupplyName: null, canChoose: false, otherStateName: null }
+    }
+    const buyerState = isGstinShape(gstin) ? normaliseGstin(gstin).slice(0, 2) : stateCode
+    const other = buyerState !== null && buyerState !== storeState ? buyerState : null
+    let decided: SupplyDecision
+    try {
+      decided = supplyFor({
+        storeStateCode: storeState,
+        buyerGstin: gstin,
+        buyerStateCode: stateCode,
+        override: input.supply ?? null
+      })
+    } catch {
+      decided = supplyFor({
+        storeStateCode: storeState,
+        buyerGstin: gstin,
+        buyerStateCode: stateCode
+      })
+    }
+    return {
+      supply: decided.supply,
+      placeOfSupplyName:
+        decided.supply === 'inter' ? this.stateName(decided.placeOfSupplyCode) : null,
+      canChoose: other !== null,
+      otherStateName: other === null ? null : this.stateName(other)
+    }
   }
 
   /**

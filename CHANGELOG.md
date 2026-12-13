@@ -16,7 +16,8 @@ before release: a real A4 printer test (`A4-13`), the GST practitioner's review 
   ("the buyer collects here" or "delivered to another state") is in the checkout request; the till screen for
   it comes in step 4. The bill total does not change when prices include tax. Returns and exchanges follow the
   sale. A customer now has an optional **State**, which a GSTIN fills in, and a GST store checks a
-  customer's GSTIN (including its last character) when the customer is saved. **Do not release this before a GST practitioner has confirmed the rule** (plan section 3).
+  customer's GSTIN (including its last character) when the customer is saved. On the billing screen, a
+  line under the customer says which tax the bill carries and lets the cashier change it with one button. **Do not release this before a GST practitioner has confirmed the rule** (plan section 3).
 
 ### Added
 

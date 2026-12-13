@@ -9,6 +9,7 @@ import {
   paymentMethodUpdateSchema,
   saleIdSchema,
   saleListFilterSchema,
+  supplyPreviewSchema,
   voidSaleSchema
 } from '@shared/schemas/sales'
 import type { PaymentService } from '../../payments/paymentService'
@@ -27,6 +28,7 @@ type Channel =
   | 'sales:void'
   | 'sales:hold'
   | 'sales:list-held'
+  | 'sales:preview-supply'
   | 'sales:resume-held'
   | 'sales:discard-held'
 
@@ -94,6 +96,11 @@ export function createSalesHandlers(
       access: 'sale.create',
       input: z.void(),
       handle: (_, { actor }) => sales.listHeldBills(actor)
+    },
+    'sales:preview-supply': {
+      access: 'sale.create',
+      input: supplyPreviewSchema,
+      handle: (input, { actor }) => sales.previewSupply(actor, input)
     },
     'sales:resume-held': {
       access: 'sale.create',

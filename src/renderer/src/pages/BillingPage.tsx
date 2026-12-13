@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import {
   Minus,
   PauseCircle,
@@ -33,6 +33,7 @@ import {
   useToast
 } from '../components/ui'
 import { CustomerBar, CustomerPickerDialog } from '../customers/CustomerPicker'
+import { SupplyLine } from '../sales/SupplyLine'
 import { CartLineSerials } from '../electronics/CartLineSerials'
 import { findDeviceForSale } from '../electronics/findDevice'
 import { invoke } from '../ipc/client'
@@ -130,13 +131,24 @@ export default function BillingPage(): React.JSX.Element {
     queryFn: () => invoke('sales:list-held')
   })
 
+  // GST phase C: which tax the bill carries. The main program decides again at checkout.
+  const supplyPreview = useQuery({
+    queryKey: ['sales:preview-supply', cart.customerId, cart.supply],
+    queryFn: () =>
+      invoke('sales:preview-supply', { customerId: cart.customerId, supply: cart.supply }),
+    enabled: cart.customerId !== null,
+    placeholderData: keepPreviousData
+  })
+  const supply = cart.customerId === null ? 'intra' : (supplyPreview.data?.supply ?? 'intra')
+
   const rules: PricingRules = useMemo(
     () => ({
       pricesIncludeTax: pricingSettings.data?.pricesIncludeTax ?? true,
       regime: pricingSettings.data?.regime ?? 'gst',
-      roundingMinor: pricingSettings.data?.roundingMinor ?? 1
+      roundingMinor: pricingSettings.data?.roundingMinor ?? 1,
+      supply
     }),
-    [pricingSettings.data]
+    [pricingSettings.data, supply]
   )
 
   const maxDiscountBp = pricingSettings.data?.maxDiscountBp ?? 10_000
@@ -381,6 +393,10 @@ export default function BillingPage(): React.JSX.Element {
               }
               onChoose={() => setModal({ kind: 'customer' })}
               onClear={() => setCart((prev) => setCartCustomer(prev, null))}
+            />
+            <SupplyLine
+              preview={cart.customerId === null ? undefined : supplyPreview.data}
+              onChoose={(choice) => setCart((prev) => ({ ...prev, supply: choice }))}
             />
             <Card>
               <FindItemsBar
