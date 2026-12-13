@@ -118,7 +118,7 @@ test.describe('offline (M08)', () => {
       // Scan barcode on Billing and complete cash sale while offline.
       await goTo(ui, '/billing')
       await expect(ui.getByRole('heading', { level: 1, name: 'Billing' })).toBeVisible()
-      const scanInput = ui.getByLabel('Scan barcode or enter SKU')
+      const scanInput = ui.getByLabel('Find items')
       await scanInput.fill('8901262010016')
       await scanInput.press('Enter')
 

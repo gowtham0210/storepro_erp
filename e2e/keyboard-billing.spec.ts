@@ -94,7 +94,7 @@ test.describe('keyboard-only billing (M30-06)', () => {
     ui
   }) => {
     const variantId = await seedTea(ui)
-    const scan = ui.getByLabel('Scan barcode or enter SKU')
+    const scan = ui.getByLabel('Find items')
     await expect(scan).toBeFocused() // the counter starts ready to scan
     await watchForMouse(ui)
 
@@ -107,11 +107,11 @@ test.describe('keyboard-only billing (M30-06)', () => {
     await expect(quantity).toHaveValue('2')
     await expect(scan).toBeFocused() // and it is ready for the next scan
 
-    // F4: find an item by name, pick it with Tab and Enter.
+    // F4: the cursor goes to the search bar; find an item by name, pick it with Tab and Enter.
     await ui.keyboard.press('F4')
-    const search = ui.getByRole('dialog', { name: 'Find product' })
-    await expect(search.getByLabel('Search item')).toBeFocused()
+    await expect(scan).toBeFocused()
     await ui.keyboard.type('Tata')
+    const search = ui.getByRole('region', { name: 'Search results' })
     const add = search.getByRole('button', { name: 'Add Tata Tea Gold 250 g to bill' })
     await expect(add).toBeVisible()
     await tabTo(ui, add)
@@ -195,9 +195,9 @@ test.describe('keyboard-only billing (M30-06)', () => {
     expect(await pointerInput(ui)).toEqual([])
   })
 
-  test('Escape backs out of every dialog and returns to the scan field', async ({ ui }) => {
+  test('Escape backs out of every dialog and returns to the search bar', async ({ ui }) => {
     await seedTea(ui)
-    const scan = ui.getByLabel('Scan barcode or enter SKU')
+    const scan = ui.getByLabel('Find items')
     await expect(scan).toBeFocused()
     await watchForMouse(ui)
     await ui.keyboard.type(BARCODE)
@@ -207,7 +207,7 @@ test.describe('keyboard-only billing (M30-06)', () => {
     )
 
     for (const [key, name] of [
-      ['F4', 'Find product'],
+      ['F3', 'Scan barcode'],
       ['F6', 'Bill discount'],
       ['F8', 'Held bills'],
       ['F9', 'Hold bill'],
@@ -218,7 +218,7 @@ test.describe('keyboard-only billing (M30-06)', () => {
       await expect(dialog, `${key} opens ${name}`).toBeVisible()
       await ui.keyboard.press('Escape')
       await expect(dialog, `Escape closes ${name}`).toBeHidden()
-      await expect(scan, `focus is back on the scan field after ${name}`).toBeFocused()
+      await expect(scan, `focus is back on the search bar after ${name}`).toBeFocused()
     }
     // Nothing was changed by opening and closing them.
     await expect(ui.getByRole('textbox', { name: 'Quantity of Tata Tea Gold 250 g' })).toHaveValue(
@@ -231,13 +231,13 @@ test.describe('keyboard-only billing (M30-06)', () => {
     ui
   }) => {
     await seedTea(ui)
-    await expect(ui.getByLabel('Scan barcode or enter SKU')).toBeFocused()
+    await expect(ui.getByLabel('Find items')).toBeFocused()
     // F6, F9 and F12 need something on the bill, so with none they open nothing.
     for (const key of ['F6', 'F9', 'F12']) {
       await ui.keyboard.press(key)
       await expect(ui.getByRole('dialog')).toHaveCount(0)
     }
-    // F4 and F8 work on an empty bill.
+    // F3, F4 and F8 work on an empty bill.
     await ui.keyboard.press('F8')
     await expect(ui.getByRole('dialog', { name: 'Held bills' })).toBeVisible()
     await ui.keyboard.press('Escape')

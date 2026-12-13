@@ -211,9 +211,10 @@ describe('the device flow with the keyboard only (M30-17)', () => {
 
     renderApp('/')
     await goTo(user, 'Billing')
-    // The scan box has focus when the screen opens, so a scanner needs no key at all.
-    const scan = await screen.findByLabelText('Scan barcode or enter SKU')
-    await tabTo(user, scan)
+    // The search bar has focus when the screen opens, so a scanner needs no key at all: a serial
+    // number typed there and confirmed with Enter puts the device on the bill.
+    const find = await screen.findByLabelText('Find items')
+    await tabTo(user, find)
     await user.keyboard('SN-1{Enter}')
     const list = await screen.findByRole('list', { name: 'Serial numbers of Phone X' })
     expect(within(list).getByText('SN-1')).toBeTruthy()

@@ -168,5 +168,5 @@ Things to know:
 ## 8. Keyboard use
 
 Everything above can be done without the mouse. Press **Tab** to move, **Enter** to press a button,
-**Space** to tick a box, and **Esc** to close a window. At the counter: **F4** find an item, **F6** bill
+**Space** to tick a box, and **Esc** to close a window. At the counter: **F3** scan a barcode, **F4** find an item (the cursor goes to the search bar), **F6** bill
 discount, **F8** held bills, **F9** hold the bill, **F12** take payment, **F2** cancel the bill.

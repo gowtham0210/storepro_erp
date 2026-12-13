@@ -7,6 +7,7 @@ import { AppError } from '@shared/ipc/errors'
 import { fakeBackend, userWithRole } from '../test/fakeBackend'
 import { chooseMore } from '../test/menu'
 import { renderApp } from '../test/renderApp'
+import { scanItem } from '../test/billingEntry'
 
 const MEENA: CustomerListItem = {
   customerId: 1,
@@ -256,7 +257,7 @@ describe('Customer on the bill (M17-02)', () => {
     expect(await screen.findByText('Meena Sundar')).toBeTruthy()
     expect(screen.queryByText('Walk-in customer')).toBeNull()
 
-    await user.type(screen.getByLabelText('Scan barcode or enter SKU'), '8901234000011{Enter}')
+    await scanItem(user, '8901234000011')
     await screen.findByRole('table', { name: 'Current bill items' })
     fireEvent.keyDown(window, { key: 'F12', code: 'F12' })
     const pay = await screen.findByRole('dialog', { name: 'Take payment' })

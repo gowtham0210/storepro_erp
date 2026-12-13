@@ -12,6 +12,7 @@ import { AppError } from '@shared/ipc/errors'
 import { buildWeighBarcode } from '@shared/scanner'
 import { fakeBackend, userWithRole } from '../test/fakeBackend'
 import { renderApp } from '../test/renderApp'
+import { scanField } from '../test/billingEntry'
 
 const LOOSE_RICE: ItemLookup = {
   variantId: 7,
@@ -157,7 +158,7 @@ describe('Printing, hardware & grocery UI workflows (M13, M21, M24)', () => {
     await screen.findByRole('heading', { name: 'Billing' })
 
     // Move focus away from the barcode input to a button, then fire a rapid scanner burst
-    const findItemBtn = screen.getAllByRole('button', { name: /Find item/i })[0]!
+    const findItemBtn = screen.getAllByRole('button', { name: /Held bills/i })[0]!
     findItemBtn.focus()
 
     let t = 500
@@ -207,7 +208,7 @@ describe('Printing, hardware & grocery UI workflows (M13, M21, M24)', () => {
     })
 
     renderApp('/billing')
-    const scanInput = await screen.findByLabelText('Scan barcode or enter SKU')
+    const scanInput = await scanField(userEvent.setup())
     await userEvent.type(scanInput, 'ITEM-00007{Enter}')
     await screen.findByRole('table', { name: 'Current bill items' })
 

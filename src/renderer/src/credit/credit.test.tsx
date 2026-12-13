@@ -7,6 +7,7 @@ import { AppError } from '@shared/ipc/errors'
 import { fakeBackend, userWithRole } from '../test/fakeBackend'
 import { chooseMore, openMore } from '../test/menu'
 import { renderApp } from '../test/renderApp'
+import { scanItem } from '../test/billingEntry'
 
 const customer = (overrides: Partial<CustomerListItem>): CustomerListItem => ({
   customerId: 1,
@@ -293,7 +294,7 @@ describe('Pay on credit at the counter (M17-07)', () => {
         await within(picker).findByRole('button', { name: new RegExp(customerName) })
       )
     }
-    await user.type(await screen.findByLabelText('Scan barcode or enter SKU'), 'SOAP{Enter}')
+    await scanItem(user, 'SOAP')
     await screen.findByRole('table', { name: 'Current bill items' })
     fireEvent.keyDown(window, { key: 'F12', code: 'F12' })
     return screen.findByRole('dialog', { name: 'Take payment' })

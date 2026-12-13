@@ -15,6 +15,7 @@ import { fakeBackend, STORE, userWithRole } from '../test/fakeBackend'
 import { tabTo } from '../test/keyboard'
 import { renderApp } from '../test/renderApp'
 import { InvoicePagePreview } from './invoiceA4'
+import { scanField } from '../test/billingEntry'
 
 const ELECTRONICS_STORE: StoreProfile = {
   ...STORE,
@@ -159,7 +160,7 @@ function serve(options: {
 /** Rings up the phone and pays in cash; returns the "Sale completed" dialog. */
 async function completeSale(): Promise<HTMLElement> {
   renderApp('/billing')
-  const scanInput = await screen.findByLabelText('Scan barcode or enter SKU')
+  const scanInput = await scanField(userEvent.setup())
   await userEvent.type(scanInput, 'ITEM-00007{Enter}')
   await screen.findByRole('table', { name: 'Current bill items' })
   await userEvent.click(screen.getByRole('button', { name: /Pay/i }))

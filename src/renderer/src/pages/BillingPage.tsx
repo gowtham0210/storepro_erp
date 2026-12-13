@@ -7,7 +7,6 @@ import {
   Plus,
   RotateCcw,
   ScanBarcode,
-  Search,
   ShoppingCart,
   SlidersHorizontal,
   Trash2,
@@ -47,9 +46,11 @@ import {
   HeldBillsDialog,
   HoldBillDialog,
   LineEditDialog,
-  PaymentDialog,
-  ProductSearchDialog
+  PaymentDialog
 } from '../sales/BillingDialogs'
+import { BillPreview } from '../sales/BillPreview'
+import { FindItemsBar } from '../sales/FindItemsBar'
+import { ScanBarcodeDialog } from '../sales/ScanBarcodeDialog'
 import {
   addItemToCart,
   addSerialToCart,
@@ -72,7 +73,7 @@ import {
 import { useResolvedCart } from '../sales/useResolvedCart'
 
 type BillingModal =
-  | { kind: 'search' }
+  | { kind: 'scan' }
   | { kind: 'line-edit'; line: CartLine }
   | { kind: 'bill-discount' }
   | { kind: 'hold' }
@@ -90,7 +91,13 @@ function formatRatePercent(rateBp: number): string {
 export default function BillingPage(): React.JSX.Element {
   const toast = useToast()
   const confirm = useConfirm()
-  const barcodeInputRef = useRef<HTMLInputElement | null>(null)
+  // The search bar on the counter, and the field in the scan window (there only while it is open).
+  const findInputRef = useRef<HTMLInputElement | null>(null)
+  const scanInputRef = useRef<HTMLInputElement | null>(null)
+  /** Puts the cursor back where the next item is entered: the scan window if open, else the search bar. */
+  const focusEntry = useCallback((): void => {
+    ;(scanInputRef.current ?? findInputRef.current)?.focus()
+  }, [])
   const [typedCart, setCart] = useState<CartState>(() => createEmptyCart())
   // The bill as it is now, for checks made after a lookup (a device may already be on it).
   const cartRef = useRef(typedCart)
@@ -102,6 +109,7 @@ export default function BillingPage(): React.JSX.Element {
   const [barcodeText, setBarcodeText] = useState('')
   const [scanError, setScanError] = useState<string | null>(null)
   const [scanning, setScanning] = useState(false)
+  const [lastAdded, setLastAdded] = useState<string | null>(null)
   const [modal, setModal] = useState<BillingModal>(null)
 
   // M25-06: with Electronics on, items that track serial numbers need one device per unit.
@@ -209,7 +217,8 @@ export default function BillingPage(): React.JSX.Element {
           // M25-06: not a barcode or SKU: it may be a device's serial number or IMEI.
           const problem = await addDeviceByText(code)
           if (problem === null) {
-            barcodeInputRef.current?.focus()
+            setLastAdded(`device ${code}`)
+            focusEntry()
             return
           }
           setScanError(
@@ -227,18 +236,43 @@ export default function BillingPage(): React.JSX.Element {
           return
         }
         setCart((prev) => addItemToCart(prev, found, found.scannedQuantityMilli))
-        barcodeInputRef.current?.focus()
+        setLastAdded(found.name)
+        focusEntry()
       } catch (failure) {
         setScanError(describeError(failure).message)
       } finally {
         setScanning(false)
       }
     },
+    [electronics, addDeviceByText, focusEntry]
+  )
+
+  /**
+   * Enter in the search bar. A code that is exactly a barcode, SKU or serial number is added as
+   * the scan window would add it (so a scanner typing into the bar works, weigh-scale codes
+   * included); otherwise the best match for the words typed is added.
+   */
+  const addFromSearchText = useCallback(
+    async (text: string): Promise<string | null> => {
+      const found = await invoke('products:find-by-barcode', { barcode: text })
+      if (found) {
+        setCart((prev) => addItemToCart(prev, found, found.scannedQuantityMilli))
+        return null
+      }
+      if (electronics) {
+        const problem = await addDeviceByText(text)
+        if (problem === null) return null
+        if (!problem.startsWith('No serial number matches')) return problem
+      }
+      const [best] = await invoke('products:search', { query: text, limit: 1 })
+      if (!best) return `Nothing matches “${text}”.`
+      setCart((prev) => addItemToCart(prev, best))
+      return null
+    },
     [electronics, addDeviceByText]
   )
 
-  const handleBarcodeSubmit = async (event: React.FormEvent): Promise<void> => {
-    event.preventDefault()
+  const handleBarcodeSubmit = async (): Promise<void> => {
     await lookupAndAddBarcode(barcodeText)
   }
 
@@ -288,7 +322,7 @@ export default function BillingPage(): React.JSX.Element {
     if (!ok) return
     setCart(createEmptyCart())
     toast.info('Current bill cleared.')
-    barcodeInputRef.current?.focus()
+    focusEntry()
   }
 
   const heldCount = heldBills.data?.length ?? 0
@@ -298,16 +332,24 @@ export default function BillingPage(): React.JSX.Element {
       <BillingCounterShortcuts
         hasItems={cart.lines.length > 0}
         onOpenModal={setModal}
+        onFocusSearch={() => findInputRef.current?.focus()}
         onCancelBill={() => void handleCancelBill()}
       />
       <div className="space-y-5">
         <PageHeader
           title="Billing"
-          description="Scan a barcode or SKU, adjust quantities or discounts, and take payment."
+          description="Find items, adjust quantities or discounts, and take payment."
           actions={
             <div className="flex flex-wrap items-center gap-2">
-              <Button icon={<Search />} onClick={() => setModal({ kind: 'search' })}>
-                Find item <Kbd>F4</Kbd>
+              <Button
+                icon={<ScanBarcode />}
+                onClick={() => {
+                  setScanError(null)
+                  setLastAdded(null)
+                  setModal({ kind: 'scan' })
+                }}
+              >
+                Scan barcode <Kbd>F3</Kbd>
               </Button>
               <Button icon={<FolderOpen />} onClick={() => setModal({ kind: 'held-list' })}>
                 Held bills {heldCount > 0 ? `(${heldCount})` : ''} <Kbd>F8</Kbd>
@@ -324,7 +366,7 @@ export default function BillingPage(): React.JSX.Element {
         />
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
-          {/* Left column: Scan bar + Cart lines */}
+          {/* Left column: Search bar + Cart lines */}
           <div className="lg:col-span-8 space-y-4">
             <CustomerBar
               customer={
@@ -341,49 +383,29 @@ export default function BillingPage(): React.JSX.Element {
               onClear={() => setCart((prev) => setCartCustomer(prev, null))}
             />
             <Card>
-              <form
-                noValidate
-                onSubmit={(event) => void handleBarcodeSubmit(event)}
-                className="flex flex-col gap-3 sm:flex-row sm:items-end"
-              >
-                <div className="flex-1">
-                  <Field label="Scan barcode or enter SKU">
-                    <TextInput
-                      ref={barcodeInputRef}
-                      value={barcodeText}
-                      onChange={(event) => {
-                        setBarcodeText(event.target.value)
-                        if (scanError) setScanError(null)
-                      }}
-                      placeholder="Scan barcode or type SKU and press Enter…"
-                      autoFocus
-                    />
-                  </Field>
-                </div>
-                <Button type="submit" variant="primary" icon={<ScanBarcode />} loading={scanning}>
-                  Add item
-                </Button>
-              </form>
-
-              {scanError && (
-                <div className="mt-3">
-                  <Alert tone="danger">{scanError}</Alert>
-                </div>
-              )}
+              <FindItemsBar
+                inputRef={findInputRef}
+                onAdd={(item) => setCart((prev) => addItemToCart(prev, item))}
+                onEnter={addFromSearchText}
+              />
             </Card>
 
             {cart.lines.length === 0 ? (
               <EmptyState
                 icon={<ShoppingCart />}
                 title="No items on this bill yet"
-                description="Scan a barcode above or press F4 to search for a product."
+                description="Search for an item above (F4), or scan a barcode (F3)."
                 action={
                   <Button
                     variant="primary"
-                    icon={<Search />}
-                    onClick={() => setModal({ kind: 'search' })}
+                    icon={<ScanBarcode />}
+                    onClick={() => {
+                      setScanError(null)
+                      setLastAdded(null)
+                      setModal({ kind: 'scan' })
+                    }}
                   >
-                    Find item (F4)
+                    Scan barcode (F3)
                   </Button>
                 }
               />
@@ -523,16 +545,35 @@ export default function BillingPage(): React.JSX.Element {
                 </div>
               </div>
             </Card>
+
+            <BillPreview
+              cart={cart}
+              totals={{
+                lines: calculated.lines,
+                breakdown,
+                payableMinor: calculated.payableMinor
+              }}
+            />
           </div>
         </div>
 
-        {modal?.kind === 'search' && (
-          <ProductSearchDialog
-            onSelect={(item) => {
-              setCart((prev) => addItemToCart(prev, item))
-              barcodeInputRef.current?.focus()
+        {modal?.kind === 'scan' && (
+          <ScanBarcodeDialog
+            inputRef={scanInputRef}
+            value={barcodeText}
+            onChange={(text) => {
+              setBarcodeText(text)
+              if (scanError) setScanError(null)
             }}
-            onClose={() => setModal(null)}
+            onSubmit={() => void handleBarcodeSubmit()}
+            scanning={scanning}
+            error={scanError}
+            lastAdded={lastAdded}
+            onClose={() => {
+              setModal(null)
+              setScanError(null)
+              findInputRef.current?.focus()
+            }}
           />
         )}
 
@@ -541,7 +582,7 @@ export default function BillingPage(): React.JSX.Element {
             onPick={(customer) => {
               setCart((prev) => setCartCustomer(prev, customer))
               setModal(null)
-              barcodeInputRef.current?.focus()
+              focusEntry()
             }}
             onClose={() => setModal(null)}
           />
@@ -582,7 +623,7 @@ export default function BillingPage(): React.JSX.Element {
             onHeld={() => {
               setCart(createEmptyCart())
               setModal(null)
-              barcodeInputRef.current?.focus()
+              focusEntry()
             }}
             onClose={() => setModal(null)}
           />
@@ -614,7 +655,7 @@ export default function BillingPage(): React.JSX.Element {
             sale={modal.sale}
             onDone={() => {
               setModal(null)
-              barcodeInputRef.current?.focus()
+              focusEntry()
             }}
           />
         )}
@@ -626,10 +667,12 @@ export default function BillingPage(): React.JSX.Element {
 function BillingCounterShortcuts({
   hasItems,
   onOpenModal,
+  onFocusSearch,
   onCancelBill
 }: {
   hasItems: boolean
   onOpenModal: (modal: BillingModal) => void
+  onFocusSearch: () => void
   onCancelBill: () => void
 }): null {
   useShortcuts([
@@ -640,9 +683,14 @@ function BillingCounterShortcuts({
       handler: onCancelBill
     },
     {
+      combo: 'F3',
+      description: 'Scan a barcode or SKU',
+      handler: () => onOpenModal({ kind: 'scan' })
+    },
+    {
       combo: 'F4',
       description: 'Find item to add to bill',
-      handler: () => onOpenModal({ kind: 'search' })
+      handler: onFocusSearch
     },
     {
       combo: 'F6',

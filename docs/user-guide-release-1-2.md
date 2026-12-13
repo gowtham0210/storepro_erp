@@ -110,8 +110,8 @@ are lost, or enter the serial numbers of devices you found.
 
 ## 5. Sell a device
 
-1. On **Sell → Billing** scan the device's serial or IMEI number (or type it) in the scan box and press
-   **Enter**. The product is found and the device goes on the bill. Scan the next device of the same
+1. On **Sell → Billing** scan the device's serial or IMEI number (or type it) in the **Find items** bar
+   (press **F4**) and press **Enter**. The product is found and the device goes on the bill. Scan the next device of the same
    model to add another unit. This is as quick as scanning any item.
 2. Or add the product first. It shows **Serial numbers needed before payment** until each unit has a
    device. Type or scan the number in **Scan or type the serial number** under the line.

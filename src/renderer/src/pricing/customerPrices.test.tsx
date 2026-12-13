@@ -11,6 +11,7 @@ import type {
 import { fakeBackend, userWithRole } from '../test/fakeBackend'
 import { chooseMore, openMore } from '../test/menu'
 import { renderApp } from '../test/renderApp'
+import { scanItem } from '../test/billingEntry'
 
 const RICE: ItemLookup = {
   variantId: 10,
@@ -67,7 +68,7 @@ describe('Customer price lists at the counter (M10-11)', () => {
       const picker = await screen.findByRole('dialog', { name: 'Choose a customer' })
       await user.click(await within(picker).findByRole('button', { name: new RegExp(name) }))
     }
-    await user.type(await screen.findByLabelText('Scan barcode or enter SKU'), 'RICE-5KG{Enter}')
+    await scanItem(user, 'RICE-5KG')
     return screen.findByRole('table', { name: 'Current bill items' })
   }
 

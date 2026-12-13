@@ -8,6 +8,14 @@ warranty claims are built (database, service, replacement and screens); the rest
 
 ### Added
 
+- **Billing counter: search bar, scan window and bill preview.** The scan box is replaced by an
+  always-visible **Find items** bar: type a name, SKU or barcode and the matches appear under it with an
+  **Add** button; **Enter** adds an exact barcode, SKU or serial number at once (so a scanner typing in the
+  bar still works), otherwise the best match. **F4** puts the cursor in the bar. The old scan field is
+  now in a **Scan barcode** window (button or **F3**) with the same field and **Add item** button; it
+  stays open for several scans and **Done** closes it. A **Bill preview** under the payment buttons shows
+  the bill as it will print: the shop's details, each item with quantity, price and total, the tax lines and
+  the total payable. The earlier F4 "Find product" window is still used in Returns and Exchange.
 - **Staged rollout and update go-live** (phase 6 of `docs/planning/AUTO_UPDATE_PLAN.md`).
   `npm run release -- --rollout 10` offers a release to about 10% of shops first; the rest keep the
   earlier version. Raise it with **Set rollout** in the licence server's `/admin`. Each shop has a fixed

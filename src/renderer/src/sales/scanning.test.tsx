@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { ItemLookup } from '@shared/ipc/contract'
 import { fakeBackend } from '../test/fakeBackend'
 import { renderApp } from '../test/renderApp'
+import { billItem, scanField } from '../test/billingEntry'
 
 const item = (variantId: number, name: string, sku: string): ItemLookup => ({
   variantId,
@@ -33,14 +34,14 @@ describe('scanning while the last scan is still being looked up (M30-06)', () =>
       slowly(barcode === '8901052001012' ? TEA : barcode === '8901234000028' ? SOAP : null)
     )
     renderApp('/billing')
-    const scan = await screen.findByLabelText('Scan barcode or enter SKU')
+    const scan = await scanField(user)
 
     await user.type(scan, '8901052001012{Enter}')
     // The next scan starts while the first lookup is still running.
     await user.type(scan, '8901234000028{Enter}')
 
-    expect(await screen.findByText('Neem Soap')).toBeTruthy()
-    expect(screen.getByText('Tata Tea Gold 250 g')).toBeTruthy()
+    expect(await billItem('Neem Soap')).toBeTruthy()
+    expect(await billItem('Tata Tea Gold 250 g')).toBeTruthy()
     expect(screen.queryByText(/No product matches/)).toBeNull()
     await waitFor(() => expect((scan as HTMLInputElement).value).toBe(''))
     expect(fakeBackend.callsTo('products:find-by-barcode')).toEqual([
@@ -53,7 +54,7 @@ describe('scanning while the last scan is still being looked up (M30-06)', () =>
     const user = userEvent.setup({ delay: 8 })
     fakeBackend.on('products:find-by-barcode', () => slowly(TEA))
     renderApp('/billing')
-    const scan = await screen.findByLabelText('Scan barcode or enter SKU')
+    const scan = await scanField(user)
 
     await user.type(scan, '8901052001012{Enter}')
     await user.type(scan, '8901052001012{Enter}')
@@ -73,7 +74,7 @@ describe('scanning while the last scan is still being looked up (M30-06)', () =>
     const user = userEvent.setup()
     fakeBackend.on('products:find-by-barcode', () => slowly(null, 10))
     renderApp('/billing')
-    const scan = await screen.findByLabelText('Scan barcode or enter SKU')
+    const scan = await scanField(user)
 
     await user.type(scan, '12345{Enter}')
     expect(await screen.findByText('No product matches barcode or SKU “12345”.')).toBeTruthy()

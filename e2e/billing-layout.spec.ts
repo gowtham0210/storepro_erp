@@ -19,7 +19,7 @@ const SIZES = [
 ]
 
 const BUTTONS = [
-  /Find item/,
+  /Scan barcode/,
   /Held bills/,
   /Cancel bill/,
   /Take payment/,
@@ -100,7 +100,7 @@ test('every Billing button label stays on one line at shop window sizes', async 
     await resize(storepro, size.width, size.height)
     for (const filled of [false, true]) {
       if (filled) {
-        const scan = ui.getByLabel('Scan barcode or enter SKU')
+        const scan = ui.getByLabel('Find items')
         await scan.fill(BARCODE)
         await scan.press('Enter')
         await expect(ui.getByRole('textbox', { name: /Quantity of Tata Tea Gold/ })).toBeVisible()

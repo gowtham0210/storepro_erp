@@ -25,7 +25,7 @@ test.describe('billing and payments (M11, M12)', () => {
 
     // Go to Billing and scan the barcode twice (quantity = 2).
     await goTo(ui, '/billing')
-    const scanInput = ui.getByLabel('Scan barcode or enter SKU')
+    const scanInput = ui.getByLabel('Find items')
     await scanInput.fill('8901052001012')
     await scanInput.press('Enter')
     await scanInput.fill('8901052001012')

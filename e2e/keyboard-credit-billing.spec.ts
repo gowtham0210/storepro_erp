@@ -130,7 +130,7 @@ test.describe('keyboard-only credit billing (M30-12)', () => {
     ui
   }) => {
     const { customerId, dalId } = await seed(ui)
-    const scan = ui.getByLabel('Scan barcode or enter SKU')
+    const scan = ui.getByLabel('Find items')
     await expect(scan).toBeFocused()
     await watchForMouse(ui)
 

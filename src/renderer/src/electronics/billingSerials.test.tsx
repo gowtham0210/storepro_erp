@@ -22,6 +22,7 @@ import {
 } from '../sales/cart'
 import { fakeBackend, STORE, TAX_CLASSES } from '../test/fakeBackend'
 import { renderApp } from '../test/renderApp'
+import { billItem, scanAttempt, scanField, scanItem } from '../test/billingEntry'
 
 const PHONE: ItemLookup = {
   variantId: 11,
@@ -207,9 +208,9 @@ describe('the billing screen with the Electronics module on (M25-06)', () => {
     const user = userEvent.setup()
     serve()
     renderApp('/billing')
-    const scan = await screen.findByLabelText('Scan barcode or enter SKU')
+    const scan = await scanField(user)
     await user.type(scan, 'SN-1{Enter}')
-    expect(await screen.findByText('Phone X')).toBeTruthy()
+    expect(await billItem('Phone X')).toBeTruthy()
     const list = await screen.findByRole('list', { name: 'Serial numbers of Phone X' })
     expect(within(list).getByText('SN-1')).toBeTruthy()
     expect(fakeBackend.callsTo('products:find-by-barcode')).toEqual([
@@ -228,7 +229,7 @@ describe('the billing screen with the Electronics module on (M25-06)', () => {
     const user = userEvent.setup()
     serve()
     renderApp('/billing')
-    await user.type(await screen.findByLabelText('Scan barcode or enter SKU'), 'SN-SOLD{Enter}')
+    await scanAttempt(user, 'SN-SOLD')
     expect(await screen.findByText('SN-SOLD is not in stock: sold.')).toBeTruthy()
     expect(screen.queryByRole('table', { name: 'Current bill items' })).toBeNull()
   })
@@ -237,7 +238,7 @@ describe('the billing screen with the Electronics module on (M25-06)', () => {
     const user = userEvent.setup()
     serve()
     renderApp('/billing')
-    await user.type(await screen.findByLabelText('Scan barcode or enter SKU'), 'PHONE-X{Enter}')
+    await scanItem(user, 'PHONE-X')
     expect(await screen.findByText('Serial numbers needed before payment')).toBeTruthy()
     expect(screen.getByText('Phone X: 1 serial number to add')).toBeTruthy()
     const pay = screen.getByRole('button', { name: /Take payment/ }) as HTMLButtonElement
@@ -257,7 +258,7 @@ describe('the billing screen with the Electronics module on (M25-06)', () => {
     const user = userEvent.setup()
     serve()
     renderApp('/billing')
-    await user.type(await screen.findByLabelText('Scan barcode or enter SKU'), 'PHONE-X{Enter}')
+    await scanItem(user, 'PHONE-X')
     await user.type(await screen.findByLabelText('Serial number for Phone X'), 'TAB-1{Enter}')
     expect(await screen.findByText('TAB-1 belongs to a different item: Tablet Y.')).toBeTruthy()
   })
@@ -266,7 +267,7 @@ describe('the billing screen with the Electronics module on (M25-06)', () => {
     const user = userEvent.setup()
     serve()
     renderApp('/billing')
-    const scan = await screen.findByLabelText('Scan barcode or enter SKU')
+    const scan = await scanField(user)
     await user.type(scan, 'SN-1{Enter}')
     await screen.findByRole('list', { name: 'Serial numbers of Phone X' })
     await user.type(scan, 'SN-1{Enter}')
@@ -290,7 +291,7 @@ describe('the billing screen with the Electronics module on (M25-06)', () => {
     }
     fakeBackend.on('sales:hold', () => held)
     renderApp('/billing')
-    await user.type(await screen.findByLabelText('Scan barcode or enter SKU'), 'SN-1{Enter}')
+    await scanItem(user, 'SN-1')
     await screen.findByRole('list', { name: 'Serial numbers of Phone X' })
     await user.click(screen.getByRole('button', { name: /Hold bill/ }))
     const dialog = await screen.findByRole('dialog', { name: /Hold/ })
@@ -305,8 +306,8 @@ describe('the billing screen with the Electronics module on (M25-06)', () => {
     const user = userEvent.setup()
     fakeBackend.on('products:find-by-barcode', () => ({ ...PHONE, scannedQuantityMilli: 1000 }))
     renderApp('/billing')
-    await user.type(await screen.findByLabelText('Scan barcode or enter SKU'), 'PHONE-X{Enter}')
-    await screen.findByText('Phone X')
+    await scanItem(user, 'PHONE-X')
+    await billItem('Phone X')
     expect(screen.queryByLabelText('Serial number for Phone X')).toBeNull()
     expect(fakeBackend.callsTo('serials:tracked-variants')).toEqual([])
     expect(
@@ -318,7 +319,7 @@ describe('the billing screen with the Electronics module on (M25-06)', () => {
     const user = userEvent.setup()
     fakeBackend.on('products:find-by-barcode', () => null)
     renderApp('/billing')
-    await user.type(await screen.findByLabelText('Scan barcode or enter SKU'), '12345{Enter}')
+    await scanAttempt(user, '12345')
     expect(await screen.findByText('No product matches barcode or SKU “12345”.')).toBeTruthy()
     expect(fakeBackend.callsTo('serials:find-for-sale')).toEqual([])
   })

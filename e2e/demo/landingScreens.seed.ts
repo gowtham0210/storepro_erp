@@ -240,7 +240,7 @@ test('capture the landing page screens', async () => {
     // Billing: a bill with several items in it.
     await goTo(ui, '/billing')
     await ui.waitForTimeout(800)
-    const scan = ui.getByLabel('Scan barcode or enter SKU')
+    const scan = ui.getByLabel('Find items')
     for (const code of ['RICE-PONNI', 'RICE-PONNI', 'DAL-TOOR', 'SUGAR', 'SUGAR', 'CHEKKU-GN']) {
       await scan.fill(code)
       await scan.press('Enter')

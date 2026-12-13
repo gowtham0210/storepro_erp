@@ -21,6 +21,7 @@ import {
   updateLinePriceAndDiscount,
   updateLineQuantity
 } from './cart'
+import { billItem, findAndAdd, scanField } from '../test/billingEntry'
 
 const RICE_ITEM: ItemLookup = {
   variantId: 10,
@@ -168,7 +169,7 @@ describe('POS Billing screen (M11-02 to M11-11, M12-02, M12-03)', () => {
     })
 
     renderApp('/billing')
-    const scanInput = await screen.findByLabelText('Scan barcode or enter SKU')
+    const scanInput = await scanField(user)
 
     // Unknown barcode shows clear inline feedback
     await user.type(scanInput, '9999999999{Enter}')
@@ -194,11 +195,7 @@ describe('POS Billing screen (M11-02 to M11-11, M12-02, M12-03)', () => {
     renderApp('/billing')
     await screen.findByRole('heading', { level: 1, name: 'Billing' })
     fireEvent.keyDown(window, { key: 'F4', code: 'F4' })
-    const searchDialog = await screen.findByRole('dialog', { name: 'Find product' })
-    await user.type(within(searchDialog).getByLabelText('Search item'), 'rice')
-    await user.click(
-      await within(searchDialog).findByRole('button', { name: 'Add Ponni Rice 5 kg to bill' })
-    )
+    await findAndAdd(user, 'rice', 'Ponni Rice 5 kg')
     fireEvent.keyDown(window, { key: 'F12', code: 'F12' })
     const payDialog = await screen.findByRole('dialog', { name: 'Take payment' })
 
@@ -225,16 +222,12 @@ describe('POS Billing screen (M11-02 to M11-11, M12-02, M12-03)', () => {
     renderApp('/billing')
     await screen.findByRole('heading', { level: 1, name: 'Billing' })
 
-    // Press F4 to open product search dialog
+    // F4 puts the cursor in the search bar; type, then add the result
     fireEvent.keyDown(window, { key: 'F4', code: 'F4' })
-    const searchDialog = await screen.findByRole('dialog', { name: 'Find product' })
-    await user.type(within(searchDialog).getByLabelText('Search item'), 'rice')
-    await user.click(
-      await within(searchDialog).findByRole('button', { name: 'Add Ponni Rice 5 kg to bill' })
-    )
+    await findAndAdd(user, 'rice', 'Ponni Rice 5 kg')
 
     // Rice (₹320.00) is now in the cart
-    expect(await screen.findByText('Ponni Rice 5 kg')).toBeTruthy()
+    expect(await billItem('Ponni Rice 5 kg')).toBeTruthy()
 
     // Press F6 to apply a 5% bill discount (₹320.00 -> ₹304.00)
     fireEvent.keyDown(window, { key: 'F6', code: 'F6' })
@@ -343,9 +336,9 @@ describe('POS Billing screen (M11-02 to M11-11, M12-02, M12-03)', () => {
     })
 
     renderApp('/billing')
-    const scanInput = await screen.findByLabelText('Scan barcode or enter SKU')
+    const scanInput = await scanField(user)
     await user.type(scanInput, 'OIL-1L{Enter}')
-    expect(await screen.findByText('Gingelly Oil 1 L')).toBeTruthy()
+    expect(await billItem('Gingelly Oil 1 L')).toBeTruthy()
 
     // Hold the bill
     await user.click(screen.getByRole('button', { name: /Hold bill/ }))
@@ -364,7 +357,7 @@ describe('POS Billing screen (M11-02 to M11-11, M12-02, M12-03)', () => {
     const heldDialog = await screen.findByRole('dialog', { name: 'Held bills' })
     await user.click(within(heldDialog).getByRole('button', { name: 'Resume Counter 2' }))
 
-    expect(await screen.findByText('Gingelly Oil 1 L')).toBeTruthy()
+    expect(await billItem('Gingelly Oil 1 L')).toBeTruthy()
     expect((screen.getByLabelText('Quantity of Gingelly Oil 1 L') as HTMLInputElement).value).toBe(
       '2'
     )
