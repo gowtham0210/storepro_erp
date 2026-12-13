@@ -46,9 +46,40 @@ and makes the new version live. Shops with StorePro installed are then offered t
 | Option            | What it does                                                                 |
 | ----------------- | ---------------------------------------------------------------------------- |
 | `--dry-run`       | Does everything except the upload. Use it to try a release safely.           |
+| `--rollout 10`    | Offer it to about 10% of shops first (see below).                            |
 | `--minimum 1.2.5` | Shops older than 1.2.5 must update before they can keep working. See below.  |
 | `--skip-build`    | Uses the files already in `dist/`. Use it to try the upload again.           |
 | `--minimum 1.2.5` | Shops older than 1.2.5 must update before they can keep working (see below). |
+
+## Releasing to a few shops first
+
+For a big change, offer the update to some shops first and raise it later:
+
+```bash
+npm run release -- --notes "New GST reports" --rollout 10
+```
+
+Only about 10% of shops are offered it (each shop has a fixed place from 0 to 99, worked out from its own
+install; nothing about the shop is sent). The other 90% keep being offered the version before it, so
+nobody is left without an update. If it looks good, open the licence server's `/admin`, **App updates**,
+press **Set rollout** and enter `50`, then `100`. If it does not, press **Pause**. Raise it slowly over a
+few days, and watch for calls from shops.
+
+## Before the first release (go-live checklist)
+
+Do these once. Until the first two are done, StorePro does not update itself at all.
+
+1. `npm run update-keys`, and **back up `.update-private-key.pem`** (a password manager or an encrypted
+   disk). If it is lost, every shop needs a new installer by hand.
+2. Put the public key it prints in `src/main/updates/updateConfig.ts` (`UPDATE_PUBLIC_KEY`), commit it,
+   and set the same key on the licence server as `UPDATE_PUBLIC_KEY`.
+3. `npm run update:rehearse` passes.
+4. The Windows checks in `docs/testing-updates.md` all pass on a Windows computer.
+5. The code-signing certificate works, and the update signature check is on
+   (`docs/windows-signing.md`, section 4). Without it updates still work, but shops cannot check
+   that the installer is ours, and Windows may block it.
+6. The first release that has updates in it is installed by hand on every shop (older copies cannot
+   update themselves). Release the next version, 1.x+1, as the first real update.
 
 ## Making an update required
 

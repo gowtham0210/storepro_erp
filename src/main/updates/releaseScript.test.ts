@@ -47,10 +47,17 @@ function writeBuild(dir: string, version: string, tamper = false): void {
 
 describe('npm run release: options and keys', () => {
   it('reads the options and refuses unknown ones', () => {
-    expect(parseArgs([])).toEqual({ notes: '', minimum: '', dryRun: false, skipBuild: false })
+    expect(parseArgs([])).toEqual({
+      notes: '',
+      minimum: '',
+      rollout: 100,
+      dryRun: false,
+      skipBuild: false
+    })
     expect(parseArgs(['--notes', ' Faster billing ', '--dry-run', '--skip-build'])).toEqual({
       notes: 'Faster billing',
       minimum: '',
+      rollout: 100,
       dryRun: true,
       skipBuild: true
     })
@@ -59,6 +66,11 @@ describe('npm run release: options and keys', () => {
     expect(parseArgs(['--minimum', '1.2.5']).minimum).toBe('1.2.5')
     expect(() => parseArgs(['--minimum'])).toThrow(/needs a version/)
     expect(() => parseArgs(['--minimum', 'soon'])).toThrow(/needs a version/)
+    expect(parseArgs(['--rollout', '10']).rollout).toBe(10)
+    for (const bad of ['0', '101', 'ten', '2.5']) {
+      expect(() => parseArgs(['--rollout', bad])).toThrow(/whole number from 1 to 100/)
+    }
+    expect(() => parseArgs(['--rollout'])).toThrow(/whole number/)
     expect(() => parseArgs(['--force'])).toThrow(/Unknown option/)
   })
 

@@ -68,9 +68,17 @@ function siteFile(path: string): string | undefined {
   return existsSync(file) && statSync(file).isFile() ? file : undefined
 }
 
+/** A shop's rollout bucket from `?b=0..99`. Anything else is 100: only a full rollout reaches it. */
+function bucketOf(url: URL): number | undefined {
+  const raw = url.searchParams.get('b')
+  const value = raw === null ? NaN : Number(raw)
+  return Number.isInteger(value) && value >= 0 && value <= 99 ? value : undefined
+}
+
 const server = createServer((req, res) => {
   const url = new URL(req.url ?? '/', 'http://localhost')
   const path = url.pathname
+  const bucket = bucketOf(url)
 
   const page = req.method === 'GET' ? pages[path] : undefined
   if (page) {
@@ -107,9 +115,9 @@ const server = createServer((req, res) => {
   if (feedName) {
     const file =
       feedName === 'latest.yml'
-        ? app.releases?.liveFeedPath()
+        ? app.releases?.liveFeedPath(bucket ?? 100)
         : feedName === 'latest.yml.sig'
-          ? app.releases?.liveSignaturePath()
+          ? app.releases?.liveSignaturePath(bucket ?? 100)
           : app.releases?.filePath(feedName)
     if (!file || !existsSync(file)) {
       res.writeHead(404, { 'content-type': 'text/plain' })
@@ -205,7 +213,8 @@ const server = createServer((req, res) => {
         path,
         body,
         ip: forwarded || req.socket.remoteAddress || 'unknown',
-        authorization: req.headers.authorization
+        authorization: req.headers.authorization,
+        bucket
       })
       .then((result) => {
         // Only the public download details may be read from another website (the landing page).

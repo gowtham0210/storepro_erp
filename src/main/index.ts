@@ -92,6 +92,7 @@ import { LicenceService } from './licence/licenceService'
 import { machineCodeFor } from './licence/machineCode'
 import { createElectronUpdaterPort } from './updates/electronUpdaterPort'
 import { UPDATE_FEED_URL, UPDATE_PUBLIC_KEY } from './updates/updateConfig'
+import { rolloutBucket } from './updates/rolloutBucket'
 import { UpdateService } from './updates/updateService'
 import { SteppedClock, systemClock, type Clock } from './lib/clock'
 import { SampleShopService } from './demo/sampleShopService'
@@ -283,6 +284,7 @@ function start(logger: Logger, shutdown: ShutdownCoordinator, userData: string):
     // The release notes come from the same server as the update list.
     serverUrl: new URL(updateFeedUrl).origin,
     publicKeyPem: updateKey,
+    bucket: rolloutBucket(licenceRepository.installId()),
     appVersion: app.getVersion(),
     unsupportedReason: updatesSupported
       ? null

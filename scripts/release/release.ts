@@ -10,6 +10,7 @@ import {
   liveVersion,
   loadSigningKey,
   parseArgs,
+  signatureCheckIsOff,
   publicKeyOf,
   signFeed,
   uploadRelease,
@@ -17,7 +18,7 @@ import {
 } from './releaseLib.ts'
 
 /**
- * npm run release -- --notes "What is new" [--minimum 1.2.5]
+ * npm run release -- --notes "What is new" [--minimum 1.2.5] [--rollout 10]
  *
  * Builds the signed installer, signs latest.yml with our update key, uploads the files to the
  * licence server and makes the version live. Nothing is uploaded unless every check passes.
@@ -74,6 +75,14 @@ async function main(): Promise<void> {
     show('npm', ['run', 'dist:win'])
   }
 
+  if (signatureCheckIsOff(readFileSync(join(root, 'electron-builder.yml'), 'utf8'))) {
+    console.log(
+      '\nNote: shops will NOT check that this installer carries our Windows signature\n' +
+        '(verifyUpdateCodeSignature is false in electron-builder.yml). Turn it on once the\n' +
+        'certificate exists: see docs/windows-signing.md, "Turning on the update signature check".'
+    )
+  }
+
   step('Checking what the build made')
   await checkArtifacts(dist, version)
 
@@ -102,7 +111,11 @@ async function main(): Promise<void> {
     dir: dist,
     send: fetch
   })
-  console.log(`\nStorePro ${version} is live. Shops will be offered it.`)
+  console.log(
+    options.rollout < 100
+      ? `\nStorePro ${version} is live for ${options.rollout}% of shops. Raise it in /admin (App updates) when it looks good.`
+      : `\nStorePro ${version} is live. Shops will be offered it.`
+  )
 }
 
 main().catch((failure: unknown) => {

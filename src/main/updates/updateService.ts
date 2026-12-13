@@ -24,6 +24,8 @@ export interface UpdateDeps {
   serverUrl: string
   /** Public key that must verify the update list. */
   publicKeyPem: string
+  /** This install's place in a staged rollout, 0 to 99 (see rolloutBucket.ts). */
+  bucket: number
   appVersion: string
   /** Why this copy cannot update itself, or null when it can. */
   unsupportedReason: string | null
@@ -88,6 +90,7 @@ export class UpdateService {
       const feed = await fetchVerifiedFeed({
         feedUrl: deps.feedUrl,
         publicKeyPem: deps.publicKeyPem,
+        bucket: deps.bucket,
         send: deps.fetch ?? fetch
       })
       const latest = feed.info.version
@@ -111,6 +114,7 @@ export class UpdateService {
       const notes = await fetchNotes({
         serverUrl: deps.serverUrl,
         version: latest,
+        bucket: deps.bucket,
         send: deps.fetch ?? fetch
       })
       return this.set('available', {
@@ -126,6 +130,14 @@ export class UpdateService {
         kind: failure instanceof FeedError ? failure.kind : 'unknown',
         reason: failure instanceof Error ? failure.message : 'unknown'
       })
+      if (failure instanceof FeedError && failure.kind === 'none') {
+        // Nothing is offered to this shop (yet): that is an answer, not a failure.
+        if (quiet) return this.current
+        return this.set('up_to_date', {
+          checkedAt: deps.clock.now(),
+          message: `StorePro ${deps.appVersion} is the latest version for you.`
+        })
+      }
       if (quiet) {
         // Nothing asked for, so nothing is shown: keep what was known before.
         this.current = before
@@ -138,9 +150,7 @@ export class UpdateService {
   private messageFor(failure: unknown): string {
     if (failure instanceof FeedError) {
       if (failure.kind === 'network') {
-        return failure.message.startsWith('No update')
-          ? 'No update is available yet.'
-          : 'Could not check for updates. Check the internet connection and try again.'
+        return 'Could not check for updates. Check the internet connection and try again.'
       }
       if (failure.kind === 'untrusted') {
         return 'This update could not be trusted, so it was not used. Please contact Deep Web Studio on 8883666063.'

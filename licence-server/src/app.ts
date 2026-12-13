@@ -35,6 +35,8 @@ export interface Request {
   body: unknown
   ip: string
   authorization?: string | undefined
+  /** The shop's rollout bucket (0 to 99) from `?b=`; left out when it is not a valid one. */
+  bucket?: number | undefined
 }
 
 export interface Response {
@@ -381,7 +383,12 @@ export function createLicenceApp(options: AppOptions): {
       if (method !== 'POST') return { status: 404, body: { error: 'Not found' } }
       if (path === '/admin/releases/publish') {
         const notes = typeof body['notes'] === 'string' ? body['notes'].trim() : ''
-        return { status: 200, body: { release: await releases.publish(version, notes) } }
+        const percent = body['rolloutPercent'] === undefined ? 100 : Number(body['rolloutPercent'])
+        return { status: 200, body: { release: await releases.publish(version, notes, percent) } }
+      }
+      if (path === '/admin/releases/rollout') {
+        releases.setRollout(version, Number(body['percent']))
+        return { status: 200, body: { releases: releases.list() } }
       }
       if (path === '/admin/releases/pause') {
         releases.setPaused(version, body['paused'] !== false)
@@ -427,7 +434,7 @@ export function createLicenceApp(options: AppOptions): {
       }
       if (path === '/api/updates/latest' && method === 'GET') {
         // What the app shows when an update is ready: the live version and its notes.
-        const live = releases?.latest()
+        const live = releases?.latestFor(request.bucket ?? 100)
         return {
           status: 200,
           body: live

@@ -66,3 +66,31 @@ Then install it on a computer with Smart App Control on.
 3. Upload it where `DOWNLOAD_URL` points. Never sign a build you have not checked.
 4. Renew the certificate before it ends (usually 1 to 3 years). Files signed earlier stay valid because
    they are timestamped.
+
+## 4. Turning on the update signature check (after the certificate works)
+
+Shops' StorePro can refuse any update whose installer is not signed by **our** certificate. This is the
+strongest protection: even if someone broke into the update server and our update key, they could not
+make a shop install their program. It needs the certificate, so it is **off** until then
+(`verifyUpdateCodeSignature: false` in `electron-builder.yml`, and the release command reminds you).
+
+1. Make a signed test build and check that Windows shows your company as the publisher (right-click
+   the installer, Properties, Digital Signatures).
+2. In `electron-builder.yml`, under `win:`, **delete** the line `verifyUpdateCodeSignature: false` and
+   **add** the certificate's name under `signtoolOptions`, exactly as it appears on the certificate:
+
+   ```yaml
+   win:
+     signtoolOptions:
+       publisherName: ['Your Company Name Pvt Ltd']
+   ```
+
+   Both changes go together. A test (`src/main/updates/updateConfig.test.ts`) fails if only one is made.
+
+3. Build again. In the installed app, open `resources\app-update.yml`: it must now contain
+   `publisherName:` with that name. If it does not, the check is not on.
+4. Do the whole table in `docs/testing-updates.md` again with this signed build (updating 1.x to 1.y).
+   An update signed by a different certificate must now be refused with "not signed by the application
+   owner".
+5. **The first signed release must be installed by hand once.** Older copies carry no publisher name,
+   so they cannot check anything. After that, every update is checked.

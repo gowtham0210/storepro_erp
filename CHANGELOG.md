@@ -8,6 +8,13 @@ warranty claims are built (database, service, replacement and screens); the rest
 
 ### Added
 
+- **Staged rollout and update go-live** (phase 6 of `docs/planning/AUTO_UPDATE_PLAN.md`).
+  `npm run release -- --rollout 10` offers a release to about 10% of shops first; the rest keep the
+  earlier version. Raise it with **Set rollout** in the licence server's `/admin`. Each shop has a fixed
+  place from 0 to 99, and only that number is sent. "Nothing offered to this shop yet" is now a
+  normal answer, not an error. The release command reminds you while the Windows signature check is
+  off, and a test stops that setting from being changed half way. `docs/releasing.md` has the go-live
+  checklist, and `docs/windows-signing.md` the steps to turn the signature check on.
 - **Update rehearsal and Windows test guide** (phase 5 of `docs/planning/AUTO_UPDATE_PLAN.md`).
   `npm run update:rehearse` runs the real licence server, signed releases and the real downloader on
   this computer and checks the normal update and the failures (damaged installer, cut connection, list

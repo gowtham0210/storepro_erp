@@ -7,11 +7,13 @@ const MAX_FEED_BYTES = 64 * 1024
 const MAX_NOTES = 2000
 
 /**
+ * - `none`: the server has nothing to offer this shop yet (no release, or a staged rollout that has
+ *   not reached it). Not a problem.
  * - `network`: the server could not be reached or did not answer properly (shown softly).
  * - `untrusted`: the update list is not signed by us. Never installed.
  * - `invalid`: the update list is signed but does not make sense.
  */
-export type FeedFailure = 'network' | 'untrusted' | 'invalid'
+export type FeedFailure = 'none' | 'network' | 'untrusted' | 'invalid'
 
 export class FeedError extends Error {
   readonly kind: FeedFailure
@@ -102,7 +104,7 @@ async function getBytes(send: typeof fetch, url: URL, maxBytes: number): Promise
     throw new FeedError('network', 'Could not reach the update server.')
   }
   if (response.status === 404) {
-    throw new FeedError('network', 'No update has been published yet.')
+    throw new FeedError('none', 'No update is offered to this shop yet.')
   }
   if (!response.ok) throw new FeedError('network', `The update server answered ${response.status}.`)
   const bytes = Buffer.from(await response.arrayBuffer())
@@ -118,17 +120,24 @@ async function getBytes(send: typeof fetch, url: URL, maxBytes: number): Promise
 export async function fetchVerifiedFeed(input: {
   feedUrl: string
   publicKeyPem: string
+  /** This shop's rollout bucket (0 to 99), so a staged release reaches it only when its turn comes. */
+  bucket: number
   send: typeof fetch
 }): Promise<VerifiedFeed> {
   const base = input.feedUrl.endsWith('/') ? input.feedUrl : `${input.feedUrl}/`
   if (!base.startsWith('https://') && !/^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(base)) {
     throw new FeedError('invalid', 'The update address must start with https://.')
   }
-  const feed = await getBytes(input.send, new URL('latest.yml', base), MAX_FEED_BYTES)
-  const signature = await getBytes(input.send, new URL('latest.yml.sig', base), 1024).catch(
+  const at = (name: string): URL => {
+    const url = new URL(name, base)
+    url.searchParams.set('b', String(input.bucket))
+    return url
+  }
+  const feed = await getBytes(input.send, at('latest.yml'), MAX_FEED_BYTES)
+  const signature = await getBytes(input.send, at('latest.yml.sig'), 1024).catch(
     (failure: unknown) => {
       // An update list with no signature is never trusted, whatever the reason it is missing.
-      if (failure instanceof FeedError && failure.kind === 'network') {
+      if (failure instanceof FeedError && (failure.kind === 'network' || failure.kind === 'none')) {
         throw new FeedError('untrusted', 'The update list has no signature, so it was not used.')
       }
       throw failure
@@ -165,14 +174,13 @@ export async function fetchVerifiedFeed(input: {
 export async function fetchNotes(input: {
   serverUrl: string
   version: string
+  bucket: number
   send: typeof fetch
 }): Promise<string> {
   try {
-    const bytes = await getBytes(
-      input.send,
-      new URL('/api/updates/latest', input.serverUrl),
-      16 * 1024
-    )
+    const url = new URL('/api/updates/latest', input.serverUrl)
+    url.searchParams.set('b', String(input.bucket))
+    const bytes = await getBytes(input.send, url, 16 * 1024)
     const data = JSON.parse(bytes.toString('utf8')) as { version?: unknown; notes?: unknown }
     if (data.version !== input.version || typeof data.notes !== 'string') return ''
     return data.notes.trim().slice(0, MAX_NOTES)

@@ -158,7 +158,7 @@ async function main(): Promise<void> {
     /** Builds a version like electron-builder does, signs it like `npm run release`, uploads it. */
     const release = async (
       version: string,
-      options: { minimum?: string; notes?: string; bytes?: Buffer } = {}
+      options: { minimum?: string; notes?: string; bytes?: Buffer; rollout?: number } = {}
     ): Promise<void> => {
       const names = artifactNames(version)
       const dist = join(work, `dist-${version}`)
@@ -181,6 +181,7 @@ async function main(): Promise<void> {
         adminToken: 'rehearsal-token',
         version,
         notes: options.notes ?? `Notes for ${version}`,
+        rolloutPercent: options.rollout ?? 100,
         dir: dist,
         send: fetch
       })
@@ -195,7 +196,7 @@ async function main(): Promise<void> {
     }
 
     /** A fresh StorePro 1.2.2 with its own cache, using the real downloader. */
-    const shop = (publicKeyPem = update.publicPem) => {
+    const shop = (publicKeyPem = update.publicPem, bucket = 0) => {
       const dir = mkdtempSync(join(work, 'shop-'))
       const config = join(dir, 'app-update.yml')
       writeFileSync(
@@ -248,6 +249,7 @@ async function main(): Promise<void> {
         feedUrl: `http://127.0.0.1:${proxyPort}/updates/stable`,
         serverUrl: direct,
         publicKeyPem,
+        bucket,
         appVersion: '1.2.2',
         unsupportedReason: null,
         port: { ...port, quitAndInstall: () => void installed.push('installer started') },
@@ -274,15 +276,18 @@ async function main(): Promise<void> {
 
     log('Rehearsal: updating StorePro 1.2.2 against a real licence server\n')
 
-    await scenario('Before any release: says no update yet, and does not crash', async () => {
-      const { service } = shop()
-      const status = await service.check()
-      expect(status.phase === 'error', 'an error phase')
-      expect(
-        /No update is available yet/.test(status.message),
-        `the "no update yet" message, got "${status.message}"`
-      )
-    })
+    await scenario(
+      'Before any release: nothing to offer is a normal answer, not an error',
+      async () => {
+        const { service } = shop()
+        const status = await service.check()
+        expect(status.phase === 'up_to_date', `up_to_date, got ${status.phase}`)
+        expect(
+          /latest version for you/.test(status.message),
+          `the plain message, got "${status.message}"`
+        )
+      }
+    )
 
     await scenario('Release 1.2.2 (same as installed): up to date', async () => {
       await release('1.2.2')
@@ -466,6 +471,29 @@ async function main(): Promise<void> {
       expect(
         status.latestVersion === '1.2.5' && !status.required,
         `1.2.5 and not required, got ${status.latestVersion}`
+      )
+    })
+
+    await scenario(
+      'Release 1.4.0 to 10% of shops: the rest keep being offered the earlier version',
+      async () => {
+        await release('1.4.0', { rollout: 10 })
+        const early = await shop(update.publicPem, 5).service.check()
+        expect(
+          early.latestVersion === '1.4.0',
+          `bucket 5 offered 1.4.0, got ${early.latestVersion}`
+        )
+        const late = await shop(update.publicPem, 50).service.check()
+        expect(late.latestVersion === '1.2.5', `bucket 50 offered 1.2.5, got ${late.latestVersion}`)
+      }
+    )
+
+    await scenario('Raising the rollout to 100% reaches every shop', async () => {
+      await admin('/admin/releases/rollout', { version: '1.4.0', percent: 100 })
+      const late = await shop(update.publicPem, 99).service.check()
+      expect(
+        late.latestVersion === '1.4.0',
+        `bucket 99 now offered 1.4.0, got ${late.latestVersion}`
       )
     })
   } finally {

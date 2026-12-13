@@ -25,6 +25,8 @@ export class ReleaseError extends Error {
 
 export interface ReleaseInfo {
   version: string
+  /** Share of shops (1 to 100) that are offered this release. Lower first, then raised to 100. */
+  rolloutPercent: number
   notes: string
   releasedAt: number
   paused: boolean
@@ -40,6 +42,7 @@ interface ReleaseRow {
   paused: number
   live: number
   files: string
+  rollout_percent: number
 }
 
 /** What StorePro needs from the `latest.yml` that electron-builder writes. */
@@ -102,6 +105,12 @@ export function parseFeed(text: string): FeedFile {
   }
 }
 
+function assertPercent(percent: number): void {
+  if (!Number.isInteger(percent) || percent < 1 || percent > 100) {
+    throw new ReleaseError(400, 'The rollout must be a whole number from 1 to 100.')
+  }
+}
+
 async function sha512Of(file: string): Promise<string> {
   const hash = createHash('sha512')
   await pipeline(createReadStream(file), hash)
@@ -148,9 +157,15 @@ export class ReleaseStore {
         released_at INTEGER NOT NULL,
         paused INTEGER NOT NULL DEFAULT 0,
         live INTEGER NOT NULL DEFAULT 0,
-        files TEXT NOT NULL
+        files TEXT NOT NULL,
+        rollout_percent INTEGER NOT NULL DEFAULT 100
       ) STRICT;
     `)
+    // A database made before staged rollout has no such column.
+    const columns = db.prepare('PRAGMA table_info(releases)').all() as Array<{ name: string }>
+    if (!columns.some((column) => column.name === 'rollout_percent')) {
+      db.exec('ALTER TABLE releases ADD COLUMN rollout_percent INTEGER NOT NULL DEFAULT 100')
+    }
   }
 
   private rows(): ReleaseRow[] {
@@ -160,6 +175,7 @@ export class ReleaseStore {
   private info(row: ReleaseRow): ReleaseInfo {
     return {
       version: row.version,
+      rolloutPercent: row.rollout_percent,
       notes: row.notes,
       releasedAt: row.released_at,
       paused: row.paused === 1,
@@ -180,16 +196,40 @@ export class ReleaseStore {
     return row ? this.info(row) : undefined
   }
 
-  /** The `latest.yml` of the live release. */
-  liveFeedPath(): string | undefined {
-    const live = this.latest()
-    return live ? join(this.dir, 'stable', live.version, FEED_NAME) : undefined
+  /**
+   * The release one shop is offered. Every shop has a fixed bucket from 0 to 99 (the app works it
+   * out from its own install id; an unknown shop is 100). A release below 100% reaches only the
+   * buckets under its percentage; the others are still offered the newest earlier release that
+   * they are included in, so a careful rollout never leaves anyone without an update.
+   */
+  private offered(bucket?: number): ReleaseRow | undefined {
+    const rows = this.rows()
+    const live = rows.find((r) => r.live === 1)
+    if (!live || bucket === undefined) return live
+    const included = (row: ReleaseRow): boolean =>
+      row.rollout_percent >= 100 || bucket < row.rollout_percent
+    if (included(live)) return live
+    return rows
+      .filter((r) => r.paused === 0 && compareVersions(r.version, live.version) < 0 && included(r))
+      .sort((a, b) => compareVersions(b.version, a.version))[0]
   }
 
-  /** The signature of the live release's latest.yml, when it was uploaded with one. */
-  liveSignaturePath(): string | undefined {
-    const live = this.latest()
-    const file = live ? join(this.dir, 'stable', live.version, SIGNATURE_NAME) : undefined
+  /** What the app is told about for a shop in this bucket (notes, version). */
+  latestFor(bucket: number): ReleaseInfo | undefined {
+    const row = this.offered(bucket)
+    return row ? this.info(row) : undefined
+  }
+
+  /** The `latest.yml` that a shop in this bucket is offered (the live release without a bucket). */
+  liveFeedPath(bucket?: number): string | undefined {
+    const row = this.offered(bucket)
+    return row ? join(this.dir, 'stable', row.version, FEED_NAME) : undefined
+  }
+
+  /** The signature of that latest.yml, when it was uploaded with one. */
+  liveSignaturePath(bucket?: number): string | undefined {
+    const row = this.offered(bucket)
+    const file = row ? join(this.dir, 'stable', row.version, SIGNATURE_NAME) : undefined
     return file && existsSync(file) ? file : undefined
   }
 
@@ -248,8 +288,9 @@ export class ReleaseStore {
   }
 
   /** Checks the uploaded files, moves them to their own folder and makes the version live. */
-  async publish(version: string, notes: string): Promise<ReleaseInfo> {
+  async publish(version: string, notes: string, rolloutPercent = 100): Promise<ReleaseInfo> {
     if (!VERSION.test(version)) throw new ReleaseError(400, 'The version must look like 1.3.0.')
+    assertPercent(rolloutPercent)
     if (notes.length > MAX_NOTES)
       throw new ReleaseError(400, `The notes are longer than ${MAX_NOTES} letters.`)
     const existing = this.rows()
@@ -306,15 +347,23 @@ export class ReleaseStore {
       this.db.exec('UPDATE releases SET live = 0')
       this.db
         .prepare(
-          'INSERT INTO releases (version, notes, released_at, paused, live, files) VALUES (?, ?, ?, 0, 1, ?)'
+          'INSERT INTO releases (version, notes, released_at, paused, live, files, rollout_percent) VALUES (?, ?, ?, 0, 1, ?, ?)'
         )
-        .run(version, notes, released, JSON.stringify(files))
+        .run(version, notes, released, JSON.stringify(files), rolloutPercent)
       this.db.exec('COMMIT')
     } catch (failure) {
       this.db.exec('ROLLBACK')
       throw failure
     }
-    return { version, notes, releasedAt: released, paused: false, live: true, files }
+    return {
+      version,
+      rolloutPercent,
+      notes,
+      releasedAt: released,
+      paused: false,
+      live: true,
+      files
+    }
   }
 
   private checkSignature(incoming: string, feedBytes: Buffer): void {
@@ -339,6 +388,17 @@ export class ReleaseStore {
         'The signature of latest.yml is not valid for this server. Was it signed with the right key?'
       )
     }
+  }
+
+  /** Changes how many shops are offered a release (for example 10, then 50, then 100). */
+  setRollout(version: string, percent: number): void {
+    assertPercent(percent)
+    if (!this.rows().some((r) => r.version === version)) {
+      throw new ReleaseError(404, 'No release with that version.')
+    }
+    this.db
+      .prepare('UPDATE releases SET rollout_percent = ? WHERE version = ?')
+      .run(percent, version)
   }
 
   /** Stops offering a version. If it was live, the newest version that is not paused takes over. */

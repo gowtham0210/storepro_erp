@@ -187,6 +187,75 @@ describe('Update feed on the licence server', () => {
     })
   })
 
+  describe('staged rollout', () => {
+    beforeEach(async () => {
+      await upload('1.3.0')
+      await store.publish('1.3.0', 'full')
+      await upload('1.4.0')
+      await store.publish('1.4.0', 'careful', 10)
+    })
+    const offered = (bucket?: number): string | undefined => store.latestFor(bucket ?? 100)?.version
+
+    it('offers a 10% release only to the first ten buckets, the earlier one to the rest', () => {
+      expect(offered(0)).toBe('1.4.0')
+      expect(offered(9)).toBe('1.4.0')
+      expect(offered(10)).toBe('1.3.0')
+      expect(offered(99)).toBe('1.3.0')
+      // A shop the server cannot place (bucket 100) is never in a partial rollout.
+      expect(offered(100)).toBe('1.3.0')
+    })
+
+    it('serves the matching latest.yml and signature for each shop', () => {
+      expect(store.liveFeedPath(5)).toContain('1.4.0')
+      expect(store.liveFeedPath(50)).toContain('1.3.0')
+      expect(store.liveFeedPath()).toContain('1.4.0')
+      expect(store.liveSignaturePath(50)).toBeUndefined() // these test releases carry no signature
+    })
+
+    it('reaches everyone once the rollout is raised to 100', () => {
+      store.setRollout('1.4.0', 100)
+      expect(offered(99)).toBe('1.4.0')
+      expect(offered(100)).toBe('1.4.0')
+      expect(store.list()[0]?.rolloutPercent).toBe(100)
+    })
+
+    it('offers nothing to a shop when no earlier release includes it', async () => {
+      await upload('1.5.0')
+      await store.publish('1.5.0', 'tiny', 1)
+      store.setRollout('1.3.0', 5)
+      store.setRollout('1.4.0', 5)
+      expect(offered(50)).toBeUndefined()
+      expect(store.liveFeedPath(50)).toBeUndefined()
+      expect(offered(0)).toBe('1.5.0')
+    })
+
+    it('skips a paused release for the shops it does not reach', () => {
+      store.setPaused('1.3.0', true)
+      expect(offered(50)).toBeUndefined()
+      expect(offered(3)).toBe('1.4.0')
+    })
+
+    it('refuses a rollout that is not a whole number from 1 to 100', async () => {
+      for (const bad of [0, 101, 2.5, Number.NaN, -1]) {
+        expect(() => store.setRollout('1.4.0', bad)).toThrow(/whole number from 1 to 100/)
+        await upload('1.9.0')
+        await expect(store.publish('1.9.0', '', bad)).rejects.toThrow(/whole number/)
+      }
+      expect(() => store.setRollout('9.9.9', 50)).toThrow(/No release/)
+    })
+
+    it('adds the rollout column to a database made before staged rollout', () => {
+      const old = new DatabaseSync(':memory:')
+      old.exec(
+        'CREATE TABLE releases (version TEXT PRIMARY KEY, notes TEXT NOT NULL, released_at INTEGER NOT NULL, paused INTEGER NOT NULL DEFAULT 0, live INTEGER NOT NULL DEFAULT 0, files TEXT NOT NULL) STRICT'
+      )
+      old.exec("INSERT INTO releases VALUES ('1.0.0', 'x', 1, 0, 1, '[]')")
+      const migrated = new ReleaseStore(old, mkdtempSync(join(tmpdir(), 'storepro-old-')), () => 1)
+      expect(migrated.list()[0]?.rolloutPercent).toBe(100)
+      old.close()
+    })
+  })
+
   describe('through the licence app', () => {
     const admin = 'Bearer secret-token'
     const make = () =>
@@ -204,7 +273,7 @@ describe('Update feed on the licence server', () => {
       expect((await app.handleAsync({ ...request, authorization: admin })).body).toEqual({
         releases: []
       })
-      expect(app.handle({ ...request, path: '/api/updates/latest' }).body).toEqual({
+      expect(app.handle({ ...request, path: '/api/updates/latest', bucket: 3 }).body).toEqual({
         version: '',
         notes: '',
         releasedAt: null

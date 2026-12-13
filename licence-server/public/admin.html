@@ -99,6 +99,7 @@
           <th>Version</th>
           <th>Released</th>
           <th>State</th>
+          <th>Offered to</th>
           <th>Notes</th>
           <th>Actions</th>
         </tr>
@@ -213,6 +214,7 @@
               cell(r.version),
               cell(when(r.releasedAt)),
               cell(r.live ? 'Live (shops are offered this)' : r.paused ? 'Paused' : 'Older'),
+              cell(r.rolloutPercent + '% of shops'),
               cell(r.notes)
             )
             const actions = document.createElement('td')
@@ -234,6 +236,17 @@
                 call('POST', '/admin/releases/latest', { version: r.version })
               )
             }
+            add('Set rollout', () => {
+              const answer = prompt(
+                'What share of shops should be offered ' + r.version + '? (1 to 100)',
+                String(r.rolloutPercent)
+              )
+              if (answer === null) return Promise.resolve()
+              return call('POST', '/admin/releases/rollout', {
+                version: r.version,
+                percent: Number(answer)
+              })
+            })
             add(r.paused ? 'Resume' : 'Pause', () =>
               call('POST', '/admin/releases/pause', { version: r.version, paused: !r.paused })
             )

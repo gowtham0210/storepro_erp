@@ -32,13 +32,23 @@ const signed = (text: string): string =>
 
 /** A fake server: latest.yml, its signature and the notes, or a failure. */
 function server(
-  over: { text?: string; signature?: string | null; down?: boolean; notes?: unknown } = {}
+  over: {
+    text?: string
+    signature?: string | null
+    down?: boolean
+    notes?: unknown
+    missing?: boolean
+  } = {}
 ) {
   const text = over.text ?? feedText('1.3.0')
   const calls: string[] = []
+  const queries: string[] = []
   const send: typeof fetch = async (input) => {
     const url = new URL(String(input))
     calls.push(url.pathname)
+    queries.push(url.search)
+    if (over.missing && url.pathname.endsWith('/latest.yml'))
+      return new Response('', { status: 404 })
     if (over.down) throw new TypeError('network down')
     const reply = (body: string, status = 200): Response => new Response(body, { status })
     if (url.pathname.endsWith('/latest.yml')) return reply(text)
@@ -50,7 +60,7 @@ function server(
     }
     return reply('', 404)
   }
-  return { send, calls }
+  return { send, calls, queries }
 }
 
 function fakePort(over: Partial<UpdaterPort> = {}) {
@@ -71,7 +81,12 @@ function fakePort(over: Partial<UpdaterPort> = {}) {
 }
 
 function make(
-  over: Partial<UpdateDeps> & { text?: string; signature?: string | null; down?: boolean } = {}
+  over: Partial<UpdateDeps> & {
+    text?: string
+    signature?: string | null
+    down?: boolean
+    missing?: boolean
+  } = {}
 ) {
   const net = server(over)
   const fake = fakePort()
@@ -81,6 +96,7 @@ function make(
     serverUrl: SERVER,
     publicKeyPem: PUBLIC,
     appVersion: '1.2.2',
+    bucket: 7,
     unsupportedReason: null,
     port: fake.port,
     clock: { now: () => 1_000 },
@@ -114,13 +130,19 @@ describe('reading and checking the update list', () => {
     const feed = await fetchVerifiedFeed({
       feedUrl: FEED_URL,
       publicKeyPem: PUBLIC,
+      bucket: 7,
       send: good.send
     })
     expect(feed.text).toBe(feedText('1.3.0'))
     expect(good.calls).toEqual(['/updates/stable/latest.yml', '/updates/stable/latest.yml.sig'])
 
     const kinds = async (over: Parameters<typeof server>[0], key = PUBLIC): Promise<string> =>
-      fetchVerifiedFeed({ feedUrl: FEED_URL, publicKeyPem: key, send: server(over).send }).then(
+      fetchVerifiedFeed({
+        feedUrl: FEED_URL,
+        publicKeyPem: key,
+        bucket: 7,
+        send: server(over).send
+      }).then(
         () => 'accepted',
         (e: { kind: string }) => e.kind
       )
@@ -137,7 +159,7 @@ describe('reading and checking the update list', () => {
     const { send } = server()
     for (const feedUrl of ['http://evil.example/updates', 'ftp://x/y']) {
       await expect(
-        fetchVerifiedFeed({ feedUrl, publicKeyPem: PUBLIC, send })
+        fetchVerifiedFeed({ feedUrl, publicKeyPem: PUBLIC, bucket: 7, send })
       ).rejects.toMatchObject({
         kind: 'invalid'
       })
@@ -146,6 +168,7 @@ describe('reading and checking the update list', () => {
       fetchVerifiedFeed({
         feedUrl: 'http://127.0.0.1:8080/updates/stable',
         publicKeyPem: PUBLIC,
+        bucket: 7,
         send
       })
     ).resolves.toBeTruthy()
@@ -153,14 +176,47 @@ describe('reading and checking the update list', () => {
 
   it('shows notes only for the version that was checked, as plain text', async () => {
     const ask = (notes: unknown) =>
-      fetchNotes({ serverUrl: SERVER, version: '1.3.0', send: server({ notes }).send })
+      fetchNotes({ serverUrl: SERVER, version: '1.3.0', bucket: 7, send: server({ notes }).send })
     expect(await ask({ version: '1.3.0', notes: ' Faster billing. ' })).toBe('Faster billing.')
     expect(await ask({ version: '1.4.0', notes: 'Another version' })).toBe('')
     expect(await ask({ version: '1.3.0', notes: 5 })).toBe('')
     expect((await ask({ version: '1.3.0', notes: 'x'.repeat(5000) })).length).toBe(2000)
     expect(
-      await fetchNotes({ serverUrl: SERVER, version: '1.3.0', send: server({ down: true }).send })
+      await fetchNotes({
+        serverUrl: SERVER,
+        version: '1.3.0',
+        bucket: 7,
+        send: server({ down: true }).send
+      })
     ).toBe('')
+  })
+})
+
+describe('Staged rollout', () => {
+  it('sends only its bucket (0 to 99) with the update list, the signature and the notes', async () => {
+    const { service, net } = make({ bucket: 42 })
+    await service.check()
+    expect(net.queries).toEqual(['?b=42', '?b=42', '?b=42'])
+    expect(net.calls).toEqual([
+      '/updates/stable/latest.yml',
+      '/updates/stable/latest.yml.sig',
+      '/api/updates/latest'
+    ])
+  })
+
+  it('treats "nothing offered to this shop yet" as an answer, not a failure', async () => {
+    const manual = make({ missing: true })
+    expect(await manual.service.check()).toMatchObject({
+      phase: 'up_to_date',
+      message: expect.stringContaining('latest version for you')
+    })
+    const background = make({ missing: true })
+    expect((await background.service.check({ quiet: true })).phase).toBe('idle')
+    expect(background.changes).toEqual([])
+  })
+
+  it('still never trusts a list whose signature is missing', async () => {
+    expect(await make({ signature: null }).service.check()).toMatchObject({ phase: 'error' })
   })
 })
 
@@ -421,6 +477,7 @@ describe('with the real licence server', () => {
       feedUrl: FEED_URL,
       serverUrl: SERVER,
       publicKeyPem: PUBLIC,
+      bucket: 7,
       appVersion: '1.2.2',
       unsupportedReason: null,
       port: fake.port,

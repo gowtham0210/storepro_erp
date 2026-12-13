@@ -38,6 +38,7 @@ export function createRealIpc(
       feedUrl: 'https://licence.example.com/updates/stable',
       serverUrl: 'https://licence.example.com',
       publicKeyPem: '',
+      bucket: 0,
       appVersion: '1.0.0',
       unsupportedReason: 'Updates work in the installed StorePro.',
       port: {

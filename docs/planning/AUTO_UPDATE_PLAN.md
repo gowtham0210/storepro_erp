@@ -187,7 +187,7 @@ Each phase is its own commit and can be checked on its own.
 - electron-updater can be tried on a developer build with a `dev-app-update.yml` pointing at a local
   folder, for quick checks of the screens.
 
-**Phase 6: Turn on the real protections**
+**Phase 6: Turn on the real protections** — **built, but not switched on**: staged rollout is done; the update key and the Windows certificate are still yours to set up (go-live checklist in `docs/releasing.md`)
 - When the code-signing certificate is ready: `verifyUpdateCodeSignature: true`, `publisherName`.
   The first signed release must be installed by hand once, because older unsigned versions cannot
   check a signature.

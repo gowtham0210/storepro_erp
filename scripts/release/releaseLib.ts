@@ -15,6 +15,8 @@ export interface ReleaseOptions {
   notes: string
   /** Shops older than this must update before they can keep using StorePro. Empty: none. */
   minimum: string
+  /** Share of shops (1 to 100) offered this release first. 100 is everyone. */
+  rollout: number
   /** Build and check everything, but upload nothing. */
   dryRun: boolean
   /** Use the files already in dist/ (for trying an upload again). */
@@ -22,7 +24,13 @@ export interface ReleaseOptions {
 }
 
 export function parseArgs(argv: string[]): ReleaseOptions {
-  const options: ReleaseOptions = { notes: '', minimum: '', dryRun: false, skipBuild: false }
+  const options: ReleaseOptions = {
+    notes: '',
+    minimum: '',
+    rollout: 100,
+    dryRun: false,
+    skipBuild: false
+  }
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
     if (arg === '--dry-run') options.dryRun = true
@@ -31,6 +39,13 @@ export function parseArgs(argv: string[]): ReleaseOptions {
       const value = argv[i + 1]
       if (value === undefined || value.startsWith('--')) throw new Error('--notes needs some text.')
       options.notes = value.trim()
+      i += 1
+    } else if (arg === '--rollout') {
+      const value = Number(argv[i + 1])
+      if (!Number.isInteger(value) || value < 1 || value > 100) {
+        throw new Error('--rollout needs a whole number from 1 to 100, for example 10.')
+      }
+      options.rollout = value
       i += 1
     } else if (arg === '--minimum') {
       const value = argv[i + 1]
@@ -41,7 +56,7 @@ export function parseArgs(argv: string[]): ReleaseOptions {
       i += 1
     } else {
       throw new Error(
-        `Unknown option ${arg}. Use --notes "text", --minimum 1.2.5, --dry-run or --skip-build.`
+        `Unknown option ${arg}. Use --notes "text", --minimum 1.2.5, --rollout 10, --dry-run or --skip-build.`
       )
     }
   }
@@ -172,6 +187,8 @@ export interface UploadInput {
   adminToken: string
   version: string
   notes: string
+  /** Share of shops offered this release first (1 to 100). */
+  rolloutPercent?: number
   dir: string
   send: typeof fetch
 }
@@ -198,7 +215,11 @@ export async function uploadRelease(input: UploadInput): Promise<void> {
   const published = await send(new URL('/admin/releases/publish', serverUrl), {
     method: 'POST',
     headers: { ...auth, 'content-type': 'application/json' },
-    body: JSON.stringify({ version, notes: input.notes })
+    body: JSON.stringify({
+      version,
+      notes: input.notes,
+      rolloutPercent: input.rolloutPercent ?? 100
+    })
   })
   if (!published.ok) throw new Error(await failure(published, 'Releasing'))
 }
@@ -212,4 +233,18 @@ async function failure(response: Response, what: string): Promise<string> {
     // Not JSON: keep the status.
   }
   return `${what} failed: ${message}`
+}
+
+/**
+ * True when electron-builder.yml turns off the check that an update is signed by us (Windows
+ * certificate). That is right until the certificate exists, and wrong afterwards, so the release
+ * command says so every time.
+ */
+export function signatureCheckIsOff(builderYml: string): boolean {
+  return /^\s*verifyUpdateCodeSignature:\s*false\s*$/m.test(builderYml)
+}
+
+/** True when a publisher name is set (the certificate's name that shops' StorePro will require). */
+export function hasPublisherName(builderYml: string): boolean {
+  return /^\s*publisherName:/m.test(builderYml)
 }
