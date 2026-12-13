@@ -103,6 +103,16 @@ export interface InvoiceA4Document {
     headerNote: string | null
   }
   invoiceNumber: string
+  /** The words before the number: "Invoice no.", or "Quotation no." on a quotation. */
+  numberLabel: string
+  /** The words before the person who made it: "Cashier", or "Prepared by". */
+  cashierLabel: string
+  /** The banner of a voided or cancelled one. */
+  voidedText: string
+  /** True for a delivery challan: the page ends with a box for who received the goods. */
+  receivedBy: boolean
+  /** The line above the signature. */
+  autoNote: string
   dateText: string
   cashierName: string
   /** The state the supply is made in, for a store registered for GST; otherwise null. */
@@ -406,6 +416,11 @@ export function buildInvoiceA4(
       headerNote: nonEmpty(store.receiptHeader)
     },
     invoiceNumber: sale.invoiceNumber,
+    numberLabel: 'Invoice no.',
+    cashierLabel: 'Cashier',
+    voidedText: 'VOIDED INVOICE',
+    receivedBy: false,
+    autoNote: 'This is a computer-generated invoice.',
     dateText: formatStoreTime(sale.completedAt, store.timeZone),
     cashierName: sale.cashierName,
     placeOfSupply: placeOfSupplyOf(store, sale.placeOfSupplyCode),
@@ -611,9 +626,9 @@ export function renderInvoiceA4Html(doc: InvoiceA4Document, copyLabel?: string):
     ...(doc.store.taxId ? [`<div>${e(doc.store.taxIdLabel)}: ${e(doc.store.taxId)}</div>`] : [])
   ].join('')
   const meta = [
-    ['Invoice no.', doc.invoiceNumber],
+    [doc.numberLabel, doc.invoiceNumber],
     ['Date', doc.dateText],
-    ['Cashier', doc.cashierName],
+    [doc.cashierLabel, doc.cashierName],
     ...(doc.placeOfSupply ? [['Place of supply', doc.placeOfSupply]] : [])
   ]
     .map(([label, value]) => `<tr><td>${e(label ?? '')}</td><td>${e(value ?? '')}</td></tr>`)
@@ -621,7 +636,7 @@ export function renderInvoiceA4Html(doc: InvoiceA4Document, copyLabel?: string):
 
   const banners = [
     ...(doc.isReprint ? ['DUPLICATE / REPRINT'] : []),
-    ...(doc.isVoided ? ['VOIDED INVOICE'] : [])
+    ...(doc.isVoided ? [doc.voidedText] : [])
   ]
     .map((text) => `<div class="banner">${e(text)}</div>`)
     .join('\n')
@@ -695,7 +710,8 @@ ${renderLines(doc)}
   </div>
   <div class="notes">${doc.notes.map((note) => `<p>${e(note)}</p>`).join('')}</div>
   <div class="sign">
-    <div class="auto">This is a computer-generated invoice.</div>
+    <div class="auto">${e(doc.autoNote)}</div>
+    ${doc.receivedBy ? '<div class="who">Received by<br />Name, signature and date</div>' : ''}
     <div class="who">${e(doc.signatory)}<br />Authorised signatory</div>
   </div>
 </div>`

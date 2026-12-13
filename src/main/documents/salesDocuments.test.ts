@@ -400,3 +400,85 @@ describe('Sales documents (M31)', () => {
     expect(getDb().all('PRAGMA foreign_key_check')).toEqual([])
   })
 })
+
+describe('Printing documents on A4 (M31)', () => {
+  const getDb = useMigratedDb()
+  let bed: Awaited<ReturnType<typeof setUpStore>>
+  let soap: number
+  let anand: number
+
+  beforeEach(async () => {
+    bed = await setUpStore(getDb())
+    soap = bed.productService.create(bed.actor(), {
+      name: 'Neem Soap',
+      categoryId: null,
+      taxClassId: taxClassId(bed, 'GST 18%'),
+      hsnCode: null,
+      tracksInventory: false,
+      variants: [variant({ sku: 'SOAP', sellingPriceMinor: 50_00, mrpMinor: null })]
+    }).variants[0]!.variantId
+    anand = bed.customerService.create(bed.actor(), {
+      name: 'Anand Stores',
+      phone: null,
+      email: null,
+      address: '4 Market Road',
+      taxRegistrationNumber: null
+    }).customerId
+  })
+
+  const quote = () =>
+    bed.documentService.create(bed.actor(), {
+      kind: 'estimate',
+      customerId: anand,
+      lines: [{ variantId: soap, quantityMilli: 2_000, unitPriceMinor: 50_00 }]
+    })
+  const switchOn = () =>
+    bed.printingService.setInvoicePrinterConfig(bed.actor(), {
+      enabled: true,
+      printerName: 'HP LaserJet',
+      paperSize: 'A4',
+      onlyPrinter: false,
+      autoPrintAfterCheckout: 'none'
+    })
+
+  it('previews the page, with the customer and the lines, when A4 is on', () => {
+    switchOn()
+    const doc = quote()
+    const preview = bed.documentService.previewA4(bed.actor(), doc.salesDocumentId)
+    expect(preview.documentNumber).toBe('EST000001')
+    expect(preview.html).toContain('QUOTATION')
+    expect(preview.html).toContain('Anand Stores')
+    expect(preview.html).toContain('4 Market Road')
+    expect(preview.html).toContain('Neem Soap')
+    expect(preview.document.payments).toEqual([])
+  })
+
+  it('refuses while A4 is off, with the plain message', async () => {
+    const doc = quote()
+    const refused = await rejection(() =>
+      bed.documentService.printA4(bed.actor(), { salesDocumentId: doc.salesDocumentId, pdf: true })
+    )
+    expect(refused.message).toMatch(/A4 invoices are switched off/)
+  })
+
+  it('needs the permission of the document: a cashier can print a quotation but not an order', async () => {
+    switchOn()
+    await bed.signInAs('manager')
+    const order = bed.documentService.create(bed.actor(), {
+      kind: 'sale_order',
+      customerId: anand,
+      lines: [{ variantId: soap, quantityMilli: 1_000, unitPriceMinor: 50_00 }]
+    })
+    const doc = quote()
+    await bed.signInAs('cashier')
+    expect(bed.documentService.previewA4(bed.actor(), doc.salesDocumentId).html).toContain(
+      'QUOTATION'
+    )
+    const refused = await rejection(() =>
+      Promise.resolve().then(() =>
+        bed.documentService.previewA4(bed.actor(), order.salesDocumentId)
+      )
+    )
+    expect(refused.code).toBe('FORBIDDEN')
+  })
+})

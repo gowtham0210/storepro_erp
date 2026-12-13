@@ -30,6 +30,10 @@ const body = {
 export const salesDocumentInputSchema = z.object({ kind: salesDocumentKindSchema, ...body })
 export const salesDocumentUpdateSchema = z.object({ salesDocumentId: id, ...body })
 export const salesDocumentIdSchema = z.object({ salesDocumentId: id })
+export const salesDocumentPrintSchema = z.object({
+  salesDocumentId: id,
+  pdf: z.boolean().optional()
+})
 export const salesDocumentCancelSchema = z.object({
   salesDocumentId: id,
   reason: z.string().trim().min(1, 'Say why it is cancelled').max(200)

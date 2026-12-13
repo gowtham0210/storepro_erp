@@ -765,6 +765,14 @@ export interface SalesDocumentDetail extends SalesDocumentSummary {
   cancelReason: string | null
 }
 
+/** The A4 page of a quotation, order or challan, for the preview. */
+export interface DocumentA4Preview {
+  salesDocumentId: number
+  documentNumber: string
+  document: InvoiceA4Document
+  html: string
+}
+
 export interface SalesDocumentFilter {
   kind: SalesDocumentKind
   status?: SalesDocumentStatus | 'unfinished' | 'all' | undefined
@@ -4021,6 +4029,11 @@ export interface IpcContract {
   }
   'documents:get': { input: { salesDocumentId: number }; output: SalesDocumentDetail }
   'documents:list': { input: SalesDocumentFilter; output: SalesDocumentPage }
+  'documents:preview-a4': { input: { salesDocumentId: number }; output: DocumentA4Preview }
+  'documents:print-a4': {
+    input: { salesDocumentId: number; pdf?: boolean | undefined }
+    output: InvoicePrintJobResult
+  }
   'sales:resume-held': { input: { heldBillId: number }; output: HeldBillDetail }
   'sales:discard-held': { input: { heldBillId: number }; output: void }
   'printers:list': { input: void; output: PrinterDeviceInfo[] }
@@ -4426,6 +4439,8 @@ const channelRegistry: Record<IpcChannel, true> = {
   'documents:cancel': true,
   'documents:get': true,
   'documents:list': true,
+  'documents:preview-a4': true,
+  'documents:print-a4': true,
   'sales:resume-held': true,
   'sales:discard-held': true,
   'printers:list': true,

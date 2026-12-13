@@ -3,13 +3,20 @@ import {
   salesDocumentFilterSchema,
   salesDocumentIdSchema,
   salesDocumentInputSchema,
+  salesDocumentPrintSchema,
   salesDocumentUpdateSchema
 } from '@shared/schemas/documents'
 import type { SalesDocumentService } from '../../documents/salesDocumentService'
 import type { HandlerDefinition } from '../serviceHost'
 
 type Channel =
-  'documents:create' | 'documents:update' | 'documents:cancel' | 'documents:get' | 'documents:list'
+  | 'documents:create'
+  | 'documents:update'
+  | 'documents:cancel'
+  | 'documents:get'
+  | 'documents:list'
+  | 'documents:preview-a4'
+  | 'documents:print-a4'
 
 /**
  * Quotations, sale orders and delivery challans (Phase C, M31). The permission depends on the kind of
@@ -38,6 +45,16 @@ export function createDocumentHandlers(documents: SalesDocumentService): {
       access: 'signed-in',
       input: salesDocumentIdSchema,
       handle: ({ salesDocumentId }, { actor }) => documents.get(actor, salesDocumentId)
+    },
+    'documents:preview-a4': {
+      access: 'signed-in',
+      input: salesDocumentIdSchema,
+      handle: ({ salesDocumentId }, { actor }) => documents.previewA4(actor, salesDocumentId)
+    },
+    'documents:print-a4': {
+      access: 'signed-in',
+      input: salesDocumentPrintSchema,
+      handle: (input, { actor }) => documents.printA4(actor, input)
     },
     'documents:list': {
       access: 'signed-in',

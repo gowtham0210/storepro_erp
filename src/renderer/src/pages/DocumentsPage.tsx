@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
-import { FilePlus2, Pencil, Receipt, XCircle } from 'lucide-react'
+import { FilePlus2, Pencil, Printer, Receipt, XCircle } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import { useState } from 'react'
 import type {
@@ -28,10 +28,12 @@ import {
 } from '../components/ui'
 import { CancelDocumentDialog } from '../documents/CancelDocumentDialog'
 import { DocumentDialog } from '../documents/DocumentDialog'
+import { DocumentPrintDialog } from '../documents/DocumentPrintDialog'
 import { DOCUMENT_WORDS } from '../documents/documentWords'
 import { invoke } from '../ipc/client'
 import { describeError } from '../lib/describeError'
 import { useSettled } from '../lib/useSettled'
+import { useInvoicePrinting } from '../printing/invoiceA4'
 import { useStoreTimeZone } from '../store/storeContext'
 
 const PAGE_SIZE = 50
@@ -56,6 +58,8 @@ export default function DocumentsPage({ kind }: { kind: SalesDocumentKind }): Re
   const settled = useSettled(search.trim())
   const [status, setStatus] = useState<'unfinished' | 'all' | 'cancelled'>('unfinished')
   const [editing, setEditing] = useState<{ detail?: SalesDocumentDetail } | null>(null)
+  const printing = useInvoicePrinting()
+  const [printingDoc, setPrintingDoc] = useState<SalesDocumentSummary | null>(null)
   const [cancelling, setCancelling] = useState<SalesDocumentSummary | null>(null)
   const [today] = useState(() => businessDateOf(Date.now(), timeZone))
 
@@ -136,6 +140,16 @@ export default function DocumentsPage({ kind }: { kind: SalesDocumentKind }): Re
       cell: (d) => {
         const items: MenuItem[] = [
           { id: 'open', label: 'Open', icon: <Pencil />, onSelect: () => void open(d) },
+          ...(printing.enabled
+            ? [
+                {
+                  id: 'print',
+                  label: 'Print or save as PDF',
+                  icon: <Printer />,
+                  onSelect: () => setPrintingDoc(d)
+                }
+              ]
+            : []),
           ...(canManage && (d.status === 'open' || d.status === 'partial')
             ? [
                 {
@@ -215,6 +229,9 @@ export default function DocumentsPage({ kind }: { kind: SalesDocumentKind }): Re
       )}
       {editing && (
         <DocumentDialog kind={kind} quotation={editing.detail} onClose={() => setEditing(null)} />
+      )}
+      {printingDoc && (
+        <DocumentPrintDialog document={printingDoc} onClose={() => setPrintingDoc(null)} />
       )}
       {cancelling && (
         <CancelDocumentDialog

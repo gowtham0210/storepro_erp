@@ -533,17 +533,6 @@ function createServices(
     creditLimits,
     serials
   })
-  const documents = new SalesDocumentService({
-    db,
-    documents: new SalesDocumentRepository(db, clock),
-    sales,
-    inventory,
-    tracksSerials: (variantId) => serialRepository.variantInfo(variantId)?.tracksSerials === true,
-    store: storeRepository,
-    audit,
-    clock
-  })
-  sales.bindDocuments(documents)
   const printing = new PrintingService({
     db,
     printers: printerRepository,
@@ -560,6 +549,19 @@ function createServices(
     audit,
     adapter: createElectronPrinterAdapter()
   })
+  const documents = new SalesDocumentService({
+    db,
+    documents: new SalesDocumentRepository(db, clock),
+    sales,
+    inventory,
+    tracksSerials: (variantId) => serialRepository.variantInfo(variantId)?.tracksSerials === true,
+    printing,
+    customers: customerRepository,
+    store: storeRepository,
+    audit,
+    clock
+  })
+  sales.bindDocuments(documents)
   const supplierRepository = new SupplierRepository(db, clock)
   const suppliers = new SupplierService({
     db,

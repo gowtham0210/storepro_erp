@@ -278,6 +278,8 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
     sales: salesService,
     inventory: inventoryService,
     tracksSerials: (variantId) => serialRepository.variantInfo(variantId)?.tracksSerials === true,
+    printing: printingService,
+    customers: customerRepository,
     store: stores,
     audit,
     clock

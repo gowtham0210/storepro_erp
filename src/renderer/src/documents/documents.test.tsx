@@ -9,6 +9,8 @@ import type {
   SalesDocumentSummary
 } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
+import { buildDocumentA4 } from '@shared/documentA4'
+import type { StoreProfile } from '@shared/ipc/contract'
 import { fakeBackend, userWithRole } from '../test/fakeBackend'
 import { renderApp } from '../test/renderApp'
 
@@ -269,5 +271,106 @@ describe('Sale orders and delivery challans', () => {
     // Two were ordered and half a unit is already on an invoice.
     expect((quantity as HTMLInputElement).value).toBe('1.5')
     expect(screen.getByText('Anand Stores')).toBeTruthy()
+  })
+})
+
+const PRINT_STORE: StoreProfile = {
+  name: 'Sri Mobiles & Gadgets',
+  addressLine1: '42 Gandhi Bazaar Main Road',
+  addressLine2: null,
+  city: 'Bengaluru',
+  regionCode: 'KA',
+  postalCode: '560004',
+  countryCode: 'IN',
+  phone: '+91 80 2667 1234',
+  email: null,
+  taxRegistrationNumber: '29AABCU9603R1ZJ',
+  currencyCode: 'INR',
+  timeZone: 'Asia/Kolkata',
+  businessTypeCode: 'electronics',
+  pricesIncludeTax: true,
+  allowNegativeStock: false,
+  receiptHeader: null,
+  receiptFooter: null,
+  invoicePrefix: 'INV',
+  currency: { currencyCode: 'INR', name: 'Indian Rupee', symbol: '₹', minorUnits: 2 },
+  businessTypeName: 'Electronics',
+  enabledModules: ['electronics'],
+  setUpAt: 0,
+  updatedAt: 0
+}
+
+describe('Printing a quotation on A4', () => {
+  const a4 = (enabled: boolean) =>
+    fakeBackend.on('printers:get-invoice-config', () => ({
+      enabled,
+      printerName: enabled ? 'HP LaserJet' : null,
+      paperSize: 'A4' as const,
+      onlyPrinter: false,
+      autoPrintAfterCheckout: 'none' as const,
+      copies: 1
+    }))
+
+  it('offers Print or save as PDF only when A4 is on', async () => {
+    const user = userEvent.setup()
+    serve()
+    a4(false)
+    renderApp('/quotations')
+    await user.click(await screen.findByRole('button', { name: 'Actions for EST000001' }))
+    expect(await screen.findByRole('menuitem', { name: 'Open' })).toBeTruthy()
+    expect(screen.queryByRole('menuitem', { name: 'Print or save as PDF' })).toBeNull()
+  })
+
+  it('shows the page, then prints it and saves it as a PDF', async () => {
+    const user = userEvent.setup()
+    serve()
+    a4(true)
+    fakeBackend.on('documents:preview-a4', () => ({
+      salesDocumentId: 1,
+      documentNumber: 'EST000001',
+      document: buildDocumentA4(PRINT_STORE, DETAIL, null),
+      html: '<html></html>'
+    }))
+    fakeBackend.on('documents:print-a4', (input) => ({
+      printed: true,
+      printerName: input.pdf ? 'Save as PDF' : 'HP LaserJet',
+      paperSize: 'A4' as const
+    }))
+    renderApp('/quotations')
+    await user.click(await screen.findByRole('button', { name: 'Actions for EST000001' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Print or save as PDF' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Print EST000001' })
+    const page = await within(dialog).findByRole('group', { name: 'A4 page preview' })
+    expect(within(page).getByText('QUOTATION')).toBeTruthy()
+    expect(within(page).getByText(/Quotation no\./)).toBeTruthy()
+    expect(
+      (await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations
+    ).toEqual([])
+
+    await user.click(within(dialog).getByRole('button', { name: 'Save as PDF' }))
+    await waitFor(() => expect(fakeBackend.callsTo('documents:print-a4')).toHaveLength(1))
+    expect(fakeBackend.callsTo('documents:print-a4')[0]).toEqual({ salesDocumentId: 1, pdf: true })
+  })
+
+  it('shows what went wrong when the printer refuses', async () => {
+    const user = userEvent.setup()
+    serve()
+    a4(true)
+    fakeBackend.on('documents:preview-a4', () => ({
+      salesDocumentId: 1,
+      documentNumber: 'EST000001',
+      document: buildDocumentA4(PRINT_STORE, DETAIL, null),
+      html: '<html></html>'
+    }))
+    fakeBackend.on('documents:print-a4', () => {
+      throw new AppError('CONFLICT', 'The printer is not ready')
+    })
+    renderApp('/quotations')
+    await user.click(await screen.findByRole('button', { name: 'Actions for EST000001' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Print or save as PDF' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Print EST000001' })
+    await within(dialog).findByRole('group', { name: 'A4 page preview' })
+    await user.click(within(dialog).getByRole('button', { name: 'Print' }))
+    expect(await within(dialog).findByText('The printer is not ready')).toBeTruthy()
   })
 })

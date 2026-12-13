@@ -77,7 +77,7 @@ export function InvoicePagePreview({
           )}
           {invoice.isVoided && (
             <div className="border-2 border-black py-1 text-center text-xs font-bold tracking-widest">
-              VOIDED INVOICE
+              {invoice.voidedText}
             </div>
           )}
         </div>
@@ -98,9 +98,13 @@ export function InvoicePagePreview({
         </div>
         <div className="text-right">
           <div className="text-sm font-bold">{invoice.title}</div>
-          <div>Invoice no. {invoice.invoiceNumber}</div>
+          <div>
+            {invoice.numberLabel} {invoice.invoiceNumber}
+          </div>
           <div>{invoice.dateText}</div>
-          <div>Cashier: {invoice.cashierName}</div>
+          <div>
+            {invoice.cashierLabel}: {invoice.cashierName}
+          </div>
           {invoice.placeOfSupply && <div>Place of supply: {invoice.placeOfSupply}</div>}
         </div>
       </div>
@@ -216,7 +220,14 @@ export function InvoicePagePreview({
         ))}
       </div>
       <div className="mt-6 flex items-end justify-between text-[10px] text-black/70">
-        <span>This is a computer-generated invoice.</span>
+        <span>{invoice.autoNote}</span>
+        {invoice.receivedBy && (
+          <span className="border-t border-black px-6 pt-0.5 text-center">
+            Received by
+            <br />
+            Name, signature and date
+          </span>
+        )}
         <span className="border-t border-black px-6 pt-0.5 text-center">
           {invoice.signatory}
           <br />

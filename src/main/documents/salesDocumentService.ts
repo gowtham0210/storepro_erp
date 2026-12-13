@@ -4,7 +4,9 @@ import type {
   SalesDocumentInput,
   SalesDocumentKind,
   SalesDocumentPage,
-  SalesDocumentUpdate
+  SalesDocumentUpdate,
+  DocumentA4Preview,
+  InvoicePrintJobResult
 } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
 import { formatMoney } from '@shared/money'
@@ -15,6 +17,10 @@ import { assertCan, type Actor } from '../auth/access'
 import { invalid } from '../catalog/catalogService'
 import type { Database } from '../db/database'
 import type { Clock } from '../lib/clock'
+import { buildDocumentA4 } from '@shared/documentA4'
+import { renderInvoiceA4Html, type InvoiceCustomer } from '@shared/invoiceA4'
+import type { CustomerRepository } from '../customers/customerRepository'
+import type { PrintingService } from '../printing/printingService'
 import type { InventoryService } from '../inventory/inventoryService'
 import type { SaleDocumentHooks, SalesService } from '../sales/salesService'
 import type { StoreRepository } from '../store/storeRepository'
@@ -28,6 +34,10 @@ export interface SalesDocumentServiceDeps {
   inventory: InventoryService
   /** True for an item that tracks serial numbers (Electronics). A challan cannot carry one yet. */
   tracksSerials?: (variantId: number) => boolean
+  /** For printing the A4 page. */
+  printing?: PrintingService
+  /** The customer's details, as they are now, for the page. */
+  customers?: CustomerRepository
   store: StoreRepository
   audit: AuditLog
   clock: Clock
@@ -38,6 +48,12 @@ const PERMISSION = {
   sale_order: 'order.manage',
   delivery_challan: 'challan.manage'
 } as const
+
+const LABEL_TITLE: Record<SalesDocumentKind, string> = {
+  estimate: 'Quotation',
+  sale_order: 'Sale order',
+  delivery_challan: 'Delivery challan'
+}
 
 const LABEL: Record<SalesDocumentKind, string> = {
   estimate: 'quotation',
@@ -133,6 +149,60 @@ export class SalesDocumentService implements SaleDocumentHooks {
       (date) => startOfBusinessDay(date, timeZone),
       businessDateOf(this.deps.clock.now(), timeZone)
     )
+  }
+
+  // ---- printing (M31) ---------------------------------------------------------
+
+  /** The A4 page of a document, to show before it is printed. Nothing is printed. */
+  previewA4(actor: Actor, salesDocumentId: number): DocumentA4Preview {
+    const found = this.get(actor, salesDocumentId)
+    const { doc, html } = this.page(found)
+    return { salesDocumentId, documentNumber: found.documentNumber, document: doc, html }
+  }
+
+  /**
+   * Prints the A4 page on the invoice printer, or saves it as a PDF. Needs the same permission as
+   * the document. A quotation's page is not a tax invoice, so it says so.
+   */
+  async printA4(
+    actor: Actor,
+    input: { salesDocumentId: number; pdf?: boolean | undefined }
+  ): Promise<InvoicePrintJobResult> {
+    const found = this.get(actor, input.salesDocumentId)
+    const { printing } = this.deps
+    if (!printing) throw new AppError('INTERNAL', 'Printing is not available')
+    printing.assertA4Available()
+    const { html } = this.page(found)
+    return printing.printA4Html(html, {
+      pdf: input.pdf,
+      name: `${LABEL_TITLE[found.kind]} ${found.documentNumber}`
+    })
+  }
+
+  private page(found: SalesDocumentDetail) {
+    const store = this.deps.store.get()
+    if (!store) throw new AppError('SETUP_REQUIRED', 'Set up the store before printing')
+    const customer =
+      found.customerId === null ? null : (this.deps.customers?.find(found.customerId) ?? null)
+    const buyer: InvoiceCustomer | null = customer
+      ? {
+          name: customer.name,
+          phone: customer.phone,
+          address: customer.address,
+          taxRegistrationNumber: customer.taxRegistrationNumber,
+          shippingAddress: found.shippingAddress
+        }
+      : found.shippingAddress
+        ? {
+            name: found.customerName ?? '',
+            phone: null,
+            address: null,
+            taxRegistrationNumber: null,
+            shippingAddress: found.shippingAddress
+          }
+        : null
+    const doc = buildDocumentA4(store, found, buyer)
+    return { doc, html: renderInvoiceA4Html(doc) }
   }
 
   // ---- putting a document on an invoice (M31-05) ----------------------------

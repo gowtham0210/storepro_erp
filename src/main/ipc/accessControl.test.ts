@@ -170,6 +170,8 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
   'documents:cancel': [{ salesDocumentId: 1, reason: 'Not needed' }],
   'documents:get': [{ salesDocumentId: 1 }],
   'documents:list': [{ kind: 'estimate' }],
+  'documents:preview-a4': [{ salesDocumentId: 1 }],
+  'documents:print-a4': [{ salesDocumentId: 1 }],
   'sales:resume-held': [{ heldBillId: 1 }],
   'sales:discard-held': [{ heldBillId: 1 }],
   'printers:list': [],

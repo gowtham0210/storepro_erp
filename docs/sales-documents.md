@@ -35,6 +35,15 @@ document. Change the quantities or add more goods, then take payment. The bill l
   of invoices that have not been voided (`v_sales_document_item_invoiced`).
 - A document with any of it on an invoice cannot be changed or cancelled.
 
+## Printing
+
+Each document prints on A4, or saves as a PDF, from **Print or save as PDF** in its list (shown when A4 invoices are
+switched on in Settings). The page is the invoice page with its own title (**QUOTATION**, **SALE ORDER**,
+**DELIVERY CHALLAN**), number label, valid-until or due date, and note. It has no payment lines and says it is not a
+tax invoice. A challan also has a **Received by** box, and a cancelled document says **CANCELLED**. Channels
+`documents:preview-a4` and `documents:print-a4`; they need the permission of the document, so a cashier can print a
+quotation but not an order.
+
 ## Audit
 
 `estimate.`, `sale_order.` and `delivery_challan.` followed by `created`, `updated`, `cancelled`, `invoiced`
@@ -42,6 +51,6 @@ document. Change the quantities or add more goods, then take payment. The bill l
 
 ## Not built yet
 
-A4 print and PDF of each document; an advance payment on an order; making one invoice from several
+an advance payment on an order; making one invoice from several
 documents of a customer (`M31-06`); the reports for open and overdue orders (`M19-22`); showing the reserved
 quantity on the Inventory screen; the customer's own price list on a document.

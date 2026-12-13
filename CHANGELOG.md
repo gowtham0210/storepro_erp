@@ -20,8 +20,9 @@ before release: a real A4 printer test (`A4-13`), the GST practitioner's review 
   a delivery challan takes its goods out of stock when it is made (migration `0030`) and puts them back if it is
   cancelled. **Make invoice** opens Billing with what is still to be invoiced, at the document's price; part of it
   can be invoiced and the rest stays open. An invoice made from a challan does not take the goods out again.
-  Voiding the invoice reopens the document. An advance payment on an order, A4 printing and bulk conversion are
-  still to do.
+  Voiding the invoice reopens the document. An advance payment on an order and bulk conversion are still to do.
+- **A4 print and PDF of quotations, sale orders and challans.** **Print or save as PDF** in each list shows the page and
+  prints it on the A4 printer or saves a PDF. A challan has a Received by box; a cancelled document says CANCELLED.
 
 ### Added (GST phase C, not released yet)
 
