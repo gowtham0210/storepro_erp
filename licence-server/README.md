@@ -96,7 +96,9 @@ The server also holds the installers that StorePro downloads for its own updates
 data volume). Each installer is about 100 MB, so leave room for several versions. Old versions must
 stay, because an update uses the old version's `.blockmap` to download only what changed.
 
-**To release a version:** run `npm run dist:win`, then open `/admin`, enter the admin token, and in
+**To release a version:** the normal way is `npm run release` on the developer's computer (see
+`docs/releasing.md`); it builds, signs and uploads in one step. The steps below are the same thing by
+hand. Run `npm run dist:win`, then open `/admin`, enter the admin token, and in
 **App updates** type the version and choose the three files from `dist/`: `latest.yml`, the `.exe`
 installer and the `.exe.blockmap`. Press **Upload and release**. The server checks that the version,
 file names, size and SHA-512 checksum match before the version goes live. Nothing goes live if a check
@@ -107,6 +109,10 @@ then `POST /admin/releases/publish` with `{"version": "1.3.0", "notes": "..."}` 
 **If a release is bad:** press **Pause** on it (shops are then offered the newest version that is not
 paused), or **Make latest** on an older version. Shops that already installed the bad version stay on
 it until a higher version is released. Version numbers only go up.
+
+Set `UPDATE_PUBLIC_KEY` (the public key from `npm run update-keys`) so the server refuses any release
+that is not signed with the developers' key. `/updates/stable/latest.yml.sig` is served beside
+`latest.yml`.
 
 What the app reads (no sign-in needed): `/updates/stable/latest.yml` (the live version, as built),
 the installer and blockmap at `/updates/stable/<file name>` (partial downloads supported), and

@@ -8,6 +8,11 @@ warranty claims are built (database, service, replacement and screens); the rest
 
 ### Added
 
+- **One command to release** (phase 2 of in-app updates). `npm run release -- --notes "..."` checks the
+  code is committed, runs the tests, builds the installer, signs `latest.yml` with our own update key,
+  uploads to the licence server and makes the version live. `npm run update-keys` makes the key.
+  `electron-builder.yml` now writes `latest.yml` and the blockmap and puts the feed address inside the
+  app. Steps are in `docs/releasing.md`. The app does not use the feed yet.
 - **Update feed on the licence server** (phase 1 of in-app updates, `docs/planning/AUTO_UPDATE_PLAN.md`).
   Developers upload a release in `/admin` (App updates); the server checks it and serves
   `/updates/stable/latest.yml`, the installer and its blockmap with partial downloads. A bad release

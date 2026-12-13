@@ -159,13 +159,17 @@ Each phase is its own commit and can be checked on its own.
 - Admin page "Releases".
 - Tests: upload with a wrong checksum is refused; `Range` returns the right bytes; pause hides a version.
 
-**Phase 2: Build and release command**
+**Phase 2: Build and release command** — **done** (steps in `docs/releasing.md`)
 - `electron-builder.yml`: `publish: {provider: generic, url: https://<server>/updates/stable}`.
 - `npm run release`: build, sign, sign `latest.yml` with our feed key, upload.
 - Update `docs/` with the release steps. Keep `verifyUpdateCodeSignature: false` until the certificate
   exists.
 
 **Phase 3: Update service in the app**
+- The server now also serves `latest.yml.sig`. The app must fetch `latest.yml` and the `.sig`, check the
+  signature with the public key inside the app, and only then let `electron-updater` run. To stop
+  a server from answering the two requests differently, the app should hand the checked text to the
+  updater (a small custom provider) instead of letting it download `latest.yml` a second time.
 - Add `electron-updater`. Write `UpdateService` and the five IPC pieces above. Feed signature check.
 - Automatic backup before install. Quiet background checks.
 - Replace the first `UpdateService` (link only). Keep the version compare helpers.

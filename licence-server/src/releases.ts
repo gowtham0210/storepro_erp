@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, createPublicKey, verify } from 'node:crypto'
 import {
   createReadStream,
   createWriteStream,
@@ -53,6 +53,8 @@ export interface FeedFile {
 const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/
 const INSTALLER = /^[A-Za-z0-9._-]{1,120}\.exe$/
 const FEED_NAME = 'latest.yml'
+/** Our own signature over latest.yml (Ed25519, base64). StorePro checks it before it trusts the feed. */
+export const SIGNATURE_NAME = 'latest.yml.sig'
 const MAX_NOTES = 2000
 /** An installer is about 100 MB; this stops a mistake or an attack from filling the disk. */
 const DEFAULT_MAX_BYTES = 600 * 1024 * 1024
@@ -119,8 +121,20 @@ export class ReleaseStore {
   private readonly dir: string
   private readonly now: () => number
   private readonly maxBytes: number
+  private readonly updatePublicKeyPem: string
 
-  constructor(db: DatabaseSync, dir: string, now: () => number, maxBytes = DEFAULT_MAX_BYTES) {
+  /**
+   * `updatePublicKeyPem`: when given, a release is refused unless its latest.yml carries a good
+   * signature from the matching private key, which only the developers hold.
+   */
+  constructor(
+    db: DatabaseSync,
+    dir: string,
+    now: () => number,
+    maxBytes = DEFAULT_MAX_BYTES,
+    updatePublicKeyPem = ''
+  ) {
+    this.updatePublicKeyPem = updatePublicKeyPem
     this.db = db
     this.dir = dir
     this.now = now
@@ -172,9 +186,17 @@ export class ReleaseStore {
     return live ? join(this.dir, 'stable', live.version, FEED_NAME) : undefined
   }
 
+  /** The signature of the live release's latest.yml, when it was uploaded with one. */
+  liveSignaturePath(): string | undefined {
+    const live = this.latest()
+    const file = live ? join(this.dir, 'stable', live.version, SIGNATURE_NAME) : undefined
+    return file && existsSync(file) ? file : undefined
+  }
+
   /** An installer or blockmap, from any release (an update needs the old version's blockmap too). */
   filePath(name: string): string | undefined {
-    if (!/^[A-Za-z0-9._-]{1,130}$/.test(name) || name === FEED_NAME) return undefined
+    if (!/^[A-Za-z0-9._-]{1,130}$/.test(name) || name === FEED_NAME || name === SIGNATURE_NAME)
+      return undefined
     for (const row of this.rows()) {
       if ((JSON.parse(row.files) as string[]).includes(name)) {
         const file = join(this.dir, 'stable', row.version, name)
@@ -192,11 +214,14 @@ export class ReleaseStore {
   ): Promise<{ name: string; size: number }> {
     if (!VERSION.test(version)) throw new ReleaseError(400, 'The version must look like 1.3.0.')
     const allowed =
-      name === FEED_NAME || INSTALLER.test(name) || INSTALLER.test(name.replace(/\.blockmap$/, ''))
+      name === FEED_NAME ||
+      name === SIGNATURE_NAME ||
+      INSTALLER.test(name) ||
+      INSTALLER.test(name.replace(/\.blockmap$/, ''))
     if (!allowed) {
       throw new ReleaseError(
         400,
-        'Upload latest.yml, the .exe installer and its .exe.blockmap file.'
+        'Upload latest.yml, its .sig file, the .exe installer and its .exe.blockmap file.'
       )
     }
     if (this.rows().some((r) => r.version === version)) {
@@ -244,7 +269,9 @@ export class ReleaseStore {
     const incoming = join(this.dir, 'incoming', version)
     const feedPath = join(incoming, FEED_NAME)
     if (!existsSync(feedPath)) throw new ReleaseError(400, 'latest.yml has not been uploaded.')
-    const feed = parseFeed(readFileSync(feedPath, 'utf8'))
+    const feedBytes = readFileSync(feedPath)
+    if (this.updatePublicKeyPem) this.checkSignature(incoming, feedBytes)
+    const feed = parseFeed(feedBytes.toString('utf8'))
     if (feed.version !== version) {
       throw new ReleaseError(
         400,
@@ -288,6 +315,30 @@ export class ReleaseStore {
       throw failure
     }
     return { version, notes, releasedAt: released, paused: false, live: true, files }
+  }
+
+  private checkSignature(incoming: string, feedBytes: Buffer): void {
+    const file = join(incoming, SIGNATURE_NAME)
+    if (!existsSync(file)) {
+      throw new ReleaseError(
+        400,
+        `${SIGNATURE_NAME} has not been uploaded. Release with npm run release.`
+      )
+    }
+    const good = ((): boolean => {
+      try {
+        const signature = Buffer.from(readFileSync(file, 'utf8').trim(), 'base64')
+        return verify(null, feedBytes, createPublicKey(this.updatePublicKeyPem), signature)
+      } catch {
+        return false
+      }
+    })()
+    if (!good) {
+      throw new ReleaseError(
+        400,
+        'The signature of latest.yml is not valid for this server. Was it signed with the right key?'
+      )
+    }
   }
 
   /** Stops offering a version. If it was live, the newest version that is not paused takes over. */

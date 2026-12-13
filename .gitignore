@@ -19,3 +19,5 @@ licence-server/data/
 # Landing page v2: big generated originals and build output (rebuild with landing/tools)
 landing/assets/v2-source/
 landing/site/
+# Signs the update feed (npm run update-keys). Never commit or share it.
+.update-private-key.pem

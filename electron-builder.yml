@@ -15,8 +15,14 @@ files:
 
 asar: true
 
-# No update server yet: auto-update and licensing are an open decision (M29).
-publish: null
+# In-app updates. This makes electron-builder write latest.yml and the .blockmap next to the
+# installer, and put the feed address inside the app. Nothing is uploaded by electron-builder:
+# "npm run release" uploads to our own licence server. Keep this address the same as
+# LICENCE_SERVER_URL in src/main/licence/licenceConfig.ts. See docs/planning/AUTO_UPDATE_PLAN.md.
+publish:
+  provider: generic
+  url: https://licence.deepwebstudio.dev/updates/stable
+  channel: latest
 
 # Electron fuses are flipped in the binary at package time and cannot be
 # changed at runtime.

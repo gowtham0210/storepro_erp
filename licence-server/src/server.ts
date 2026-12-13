@@ -31,6 +31,8 @@ if (databasePath === ':memory:' && !env['RELEASES_DIR']) {
 
 const app = createLicenceApp({
   databasePath,
+  // A key set on a host is often one line with \n in it.
+  updatePublicKey: (env['UPDATE_PUBLIC_KEY'] ?? '').replaceAll('\\n', '\n'),
   ...(databasePath === ':memory:' && !env['RELEASES_DIR'] ? {} : { releasesDir }),
   privateKeyPem,
   adminToken: env['ADMIN_TOKEN'] ?? '',
@@ -104,15 +106,24 @@ const server = createServer((req, res) => {
       : undefined
   if (feedName) {
     const file =
-      feedName === 'latest.yml' ? app.releases?.liveFeedPath() : app.releases?.filePath(feedName)
+      feedName === 'latest.yml'
+        ? app.releases?.liveFeedPath()
+        : feedName === 'latest.yml.sig'
+          ? app.releases?.liveSignaturePath()
+          : app.releases?.filePath(feedName)
     if (!file || !existsSync(file)) {
       res.writeHead(404, { 'content-type': 'text/plain' })
       res.end('Not found')
       return
     }
-    const isFeed = feedName === 'latest.yml'
+    const isFeed = feedName === 'latest.yml' || feedName === 'latest.yml.sig'
     sendFile(req, res, file, {
-      'content-type': isFeed ? 'text/yaml; charset=utf-8' : 'application/octet-stream',
+      'content-type':
+        feedName === 'latest.yml'
+          ? 'text/yaml; charset=utf-8'
+          : isFeed
+            ? 'text/plain; charset=utf-8'
+            : 'application/octet-stream',
       // A new release must show up within minutes; an installer never changes once it is released.
       'cache-control': isFeed ? 'no-cache' : 'public, max-age=31536000, immutable'
     })

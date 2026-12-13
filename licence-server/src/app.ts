@@ -22,6 +22,8 @@ export interface AppOptions {
   sizeMb?: number
   /** Folder for the update feed (installers). Left out, the feed is switched off. */
   releasesDir?: string
+  /** Public key (PEM) that must verify every release's latest.yml signature. Left out, none is checked. */
+  updatePublicKey?: string
   now?: () => number
   /** Requests one address may make to /api in an hour. */
   hourlyLimit?: number
@@ -101,7 +103,9 @@ export function createLicenceApp(options: AppOptions): {
     CREATE INDEX IF NOT EXISTS licences_phone ON licences (phone_key);
     CREATE INDEX IF NOT EXISTS licences_email ON licences (email_key);
   `)
-  const releases = options.releasesDir ? new ReleaseStore(db, options.releasesDir, now) : undefined
+  const releases = options.releasesDir
+    ? new ReleaseStore(db, options.releasesDir, now, undefined, options.updatePublicKey)
+    : undefined
   const hits = new Map<string, { windowStart: number; count: number }>()
 
   const tokenFor = (row: Row): string => {

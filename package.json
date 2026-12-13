@@ -23,6 +23,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "dist:win": "npm run build && electron-builder --win --x64",
+    "release": "node --disable-warning=ExperimentalWarning scripts/release/release.ts",
+    "update-keys": "node scripts/release/generate-update-keys.ts",
     "dist:dir": "npm run build && electron-builder --dir",
     "test:perf": "vitest run --config vitest.perf.config.ts",
     "test:coverage": "vitest run --coverage",
