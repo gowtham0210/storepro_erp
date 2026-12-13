@@ -244,6 +244,70 @@ describe('Inter-state sales (GST phase C, step 2)', () => {
     expect(note.html).not.toContain('SGST')
   })
 
+  it('keeps the delivery address on the sale: the customer’s own, or the one typed on the bill (Phase B)', () => {
+    bed.printingService.setInvoicePrinterConfig(bed.actor(), {
+      enabled: true,
+      printerName: 'HP LaserJet',
+      paperSize: 'A4',
+      onlyPrinter: false,
+      autoPrintAfterCheckout: 'none'
+    })
+    const buyer = bed.customerService.create(bed.actor(), {
+      name: 'Madurai Retail',
+      phone: null,
+      email: null,
+      address: '4 Market Road, Madurai',
+      taxRegistrationNumber: null,
+      shippingAddress: 'Godown 7, Mattuthavani, Madurai'
+    }).customerId
+    const page = (saleId: number) =>
+      bed.printingService.previewInvoiceA4(bed.actor(), { saleId }).html
+    const line = (extra: { shippingAddress?: string | null }) =>
+      bed.salesService.checkout(bed.actor(), {
+        checkoutKey: `ship-${++keys}`,
+        customerId: buyer,
+        ...extra,
+        lines: [{ variantId, quantityMilli: 1_000, unitPriceMinor: 100_00 }],
+        payments: [{ paymentMethodId: cash, amountMinor: 100_00, tenderedMinor: 100_00 }]
+      })
+    // Left out: the customer's saved delivery address.
+    expect(page(line({}).saleId)).toContain('Godown 7, Mattuthavani, Madurai')
+    // Typed on this bill: that one.
+    const typed = line({ shippingAddress: 'Shop 2, Anna Nagar, Madurai' })
+    expect(page(typed.saleId)).toContain('Shop 2, Anna Nagar, Madurai')
+    expect(page(typed.saleId)).not.toContain('Godown 7')
+    // None: no Ship to block.
+    expect(page(line({ shippingAddress: null }).saleId)).not.toContain('Ship to')
+    // The sale keeps it even if the customer's address changes afterwards.
+    const kept = line({})
+    bed.customerService.update(bed.actor(), {
+      customerId: buyer,
+      name: 'Madurai Retail',
+      phone: null,
+      email: null,
+      address: '4 Market Road, Madurai',
+      taxRegistrationNumber: null,
+      shippingAddress: 'Somewhere else'
+    })
+    expect(page(kept.saleId)).toContain('Godown 7, Mattuthavani, Madurai')
+    // A delivery address equal to the billing address is not printed twice.
+    const same = bed.customerService.create(bed.actor(), {
+      name: 'Same Place',
+      phone: null,
+      email: null,
+      address: '9 Same Street',
+      taxRegistrationNumber: null,
+      shippingAddress: '9 Same Street'
+    }).customerId
+    const plain = bed.salesService.checkout(bed.actor(), {
+      checkoutKey: 'ship-same',
+      customerId: same,
+      lines: [{ variantId, quantityMilli: 1_000, unitPriceMinor: 100_00 }],
+      payments: [{ paymentMethodId: cash, amountMinor: 100_00, tenderedMinor: 100_00 }]
+    })
+    expect(page(plain.saleId)).not.toContain('Ship to')
+  })
+
   it('charges no GST at all for a store that is not registered, and refuses IGST there', async () => {
     bed.storeService.update(bed.actor(), { ...TEST_STORE, taxRegistrationNumber: null })
     const sale = sell(chennai)

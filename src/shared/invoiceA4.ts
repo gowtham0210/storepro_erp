@@ -22,6 +22,8 @@ export interface InvoiceCustomer {
   phone: string | null
   address: string | null
   taxRegistrationNumber: string | null
+  /** Where the goods were delivered, when it is not the address above. */
+  shippingAddress?: string | null | undefined
 }
 
 export interface InvoiceA4Options {
@@ -112,6 +114,8 @@ export interface InvoiceA4Document {
     phone: string | null
     taxId: string | null
   }
+  /** The delivery address, when the goods go somewhere other than the billing address. */
+  shipTo: string[] | null
   /** False for a sale with no tax, so the tax columns and the tax summary are left out. */
   showTax: boolean
   lines: InvoiceA4Line[]
@@ -187,6 +191,17 @@ export function placeOfSupplyOf(
     (placeOfSupplyCode ? INDIAN_STATES.find((s) => s.gstCode === placeOfSupplyCode) : undefined) ??
     (store.regionCode === null ? undefined : indianStateByCode(store.regionCode))
   return state ? `${state.name} (${state.gstCode})` : null
+}
+
+/** The delivery address as lines, or null when there is none or it is the billing address. */
+function shipToLines(customer: InvoiceCustomer | null): string[] | null {
+  const ship = nonEmpty(customer?.shippingAddress)
+  if (ship === null || ship === nonEmpty(customer?.address)) return null
+  const lines = ship
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== '')
+  return lines.length > 0 ? lines : null
 }
 
 function buildTaxSummary(sale: SaleDetail, currency: CurrencyFormat): InvoiceA4TaxSummary | null {
@@ -404,6 +419,7 @@ export function buildInvoiceA4(
       phone: nonEmpty(customer?.phone),
       taxId: nonEmpty(customer?.taxRegistrationNumber)
     },
+    shipTo: shipToLines(customer),
     showTax,
     lines,
     taxSummary: buildTaxSummary(sale, currency),
@@ -460,6 +476,8 @@ export const INVOICE_CSS = `
   .billto { border: 0.3mm solid #000000; padding: 2mm 3mm; margin-bottom: 4mm; }
   .billto h2 { margin: 0 0 1mm 0; font-size: 8pt; text-transform: uppercase; color: #444444; }
   .billto .name { font-weight: 700; font-size: 10.5pt; }
+  .billto .ship { margin-top: 1.5mm; padding-top: 1.5mm; border-top: 0.2mm dashed #888888; }
+  .billto .ship .label { font-size: 8pt; text-transform: uppercase; color: #444444; }
   table.items { width: 100%; border-collapse: collapse; margin-bottom: 4mm; }
   table.items thead { display: table-header-group; }
   table.items tfoot { display: table-footer-group; }
@@ -615,6 +633,12 @@ export function renderInvoiceA4Html(doc: InvoiceA4Document, copyLabel?: string):
     ...(doc.billTo.phone ? [`<div>Ph: ${e(doc.billTo.phone)}</div>`] : []),
     ...(doc.billTo.taxId ? [`<div>${e(doc.store.taxIdLabel)}: ${e(doc.billTo.taxId)}</div>`] : [])
   ].join('')
+  const shipTo =
+    doc.shipTo === null
+      ? ''
+      : `<div class="ship"><div class="label">Ship to</div>${doc.shipTo
+          .map((line) => `<div>${e(line)}</div>`)
+          .join('')}</div>`
 
   const totals = doc.totals
     .map(
@@ -655,7 +679,7 @@ ${banners}
   </div>
 </div>
 ${doc.store.headerNote ? `<p class="note-top">${e(doc.store.headerNote)}</p>` : ''}
-<div class="billto"><h2>Bill to</h2>${billTo}</div>
+<div class="billto"><h2>Bill to</h2>${billTo}${shipTo}</div>
 ${renderLines(doc)}
 <div class="closing">
   <div class="cols">

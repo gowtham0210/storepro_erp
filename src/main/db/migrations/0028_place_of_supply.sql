@@ -12,3 +12,8 @@ ALTER TABLE sales
 -- delivered to another state. Optional: a buyer with a GSTIN is placed by the GSTIN.
 ALTER TABLE customers
   ADD COLUMN state_code TEXT CHECK (state_code IS NULL OR length(state_code) = 2);
+
+-- Where the goods are delivered, when it is not the billing address. A customer keeps a default; a sale
+-- keeps what was used on that bill, with the other details of the buyer (they cannot be changed).
+ALTER TABLE customers ADD COLUMN shipping_address TEXT;
+ALTER TABLE sale_customer_details ADD COLUMN shipping_address TEXT;

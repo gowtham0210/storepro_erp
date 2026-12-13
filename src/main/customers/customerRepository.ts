@@ -21,6 +21,7 @@ interface CustomerRow {
   address: string | null
   tax_registration_number: string | null
   state_code: string | null
+  shipping_address: string | null
   archived_at: number | null
   allow_credit: number
   credit_limit_minor: number | null
@@ -48,6 +49,7 @@ function toCustomer(row: CustomerRow): CustomerSummary {
     address: row.address,
     taxRegistrationNumber: row.tax_registration_number,
     stateCode: row.state_code,
+    shippingAddress: row.shipping_address,
     active: row.archived_at === null,
     allowCredit: row.allow_credit === 1,
     creditLimitMinor: row.credit_limit_minor,
@@ -176,7 +178,8 @@ export class CustomerRepository extends Repository {
       email: input.email,
       address: input.address,
       tax_registration_number: input.taxRegistrationNumber,
-      state_code: input.stateCode ?? null
+      state_code: input.stateCode ?? null,
+      shipping_address: input.shippingAddress ?? null
     })
   }
 
@@ -187,7 +190,8 @@ export class CustomerRepository extends Repository {
       email: input.email,
       address: input.address,
       tax_registration_number: input.taxRegistrationNumber,
-      state_code: input.stateCode ?? null
+      state_code: input.stateCode ?? null,
+      shipping_address: input.shippingAddress ?? null
     })
   }
 

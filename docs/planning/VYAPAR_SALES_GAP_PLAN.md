@@ -122,8 +122,8 @@ Rules carried over from earlier releases: integer money, append-only documents, 
 Build `GST_PHASE_C_PLAN.md`. Additions from this comparison:
 | Task | Description | Size |
 |---|---|---|
-| GSTC-x1 | Shipping address on the sale snapshot (customer default, editable on the bill), printed on the A4 | M |
-| GSTC-x2 | B2CL in the GST workbook once the buyer state exists | S |
+| GSTC-x1 | **Done 2026-12-13.** Shipping address on the sale snapshot (customer default, editable on the bill), printed on the A4 | M |
+| GSTC-x2 | **Done 2026-12-13.** B2CL in the GST workbook once the buyer state exists | S |
 
 ### Phase C — Sales documents and conversion (new module M31)
 | Task | Description | Size |

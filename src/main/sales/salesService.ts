@@ -124,6 +124,7 @@ export class SalesService {
       let customerListId: number | null = null
       let buyerGstin: string | null = null
       let buyerStateCode: string | null = null
+      let shippingAddress: string | null = null
       if (customerId !== null) {
         const customer = sales.findCustomer(customerId)
         if (!customer || !customer.active) {
@@ -132,6 +133,7 @@ export class SalesService {
         customerListId = customer.priceListId
         buyerGstin = customer.taxRegistrationNumber
         buyerStateCode = customer.stateCode
+        shippingAddress = customer.shippingAddress
       }
 
       // GST phase C: where the goods are supplied decides CGST + SGST or IGST. The server decides;
@@ -231,6 +233,9 @@ export class SalesService {
         pricesIncludeTax: rules.pricesIncludeTax,
         // Only an inter-state sale keeps a code; null means the store's state.
         placeOfSupplyCode: supply?.supply === 'inter' ? supply.placeOfSupplyCode : null,
+        // What the cashier typed for this bill, else the customer's saved delivery address.
+        shippingAddress:
+          input.shippingAddress === undefined ? shippingAddress : input.shippingAddress,
         roundOffMinor: calculated.roundOffMinor,
         lines: calculated.lines.map((calcLine, index) => {
           const pair = resolvedLines[index]

@@ -40,6 +40,7 @@ export const customerInputSchema = z.object({
   email: z.union([z.null(), optionalEmail()]),
   address: optionalText('the address', 300),
   taxRegistrationNumber: optionalText('the GSTIN or tax number', 30),
+  shippingAddress: optionalText('the delivery address', 300).optional(),
   /** GST phase C: a two-digit GST state code, such as 33 for Tamil Nadu. */
   stateCode: z.preprocess(
     (value) => (value === '' ? null : value),

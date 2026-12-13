@@ -89,6 +89,8 @@ export interface CreateSaleRecord {
   pricesIncludeTax: boolean
   /** GST phase C: the state an inter-state sale was supplied in; null for the store's state. */
   placeOfSupplyCode?: string | null
+  /** Where this bill's goods are delivered; null: the customer's saved delivery address. */
+  shippingAddress?: string | null
   roundOffMinor: number
   lines: CreateSaleLineRecord[]
   payments: CalculatedPayment[]
@@ -257,6 +259,7 @@ export class SalesRepository extends Repository {
     priceListId: number | null
     taxRegistrationNumber: string | null
     stateCode: string | null
+    shippingAddress: string | null
   } | null {
     const row = this.db.get<{
       customer_id: number
@@ -266,8 +269,9 @@ export class SalesRepository extends Repository {
       price_list_id: number | null
       tax_registration_number: string | null
       state_code: string | null
+      shipping_address: string | null
     }>(
-      'SELECT customer_id, name, archived_at, allow_credit, price_list_id, tax_registration_number, state_code FROM customers WHERE customer_id = ?',
+      'SELECT customer_id, name, archived_at, allow_credit, price_list_id, tax_registration_number, state_code, shipping_address FROM customers WHERE customer_id = ?',
       [customerId]
     )
     if (!row) return null
@@ -278,7 +282,8 @@ export class SalesRepository extends Repository {
       allowCredit: row.allow_credit === 1,
       priceListId: row.price_list_id,
       taxRegistrationNumber: row.tax_registration_number,
-      stateCode: row.state_code
+      stateCode: row.state_code,
+      shippingAddress: row.shipping_address
     }
   }
 
@@ -312,12 +317,19 @@ export class SalesRepository extends Repository {
 
     // A4-15: keep the customer's details as they are now, so a reprint of the invoice matches.
     if (input.customerId !== null) {
+      // The delivery address of this bill, else the customer's own. Written only when there is one.
+      const shipping = input.shippingAddress?.trim() || null
       this.db.run(
-        `INSERT INTO sale_customer_details
-           (sale_id, customer_name, phone, address, tax_registration_number)
-         SELECT ?, name, phone, address, tax_registration_number
-         FROM customers WHERE customer_id = ?`,
-        [saleId, input.customerId]
+        shipping
+          ? `INSERT INTO sale_customer_details
+               (sale_id, customer_name, phone, address, tax_registration_number, shipping_address)
+             SELECT ?, name, phone, address, tax_registration_number, ?
+             FROM customers WHERE customer_id = ?`
+          : `INSERT INTO sale_customer_details
+               (sale_id, customer_name, phone, address, tax_registration_number)
+             SELECT ?, name, phone, address, tax_registration_number
+             FROM customers WHERE customer_id = ?`,
+        shipping ? [saleId, shipping, input.customerId] : [saleId, input.customerId]
       )
     }
 
@@ -367,14 +379,16 @@ export class SalesRepository extends Repository {
     phone: string | null
     address: string | null
     taxRegistrationNumber: string | null
+    shippingAddress: string | null
   } | null {
     const row = this.db.get<{
       customer_name: string
       phone: string | null
       address: string | null
       tax_registration_number: string | null
+      shipping_address: string | null
     }>(
-      `SELECT customer_name, phone, address, tax_registration_number
+      `SELECT customer_name, phone, address, tax_registration_number, shipping_address
        FROM sale_customer_details WHERE sale_id = ?`,
       [saleId]
     )
@@ -383,7 +397,8 @@ export class SalesRepository extends Repository {
           name: row.customer_name,
           phone: row.phone,
           address: row.address,
-          taxRegistrationNumber: row.tax_registration_number
+          taxRegistrationNumber: row.tax_registration_number,
+          shippingAddress: row.shipping_address
         }
       : null
   }

@@ -66,6 +66,7 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
       gst_rate_bp: _rate,
       place_of_supply_code: _place,
       state_code: _state,
+      shipping_address: _shipping,
       ...rest
     } = row as Record<string, unknown>
     return rest as T
@@ -124,6 +125,7 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
     // trading, dropped before the file is closed.
     old.exec('ALTER TABLE sales ADD COLUMN place_of_supply_code TEXT')
     old.exec('ALTER TABLE customers ADD COLUMN state_code TEXT')
+    old.exec('ALTER TABLE customers ADD COLUMN shipping_address TEXT')
     old.exec(`CREATE TABLE sale_customer_details (
       sale_id INTEGER PRIMARY KEY REFERENCES sales (sale_id), customer_name TEXT NOT NULL,
       phone TEXT, address TEXT, tax_registration_number TEXT) STRICT`)
@@ -265,6 +267,7 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
     expect(oldTables).not.toContain('serial_units')
     old.exec('ALTER TABLE sales DROP COLUMN place_of_supply_code')
     old.exec('ALTER TABLE customers DROP COLUMN state_code')
+    old.exec('ALTER TABLE customers DROP COLUMN shipping_address')
     old.close()
 
     // 2. Release 1.2 opens it, the way the app does at start-up.

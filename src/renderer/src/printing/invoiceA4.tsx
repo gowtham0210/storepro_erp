@@ -117,6 +117,14 @@ export function InvoicePagePreview({
             {invoice.store.taxIdLabel}: {invoice.billTo.taxId}
           </div>
         )}
+        {invoice.shipTo && (
+          <div className="mt-1 border-t border-dashed border-black/40 pt-1">
+            <div className="text-[9px] font-semibold uppercase text-black/60">Ship to</div>
+            {invoice.shipTo.map((line, at) => (
+              <div key={`${at}-${line}`}>{line}</div>
+            ))}
+          </div>
+        )}
       </div>
 
       <table aria-label="Invoice lines" className="mt-3 w-full border-collapse text-[10px]">

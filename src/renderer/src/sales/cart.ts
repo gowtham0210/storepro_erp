@@ -58,6 +58,8 @@ export interface CartState {
   heldBillId: number | null
   /** GST phase C: the cashier's choice of where the goods are supplied; null: decided from the customer. */
   supply: 'intra' | 'inter' | null
+  /** Where this bill's goods are delivered; empty means the customer's saved delivery address. */
+  shippingAddress: string
   /** M25-06: why a device with no serial number is sold; needed when one is on the bill. */
   serialReason: string
 }
@@ -80,6 +82,7 @@ export function createEmptyCart(): CartState {
     customerAllowsCredit: false,
     heldBillId: null,
     supply: null,
+    shippingAddress: '',
     serialReason: ''
   }
 }
@@ -322,7 +325,8 @@ export function setCartCustomer(
     customerPriceListName: customer?.priceListName ?? null,
     customerAllowsCredit: customer?.allowCredit ?? false,
     // A choice made for one customer is not carried to the next.
-    supply: null
+    supply: null,
+    shippingAddress: ''
   }
 }
 
@@ -336,6 +340,7 @@ export function resumeHeldBillToCart(held: HeldBillDetail): CartState {
     heldBillId: held.heldBillId,
     billDiscount: null,
     supply: null,
+    shippingAddress: '',
     serialReason: '',
     lines: held.items.map((row) => ({
       variantId: row.item.variantId,
@@ -427,6 +432,7 @@ export function toCheckoutInput(
     payments,
     heldBillId: cart.heldBillId,
     ...(cart.supply === null ? {} : { supply: cart.supply }),
+    ...(cart.shippingAddress.trim() === '' ? {} : { shippingAddress: cart.shippingAddress.trim() }),
     ...(cart.lines.some((l) => l.serials.some((s) => s.isPlaceholder)) &&
     cart.serialReason.trim() !== ''
       ? { serialReason: cart.serialReason.trim() }

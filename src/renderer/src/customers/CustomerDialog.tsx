@@ -47,7 +47,8 @@ export function CustomerDialog({
       email: customer?.email ?? '',
       address: customer?.address ?? '',
       taxRegistrationNumber: customer?.taxRegistrationNumber ?? '',
-      stateCode: customer?.stateCode ?? ''
+      stateCode: customer?.stateCode ?? '',
+      shippingAddress: customer?.shippingAddress ?? ''
     },
     onSubmit: async (values) => {
       try {
@@ -137,6 +138,13 @@ export function CustomerDialog({
         </Field>
         <Field label="Address" error={errors.address}>
           <TextArea {...form.field('address')} rows={3} maxLength={300} />
+        </Field>
+        <Field
+          label="Delivery address"
+          hint="Only if goods are sent somewhere other than the address above"
+          error={errors.shippingAddress}
+        >
+          <TextArea {...form.field('shippingAddress')} rows={2} maxLength={300} />
         </Field>
         <button type="submit" hidden />
       </form>

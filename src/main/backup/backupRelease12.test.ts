@@ -429,6 +429,7 @@ describe('Backup and restore with the Electronics data (M20-09)', () => {
               gst_rate_bp: _rate,
               place_of_supply_code: _place,
               state_code: _state,
+              shipping_address: _shipping,
               ...rest
             } = row as Record<string, unknown>
             return rest

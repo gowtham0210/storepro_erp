@@ -33,6 +33,7 @@ import {
   useToast
 } from '../components/ui'
 import { CustomerBar, CustomerPickerDialog } from '../customers/CustomerPicker'
+import { ShipToLine } from '../sales/ShipToLine'
 import { SupplyLine } from '../sales/SupplyLine'
 import { CartLineSerials } from '../electronics/CartLineSerials'
 import { findDeviceForSale } from '../electronics/findDevice'
@@ -398,6 +399,14 @@ export default function BillingPage(): React.JSX.Element {
               preview={cart.customerId === null ? undefined : supplyPreview.data}
               onChoose={(choice) => setCart((prev) => ({ ...prev, supply: choice }))}
             />
+            {cart.customerId !== null && (
+              <ShipToLine
+                // A new customer starts with the delivery address closed again.
+                key={cart.customerId}
+                value={cart.shippingAddress}
+                onChange={(next) => setCart((prev) => ({ ...prev, shippingAddress: next }))}
+              />
+            )}
             <Card>
               <FindItemsBar
                 inputRef={findInputRef}

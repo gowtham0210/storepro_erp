@@ -110,6 +110,8 @@ export const checkoutSchema = z.object({
   heldBillId: id.nullable().optional(),
   /** GST phase C: where the goods are supplied. Left out: decided from the customer's GSTIN. */
   supply: z.enum(['intra', 'inter']).nullable().optional(),
+  /** Where the goods are delivered; left out means the customer's saved delivery address. */
+  shippingAddress: z.string().trim().max(300).nullable().optional(),
   /** M25-06: why a device with no serial number is sold. Needed when one is on the bill. */
   serialReason: z.string().max(300).optional(),
   overrideId

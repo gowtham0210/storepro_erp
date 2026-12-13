@@ -653,7 +653,8 @@ export class PrintingService {
           name: record.name,
           phone: record.phone,
           address: record.address,
-          taxRegistrationNumber: record.taxRegistrationNumber
+          taxRegistrationNumber: record.taxRegistrationNumber,
+          shippingAddress: record.shippingAddress ?? null
         }
       : null
   }

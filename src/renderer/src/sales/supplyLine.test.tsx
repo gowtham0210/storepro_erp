@@ -112,6 +112,42 @@ describe('Billing counter: IGST choice (GST phase C, step 4)', () => {
   })
 })
 
+describe('Ship to on the billing counter (Phase B)', () => {
+  it('opens a delivery address box once a customer is chosen, and sends what is typed', async () => {
+    const user = await startBill()
+    await user.click(await screen.findByRole('button', { name: 'Deliver to a different address' }))
+    const box = await screen.findByLabelText('Deliver to')
+    await user.type(box, 'Godown 7, Mattuthavani')
+    expect((box as HTMLTextAreaElement).value).toBe('Godown 7, Mattuthavani')
+    const results = await axe.run(document.body, {
+      rules: { 'color-contrast': { enabled: false } }
+    })
+    expect(results.violations).toEqual([])
+    await user.click(screen.getByRole('button', { name: 'Remove' }))
+    expect(screen.queryByLabelText('Deliver to')).toBeNull()
+  })
+
+  it('has no delivery address control for a walk-in bill', async () => {
+    const user = userEvent.setup()
+    fakeBackend.on('products:search', () => [RICE])
+    renderApp('/billing')
+    await screen.findByRole('heading', { level: 1, name: 'Billing' })
+    fireEvent.keyDown(window, { key: 'F4', code: 'F4' })
+    await findAndAdd(user, 'rice', 'Ponni Rice 5 kg')
+    expect(screen.queryByRole('button', { name: 'Deliver to a different address' })).toBeNull()
+  })
+
+  it('sends it to checkout only when something was typed, and forgets it for the next customer', () => {
+    const paid = [{ paymentMethodId: 1, amountMinor: 100 }]
+    let cart = addItemToCart(createEmptyCart(), RICE)
+    expect(toCheckoutInput(cart, paid)).not.toHaveProperty('shippingAddress')
+    cart = { ...cart, shippingAddress: '  Shop 2, Anna Nagar  ' }
+    expect(toCheckoutInput(cart, paid)).toMatchObject({ shippingAddress: 'Shop 2, Anna Nagar' })
+    cart = setCartCustomer(cart, { customerId: 6, name: 'Other' })
+    expect(cart.shippingAddress).toBe('')
+  })
+})
+
 describe('The bill carries the cashier’s choice to checkout', () => {
   const paid = [{ paymentMethodId: 1, amountMinor: 100 }]
   it('sends supply only when the cashier chose, and forgets it for the next customer', () => {

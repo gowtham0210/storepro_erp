@@ -714,6 +714,11 @@ export interface CheckoutInput {
    * the customer's GSTIN. Only a GST store uses it.
    */
   supply?: 'intra' | 'inter' | null | undefined
+  /**
+   * Where the goods on this bill are delivered. Left out: the customer's saved delivery address, if
+   * any. It is kept on the sale with the buyer's other details.
+   */
+  shippingAddress?: string | null | undefined
   /** M25-06: why a device with no serial number is sold. Needed when one is on the bill. */
   serialReason?: string | undefined
   overrideId?: string | undefined
@@ -2226,6 +2231,8 @@ export interface CustomerInput {
   taxRegistrationNumber: string | null
   /** GST phase C: the customer's two-digit GST state code. Optional. */
   stateCode?: string | null | undefined
+  /** Where goods are delivered, when it is not the address above. Optional. */
+  shippingAddress?: string | null | undefined
 }
 
 export interface CustomerUpdate extends CustomerInput {

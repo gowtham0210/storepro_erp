@@ -37,7 +37,8 @@ function readable(input: CustomerInput): Record<string, unknown> {
     email: input.email,
     address: input.address,
     taxRegistrationNumber: input.taxRegistrationNumber,
-    stateCode: input.stateCode ?? null
+    stateCode: input.stateCode ?? null,
+    shippingAddress: input.shippingAddress ?? null
   }
 }
 

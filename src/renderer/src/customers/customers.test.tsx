@@ -100,6 +100,7 @@ describe('Customers screen (M17-01)', () => {
           email: null,
           address: null,
           taxRegistrationNumber: null,
+          shippingAddress: null,
           stateCode: null
         }
       ])
