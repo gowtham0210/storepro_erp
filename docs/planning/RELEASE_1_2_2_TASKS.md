@@ -1,6 +1,6 @@
 # StorePro — Release 1.2.2 Task Breakdown (Electronics follow-ups)
 
-**Status (2026-12-09):** **decided; building has started.** The owner accepted every recommended answer in section 3 on 2026-12-09 (`R122-01`). The migration (`M25-18`), the claim service with its channels (`M25-19`) the replacement step (`M25-20`) the screens (`M25-15`), the claim slip (`M25-21`), open claims on the warranty report (`M19-20`) and the phase tests (`M25-22`) are done: **phase 18 (warranty claims) is complete.** Phase 20 (`A4-18`, A4 for every store) is done. Phase 19: the service and the tests are done (`M15-20`, `M15-22`); the screens (`M15-21`) are next.
+**Status (2026-12-09):** **decided; building has started.** The owner accepted every recommended answer in section 3 on 2026-12-09 (`R122-01`). The migration (`M25-18`), the claim service with its channels (`M25-19`) the replacement step (`M25-20`) the screens (`M25-15`), the claim slip (`M25-21`), open claims on the warranty report (`M19-20`) and the phase tests (`M25-22`) are done: **phase 18 (warranty claims) is complete.** Phase 20 (`A4-18`, A4 for every store) is done. Phase 19: the service and the tests are done (`M15-20`, `M15-22`); the screens (`M15-21`) are done: **phase 19 is complete.**
 
 **Source:** the parts Release 1.2 and 1.2.1 left out: `RELEASE_1_2_TASKS.md` (Out of Release 1.2 Scope), `docs/electronics.md` §2.2, §6.2, §10 and §11, `A4_INVOICE_PLAN.md` Phase B (`A4-18`), `docs/purchasing.md` §17.
 
@@ -110,7 +110,7 @@ A claim that ends **repaired** or **rejected** adds **no** device event: the pho
 | ID | Task | Depends on | Size |
 |---|---|---|---|
 | M15-20 | **Done 2026-12-13** (migration `0027`; the tests are in `supplierReturnDevices.test.ts`, which also covers `M15-22`). **Purchase return with serials:** pick devices from the bill line; `IN_STOCK` lowers stock and `FAULTY` does not (D5); devices with no bill are refused (D6); reverse puts each device back; replace the refusal in `TrackedGoodsGuard` | M25-18 | L |
-| M15-21 | **Screens:** the serial picker on **Send goods back**, the serials on the return's **Details**, a **With supplier** filter on **Devices in stock** | M15-20 | M |
+| M15-21 | **Done 2026-12-13.** **Screens:** the serial picker on **Send goods back**, the serials on the return's **Details**, a **With supplier** filter on **Devices in stock** | M15-20 | M |
 | M15-22 | **Done 2026-12-13**, with `M15-20`. Tests: stock equals devices in stock after each return and each reversal; a device from another bill line is refused; a mix of in-stock and faulty devices; the supplier balance; nothing half-saved | M15-20 | M |
 
 ### Phase 20 — A4 for every store

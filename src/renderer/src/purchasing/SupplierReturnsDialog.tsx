@@ -251,6 +251,19 @@ function CreditNoteDetailDialog({
                           {line.receiptNumber && ` · from ${line.receiptNumber}`}
                         </span>
                       )}
+                      {line.devices.length > 0 && (
+                        <ul className="mt-1 text-sm text-fg-muted">
+                          {line.devices.map((device) => (
+                            <li key={device.serialPrimary}>
+                              <span className="font-mono">{device.serialPrimary}</span>
+                              {device.serialSecondary && (
+                                <span className="font-mono"> / {device.serialSecondary}</span>
+                              )}
+                              {device.faulty && ' · faulty, stock was not lowered'}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
                     </td>
                     <td className="py-1 text-right">
                       <Money minor={line.amountMinor} />

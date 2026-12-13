@@ -379,8 +379,8 @@ Two ways the supplier gives you credit. Both lower what you owe. The ledger desi
 - **Devices with serial numbers (Release 1.2.2, `M15-20`).** In 1.2 and 1.2.1 a purchase return of a
   product that tracks serial numbers was refused. From 1.2.2 the return names the serial of each device
   (`serialUnitIds` on each item of `suppliers:record-return`; `suppliers:list-returnable` lists the
-  devices of each bill line in `devices`). The screens for this are `M15-21`. **Send goods
-  back** asks for the serial of each device, and each device must have come in on that bill line. A
+  devices of each bill line in `devices`). **Send goods
+  back** (`M15-21`) shows a tick list of serial numbers for such an item instead of a quantity box, with faulty devices marked; the return's **Details** list the devices; and **Devices in stock** has a **With supplier** filter. It asks for the serial of each device, and each device must have come in on that bill line. A
   device on the shelf lowers stock by one; a device already set aside as **faulty** does not, because
   it was not counted back into stock when the customer returned it (D5). A device that came in without
   a supplier bill (opening stock or a stock adjustment) can't be sent back this way: record a

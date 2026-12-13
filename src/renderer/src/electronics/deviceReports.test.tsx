@@ -120,6 +120,21 @@ describe('device reports on the Reports screen (M19-16 to M19-18)', () => {
       )
     })
 
+    it('has a With supplier filter for devices sent back (M15-21)', async () => {
+      const user = userEvent.setup()
+      serve()
+      renderApp('/reports?tab=devicesInStock')
+      await screen.findByRole('table', { name: 'Devices' })
+      await user.selectOptions(screen.getByLabelText('Show'), 'WITH_SUPPLIER')
+      await waitFor(() =>
+        expect(
+          fakeBackend
+            .callsTo('reports:devices-in-stock')
+            .some((c) => (c as { status?: string }).status === 'WITH_SUPPLIER')
+        ).toBe(true)
+      )
+    })
+
     it('can show only the devices with no real serial number', async () => {
       const user = userEvent.setup()
       serve()

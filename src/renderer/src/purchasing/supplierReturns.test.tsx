@@ -166,6 +166,85 @@ describe('Supplier returns and credit notes (M15-13, M15-14)', () => {
     )
   })
 
+  it('picks the devices that go back for an item with serial numbers (M15-21)', async () => {
+    const user = userEvent.setup()
+    serve()
+    const PHONE_LINE: SupplierReturnableLine = {
+      ...SOAP_LINE,
+      goodsReceiptItemId: 41,
+      name: 'Redmi 13',
+      sku: 'RM13',
+      unitCostMinor: 9_000_00,
+      receivedMilli: 3_000,
+      onHandMilli: 2_000,
+      returnableMilli: 3_000,
+      devices: [
+        {
+          serialUnitId: 1,
+          serialPrimary: '356938035643809',
+          serialSecondary: null,
+          status: 'IN_STOCK'
+        },
+        {
+          serialUnitId: 2,
+          serialPrimary: '356938035643817',
+          serialSecondary: null,
+          status: 'IN_STOCK'
+        },
+        {
+          serialUnitId: 3,
+          serialPrimary: '356938035643825',
+          serialSecondary: null,
+          status: 'FAULTY'
+        }
+      ]
+    }
+    fakeBackend.on('suppliers:list-returnable', () => [PHONE_LINE])
+    fakeBackend.on('suppliers:record-return', () => ({
+      creditNote: NOTE_DETAIL,
+      balanceMinor: 17_540_00
+    }))
+    const dialog = await openReturns(user)
+    await user.click(within(dialog).getByRole('button', { name: 'Send goods back' }))
+    const form = await screen.findByRole('dialog', { name: 'Send goods back to Anand Wholesale' })
+    await within(form).findByText('Redmi 13')
+    expect(within(form).queryByLabelText(/Quantity of Redmi 13/)).toBeNull()
+    expect(within(form).getByText('Faulty')).toBeTruthy()
+
+    await user.click(within(form).getByRole('checkbox', { name: /356938035643809/ }))
+    await user.click(within(form).getByRole('checkbox', { name: /356938035643825/ }))
+    await user.click(within(form).getByRole('button', { name: 'Record return' }))
+
+    await waitFor(() => expect(fakeBackend.callsTo('suppliers:record-return')).toHaveLength(1))
+    const [sent] = fakeBackend.callsTo('suppliers:record-return') as {
+      items: { goodsReceiptItemId: number; quantityMilli: number; serialUnitIds?: number[] }[]
+    }[]
+    expect(sent?.items).toEqual([
+      { goodsReceiptItemId: 41, quantityMilli: 2_000, serialUnitIds: [1, 3] }
+    ])
+  })
+
+  it('shows the devices on a return that has them (M15-21)', async () => {
+    const user = userEvent.setup()
+    serve()
+    fakeBackend.on('suppliers:get-credit-note', () => ({
+      ...NOTE_DETAIL,
+      lines: [
+        {
+          ...NOTE_DETAIL.lines[0]!,
+          devices: [
+            { serialPrimary: '356938035643809', serialSecondary: null, faulty: false },
+            { serialPrimary: '356938035643825', serialSecondary: null, faulty: true }
+          ]
+        }
+      ]
+    }))
+    const dialog = await openReturns(user)
+    await user.click(await within(dialog).findByRole('button', { name: 'Details of PRT000004' }))
+    expect(await screen.findByText('356938035643809')).toBeTruthy()
+    expect(screen.getByText(/faulty, stock was not lowered/)).toBeTruthy()
+  })
+
   it('does not accept more than can go back, or an empty form', async () => {
     const user = userEvent.setup()
     serve()

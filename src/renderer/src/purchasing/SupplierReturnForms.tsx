@@ -7,6 +7,7 @@ import { formatQuantity, parseQuantity } from '@shared/quantity'
 import { businessDateOf } from '@shared/storeTime'
 import {
   Alert,
+  Badge,
   Button,
   Dialog,
   Field,
@@ -62,6 +63,8 @@ export function SendGoodsBackDialog({
   const [returnedOn, setReturnedOn] = useState(today)
   const [bill, setBill] = useState('')
   const [quantities, setQuantities] = useState<Record<number, string>>({})
+  /** Devices ticked for each line that tracks serial numbers (M15-21). */
+  const [picked, setPicked] = useState<Record<number, number[]>>({})
   const [reason, setReason] = useState<string>(RETURN_REASONS[0])
   const [note, setNote] = useState('')
   const [supplierReference, setSupplierReference] = useState('')
@@ -97,6 +100,10 @@ export function SendGoodsBackDialog({
 
   /** The quantity typed for a line: null if empty, an Error message if it can't be used. */
   const read = (line: SupplierReturnableLine): { milli: number } | { error: string } | null => {
+    if (line.devices !== null) {
+      const count = picked[line.goodsReceiptItemId]?.length ?? 0
+      return count === 0 ? null : { milli: count * 1000 }
+    }
     const text = quantities[line.goodsReceiptItemId]?.trim() ?? ''
     if (text === '') return null
     try {
@@ -149,7 +156,8 @@ export function SendGoodsBackDialog({
         supplierReference: supplierReference.trim() || null,
         items: chosen.map(({ line, milli }) => ({
           goodsReceiptItemId: line.goodsReceiptItemId,
-          quantityMilli: milli
+          quantityMilli: milli,
+          ...(line.devices !== null ? { serialUnitIds: picked[line.goodsReceiptItemId] ?? [] } : {})
         })),
         settleAgainstBills: settle
       })
@@ -236,7 +244,10 @@ export function SendGoodsBackDialog({
                   const inputId = `qty-${line.goodsReceiptItemId}`
                   return (
                     <li key={line.goodsReceiptItemId} className="flex items-start gap-3 p-2">
-                      <label htmlFor={inputId} className="min-w-0 flex-1">
+                      <label
+                        htmlFor={line.devices !== null ? undefined : inputId}
+                        className="min-w-0 flex-1"
+                      >
                         <span className="font-medium">{line.name}</span>
                         <span className="text-fg-muted"> · {line.receiptNumber}</span>
                         <span className="block text-sm text-fg-muted">
@@ -253,27 +264,77 @@ export function SendGoodsBackDialog({
                           </span>
                         )}
                       </label>
-                      <span className="flex items-center gap-2">
-                        <input
-                          id={inputId}
-                          aria-label={`Quantity of ${line.name} to send back from ${line.receiptNumber}`}
-                          className="w-24 rounded-md border border-border bg-surface px-2 py-1 text-right"
-                          inputMode={line.allowsFraction ? 'decimal' : 'numeric'}
-                          value={quantities[line.goodsReceiptItemId] ?? ''}
-                          placeholder={`up to ${formatQuantity(line.returnableMilli)}`}
-                          onChange={(event) =>
-                            setQuantities({
-                              ...quantities,
-                              [line.goodsReceiptItemId]: event.target.value
-                            })
-                          }
-                        />
-                        <span className="w-20 text-right text-sm">
-                          {value && 'milli' in value ? (
-                            <Money minor={multiplyByQuantity(line.unitCostMinor, value.milli)} />
-                          ) : null}
+                      {line.devices !== null ? (
+                        <span className="flex items-start gap-2">
+                          <fieldset className="min-w-48">
+                            <legend className="sr-only">
+                              Devices of {line.name} to send back from {line.receiptNumber}
+                            </legend>
+                            {line.devices.map((device) => {
+                              const ticked = (picked[line.goodsReceiptItemId] ?? []).includes(
+                                device.serialUnitId
+                              )
+                              return (
+                                <label
+                                  key={device.serialUnitId}
+                                  className="flex items-center gap-2 py-0.5"
+                                >
+                                  <input
+                                    type="checkbox"
+                                    className="size-4"
+                                    checked={ticked}
+                                    onChange={(event) => {
+                                      const now = picked[line.goodsReceiptItemId] ?? []
+                                      setPicked({
+                                        ...picked,
+                                        [line.goodsReceiptItemId]: event.target.checked
+                                          ? [...now, device.serialUnitId]
+                                          : now.filter((id) => id !== device.serialUnitId)
+                                      })
+                                    }}
+                                  />
+                                  <span className="font-mono text-sm">{device.serialPrimary}</span>
+                                  {device.serialSecondary && (
+                                    <span className="font-mono text-sm text-fg-muted">
+                                      {device.serialSecondary}
+                                    </span>
+                                  )}
+                                  {device.status === 'FAULTY' && (
+                                    <Badge tone="warning">Faulty</Badge>
+                                  )}
+                                </label>
+                              )
+                            })}
+                          </fieldset>
+                          <span className="w-20 text-right text-sm">
+                            {value && 'milli' in value ? (
+                              <Money minor={multiplyByQuantity(line.unitCostMinor, value.milli)} />
+                            ) : null}
+                          </span>
                         </span>
-                      </span>
+                      ) : (
+                        <span className="flex items-center gap-2">
+                          <input
+                            id={inputId}
+                            aria-label={`Quantity of ${line.name} to send back from ${line.receiptNumber}`}
+                            className="w-24 rounded-md border border-border bg-surface px-2 py-1 text-right"
+                            inputMode={line.allowsFraction ? 'decimal' : 'numeric'}
+                            value={quantities[line.goodsReceiptItemId] ?? ''}
+                            placeholder={`up to ${formatQuantity(line.returnableMilli)}`}
+                            onChange={(event) =>
+                              setQuantities({
+                                ...quantities,
+                                [line.goodsReceiptItemId]: event.target.value
+                              })
+                            }
+                          />
+                          <span className="w-20 text-right text-sm">
+                            {value && 'milli' in value ? (
+                              <Money minor={multiplyByQuantity(line.unitCostMinor, value.milli)} />
+                            ) : null}
+                          </span>
+                        </span>
+                      )}
                     </li>
                   )
                 })}

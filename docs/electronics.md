@@ -585,7 +585,7 @@ the claim (shown by its number). See [`audit-log.md`](audit-log.md).
 
 - Warranty claims and replacements (`M25-15`), and the open-claims report. _Built in 1.2.2 (§10)._
 - Paid extended warranty, and a separate manufacturer warranty. _Still out in 1.2.2._
-- Returning devices to the supplier, and supplier credit notes for them (§6.2). _Built in 1.2.2 (`M15-20`); the screens are `M15-21`._
+- Returning devices to the supplier, and supplier credit notes for them (§6.2). _Built in 1.2.2 (`M15-20`, screens `M15-21`)._
 - Repair job cards, spare parts, hire-purchase, trade-in, and manufacturer registration.
 
 Also out of 1.2.2: swapping a faulty phone from the shop's own shelf as part of a claim (use an

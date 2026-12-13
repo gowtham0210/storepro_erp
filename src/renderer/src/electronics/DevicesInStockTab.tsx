@@ -31,6 +31,7 @@ const STATUS_OPTIONS: { value: DeviceStatusFilter; label: string }[] = [
   { value: 'FAULTY', label: 'Faulty (returned and set aside)' },
   { value: 'WRITTEN_OFF', label: 'Written off' },
   { value: 'SOLD', label: 'Sold' },
+  { value: 'WITH_SUPPLIER', label: 'With supplier (sent back)' },
   { value: 'all', label: 'Every device' }
 ]
 
