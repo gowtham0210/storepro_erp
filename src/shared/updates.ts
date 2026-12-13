@@ -5,23 +5,45 @@
  */
 
 /**
+ * - `idle`: nothing checked yet.
+ * - `checking`: asking the server.
  * - `up_to_date`: this is the latest version.
- * - `update_available`: a newer version can be downloaded.
- * - `unavailable`: the answer could not be found (no internet, or the server did not answer).
+ * - `available`: a newer version is ready to download.
+ * - `downloading`: the new version is coming down (see `percent`).
+ * - `ready`: downloaded and checked; install it when the shop is ready.
+ * - `installing`: StorePro is closing to run the new installer.
+ * - `error`: the check or the download failed (see `message`).
+ * - `unsupported`: this copy cannot update itself (see `message`).
  */
-export type UpdateState = 'up_to_date' | 'update_available' | 'unavailable'
+export type UpdatePhase =
+  | 'idle'
+  | 'checking'
+  | 'up_to_date'
+  | 'available'
+  | 'downloading'
+  | 'ready'
+  | 'installing'
+  | 'error'
+  | 'unsupported'
 
-export interface UpdateCheck {
-  state: UpdateState
+export interface UpdateStatus {
+  phase: UpdatePhase
   /** The version running now, for example "1.2.2". */
   currentVersion: string
-  /** The newest version the server knows, or null when it could not be found. */
+  /** The newest version the server offers, once known. */
   latestVersion: string | null
-  /** An https link to the installer, only when an update is available and the link is safe. */
-  downloadUrl: string | null
+  /** What is new in `latestVersion`, in plain words from the developers. Empty when not known. */
+  notes: string
+  /** 0 to 100 while downloading, otherwise null. */
+  percent: number | null
   /** Plain words for the screen. */
   message: string
+  /** Epoch milliseconds of the last finished check, or null. */
+  checkedAt: number | null
 }
+
+/** Text of the `details.reason` when an install stopped because the safety copy could not be made. */
+export const UPDATE_BACKUP_FAILED = 'backup-failed'
 
 /** "1.2.10" becomes [1, 2, 10]. Returns null when it is not a plain dotted number like 1.2.3. */
 export function parseVersion(version: string): number[] | null {

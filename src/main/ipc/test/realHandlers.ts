@@ -5,6 +5,7 @@ import { SteppedClock } from '../../lib/clock'
 import { createTestLogger } from '../../test/helpers'
 import { LicenceRepository } from '../../licence/licenceRepository'
 import { LicenceService } from '../../licence/licenceService'
+import { UpdateService } from '../../updates/updateService'
 import { createHandlers } from '../handlers'
 import type { HandlerMap } from '../serviceHost'
 import { createIpcHarness, type IpcHarness } from './harness'
@@ -33,6 +34,19 @@ export function createRealIpc(
   const handlers = createHandlers({
     logger: createTestLogger(),
     licence,
+    updates: new UpdateService({
+      feedUrl: 'https://licence.example.com/updates/stable',
+      serverUrl: 'https://licence.example.com',
+      publicKeyPem: '',
+      appVersion: '1.0.0',
+      unsupportedReason: 'Updates work in the installed StorePro.',
+      port: {
+        check: async () => false,
+        download: async () => undefined,
+        quitAndInstall: () => undefined
+      },
+      clock: bed.clock
+    }),
     getAppInfo: () => ({
       name: 'StorePro',
       version: '1.0.0',
@@ -41,14 +55,6 @@ export function createRealIpc(
       isPackaged: false,
       versions: { electron: '44', chrome: '152', node: '24' }
     }),
-    checkForUpdates: () =>
-      Promise.resolve({
-        state: 'up_to_date' as const,
-        currentVersion: '1.0.0',
-        latestVersion: '1.0.0',
-        downloadUrl: null,
-        message: 'StorePro 1.0.0 is the latest version.'
-      }),
     getStartupStatus: () => ({
       recoveredFromUncleanShutdown: false,
       previousSessionStartedAt: null

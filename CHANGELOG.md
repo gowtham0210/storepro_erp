@@ -17,10 +17,15 @@ warranty claims are built (database, service, replacement and screens); the rest
   Developers upload a release in `/admin` (App updates); the server checks it and serves
   `/updates/stable/latest.yml`, the installer and its blockmap with partial downloads. A bad release
   can be paused or rolled back. The app does not use the feed yet.
-- **Check for updates** (Settings, Updates). One button asks the server for the latest StorePro
-  version and says if you are up to date, or shows a download link when a newer one is ready. It
-  sends nothing about the shop and installs nothing by itself. The server reads the latest version
-  from `APP_VERSION` and `DOWNLOAD_URL`, so set both when a new installer is released.
+- **Updates inside StorePro** (phase 3 of `docs/planning/AUTO_UPDATE_PLAN.md`). Settings, Updates now
+  checks, downloads and installs a new version in the app. An administrator presses **Download
+  update**, then **Restart and install**; StorePro makes a safety copy of the data first, closes the
+  data cleanly, runs the installer and opens again. It also checks quietly after start and every 6
+  hours. Every update list must carry our signature (`latest.yml.sig`) or it is never used, and the
+  installer must match its SHA-512 checksum. It sends nothing about the shop. Updates stay off until
+  the public key is set in `src/main/updates/updateConfig.ts` (see `docs/releasing.md`), and work in
+  the installed Windows app only. Still to come: the "update ready" bar and the required-update
+  screen (phase 4).
 - Installer signing (`M01-09`): `scripts/sign-windows.cjs` signs StorePro.exe, the uninstaller and the
   installer with SSL.com eSigner (cloud, works from a Mac) or a Windows certificate, and leaves a test
   build unsigned with a warning. Steps are in `docs/windows-signing.md`. A certificate is still needed.

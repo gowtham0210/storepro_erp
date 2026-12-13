@@ -244,6 +244,16 @@ class FakeBackend {
           isPackaged: false,
           versions: { electron: '44', chrome: '152', node: '24' }
         }
+      case 'update:get-status':
+        return {
+          phase: 'idle',
+          currentVersion: '0.1.0-test',
+          latestVersion: null,
+          notes: '',
+          percent: null,
+          message: '',
+          checkedAt: null
+        }
       case 'app:get-startup-status':
         return { recoveredFromUncleanShutdown: false, previousSessionStartedAt: null }
       case 'licence:refresh':

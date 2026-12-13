@@ -24,6 +24,8 @@ export default defineConfig({
         // Thin Electron wiring, exercised by the end-to-end tests instead.
         'src/main/index.ts',
         'src/main/security/hardening.ts',
+        // Connects electron-updater; tried with a real update on Windows (update plan, phase 5).
+        'src/main/updates/electronUpdaterPort.ts',
         'src/main/window/mainWindow.ts',
         'src/main/lifecycle/processHandlers.ts',
         'src/preload/index.ts',

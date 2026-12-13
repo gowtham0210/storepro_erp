@@ -16,7 +16,7 @@ import type { Ageing } from '../ageing'
 import type { CreditNoteA4Document } from '../creditNoteA4'
 import type { InvoiceA4Document } from '../invoiceA4'
 import type { LicenceStatus } from '../licence'
-import type { UpdateCheck } from '../updates'
+import type { UpdateStatus } from '../updates'
 import type { ModuleCode } from '../modules'
 import type { AppliedOffer, OfferKind } from '../offers'
 import type { PaymentKind } from '../payments'
@@ -3745,7 +3745,6 @@ export interface PriceListImportCommitResult {
 export interface IpcContract {
   'app:get-info': { input: void; output: AppInfo }
   'app:get-startup-status': { input: void; output: StartupStatus }
-  'app:check-for-updates': { input: void; output: UpdateCheck }
   'licence:get-status': { input: void; output: LicenceStatus }
   'licence:activate': {
     input: { businessName: string; phone: string; email: string }
@@ -3753,6 +3752,10 @@ export interface IpcContract {
   }
   'licence:apply-code': { input: { code: string }; output: LicenceStatus }
   'licence:refresh': { input: void; output: LicenceStatus }
+  'update:get-status': { input: void; output: UpdateStatus }
+  'update:check': { input: void; output: UpdateStatus }
+  'update:download': { input: void; output: UpdateStatus }
+  'update:install': { input: { withoutBackup: boolean }; output: UpdateStatus }
   'log:write': { input: RendererLogEntry; output: void }
   'auth:get-state': { input: void; output: AuthState }
   'auth:sign-in': { input: Credentials; output: SessionUser }
@@ -4165,11 +4168,14 @@ export type IpcArgs<C extends IpcChannel> = IpcInput<C> extends void ? [] : [inp
 const channelRegistry: Record<IpcChannel, true> = {
   'app:get-info': true,
   'app:get-startup-status': true,
-  'app:check-for-updates': true,
   'licence:get-status': true,
   'licence:activate': true,
   'licence:apply-code': true,
   'licence:refresh': true,
+  'update:get-status': true,
+  'update:check': true,
+  'update:download': true,
+  'update:install': true,
   'log:write': true,
   'auth:get-state': true,
   'auth:sign-in': true,
@@ -4434,12 +4440,14 @@ export const IPC_CHANNELS = Object.keys(channelRegistry) as IpcChannel[]
  */
 export interface IpcEvents {
   'connectivity:changed': ConnectivityStatus
+  'update:changed': UpdateStatus
 }
 
 export type IpcEvent = keyof IpcEvents
 
 const eventRegistry: Record<IpcEvent, true> = {
-  'connectivity:changed': true
+  'connectivity:changed': true,
+  'update:changed': true
 }
 
 export const IPC_EVENTS = Object.keys(eventRegistry) as IpcEvent[]

@@ -145,7 +145,7 @@ New IPC channels (all `signed-in`):
 | Bad release reaches shops                        | Admin page **Pause** and **Make latest**. Start with a small rollout percent for big changes. |
 | Update installs but the database change fails   | The existing startup check and the backup from step "Before installing" let us restore.      |
 | Antivirus or Smart App Control blocks the update | Needs the signed installer. Without a certificate, some computers will block it.            |
-| Trial ended or licence blocked                  | Updates still work (the `app:` and `update:` channels are allowed without a licence).        |
+| Trial ended or licence blocked                  | Updates need a signed-in user, so they are not reachable while StorePro is locked. A shop locked out by a bad release installs the fix by hand from the download page. |
 | Server is down                                  | The check is quiet; the shop keeps working on its current version.                           |
 | A developer releases from a wrong branch        | `npm run release` refuses unless the git tree is clean, tests pass, and the version is new.  |
 
@@ -165,7 +165,7 @@ Each phase is its own commit and can be checked on its own.
 - Update `docs/` with the release steps. Keep `verifyUpdateCodeSignature: false` until the certificate
   exists.
 
-**Phase 3: Update service in the app**
+**Phase 3: Update service in the app** — **done** (the public key still has to be set in `updateConfig.ts`)
 - The server now also serves `latest.yml.sig`. The app must fetch `latest.yml` and the `.sig`, check the
   signature with the public key inside the app, and only then let `electron-updater` run. To stop
   a server from answering the two requests differently, the app should hand the checked text to the

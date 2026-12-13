@@ -66,6 +66,7 @@
     "zustand": "5.0.15"
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "exceljs": "^4.4.0",
     "zod": "^4.6.7"
   }

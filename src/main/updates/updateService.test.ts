@@ -1,90 +1,402 @@
+import { createHash, generateKeyPairSync, sign } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
+import { UPDATE_BACKUP_FAILED, type UpdateStatus } from '@shared/updates'
+import type { AppError } from '@shared/ipc/errors'
 import { createLicenceApp } from '../../../licence-server/src/app.ts'
-import { UpdateService } from './updateService'
+import { Readable } from 'node:stream'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fetchNotes, fetchVerifiedFeed, parseFeedText } from './feedCheck'
+import { UpdateService, type UpdateDeps, type UpdaterPort } from './updateService'
 
-const jsonFetch =
-  (body: unknown, status = 200): typeof fetch =>
-  async () =>
-    new Response(JSON.stringify(body), { status })
+const keys = generateKeyPairSync('ed25519')
+const PUBLIC = keys.publicKey.export({ type: 'spki', format: 'pem' }) as string
+const OTHER = generateKeyPairSync('ed25519').publicKey.export({
+  type: 'spki',
+  format: 'pem'
+}) as string
+const FEED_URL = 'https://licence.example.com/updates/stable'
+const SERVER = 'https://licence.example.com'
 
-const service = (fetchFn: typeof fetch, appVersion = '1.2.2'): UpdateService =>
-  new UpdateService({ serverUrl: 'https://licence.example.com', appVersion, fetch: fetchFn })
+const feedText = (version: string, installer = `StorePro-Setup-${version}-x64.exe`): string => {
+  const sha512 = createHash('sha512').update(version).digest('base64')
+  return `version: ${version}\nfiles:\n  - url: ${installer}\n    sha512: ${sha512}\n    size: 1234\npath: ${installer}\nsha512: ${sha512}\nreleaseDate: '2026-12-13T00:00:00.000Z'\n`
+}
+const signed = (text: string): string =>
+  sign(null, Buffer.from(text), keys.privateKey).toString('base64')
 
-describe('Check for updates', () => {
-  it('says the shop is up to date when the versions match', async () => {
-    const result = await service(
-      jsonFetch({ version: '1.2.2', downloadUrl: 'https://x.test/a.exe' })
-    ).check()
-    expect(result).toMatchObject({ state: 'up_to_date', latestVersion: '1.2.2', downloadUrl: null })
+/** A fake server: latest.yml, its signature and the notes, or a failure. */
+function server(
+  over: { text?: string; signature?: string | null; down?: boolean; notes?: unknown } = {}
+) {
+  const text = over.text ?? feedText('1.3.0')
+  const calls: string[] = []
+  const send: typeof fetch = async (input) => {
+    const url = new URL(String(input))
+    calls.push(url.pathname)
+    if (over.down) throw new TypeError('network down')
+    const reply = (body: string, status = 200): Response => new Response(body, { status })
+    if (url.pathname.endsWith('/latest.yml')) return reply(text)
+    if (url.pathname.endsWith('/latest.yml.sig')) {
+      return over.signature === null ? reply('', 404) : reply(over.signature ?? signed(text))
+    }
+    if (url.pathname === '/api/updates/latest') {
+      return reply(JSON.stringify(over.notes ?? { version: '1.3.0', notes: 'Faster billing.' }))
+    }
+    return reply('', 404)
+  }
+  return { send, calls }
+}
+
+function fakePort(over: Partial<UpdaterPort> = {}) {
+  const log: string[] = []
+  const port: UpdaterPort = {
+    check: async (feed) => {
+      log.push(`check ${feed.info.version}`)
+      return true
+    },
+    download: async (onProgress) => {
+      log.push('download')
+      for (const p of [5, 5.4, 40.2, 99.9, 100]) onProgress(p)
+    },
+    quitAndInstall: () => log.push('install'),
+    ...over
+  }
+  return { port, log }
+}
+
+function make(
+  over: Partial<UpdateDeps> & { text?: string; signature?: string | null; down?: boolean } = {}
+) {
+  const net = server(over)
+  const fake = fakePort()
+  const changes: UpdateStatus[] = []
+  const service = new UpdateService({
+    feedUrl: FEED_URL,
+    serverUrl: SERVER,
+    publicKeyPem: PUBLIC,
+    appVersion: '1.2.2',
+    unsupportedReason: null,
+    port: fake.port,
+    clock: { now: () => 1_000 },
+    fetch: net.send,
+    onChange: (status) => changes.push(status),
+    later: (task) => task(),
+    ...over
+  })
+  return { service, net, fake, changes }
+}
+
+describe('reading and checking the update list', () => {
+  it('reads latest.yml as electron-builder writes it', () => {
+    const info = parseFeedText(feedText('1.3.0'))
+    expect(info).toMatchObject({ version: '1.3.0', path: 'StorePro-Setup-1.3.0-x64.exe' })
+    expect(info?.files).toEqual([
+      { url: 'StorePro-Setup-1.3.0-x64.exe', sha512: expect.any(String), size: 1234 }
+    ])
   })
 
-  it('offers the download when a newer version exists', async () => {
-    const result = await service(
-      jsonFetch({ version: '1.3.0', downloadUrl: 'https://x.test/StorePro-Setup-1.3.0-x64.exe' })
-    ).check()
-    expect(result).toMatchObject({
-      state: 'update_available',
-      currentVersion: '1.2.2',
-      latestVersion: '1.3.0',
-      downloadUrl: 'https://x.test/StorePro-Setup-1.3.0-x64.exe'
+  it('refuses a list that points anywhere but a plain installer name, or has no files', () => {
+    expect(parseFeedText(feedText('1.3.0', '../evil.exe'))).toBeNull()
+    expect(parseFeedText(feedText('1.3.0', 'https://evil.example/a.exe'))).toBeNull()
+    expect(parseFeedText(feedText('1.3.0', 'setup.msi'))).toBeNull()
+    expect(parseFeedText('version: 1.3.0\n')).toBeNull()
+    expect(parseFeedText(feedText('soon'))).toBeNull()
+  })
+
+  it('returns the text only when the signature is ours, and never uses an unsigned list', async () => {
+    const good = server()
+    const feed = await fetchVerifiedFeed({
+      feedUrl: FEED_URL,
+      publicKeyPem: PUBLIC,
+      send: good.send
+    })
+    expect(feed.text).toBe(feedText('1.3.0'))
+    expect(good.calls).toEqual(['/updates/stable/latest.yml', '/updates/stable/latest.yml.sig'])
+
+    const kinds = async (over: Parameters<typeof server>[0], key = PUBLIC): Promise<string> =>
+      fetchVerifiedFeed({ feedUrl: FEED_URL, publicKeyPem: key, send: server(over).send }).then(
+        () => 'accepted',
+        (e: { kind: string }) => e.kind
+      )
+    expect(await kinds({}, OTHER)).toBe('untrusted')
+    expect(await kinds({ signature: null })).toBe('untrusted')
+    expect(await kinds({ signature: 'garbage' })).toBe('untrusted')
+    // A list that was changed after it was signed.
+    expect(await kinds({ signature: signed(feedText('1.2.9')) })).toBe('untrusted')
+    expect(await kinds({ text: 'nonsense', signature: signed('nonsense') })).toBe('invalid')
+    expect(await kinds({ down: true })).toBe('network')
+  })
+
+  it('only talks to an https address (or this computer, for testing)', async () => {
+    const { send } = server()
+    for (const feedUrl of ['http://evil.example/updates', 'ftp://x/y']) {
+      await expect(
+        fetchVerifiedFeed({ feedUrl, publicKeyPem: PUBLIC, send })
+      ).rejects.toMatchObject({
+        kind: 'invalid'
+      })
+    }
+    await expect(
+      fetchVerifiedFeed({
+        feedUrl: 'http://127.0.0.1:8080/updates/stable',
+        publicKeyPem: PUBLIC,
+        send
+      })
+    ).resolves.toBeTruthy()
+  })
+
+  it('shows notes only for the version that was checked, as plain text', async () => {
+    const ask = (notes: unknown) =>
+      fetchNotes({ serverUrl: SERVER, version: '1.3.0', send: server({ notes }).send })
+    expect(await ask({ version: '1.3.0', notes: ' Faster billing. ' })).toBe('Faster billing.')
+    expect(await ask({ version: '1.4.0', notes: 'Another version' })).toBe('')
+    expect(await ask({ version: '1.3.0', notes: 5 })).toBe('')
+    expect((await ask({ version: '1.3.0', notes: 'x'.repeat(5000) })).length).toBe(2000)
+    expect(
+      await fetchNotes({ serverUrl: SERVER, version: '1.3.0', send: server({ down: true }).send })
+    ).toBe('')
+  })
+})
+
+describe('Check for updates, download and install', () => {
+  it('starts idle, or says why this copy cannot update', () => {
+    expect(make().service.status().phase).toBe('idle')
+    const unsupported = make({ unsupportedReason: 'Updates work in the installed StorePro.' })
+    expect(unsupported.service.status()).toMatchObject({
+      phase: 'unsupported',
+      message: 'Updates work in the installed StorePro.'
     })
   })
 
-  it('does not pass on a link that is not https', async () => {
-    for (const downloadUrl of [
-      'http://x.test/a.exe',
-      'javascript:alert(1)',
-      'file:///c:/a.exe',
-      '',
-      5
-    ]) {
-      const result = await service(jsonFetch({ version: '1.3.0', downloadUrl })).check()
-      expect(result.state).toBe('update_available')
-      expect(result.downloadUrl).toBeNull()
+  it('does nothing at all when it cannot update itself', async () => {
+    const { service, net } = make({ unsupportedReason: 'No.' })
+    expect((await service.check()).phase).toBe('unsupported')
+    await expect(service.download()).rejects.toThrow(/no update to download/)
+    expect(net.calls).toEqual([])
+  })
+
+  it('finds a newer version and shows its notes', async () => {
+    const { service, fake, changes } = make()
+    const status = await service.check()
+    expect(status).toMatchObject({
+      phase: 'available',
+      currentVersion: '1.2.2',
+      latestVersion: '1.3.0',
+      notes: 'Faster billing.',
+      checkedAt: 1_000
+    })
+    expect(fake.log).toEqual(['check 1.3.0'])
+    expect(changes.map((c) => c.phase)).toEqual(['checking', 'available'])
+  })
+
+  it('says up to date when the version is the same or older, without bothering the updater', async () => {
+    for (const version of ['1.2.2', '1.1.0']) {
+      const { service, fake } = make({ text: feedText(version) })
+      expect((await service.check()).phase).toBe('up_to_date')
+      expect(fake.log).toEqual([])
     }
   })
 
-  it('never calls an older server version an update', async () => {
-    const result = await service(jsonFetch({ version: '1.1.0' })).check()
-    expect(result.state).toBe('up_to_date')
+  it('says up to date when the updater itself sees nothing newer', async () => {
+    const fake = fakePort({ check: async () => false })
+    const { service } = make({ port: fake.port })
+    expect((await service.check()).phase).toBe('up_to_date')
   })
 
-  it('says it could not check when offline, on a server error, or on a bad answer', async () => {
-    const offline: typeof fetch = async () => {
-      throw new TypeError('network down')
-    }
-    expect((await service(offline).check()).state).toBe('unavailable')
-    expect((await service(jsonFetch({}, 500)).check()).state).toBe('unavailable')
-    expect((await service(jsonFetch({ version: '' })).check()).state).toBe('unavailable')
-    expect((await service(jsonFetch({ version: 'soon' })).check()).state).toBe('unavailable')
+  it('shows a plain error for a manual check, and stays quiet for the background check', async () => {
+    const manual = make({ down: true })
+    expect(await manual.service.check()).toMatchObject({
+      phase: 'error',
+      message: expect.stringContaining('internet connection')
+    })
+    const background = make({ down: true })
+    expect((await background.service.check({ quiet: true })).phase).toBe('idle')
+    expect(background.changes).toEqual([])
   })
 
-  it('works against the real licence server and sends nothing about the shop', async () => {
+  it('never uses a list that is not signed by us, and says so', async () => {
+    const { service, fake } = make({ signature: signed('something else') })
+    expect(await service.check()).toMatchObject({
+      phase: 'error',
+      message: expect.stringContaining('could not be trusted')
+    })
+    expect(fake.log).toEqual([])
+    const wrongKey = make({ publicKeyPem: OTHER })
+    expect((await wrongKey.service.check()).phase).toBe('error')
+  })
+
+  it('asks the server once when two checks overlap', async () => {
+    const { service, net } = make()
+    await Promise.all([service.check(), service.check({ quiet: true })])
+    expect(net.calls.filter((p) => p.endsWith('latest.yml'))).toHaveLength(1)
+  })
+
+  it('downloads with whole-percent progress, then is ready', async () => {
+    const { service, fake, changes } = make()
+    await service.check()
+    changes.length = 0
+    const status = await service.download()
+    expect(status.phase).toBe('ready')
+    expect(fake.log).toContain('download')
+    const percents = changes.filter((c) => c.phase === 'downloading').map((c) => c.percent)
+    expect(percents).toEqual([0, 5, 40, 99, 100])
+  })
+
+  it('only downloads after the owner asks, and only an update that was found', async () => {
+    const { service } = make()
+    await expect(service.download()).rejects.toThrow(/no update to download/)
+    await service.check()
+    await service.download()
+    // A second press while ready changes nothing.
+    expect((await service.download()).phase).toBe('ready')
+  })
+
+  it('says so when the download fails, and lets the owner try again', async () => {
+    const fake = fakePort({
+      download: async () => {
+        throw new Error('checksum mismatch')
+      }
+    })
+    const { service } = make({ port: fake.port })
+    await service.check()
+    expect(await service.download()).toMatchObject({
+      phase: 'error',
+      message: expect.stringContaining('did not pass its check')
+    })
+    expect((await service.check()).phase).toBe('available')
+  })
+
+  it('does not interrupt a download or a downloaded update with a new check', async () => {
+    const { service, net } = make()
+    await service.check()
+    await service.download()
+    const before = net.calls.length
+    expect((await service.check({ quiet: true })).phase).toBe('ready')
+    expect(net.calls.length).toBe(before)
+  })
+
+  describe('installing', () => {
+    it('makes the safety copy, closes the data, then installs, in that order', async () => {
+      const order: string[] = []
+      const fake = fakePort({ quitAndInstall: () => order.push('installer') })
+      const { service } = make({
+        port: fake.port,
+        prepareForInstall: async () => void order.push('close data')
+      })
+      await service.check()
+      await service.download()
+      const status = service.install({ withoutBackup: false }, () => order.push('safety copy'))
+      expect(status.phase).toBe('installing')
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(order).toEqual(['safety copy', 'close data', 'installer'])
+    })
+
+    it('stops and explains when the safety copy fails, then goes on only if asked', async () => {
+      const order: string[] = []
+      const fake = fakePort({ quitAndInstall: () => order.push('installer') })
+      const { service } = make({ port: fake.port })
+      await service.check()
+      await service.download()
+      const fail = (): void => {
+        throw new Error('disk full')
+      }
+      const failure = (() => {
+        try {
+          service.install({ withoutBackup: false }, fail)
+        } catch (e) {
+          return e as AppError
+        }
+        return null
+      })()
+      expect(failure?.code).toBe('CONFLICT')
+      expect(failure?.details).toEqual({ reason: UPDATE_BACKUP_FAILED })
+      expect(service.status().phase).toBe('ready')
+      expect(order).toEqual([])
+      service.install({ withoutBackup: true }, fail)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(order).toEqual(['installer'])
+    })
+
+    it('refuses to install an update that is not downloaded', async () => {
+      const { service } = make()
+      expect(() => service.install({ withoutBackup: false }, () => undefined)).toThrow(
+        /not downloaded/
+      )
+      await service.check()
+      expect(() => service.install({ withoutBackup: false }, () => undefined)).toThrow(
+        /not downloaded/
+      )
+    })
+
+    it('shows an error and stays usable when the installer cannot start', async () => {
+      const fake = fakePort({
+        quitAndInstall: () => {
+          throw new Error('no installer')
+        }
+      })
+      const { service } = make({ port: fake.port })
+      await service.check()
+      await service.download()
+      service.install({ withoutBackup: false }, () => undefined)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(service.status()).toMatchObject({ phase: 'error' })
+    })
+  })
+})
+
+describe('with the real licence server', () => {
+  it('finds a release that was uploaded and signed the way npm run release does it', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'storepro-e2e-'))
     const app = createLicenceApp({
       databasePath: ':memory:',
       privateKeyPem: '',
-      adminToken: '',
-      version: '1.4.0',
-      downloadUrl: 'https://example.com/StorePro-Setup-1.4.0-x64.exe'
+      adminToken: 't',
+      releasesDir: dir,
+      updatePublicKey: PUBLIC
     })
-    const seen: Array<{ url: string; init: RequestInit | undefined }> = []
-    const viaServer: typeof fetch = async (input, init) => {
-      seen.push({ url: String(input), init })
-      const reply = app.handle({
-        method: 'GET',
-        path: new URL(String(input)).pathname,
-        body: {},
-        ip: '1.1.1.1'
-      })
+    const bytes = Buffer.from('installer'.repeat(50))
+    const sha512 = createHash('sha512').update(bytes).digest('base64')
+    const installer = 'StorePro-Setup-1.3.0-x64.exe'
+    const text = `version: 1.3.0\nfiles:\n  - url: ${installer}\n    sha512: ${sha512}\n    size: ${bytes.length}\npath: ${installer}\nsha512: ${sha512}\nreleaseDate: '2026-12-13T00:00:00.000Z'\n`
+    for (const [name, body] of [
+      ['latest.yml', text],
+      ['latest.yml.sig', signed(text)],
+      [installer, bytes],
+      [`${installer}.blockmap`, 'map']
+    ] as const) {
+      await app.releases!.stage('1.3.0', name, Readable.from([Buffer.from(body)]))
+    }
+    await app.releases!.publish('1.3.0', 'Faster billing.')
+    const { readFileSync } = await import('node:fs')
+    const send: typeof fetch = async (input) => {
+      const url = new URL(String(input))
+      const file = url.pathname.endsWith('/latest.yml')
+        ? app.releases!.liveFeedPath()
+        : url.pathname.endsWith('/latest.yml.sig')
+          ? app.releases!.liveSignaturePath()
+          : undefined
+      if (file) return new Response(readFileSync(file))
+      const reply = app.handle({ method: 'GET', path: url.pathname, body: {}, ip: 'x' })
       return new Response(JSON.stringify(reply.body), { status: reply.status })
     }
-    const result = await service(viaServer).check()
+    const fake = fakePort()
+    const service = new UpdateService({
+      feedUrl: FEED_URL,
+      serverUrl: SERVER,
+      publicKeyPem: PUBLIC,
+      appVersion: '1.2.2',
+      unsupportedReason: null,
+      port: fake.port,
+      clock: { now: () => 1 },
+      fetch: send
+    })
+    expect(await service.check()).toMatchObject({
+      phase: 'available',
+      latestVersion: '1.3.0',
+      notes: 'Faster billing.'
+    })
     app.close()
-    expect(result.state).toBe('update_available')
-    expect(result.latestVersion).toBe('1.4.0')
-    expect(seen).toHaveLength(1)
-    expect(seen[0]?.url).toBe('https://licence.example.com/api/config')
-    expect(seen[0]?.init?.method).toBe('GET')
-    expect(seen[0]?.init?.body).toBeUndefined()
   })
 })

@@ -64,11 +64,14 @@ import { createReturnReasonHandlers } from './returnReasons'
 import { createReturnHandlers } from './returns'
 import { createSalesHandlers } from './sales'
 import { createStoreHandlers } from './store'
+import { createUpdateHandlers } from './update'
+import type { UpdateService } from '../../updates/updateService'
 import { createUserHandlers } from './users'
 
 export interface HandlerDeps extends AppHandlerDeps {
   logger: Logger
   licence: LicenceService
+  updates: UpdateService
   auth: AuthService
   users: UserService
   auditLog: AuditLogService
@@ -111,6 +114,7 @@ export function createHandlers(deps: HandlerDeps): HandlerMap {
   const handlers: HandlerMap = {
     ...createAppHandlers(deps),
     ...createLicenceHandlers(deps.licence),
+    ...createUpdateHandlers(deps.updates, deps.backups),
     ...createLogHandlers(deps.logger.child('renderer')),
     ...createAuthHandlers(deps.auth),
     ...createUserHandlers(deps.users),

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { IPC_CHANNELS } from '@shared/ipc/contract'
 import type { AuditLogService } from '../../audit/auditLogService'
 import type { LicenceService } from '../../licence/licenceService'
+import type { UpdateService } from '../../updates/updateService'
 import type { AuthService } from '../../auth/authService'
 import type { BackupService } from '../../backup/backupService'
 import type { CatalogService } from '../../catalog/catalogService'
@@ -61,8 +62,8 @@ function setup() {
     logger,
     getAppInfo: () => appInfo,
     getStartupStatus: () => startup,
-    checkForUpdates: () => Promise.reject(new Error('not used here')),
     licence: {} as LicenceService,
+    updates: {} as UpdateService,
     auth: {} as AuthService,
     users: {} as UserService,
     auditLog: {} as AuditLogService,

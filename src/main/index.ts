@@ -90,6 +90,8 @@ import { LICENCE_PUBLIC_KEY, LICENCE_SERVER_URL } from './licence/licenceConfig'
 import { LicenceRepository } from './licence/licenceRepository'
 import { LicenceService } from './licence/licenceService'
 import { machineCodeFor } from './licence/machineCode'
+import { createElectronUpdaterPort } from './updates/electronUpdaterPort'
+import { UPDATE_FEED_URL, UPDATE_PUBLIC_KEY } from './updates/updateConfig'
 import { UpdateService } from './updates/updateService'
 import { SteppedClock, systemClock, type Clock } from './lib/clock'
 import { SampleShopService } from './demo/sampleShopService'
@@ -269,13 +271,44 @@ function start(logger: Logger, shutdown: ShutdownCoordinator, userData: string):
     fetch: (input, init) => net.fetch(input as string, init),
     logger: logger.child('licence')
   })
-  // "Check for updates" in Settings: asks the same server for the latest version number.
+  // In-app updates: the owner checks, downloads and installs from Settings. A background check
+  // runs after start and every few hours, and only shows a notice when something is found.
+  const updateKey =
+    process.env['STOREPRO_UPDATE_PUBLIC_KEY']?.replaceAll('\\n', '\n') ?? UPDATE_PUBLIC_KEY
+  const updateFeedUrl = process.env['STOREPRO_UPDATE_URL'] ?? UPDATE_FEED_URL
+  const updatesAllowed = app.isPackaged || process.env['STOREPRO_FORCE_UPDATES'] === '1'
+  const updatesSupported = updatesAllowed && process.platform === 'win32' && updateKey !== ''
   const updates = new UpdateService({
+    feedUrl: updateFeedUrl,
     serverUrl: process.env['STOREPRO_LICENCE_URL'] ?? LICENCE_SERVER_URL,
+    publicKeyPem: updateKey,
     appVersion: app.getVersion(),
+    unsupportedReason: updatesSupported
+      ? null
+      : !updatesAllowed
+        ? 'Updates work in the installed StorePro, not in a developer run.'
+        : process.platform !== 'win32'
+          ? 'StorePro updates itself on Windows only.'
+          : 'Updates are not set up in this version yet. Please install new versions from the download page.',
+    port: updatesSupported
+      ? createElectronUpdaterPort(updateFeedUrl, logger.child('updater'))
+      : {
+          check: async () => false,
+          download: async () => undefined,
+          quitAndInstall: () => undefined
+        },
+    clock: systemClock,
     fetch: (input, init) => net.fetch(input as string, init),
-    logger: logger.child('updates')
+    logger: logger.child('updates'),
+    onChange: (status) => publish('update:changed', status),
+    // The data is closed cleanly first, so the installer never meets an open database.
+    prepareForInstall: () => shutdown.run('update')
   })
+  if (updatesSupported) {
+    const quietCheck = (): void => void updates.check({ quiet: true })
+    setTimeout(quietCheck, 60_000).unref()
+    setInterval(quietCheck, 6 * 60 * 60 * 1000).unref()
+  }
   // Quietly pick up a paid licence, an extension or a block when the internet is there.
   void licence.refresh()
 
@@ -305,9 +338,9 @@ function start(logger: Logger, shutdown: ShutdownCoordinator, userData: string):
     createHandlers({
       logger,
       licence,
+      updates,
       getAppInfo,
       getStartupStatus: () => startupStatus,
-      checkForUpdates: () => updates.check(),
       ...services,
       connectivity,
       sample

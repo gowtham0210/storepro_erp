@@ -9,9 +9,13 @@ and makes the new version live. Shops with StorePro installed are then offered t
    folder (git ignores it). **Back it up somewhere safe and never share it.** It proves that an update
    list really comes from us, even if someone breaks into the server. If it is lost, every shop needs a
    new installer.
-2. Put the **public key** it prints on the licence server as `UPDATE_PUBLIC_KEY`. The server then
-   refuses any release that was not signed with your key. (Phase 3 also puts this public key inside
-   StorePro, so the app checks it too.)
+2. Put the **public key** it prints in two places:
+   - on the licence server as `UPDATE_PUBLIC_KEY`. The server then refuses any release that was not
+     signed with your key;
+   - in `src/main/updates/updateConfig.ts` as `UPDATE_PUBLIC_KEY`, then commit it. StorePro checks every
+     update list against it. **While it is empty StorePro never updates itself**, so do this before the
+     first release you want shops to receive. Shops must install that release by hand once, because
+     older versions have no key to check with.
 3. Set `STOREPRO_ADMIN_TOKEN` on your computer to the licence server's `ADMIN_TOKEN`.
 4. Installer signing (the Windows certificate) is separate: see `docs/windows-signing.md`.
 

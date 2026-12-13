@@ -1,6 +1,7 @@
 import { cleanup, configure } from '@testing-library/react'
 import { afterEach } from 'vitest'
 import { resetConnectivity } from '../layout/useConnectivity'
+import { resetUpdateStatus } from '../updates/useUpdateStatus'
 import { fakeBackend } from './fakeBackend'
 
 // Lazy route imports on first render can take >1 s when all workers start together on Windows.
@@ -11,6 +12,7 @@ afterEach(() => {
   localStorage.clear()
   fakeBackend.reset()
   resetConnectivity()
+  resetUpdateStatus()
 })
 
 // jsdom lacks the native <dialog> modal API; emulate the parts we use.
