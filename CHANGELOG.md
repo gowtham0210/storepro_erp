@@ -8,6 +8,10 @@ warranty claims are built (database, service, replacement and screens); the rest
 
 ### Added
 
+- **Update feed on the licence server** (phase 1 of in-app updates, `docs/planning/AUTO_UPDATE_PLAN.md`).
+  Developers upload a release in `/admin` (App updates); the server checks it and serves
+  `/updates/stable/latest.yml`, the installer and its blockmap with partial downloads. A bad release
+  can be paused or rolled back. The app does not use the feed yet.
 - **Check for updates** (Settings, Updates). One button asks the server for the latest StorePro
   version and says if you are up to date, or shows a download link when a newer one is ready. It
   sends nothing about the shop and installs nothing by itself. The server reads the latest version

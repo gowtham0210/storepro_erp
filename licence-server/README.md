@@ -88,3 +88,26 @@ The same actions are plain HTTP calls with `Authorization: Bearer <ADMIN_TOKEN>`
   the shop then contacts you, and you can issue a new activation code.
 - **Windows "Smart App Control"** blocks installers that are not signed. The licence does not fix that:
   sign the installer with a code-signing certificate (see `electron-builder.yml`).
+
+## Update feed (for in-app updates)
+
+The server also holds the installers that StorePro downloads for its own updates. Files are kept in
+`RELEASES_DIR` (default: a `releases` folder next to the database, so it is on the same disk as the
+data volume). Each installer is about 100 MB, so leave room for several versions. Old versions must
+stay, because an update uses the old version's `.blockmap` to download only what changed.
+
+**To release a version:** run `npm run dist:win`, then open `/admin`, enter the admin token, and in
+**App updates** type the version and choose the three files from `dist/`: `latest.yml`, the `.exe`
+installer and the `.exe.blockmap`. Press **Upload and release**. The server checks that the version,
+file names, size and SHA-512 checksum match before the version goes live. Nothing goes live if a check
+fails. The same steps work with `curl`: `PUT /admin/releases/<version>/files/<name>` for each file,
+then `POST /admin/releases/publish` with `{"version": "1.3.0", "notes": "..."}` (use the header
+`Authorization: Bearer <ADMIN_TOKEN>`).
+
+**If a release is bad:** press **Pause** on it (shops are then offered the newest version that is not
+paused), or **Make latest** on an older version. Shops that already installed the bad version stay on
+it until a higher version is released. Version numbers only go up.
+
+What the app reads (no sign-in needed): `/updates/stable/latest.yml` (the live version, as built),
+the installer and blockmap at `/updates/stable/<file name>` (partial downloads supported), and
+`/api/updates/latest` (version and notes in plain words).

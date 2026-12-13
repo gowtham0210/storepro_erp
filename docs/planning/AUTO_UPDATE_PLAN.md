@@ -153,7 +153,7 @@ New IPC channels (all `signed-in`):
 
 Each phase is its own commit and can be checked on its own.
 
-**Phase 1: Feed on the server** (no app changes yet)
+**Phase 1: Feed on the server** (no app changes yet) — **done**
 - Serve `/updates/stable/*` with `Range`, correct types, and short cache for `latest.yml`.
 - `releases` table, `POST /admin/releases` (upload and check), pause, make latest.
 - Admin page "Releases".

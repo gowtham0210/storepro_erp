@@ -2,6 +2,8 @@ import { createServer } from 'node:http'
 import { createReadStream, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, extname, join, normalize, resolve, sep } from 'node:path'
 import { createLicenceApp } from './app.ts'
+import { ReleaseError } from './releases.ts'
+import { sendFile } from './range.ts'
 
 const root = resolve(import.meta.dirname, '..')
 const env = process.env
@@ -22,8 +24,14 @@ if (!env['ADMIN_TOKEN']) {
 const databasePath = env['DATABASE_PATH'] ?? join(root, 'data', 'licences.db')
 if (databasePath !== ':memory:') mkdirSync(dirname(databasePath), { recursive: true })
 
+const releasesDir = env['RELEASES_DIR'] ?? join(dirname(databasePath), 'releases')
+if (databasePath === ':memory:' && !env['RELEASES_DIR']) {
+  console.warn('RELEASES_DIR is not set: the update feed is switched off.')
+}
+
 const app = createLicenceApp({
   databasePath,
+  ...(databasePath === ':memory:' && !env['RELEASES_DIR'] ? {} : { releasesDir }),
   privateKeyPem,
   adminToken: env['ADMIN_TOKEN'] ?? '',
   downloadUrl: env['DOWNLOAD_URL'] ?? '',
@@ -88,6 +96,57 @@ const server = createServer((req, res) => {
     }
   }
 
+  // The update feed that StorePro reads: /updates/stable/latest.yml, then the installer and its
+  // blockmap. Partial downloads (Range) let the app fetch only what changed.
+  const feedName =
+    req.method === 'GET' || req.method === 'HEAD'
+      ? /^\/updates\/stable\/([A-Za-z0-9._-]+)$/.exec(path)?.[1]
+      : undefined
+  if (feedName) {
+    const file =
+      feedName === 'latest.yml' ? app.releases?.liveFeedPath() : app.releases?.filePath(feedName)
+    if (!file || !existsSync(file)) {
+      res.writeHead(404, { 'content-type': 'text/plain' })
+      res.end('Not found')
+      return
+    }
+    const isFeed = feedName === 'latest.yml'
+    sendFile(req, res, file, {
+      'content-type': isFeed ? 'text/yaml; charset=utf-8' : 'application/octet-stream',
+      // A new release must show up within minutes; an installer never changes once it is released.
+      'cache-control': isFeed ? 'no-cache' : 'public, max-age=31536000, immutable'
+    })
+    return
+  }
+
+  // An upload of one release file, streamed to disk (the installer is far larger than a JSON body).
+  const upload = /^\/admin\/releases\/([0-9.]+)\/files\/([A-Za-z0-9._-]+)$/.exec(path)
+  if (req.method === 'PUT' && upload) {
+    const reply = (status: number, body: unknown): void => {
+      res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' })
+      res.end(JSON.stringify(body))
+    }
+    if (!app.isAdmin(req.headers.authorization)) {
+      reply(401, { error: 'Admin token required.' })
+      req.resume()
+      return
+    }
+    if (!app.releases) {
+      reply(404, { error: 'The update feed is not set up on this server.' })
+      req.resume()
+      return
+    }
+    app.releases
+      .stage(upload[1] as string, upload[2] as string, req)
+      .then((saved) => reply(200, saved))
+      .catch((failure: unknown) => {
+        if (failure instanceof ReleaseError) reply(failure.status, { error: failure.message })
+        else reply(500, { error: 'The upload failed.' })
+        req.resume()
+      })
+    return
+  }
+
   // The installer itself: /download/StorePro-Setup-1.2.2-x64.exe, from the downloads folder.
   const wanted =
     req.method === 'GET' ? /^\/download\/([A-Za-z0-9._-]+\.exe)$/.exec(path)?.[1] : undefined
@@ -129,22 +188,29 @@ const server = createServer((req, res) => {
     const forwarded = String(req.headers['x-forwarded-for'] ?? '')
       .split(',')[0]
       ?.trim()
-    const result = app.handle({
-      method: req.method ?? 'GET',
-      path,
-      body,
-      ip: forwarded || req.socket.remoteAddress || 'unknown',
-      authorization: req.headers.authorization
-    })
-    // Only the public download details may be read from another website (the landing page).
-    const publicConfig = req.method === 'GET' && path === '/api/config'
-    res.writeHead(result.status, {
-      'content-type': 'application/json',
-      'cache-control': 'no-store',
-      'x-content-type-options': 'nosniff',
-      ...(publicConfig ? { 'access-control-allow-origin': '*' } : {})
-    })
-    res.end(JSON.stringify(result.body))
+    void app
+      .handleAsync({
+        method: req.method ?? 'GET',
+        path,
+        body,
+        ip: forwarded || req.socket.remoteAddress || 'unknown',
+        authorization: req.headers.authorization
+      })
+      .then((result) => {
+        // Only the public download details may be read from another website (the landing page).
+        const publicConfig = req.method === 'GET' && path === '/api/config'
+        res.writeHead(result.status, {
+          'content-type': 'application/json',
+          'cache-control': 'no-store',
+          'x-content-type-options': 'nosniff',
+          ...(publicConfig ? { 'access-control-allow-origin': '*' } : {})
+        })
+        res.end(JSON.stringify(result.body))
+      })
+      .catch(() => {
+        res.writeHead(500, { 'content-type': 'application/json' })
+        res.end(JSON.stringify({ error: 'The server could not do that.' }))
+      })
   })
 })
 

@@ -76,6 +76,33 @@
       </thead>
       <tbody></tbody>
     </table>
+    <h2>App updates</h2>
+    <p>
+      Build with <code>npm run dist:win</code>, then choose the three files it makes in
+      <code>dist/</code>: <code>latest.yml</code>, the <code>.exe</code> installer and the
+      <code>.exe.blockmap</code>. The server checks them before the version goes live.
+    </p>
+    <div class="row">
+      <label>Version<br /><input id="r-version" size="10" placeholder="1.3.0" /></label>
+      <label>Files<br /><input id="r-files" type="file" multiple /></label>
+      <label
+        >What is new (shown to shops)<br /><input id="r-notes" size="44" maxlength="2000"
+      /></label>
+      <button id="r-publish">Upload and release</button>
+      <button id="r-load">Show releases</button>
+    </div>
+    <table id="releases" hidden>
+      <thead>
+        <tr>
+          <th>Version</th>
+          <th>Released</th>
+          <th>State</th>
+          <th>Notes</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
     <h2>Make an activation code by hand</h2>
     <p>
       For a computer that cannot reach this server. The shop reads its machine code from the
@@ -173,6 +200,80 @@
         }
       }
       $('load').onclick = load
+      async function loadReleases() {
+        try {
+          const { releases } = await call('GET', '/admin/releases')
+          const body = $('releases').querySelector('tbody')
+          body.replaceChildren()
+          for (const r of releases) {
+            const tr = document.createElement('tr')
+            tr.append(
+              cell(r.version),
+              cell(when(r.releasedAt)),
+              cell(r.live ? 'Live (shops are offered this)' : r.paused ? 'Paused' : 'Older'),
+              cell(r.notes)
+            )
+            const actions = document.createElement('td')
+            const add = (label, fn) => {
+              const b = document.createElement('button')
+              b.textContent = label
+              b.onclick = async () => {
+                try {
+                  await fn()
+                  loadReleases()
+                } catch (e) {
+                  say(e.message, true)
+                }
+              }
+              actions.append(b, ' ')
+            }
+            if (!r.live) {
+              add('Make latest', () =>
+                call('POST', '/admin/releases/latest', { version: r.version })
+              )
+            }
+            add(r.paused ? 'Resume' : 'Pause', () =>
+              call('POST', '/admin/releases/pause', { version: r.version, paused: !r.paused })
+            )
+            tr.append(actions)
+            body.append(tr)
+          }
+          $('releases').hidden = false
+          say(releases.length + ' releases.')
+        } catch (e) {
+          say(e.message, true)
+        }
+      }
+      $('r-load').onclick = loadReleases
+      $('r-publish').onclick = async () => {
+        const version = $('r-version').value.trim()
+        const files = [...$('r-files').files]
+        if (!version || files.length === 0)
+          return say('Enter the version and choose the files.', true)
+        try {
+          for (const file of files) {
+            say('Uploading ' + file.name + '…')
+            const r = await fetch(
+              '/admin/releases/' +
+                encodeURIComponent(version) +
+                '/files/' +
+                encodeURIComponent(file.name),
+              {
+                method: 'PUT',
+                headers: { authorization: 'Bearer ' + $('token').value },
+                body: file
+              }
+            )
+            const data = await r.json()
+            if (!r.ok) throw new Error(data.error || r.status)
+          }
+          await call('POST', '/admin/releases/publish', { version, notes: $('r-notes').value })
+          say('Version ' + version + ' is live.')
+          loadReleases()
+        } catch (e) {
+          say(e.message, true)
+        }
+      }
       $('issue').onclick = async () => {
         try {
           const { token } = await call('POST', '/admin/issue', {

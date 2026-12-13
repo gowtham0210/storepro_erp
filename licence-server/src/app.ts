@@ -1,5 +1,6 @@
 import { randomUUID, timingSafeEqual } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
+import { ReleaseError, ReleaseStore } from './releases.ts'
 import { signLicence, type LicencePayload } from './token.ts'
 
 const DAY_MS = 86_400_000
@@ -19,6 +20,8 @@ export interface AppOptions {
   /** Shown on the landing page next to the download button. */
   version?: string
   sizeMb?: number
+  /** Folder for the update feed (installers). Left out, the feed is switched off. */
+  releasesDir?: string
   now?: () => number
   /** Requests one address may make to /api in an hour. */
   hourlyLimit?: number
@@ -67,6 +70,11 @@ const text = (value: unknown, max: number): string | null =>
  */
 export function createLicenceApp(options: AppOptions): {
   handle(request: Request): Response
+  /** Like `handle`, and also the /admin/releases routes, which read and check large files. */
+  handleAsync(request: Request): Promise<Response>
+  isAdmin(authorization: string | undefined): boolean
+  /** The update feed, or undefined when `releasesDir` was not given. */
+  releases: ReleaseStore | undefined
   close(): void
 } {
   const now = options.now ?? (() => Date.now())
@@ -93,6 +101,7 @@ export function createLicenceApp(options: AppOptions): {
     CREATE INDEX IF NOT EXISTS licences_phone ON licences (phone_key);
     CREATE INDEX IF NOT EXISTS licences_email ON licences (email_key);
   `)
+  const releases = options.releasesDir ? new ReleaseStore(db, options.releasesDir, now) : undefined
   const hits = new Map<string, { windowStart: number; count: number }>()
 
   const tokenFor = (row: Row): string => {
@@ -347,8 +356,56 @@ export function createLicenceApp(options: AppOptions): {
     return { status: 404, body: { error: 'Not found' } }
   }
 
-  return {
-    handle(request) {
+  const releaseFailure = (failure: unknown): Response => {
+    if (failure instanceof ReleaseError)
+      return { status: failure.status, body: { error: failure.message } }
+    throw failure
+  }
+
+  async function adminReleases(
+    method: string,
+    path: string,
+    body: Record<string, unknown>
+  ): Promise<Response> {
+    if (!releases)
+      return { status: 404, body: { error: 'The update feed is not set up on this server.' } }
+    const version = typeof body['version'] === 'string' ? body['version'].trim() : ''
+    try {
+      if (method === 'GET' && path === '/admin/releases') {
+        return { status: 200, body: { releases: releases.list() } }
+      }
+      if (method !== 'POST') return { status: 404, body: { error: 'Not found' } }
+      if (path === '/admin/releases/publish') {
+        const notes = typeof body['notes'] === 'string' ? body['notes'].trim() : ''
+        return { status: 200, body: { release: await releases.publish(version, notes) } }
+      }
+      if (path === '/admin/releases/pause') {
+        releases.setPaused(version, body['paused'] !== false)
+        return { status: 200, body: { releases: releases.list() } }
+      }
+      if (path === '/admin/releases/latest') {
+        releases.makeLatest(version)
+        return { status: 200, body: { releases: releases.list() } }
+      }
+      return { status: 404, body: { error: 'Not found' } }
+    } catch (failure) {
+      return releaseFailure(failure)
+    }
+  }
+
+  const app = {
+    releases,
+    isAdmin,
+    async handleAsync(request: Request): Promise<Response> {
+      if (request.path.startsWith('/admin/releases')) {
+        if (!isAdmin(request.authorization)) {
+          return { status: 401, body: { error: 'Admin token required.' } }
+        }
+        return adminReleases(request.method, request.path, asObject(request.body))
+      }
+      return this.handle(request)
+    },
+    handle(request: Request): Response {
       const { method, path } = request
       const body = asObject(request.body)
       if (path === '/api/health') return { status: 200, body: { ok: true } }
@@ -362,6 +419,16 @@ export function createLicenceApp(options: AppOptions): {
             trialDays,
             phone: '8883666063'
           }
+        }
+      }
+      if (path === '/api/updates/latest' && method === 'GET') {
+        // What the app shows when an update is ready: the live version and its notes.
+        const live = releases?.latest()
+        return {
+          status: 200,
+          body: live
+            ? { version: live.version, notes: live.notes, releasedAt: live.releasedAt }
+            : { version: '', notes: '', releasedAt: null }
         }
       }
       if (path.startsWith('/admin/')) {
@@ -382,4 +449,5 @@ export function createLicenceApp(options: AppOptions): {
       db.close()
     }
   }
+  return app
 }
