@@ -24,7 +24,7 @@ export function UpdatePanel({ status }: { status: UpdateStatus | undefined }): R
         {phase === 'downloading' && status && <DownloadProgress status={status} />}
         {phase === 'ready' && status && (
           <Alert tone="success" title={`Version ${status.latestVersion ?? ''} is ready to install`}>
-            {status.message} It also installs by itself the next time you close StorePro.
+            {status.message} Install it when you have finished your bills.
             {!canEdit && ' Ask an administrator to install it.'}
           </Alert>
         )}

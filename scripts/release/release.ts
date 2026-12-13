@@ -55,9 +55,11 @@ async function main(): Promise<void> {
 
   step('Checking the code is ready')
   if (run('git', ['status', '--porcelain']).trim() !== '') {
-    throw new Error(
+    const message =
       'There are changes that are not committed. Commit them first, so the release matches the code in git.'
-    )
+    // A dry run uploads nothing, so it may be used to try things on uncommitted work.
+    if (!options.dryRun) throw new Error(message)
+    console.log(`Note: ${message}`)
   }
   const branch = run('git', ['rev-parse', '--abbrev-ref', 'HEAD']).trim()
   if (branch !== 'main' && !options.dryRun) {

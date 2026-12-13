@@ -51,12 +51,17 @@ function makeProvider(Provider: typeof ElectronUpdater.Provider) {
  * The real updater. Thin on purpose (see updateService.ts for the rules): it only connects
  * electron-updater to the service, so it is checked by trying a real update on Windows.
  */
-export function createElectronUpdaterPort(feedUrl: string, logger: Logger): UpdaterPort {
+export function createElectronUpdaterPort(
+  feedUrl: string,
+  logger: Logger,
+  /** For the update rehearsal only (scripts/release/rehearse.ts): an updater made on purpose. */
+  useUpdater?: ElectronUpdater.AppUpdater
+): UpdaterPort {
   // electron-updater is a CommonJS package, so named imports do not work in StorePro's ES module
   // main process. It is loaded here, and only when updates are on.
-  const { autoUpdater, Provider } = createRequire(import.meta.url)(
-    'electron-updater'
-  ) as typeof ElectronUpdater
+  const loaded = createRequire(import.meta.url)('electron-updater') as typeof ElectronUpdater
+  const { Provider } = loaded
+  const autoUpdater = useUpdater ?? loaded.autoUpdater
   const VerifiedFeedProvider = makeProvider(Provider)
   const source: FeedSource = {
     baseUrl: new URL(feedUrl.endsWith('/') ? feedUrl : `${feedUrl}/`),
@@ -68,10 +73,11 @@ export function createElectronUpdaterPort(feedUrl: string, logger: Logger): Upda
     error: (message) => logger.error(String(message)),
     debug: (message) => logger.debug(message)
   }
-  // The owner decides when to download. A downloaded update installs by itself when StorePro is
-  // closed, and never goes back to an older version.
+  // The owner decides when to download and when to install. A downloaded update is NOT installed
+  // when StorePro closes: that path would skip the safety copy of the data that "Restart and
+  // install" makes first. It never goes back to an older version.
   autoUpdater.autoDownload = false
-  autoUpdater.autoInstallOnAppQuit = true
+  autoUpdater.autoInstallOnAppQuit = false
   autoUpdater.allowDowngrade = false
   autoUpdater.setFeedURL({
     provider: 'custom',

@@ -24,7 +24,9 @@ and makes the new version live. Shops with StorePro installed are then offered t
 1. Raise `"version"` in `package.json` (for example `1.2.3`) and add a line to `CHANGELOG.md`.
    Commit everything. The command refuses to run if anything is not committed, and it must be run
    from `main`.
-2. Run:
+2. Run `npm run update:rehearse` (about 20 seconds). It must say every step passed. It tests the real
+   update path against a real server on your computer (see `docs/testing-updates.md`).
+3. Run:
 
    ```bash
    npm run release -- --notes "Faster billing and a fix for GST reports"
@@ -32,7 +34,7 @@ and makes the new version live. Shops with StorePro installed are then offered t
 
    The notes are shown to shops when an update is ready. Write them in plain words.
 
-3. The command does these steps and stops at the first problem:
+4. The command does these steps and stops at the first problem:
    - checks that the code is committed and the version is higher than the live one;
    - runs the tests, then `npm run dist:win` (builds and signs the installer);
    - checks that `latest.yml` matches the installer (version, size, SHA-512);

@@ -87,7 +87,7 @@ A new `UpdateService` wraps `electron-updater` behind a small interface, so test
 
 - `autoDownload = false`: nothing downloads until the owner agrees. Large downloads on a slow shop
   connection should not surprise anyone.
-- `autoInstallOnAppQuit = true`: a downloaded update installs by itself the next time StorePro closes.
+- `autoInstallOnAppQuit = false`: a downloaded update installs only when the owner presses **Restart and install**, so the safety copy of the data is always made first. (Phase 5 changed this from the first plan.)
 - `allowDowngrade = false`.
 - **States:** `idle`, `checking`, `up_to_date`, `available`, `downloading` (percent, speed),
   `ready` (downloaded), `error`, `unsupported` (a developer's run or Linux build: "Updates work in the
@@ -180,7 +180,7 @@ Each phase is its own commit and can be checked on its own.
 - Settings card with states and progress; top bar when ready; required-update screen.
 - Screen tests for each state; the accessibility test (`axe`) covers the new screens.
 
-**Phase 5: Real test on Windows**
+**Phase 5: Real test on Windows** — **rehearsal done** (`npm run update:rehearse`); **the Windows run in `docs/testing-updates.md` is still to be done by a person on a Windows computer**
 - This cannot be fully proved on a Mac. On a Windows computer or virtual machine: install 1.2.2, release
   1.2.3 to a test server, update in the app, confirm the data is kept. Repeat with a cut-off network
   during the download, and with a bad checksum.

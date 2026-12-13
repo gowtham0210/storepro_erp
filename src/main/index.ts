@@ -280,7 +280,8 @@ function start(logger: Logger, shutdown: ShutdownCoordinator, userData: string):
   const updatesSupported = updatesAllowed && process.platform === 'win32' && updateKey !== ''
   const updates = new UpdateService({
     feedUrl: updateFeedUrl,
-    serverUrl: process.env['STOREPRO_LICENCE_URL'] ?? LICENCE_SERVER_URL,
+    // The release notes come from the same server as the update list.
+    serverUrl: new URL(updateFeedUrl).origin,
     publicKeyPem: updateKey,
     appVersion: app.getVersion(),
     unsupportedReason: updatesSupported

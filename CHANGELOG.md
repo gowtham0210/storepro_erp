@@ -8,6 +8,12 @@ warranty claims are built (database, service, replacement and screens); the rest
 
 ### Added
 
+- **Update rehearsal and Windows test guide** (phase 5 of `docs/planning/AUTO_UPDATE_PLAN.md`).
+  `npm run update:rehearse` runs the real licence server, signed releases and the real downloader on
+  this computer and checks the normal update and the failures (damaged installer, cut connection, list
+  changed after signing, wrong key, required update, rollback). `docs/testing-updates.md` lists what
+  only a Windows computer can check (running the installer, the differential download). A dry run
+  of `npm run release` now works on uncommitted changes.
 - **One command to release** (phase 2 of in-app updates). `npm run release -- --notes "..."` checks the
   code is committed, runs the tests, builds the installer, signs `latest.yml` with our own update key,
   uploads to the licence server and makes the version live. `npm run update-keys` makes the key.
@@ -21,7 +27,7 @@ warranty claims are built (database, service, replacement and screens); the rest
   checks, downloads and installs a new version in the app. An administrator presses **Download
   update**, then **Restart and install**; StorePro makes a safety copy of the data first, closes the
   data cleanly, runs the installer and opens again. It also checks quietly after start and every 6
-  hours. Every update list must carry our signature (`latest.yml.sig`) or it is never used, and the
+  hours. An update never installs by itself when StorePro closes, so the safety copy is never skipped. Every update list must carry our signature (`latest.yml.sig`) or it is never used, and the
   installer must match its SHA-512 checksum. It sends nothing about the shop. Updates stay off until
   the public key is set in `src/main/updates/updateConfig.ts` (see `docs/releasing.md`), and work in
   the installed Windows app only. A thin bar at the top tells everyone when a version is ready to download or install, and

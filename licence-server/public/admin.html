@@ -78,9 +78,11 @@
     </table>
     <h2>App updates</h2>
     <p>
-      Build with <code>npm run dist:win</code>, then choose the three files it makes in
-      <code>dist/</code>: <code>latest.yml</code>, the <code>.exe</code> installer and the
-      <code>.exe.blockmap</code>. The server checks them before the version goes live.
+      Normally run <code>npm run release</code> on the developer's computer: it builds, signs and
+      uploads for you. By hand: run <code>npm run release -- --dry-run</code>, then choose the four
+      files it leaves in <code>dist/</code>: <code>latest.yml</code>, <code>latest.yml.sig</code>,
+      the <code>.exe</code> installer and the <code>.exe.blockmap</code>. The server checks them
+      before the version goes live.
     </p>
     <div class="row">
       <label>Version<br /><input id="r-version" size="10" placeholder="1.3.0" /></label>
