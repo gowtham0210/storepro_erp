@@ -21,6 +21,9 @@ before release: a real A4 printer test (`A4-13`), the GST practitioner's review 
   The A4 invoice and credit note now print the place of supply kept on the sale (the store's own state, or the
   buyer's state for IGST), so the printed state always agrees with the tax. Before, a buyer's GSTIN alone
   chose it. **Do not release this before a GST practitioner has confirmed the rule** (plan section 3).
+- **Delivery address** (Phase B). A customer can have a delivery address; the billing screen can set another for one
+  bill. The sale keeps it with the buyer's other details and the A4 invoice prints it under **Ship to** when it differs
+  from the billing address.
 
 ### Added
 
