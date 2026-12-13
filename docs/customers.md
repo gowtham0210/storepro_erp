@@ -7,7 +7,9 @@ customers are for finding people again and seeing what they have bought.
 
 **Sell → Customers** lists customers with their contact details, how many purchases they have made
 and when they last bought. A customer has a name (required), phone, email, address and GSTIN or
-tax number.
+tax number, and an optional **State**. In a store that charges GST the GSTIN is cleaned (no spaces, capital
+letters) and checked, including its last character, when the customer is saved; the State is filled in
+from the GSTIN and decides IGST (see `docs/pricing-and-tax.md`).
 
 - **A phone number identifies one customer.** Phones are stored without spaces, dashes or
   brackets (`+919840012345`), so `98400 12345` and `(98400) 12345` are the same number. A second

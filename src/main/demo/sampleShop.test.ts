@@ -58,6 +58,13 @@ describe('the sample shop', () => {
     const days = new Set(sales.items.map((s) => new Date(s.completedAt).toDateString()))
     expect(days.size).toBeGreaterThanOrEqual(12)
     expect(Math.max(...sales.items.map((s) => s.completedAt))).toBeLessThanOrEqual(Date.now())
+
+    // One bill to a business in another state carries IGST and that state.
+    const interState = sales.items.filter((s) => s.customerName === 'Bengaluru Provisions')
+    expect(interState).toHaveLength(1)
+    const detail = await ipc.invoke('sales:get', { saleId: interState[0]!.saleId })
+    expect(detail.placeOfSupplyCode).toBe('29')
+    expect(detail.taxSummary.map((t) => t.code)).toEqual(['IGST'])
   }, 120_000)
 
   it('runs every step of the shop history without one failing', async () => {

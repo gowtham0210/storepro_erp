@@ -11,11 +11,11 @@ where `1800` = 18%) and an optional cess (`cess_rate_bp`).
 How tax is charged on a bill (`TaxRegime` in `src/shared/pricing.ts`) comes from the store's country
 and whether it is registered for tax (`businesses.tax_registration_number`):
 
-| Regime   | When                                 | Components on each taxed line                         |
-| -------- | ------------------------------------ | ----------------------------------------------------- |
-| `gst`    | India (`IN`), registered (has GSTIN) | `CGST` and `SGST`, each at half `rateBp`, plus `CESS` |
-| `single` | Outside India, registered            | `TAX` at `rateBp`, plus `CESS`                        |
-| `none`   | Not registered (`null` tax number)   | None — products keep their tax class for when needed  |
+| Regime   | When                                 | Components on each taxed line                                                                                                   |
+| -------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| `gst`    | India (`IN`), registered (has GSTIN) | `CGST` and `SGST`, each at half `rateBp`, or one `IGST` at the full `rateBp` for a sale delivered to another state; plus `CESS` |
+| `single` | Outside India, registered            | `TAX` at `rateBp`, plus `CESS`                                                                                                  |
+| `none`   | Not registered (`null` tax number)   | None — products keep their tax class for when needed                                                                            |
 
 - **Inclusive vs exclusive (`businesses.prices_include_tax`).** Retail stores in India normally sell
   at MRP-style prices that already include GST (`true` by default). Stores that quote pre-tax prices
@@ -85,10 +85,21 @@ The following rules are implemented as defaults for Indian grocery/retail stores
 1. **Default slabs (`src/shared/tax.ts`).** Setup seeds `GST 0% (exempt)`, `GST 5%`, `GST 18%` and
    `GST 40%` (the GST 2.0 slabs from September 2025), with cess at 0%. Stores can edit or add classes
    (e.g. aerated drinks or tobacco with compensation cess) in **Settings → Tax rates**.
-2. **Intra-state retail supply.** Counter sales are treated as intra-state B2C supplies split equally
-   into `CGST` and `SGST`. Inter-state `IGST` (for B2B invoices with a buyer GSTIN outside the
-   store's state) is supported by the schema (`tax_components` includes `IGST`) and `TaxComponentCode`,
-   and is deferred until B2B GST invoicing is scoped.
+2. **Place of supply and IGST (GST phase C, `docs/planning/GST_PHASE_C_PLAN.md`).** A sale is split
+   into `CGST` and `SGST` when the goods are supplied inside the store's state, and carries one `IGST`
+   at the full rate when they are delivered to another state. `supplyFor` in `src/shared/gst.ts`
+   decides, and the main program decides again at checkout:
+   - A buyer with a valid GSTIN in another state gets IGST by default. A buyer with no GSTIN, or in the
+     store's state, gets CGST and SGST.
+   - The cashier can change it on the bill: "customer collects here" (CGST and SGST), or "delivered to
+     another state" (IGST, which needs the buyer's state from the GSTIN or the customer's State field).
+   - An inter-state sale keeps the state on the sale (`sales.place_of_supply_code`). An empty code means
+     the store's own state. The A4 invoice and credit note print this state, so the state printed always
+     agrees with the tax.
+   - With tax-inclusive prices the bill total does not change; only the tax lines do. With tax added on
+     top, IGST can differ from CGST plus SGST by a paisa a line, because each is rounded on its own.
+   - Returns and exchanges follow the sale. A store that does not charge GST has no choice to make.
+   - **Not released until a GST practitioner has confirmed the rule** (plan, section 3).
 3. **Discounts before tax.** Both line and bill-level discounts reduce the consideration before GST
    is computed (CGST Act s. 15(3)(a): discount shown on the invoice itself).
 4. **Cess base.** Compensation cess (`CESS`) is computed on the same taxable value as CGST and SGST,

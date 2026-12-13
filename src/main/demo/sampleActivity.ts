@@ -117,14 +117,15 @@ export async function fillSampleShop(invoke: Invoke, clock: SteppedClock): Promi
       key: string,
       name: string,
       phone: string,
-      limit: number | null
+      limit: number | null,
+      gstin: string | null = null
     ): Promise<void> => {
       const made = await invoke('customers:create', {
         name,
         phone,
         email: null,
         address: null,
-        taxRegistrationNumber: null
+        taxRegistrationNumber: gstin
       })
       ids[key] = made.customerId
       if (limit !== null) {
@@ -142,6 +143,8 @@ export async function fillSampleShop(invoke: Invoke, clock: SteppedClock): Promi
     await make('anand', 'Anand Sweets', '+919840055555', 3_000)
     await make('saraswathi', 'Saraswathi', '+919840066666', null)
     await make('arun', 'Arun Kumar', '+919840077777', null)
+    // A business in Karnataka: its bill carries IGST, since the shop is in Tamil Nadu.
+    await make('bengaluru', 'Bengaluru Provisions', '+919880088888', null, '29AABCU9603R1ZJ')
   })
   // What they already owed when the shop started using StorePro, so Owed to us has ages to show.
   for (const [key, rupees, day] of [
@@ -545,6 +548,17 @@ export async function fillSampleShop(invoke: Invoke, clock: SteppedClock): Promi
     'credit'
   )
   named('anand', 4, 17, 'anand', [['PARLEG-250', 10]], 'credit')
+  named(
+    'bengaluru',
+    5,
+    11,
+    'bengaluru',
+    [
+      ['GOLDWINNER-1L', 6],
+      ['RICE-PONNI', 10]
+    ],
+    'upi'
+  )
   named(
     'saraswathi',
     3,

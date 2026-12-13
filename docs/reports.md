@@ -129,8 +129,13 @@ Rules:
   period count, by the day they were posted. The supplier's GSTIN decides the tax: the same state as the
   store gives CGST and SGST (half each), another state gives IGST. A supplier with no valid GSTIN gives
   no credit, and a line with no rate is marked "Rate missing"; neither is guessed at.
-- **Not covered yet.** All sales are CGST and SGST inside the store's state; there is no IGST, place
-  of supply or B2CL table on the sales side. Purchase returns to suppliers carry no GST and are not
+- **Place of supply and IGST.** A sale delivered to another state carries IGST and its state (see
+  `docs/pricing-and-tax.md`). **GSTR-1 B2B** shows the state of each invoice. **GSTR-1 B2C** is added up by
+  state and rate. **GSTR-1 B2C large** lists an unregistered buyer's inter-state invoice above ₹1 lakh,
+  one row per invoice and rate; B2C then leaves those invoices out. A customer's GSTIN counts only when
+  its last character is right; a number with a typing mistake is listed as unregistered, with a note.
+- **Not covered yet.** The GSTR-3B inter-state table for unregistered buyers, by state, is not made.
+  Purchase returns to suppliers carry no GST and are not
   taken off the credit. Credit to be reversed (table 4B) is not worked out. Returns taken without an
   invoice carry no tax and are not credit notes. The notes sheet says so. A GST practitioner should
   check the layouts before a return is filed from them.
