@@ -30,7 +30,7 @@ const SAMPLE_STORE: StoreProfileInput = {
   countryCode: 'IN',
   phone: '+91 44 2345 6789',
   email: null,
-  taxRegistrationNumber: '33AAPFU0939F1ZV',
+  taxRegistrationNumber: '33AAPFU0939F1Z2',
   currencyCode: 'INR',
   timeZone: 'Asia/Kolkata',
   businessTypeCode: 'grocery',

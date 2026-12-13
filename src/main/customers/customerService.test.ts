@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { CustomerInput } from '@shared/ipc/contract'
 import { insertReturn, insertSale, insertVoid } from '../db/dev/builders'
 import { useMigratedDb } from '../db/test/testDb'
+import { TEST_STORE } from '@shared/test/stores'
 import { rejection, setUpStore, taxClassId, variant } from '../test/store'
 
 const NONE: Omit<CustomerInput, 'name'> = {
@@ -20,6 +21,54 @@ describe('CustomerService (M17)', () => {
 
   beforeEach(async () => {
     bed = await setUpStore(getDb())
+  })
+
+  describe('GSTIN and state (GST phase C, step 3)', () => {
+    it('cleans a GSTIN (spaces, small letters) and keeps the state', () => {
+      const created = add('Anand Stores', {
+        taxRegistrationNumber: ' 33aapfu0939f1z2 ',
+        stateCode: '33'
+      })
+      expect(created.taxRegistrationNumber).toBe('33AAPFU0939F1Z2')
+      expect(created.stateCode).toBe('33')
+      expect(add('No State').stateCode).toBeNull()
+    })
+
+    it('refuses a GSTIN with a typing mistake, on a new customer and on a change, and saves nothing', async () => {
+      const before = bed.customerService.list(bed.actor()).items.length
+      for (const taxRegistrationNumber of ['33AAPFU0939F1Z3', 'GST-PENDING', '33AAPFU0939F1']) {
+        const refused = await rejection(() => add('Bad', { taxRegistrationNumber }))
+        expect(refused.code).toBe('VALIDATION_FAILED')
+        expect(refused.details).toEqual([
+          { path: 'taxRegistrationNumber', message: expect.any(String) }
+        ])
+      }
+      expect(bed.customerService.list(bed.actor()).items).toHaveLength(before)
+      const good = add('Good')
+      const refused = await rejection(() =>
+        bed.customerService.update(bed.actor(), {
+          customerId: good.customerId,
+          name: 'Good',
+          ...NONE,
+          taxRegistrationNumber: '33AAPFU0939F1Z3'
+        })
+      )
+      expect(refused.code).toBe('VALIDATION_FAILED')
+    })
+
+    it('says what is wrong in plain words', async () => {
+      const refused = await rejection(() =>
+        add('Bad', { taxRegistrationNumber: '33AAPFU0939F1Z3' })
+      )
+      expect(refused.message).toMatch(/typing mistake/)
+    })
+
+    it('does not check a tax number in a store that does not charge GST', () => {
+      bed.storeService.update(bed.actor(), { ...TEST_STORE, taxRegistrationNumber: null })
+      expect(add('Foreign', { taxRegistrationNumber: 'GB123456789' }).taxRegistrationNumber).toBe(
+        'GB123456789'
+      )
+    })
   })
 
   describe('records (M17-01)', () => {
@@ -97,12 +146,12 @@ describe('CustomerService (M17)', () => {
         customerId,
         name: 'Meena Sundar',
         ...NONE,
-        taxRegistrationNumber: '33AAAAA0000A1Z5'
+        taxRegistrationNumber: '33AAAAA0000A1Z9'
       })
-      expect(updated.taxRegistrationNumber).toBe('33AAAAA0000A1Z5')
+      expect(updated.taxRegistrationNumber).toBe('33AAAAA0000A1Z9')
       const entry = bed.audit().findLast((e) => e.action === 'customer.updated')
       expect(JSON.parse(entry?.details ?? '{}')).toMatchObject({
-        changes: { taxRegistrationNumber: { from: null, to: '33AAAAA0000A1Z5' } }
+        changes: { taxRegistrationNumber: { from: null, to: '33AAAAA0000A1Z9' } }
       })
     })
 

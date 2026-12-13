@@ -7,3 +7,8 @@
 
 ALTER TABLE sales
   ADD COLUMN place_of_supply_code TEXT CHECK (place_of_supply_code IS NULL OR length(place_of_supply_code) = 2);
+
+-- The state a customer is in (two-digit GST state code), for a buyer with no GSTIN who has goods
+-- delivered to another state. Optional: a buyer with a GSTIN is placed by the GSTIN.
+ALTER TABLE customers
+  ADD COLUMN state_code TEXT CHECK (state_code IS NULL OR length(state_code) = 2);

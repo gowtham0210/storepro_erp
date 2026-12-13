@@ -270,9 +270,9 @@ describe('audit descriptions for purchases, expenses, customers and returns (M15
       'customer.updated',
       {
         name: 'Meena Sundar',
-        changes: { taxRegistrationNumber: { from: null, to: '33AAAAA0000A1Z5' } }
+        changes: { taxRegistrationNumber: { from: null, to: '33AAAAA0000A1Z9' } }
       },
-      'Meena Sundar: tax number from nothing to 33AAAAA0000A1Z5'
+      'Meena Sundar: tax number from nothing to 33AAAAA0000A1Z9'
     ],
     [
       'return.created',

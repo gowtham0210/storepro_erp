@@ -27,7 +27,7 @@ describe('SupplierService (M15-01)', () => {
     const created = create(bed, 'Sri Balaji Traders', {
       contactPerson: 'Balaji',
       phone: '98400 12345',
-      taxRegistrationNumber: '33AAAAA0000A1Z5'
+      taxRegistrationNumber: '33AAAAA0000A1Z9'
     })
     expect(created).toMatchObject({
       name: 'Sri Balaji Traders',

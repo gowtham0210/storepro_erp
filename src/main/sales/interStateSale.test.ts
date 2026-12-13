@@ -5,7 +5,7 @@ import { useMigratedDb } from '../db/test/testDb'
 import { rejection, setUpStore, taxClassId, variant } from '../test/store'
 
 // The store is in Maharashtra (27). The buyers are in Tamil Nadu (33) and Maharashtra.
-const CHENNAI_GSTIN = '33AAPFU0939F1Z6'
+const CHENNAI_GSTIN = '33AAPFU0939F1Z2'
 const MUMBAI_GSTIN = '27AAPFU0939F1ZV'
 
 /** GST phase C, step 2: a sale carries CGST + SGST, or IGST when it is delivered to another state. */
@@ -82,6 +82,22 @@ describe('Inter-state sales (GST phase C, step 2)', () => {
     expect(inter.grandTotalMinor).toBe(intra.grandTotalMinor)
     expect(inter.taxableMinor).toBe(intra.taxableMinor)
     expect(inter.taxMinor).toBe(intra.taxMinor)
+  })
+
+  it('uses the customer’s state when the cashier says the goods are delivered, for a buyer with no GSTIN', () => {
+    const buyer = bed.customerService.create(bed.actor(), {
+      name: 'Madurai Retail',
+      phone: null,
+      email: null,
+      address: null,
+      taxRegistrationNumber: null,
+      stateCode: '33'
+    }).customerId
+    // At the counter the goods are collected here, so a state alone does not change the tax.
+    expect(codes(sell(buyer))).toEqual(['CGST', 'SGST'])
+    const delivered = sell(buyer, 'inter')
+    expect(codes(delivered)).toEqual(['IGST'])
+    expect(delivered.placeOfSupplyCode).toBe('33')
   })
 
   it('refuses IGST when there is no buyer in another state, and saves nothing', async () => {

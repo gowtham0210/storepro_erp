@@ -121,6 +121,7 @@ export class SalesService {
       const customerId = input.customerId ?? null
       let customerListId: number | null = null
       let buyerGstin: string | null = null
+      let buyerStateCode: string | null = null
       if (customerId !== null) {
         const customer = sales.findCustomer(customerId)
         if (!customer || !customer.active) {
@@ -128,11 +129,12 @@ export class SalesService {
         }
         customerListId = customer.priceListId
         buyerGstin = customer.taxRegistrationNumber
+        buyerStateCode = customer.stateCode
       }
 
       // GST phase C: where the goods are supplied decides CGST + SGST or IGST. The server decides;
       // the screen only previews.
-      const supply = this.decideSupply(buyerGstin, input.supply ?? null)
+      const supply = this.decideSupply(buyerGstin, buyerStateCode, input.supply ?? null)
       const { resolvedLines, rules, calculated } = this.priceBill(input, supply?.supply)
 
       // M10-11: the price each line should have is the customer's list price, a quantity
@@ -337,7 +339,11 @@ export class SalesService {
     // The same tax decision as the checkout that follows, so the two amounts agree to the paisa.
     const customer =
       input.customerId == null ? null : this.deps.sales.findCustomer(input.customerId)
-    const supply = this.decideSupply(customer?.taxRegistrationNumber ?? null, input.supply ?? null)
+    const supply = this.decideSupply(
+      customer?.taxRegistrationNumber ?? null,
+      customer?.stateCode ?? null,
+      input.supply ?? null
+    )
     return { payableMinor: this.priceBill(input, supply?.supply).calculated.payableMinor }
   }
 
@@ -348,6 +354,7 @@ export class SalesService {
    */
   private decideSupply(
     buyerGstin: string | null,
+    buyerStateCode: string | null,
     override: SupplyKind | null
   ): SupplyDecision | null {
     const rules = this.deps.pricing.rules()
@@ -363,7 +370,7 @@ export class SalesService {
       return null
     }
     try {
-      return supplyFor({ storeStateCode, buyerGstin, override })
+      return supplyFor({ storeStateCode, buyerGstin, buyerStateCode, override })
     } catch (error) {
       if (error instanceof RangeError) throw invalid('supply', error.message)
       throw error

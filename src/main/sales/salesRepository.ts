@@ -256,6 +256,7 @@ export class SalesRepository extends Repository {
     allowCredit: boolean
     priceListId: number | null
     taxRegistrationNumber: string | null
+    stateCode: string | null
   } | null {
     const row = this.db.get<{
       customer_id: number
@@ -264,8 +265,9 @@ export class SalesRepository extends Repository {
       allow_credit: number
       price_list_id: number | null
       tax_registration_number: string | null
+      state_code: string | null
     }>(
-      'SELECT customer_id, name, archived_at, allow_credit, price_list_id, tax_registration_number FROM customers WHERE customer_id = ?',
+      'SELECT customer_id, name, archived_at, allow_credit, price_list_id, tax_registration_number, state_code FROM customers WHERE customer_id = ?',
       [customerId]
     )
     if (!row) return null
@@ -275,7 +277,8 @@ export class SalesRepository extends Repository {
       active: row.archived_at === null,
       allowCredit: row.allow_credit === 1,
       priceListId: row.price_list_id,
-      taxRegistrationNumber: row.tax_registration_number
+      taxRegistrationNumber: row.tax_registration_number,
+      stateCode: row.state_code
     }
   }
 

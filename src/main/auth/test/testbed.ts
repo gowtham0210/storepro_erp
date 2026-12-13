@@ -398,7 +398,8 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
       audit,
       creditSettings: creditSettingsRepository,
       clock,
-      timeZone: () => stores.get()?.timeZone ?? 'Asia/Kolkata'
+      timeZone: () => stores.get()?.timeZone ?? 'Asia/Kolkata',
+      chargesGst: () => pricingService.rules().regime === 'gst'
     }),
     customerImportService: new CustomerImportService({
       db,

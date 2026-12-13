@@ -33,7 +33,7 @@ const ARJUN: CustomerListItem = {
   phone: null,
   email: null,
   address: null,
-  taxRegistrationNumber: '33AAAAA0000A1Z5',
+  taxRegistrationNumber: '33AAAAA0000A1Z9',
   active: true,
   allowCredit: false,
   creditLimitMinor: null,
@@ -59,7 +59,7 @@ describe('Customers screen (M17-01)', () => {
     renderApp('/customers')
     expect(await screen.findByText('Meena Sundar')).toBeTruthy()
     expect(screen.getByText('+919840012345')).toBeTruthy()
-    expect(screen.getByText('33AAAAA0000A1Z5')).toBeTruthy()
+    expect(screen.getByText('33AAAAA0000A1Z9')).toBeTruthy()
     expect(screen.getByText('Adyar, Chennai')).toBeTruthy()
   })
 
@@ -99,7 +99,8 @@ describe('Customers screen (M17-01)', () => {
           phone: '9876543210',
           email: null,
           address: null,
-          taxRegistrationNumber: null
+          taxRegistrationNumber: null,
+          stateCode: null
         }
       ])
     )
@@ -124,6 +125,64 @@ describe('Customers screen (M17-01)', () => {
     expect(
       await within(dialog).findByText('Meena Sundar already has this phone number')
     ).toBeTruthy()
+  })
+
+  it('fills in the state from a GSTIN and sends it with the customer (GST phase C)', async () => {
+    const user = userEvent.setup()
+    serveCustomers()
+    fakeBackend.on('customers:create', (input) => ({
+      ...MEENA,
+      customerId: 9,
+      name: input.name,
+      taxRegistrationNumber: input.taxRegistrationNumber,
+      stateCode: input.stateCode ?? null
+    }))
+    renderApp('/customers')
+    await screen.findByText('Meena Sundar')
+    await user.click(screen.getByRole('button', { name: 'Add customer' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Add customer' })
+    await user.type(within(dialog).getByLabelText(/Customer name/), 'Chennai Traders')
+    const state = within(dialog).getByLabelText('State') as HTMLSelectElement
+    expect(state.value).toBe('')
+    await user.type(within(dialog).getByLabelText('GSTIN or tax number'), '33AAPFU0939F1Z2')
+    await waitFor(() => expect(state.value).toBe('33'))
+    await user.click(within(dialog).getByRole('button', { name: 'Add customer' }))
+    await waitFor(() => expect(fakeBackend.callsTo('customers:create')).toHaveLength(1))
+    expect(fakeBackend.callsTo('customers:create')[0]).toMatchObject({
+      taxRegistrationNumber: '33AAPFU0939F1Z2',
+      stateCode: '33'
+    })
+  })
+
+  it('does not change a state the person chose when a GSTIN is typed', async () => {
+    const user = userEvent.setup()
+    serveCustomers()
+    renderApp('/customers')
+    await screen.findByText('Meena Sundar')
+    await user.click(screen.getByRole('button', { name: 'Add customer' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Add customer' })
+    const state = within(dialog).getByLabelText('State') as HTMLSelectElement
+    await user.selectOptions(state, '27')
+    await user.type(within(dialog).getByLabelText('GSTIN or tax number'), '33AAPFU0939F1Z2')
+    expect(state.value).toBe('27')
+  })
+
+  it('shows the GSTIN problem the main program found on that field', async () => {
+    const user = userEvent.setup()
+    serveCustomers()
+    fakeBackend.on('customers:create', () => {
+      throw new AppError('VALIDATION_FAILED', 'This GSTIN has a typing mistake', [
+        { path: 'taxRegistrationNumber', message: 'This GSTIN has a typing mistake' }
+      ])
+    })
+    renderApp('/customers')
+    await screen.findByText('Meena Sundar')
+    await user.click(screen.getByRole('button', { name: 'Add customer' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Add customer' })
+    await user.type(within(dialog).getByLabelText(/Customer name/), 'Chennai Traders')
+    await user.type(within(dialog).getByLabelText('GSTIN or tax number'), '33AAPFU0939F1Z3')
+    await user.click(within(dialog).getByRole('button', { name: 'Add customer' }))
+    expect(await within(dialog).findByText('This GSTIN has a typing mistake')).toBeTruthy()
   })
 
   it('shows purchase history with what they spent', async () => {

@@ -505,7 +505,7 @@ describe('The invoice preview sheet (A4-06)', () => {
         name: 'Meena Stores',
         phone: '+919876543210',
         address: '7 Temple Street\nChennai 600001',
-        taxRegistrationNumber: '33AAPFU0939F1ZV'
+        taxRegistrationNumber: '33AAPFU0939F1Z2'
       },
       { isReprint: true, returnWindowDays: 7 }
     )
@@ -517,7 +517,7 @@ describe('The invoice preview sheet (A4-06)', () => {
     expect(text).toContain('VOIDED INVOICE')
     expect(text).toContain('Meena Stores')
     expect(text).toContain('7 Temple Street')
-    expect(text).toContain('GSTIN: 33AAPFU0939F1ZV')
+    expect(text).toContain('GSTIN: 33AAPFU0939F1Z2')
     expect(text).toContain('Place of supply: Tamil Nadu (33)')
     expect(text).toContain('IMEI: 490154203237518')
     expect(text).toContain('Total payable')

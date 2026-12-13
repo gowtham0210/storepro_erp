@@ -1,6 +1,6 @@
 # Plan: inter-state sales (IGST) and place of supply — GST phase C
 
-Status: **steps 1 and 2 of 7 built (2026-12-13)**; steps 3 to 7 still to do. Step 2 must not be released before a GST practitioner confirms section 3. Date: 2026-12-12. Follows `GST_EXPORT_PLAN.md` (phases A and B are built).
+Status: **steps 1 to 3 of 7 built (2026-12-13)**; steps 4 to 7 still to do. Step 2 must not be released before a GST practitioner confirms section 3. Date: 2026-12-12. Follows `GST_EXPORT_PLAN.md` (phases A and B are built).
 
 ## 1. The problem in plain words
 
@@ -104,7 +104,7 @@ the screen only previews.
 2. **Database and checkout** (about 1 day) — **built 2026-12-13** (migration `0028`, `CheckoutInput.supply`, `SaleDetail.placeOfSupplyCode`, the decision in `SalesService`, exchanges priced the same way; tests in `sales/interStateSale.test.ts`. A customer with a GSTIN in another state now gets IGST by default, so the screens must offer the cashier's choice (step 4) before this is released): migration, `salesService` decides and stores the place of
    supply, audit entry, returns and exchanges follow the sale. Backend tests with sales in the same
    state, another state, no customer and an override.
-3. **Customers and GSTIN checking** (about half a day): state field, check on save.
+3. **Customers and GSTIN checking** (about half a day) — **built 2026-12-13** (`customers.state_code` in migration `0028`; a GST store cleans and checks a customer's GSTIN, including the check character, when it is saved; the customer form has a State list that a GSTIN fills in; the CSV import does not check the check character yet, and the GST export still lists a bad number it finds in older data): state field, check on save.
 4. **Till screen** (about 1 day): preview, change link, held bills, tests.
 5. **Printing** (about 1 day): A4 invoice, receipt, credit note.
 6. **GST export** (about 1 day): B2C large sheet, state-wise B2C, notes, tests.

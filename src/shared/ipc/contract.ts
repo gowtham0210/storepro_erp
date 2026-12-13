@@ -2206,6 +2206,8 @@ export interface CustomerInput {
   email: string | null
   address: string | null
   taxRegistrationNumber: string | null
+  /** GST phase C: the customer's two-digit GST state code. Optional. */
+  stateCode?: string | null | undefined
 }
 
 export interface CustomerUpdate extends CustomerInput {

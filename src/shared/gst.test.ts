@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { supplyFor } from './gst'
 
 // 27 Maharashtra (the store), 33 Tamil Nadu. GSTINs here only need the right shape.
-const CHENNAI = '33AAAAA0000A1Z5'
+const CHENNAI = '33AAAAA0000A1Z9'
 const MUMBAI = '27AAAAA0000A1Z5'
 
 describe('which tax a sale carries (supplyFor)', () => {

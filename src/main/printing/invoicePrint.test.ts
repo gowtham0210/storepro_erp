@@ -158,7 +158,7 @@ describe('Printing the A4 invoice (A4-05)', () => {
       phone: '+91 98765 43210',
       email: null,
       address: '7 Temple Street\nChennai 600001',
-      taxRegistrationNumber: '33AAPFU0939F1ZV'
+      taxRegistrationNumber: '33AAPFU0939F1Z2'
     }).customerId
     saleId = sellPhone('490154203237518', meena, '490154203237526').saleId
     walkInSaleId = sellPhone('WALKIN-001', null).saleId
@@ -175,7 +175,7 @@ describe('Printing the A4 invoice (A4-05)', () => {
     expect(preview.html).toContain('TAX INVOICE')
     expect(preview.html).toContain('Meena Stores')
     expect(preview.html).toContain('7 Temple Street')
-    expect(preview.html).toContain('GSTIN: 33AAPFU0939F1ZV')
+    expect(preview.html).toContain('GSTIN: 33AAPFU0939F1Z2')
     expect(preview.html).toContain('IMEI: 490154203237518 / 490154203237526')
     expect(preview.html).toMatch(/Warranty: 12 months, till/)
     expect(preview.html).toContain('within 7 days')
@@ -197,7 +197,7 @@ describe('Printing the A4 invoice (A4-05)', () => {
       phone: '+91 98765 43210',
       email: null,
       address: '99 New Road\nMadurai 625001',
-      taxRegistrationNumber: '33AAPFU0939F9ZZ'
+      taxRegistrationNumber: '33AAPFU0939F9ZU'
     })
 
   it("keeps the customer's details from the time of sale, so a reprint matches (A4-15)", () => {
@@ -206,7 +206,7 @@ describe('Printing the A4 invoice (A4-05)', () => {
     const { html } = service.previewInvoiceA4(bed.actor(), { saleId, isReprint: true })
     expect(html).toContain('7 Temple Street')
     expect(html).toContain('Meena Stores')
-    expect(html).toContain('33AAPFU0939F1ZV')
+    expect(html).toContain('33AAPFU0939F1Z2')
     expect(html).not.toContain('99 New Road')
     expect(html).not.toContain('Pvt Ltd')
     // The sale is the same bill either way.

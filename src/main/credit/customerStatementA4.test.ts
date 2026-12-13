@@ -37,7 +37,7 @@ describe('The A4 customer statement (A4-09)', () => {
       phone: '+91 98765 43210',
       email: null,
       address: '7 Temple Street\nChennai 600001',
-      taxRegistrationNumber: '33AAPFU0939F1ZV'
+      taxRegistrationNumber: '33AAPFU0939F1Z2'
     }).customerId
     bed.creditService.setOpeningBalance(bed.actor(), {
       customerId: meena,
@@ -129,7 +129,7 @@ describe('The A4 customer statement (A4-09)', () => {
     expect(html).toContain('ACCOUNT STATEMENT')
     expect(html).toContain('Meena Stores &amp; Co')
     expect(html).toContain('7 Temple Street')
-    expect(html).toContain('GSTIN: 33AAPFU0939F1ZV')
+    expect(html).toContain('GSTIN: 33AAPFU0939F1Z2')
     expect(html).toContain('1 Oct 2026 to ')
     expect(html).toContain('Balance brought forward')
     expect(html).toContain('Repayment RCP000001')

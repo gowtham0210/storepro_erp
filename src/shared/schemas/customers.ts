@@ -3,6 +3,7 @@
  * counter's quick-add and the main-process handlers.
  */
 import { z } from 'zod'
+import { GST_STATES } from '../gst'
 import { optionalEmail, optionalText, requiredText } from '../validation'
 
 const id = z.number().int().positive()
@@ -38,7 +39,16 @@ export const customerInputSchema = z.object({
   phone: optionalCustomerPhone,
   email: z.union([z.null(), optionalEmail()]),
   address: optionalText('the address', 300),
-  taxRegistrationNumber: optionalText('the GSTIN or tax number', 30)
+  taxRegistrationNumber: optionalText('the GSTIN or tax number', 30),
+  /** GST phase C: a two-digit GST state code, such as 33 for Tamil Nadu. */
+  stateCode: z.preprocess(
+    (value) => (value === '' ? null : value),
+    z
+      .string()
+      .refine((code) => code in GST_STATES, 'Choose a state from the list')
+      .nullable()
+      .optional()
+  )
 })
 
 export const customerUpdateSchema = customerInputSchema.extend({ customerId: id })

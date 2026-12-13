@@ -26,7 +26,7 @@ const SUPPLIER: SupplierListItem = {
   phone: '98400 12345',
   email: null,
   address: 'Koyambedu, Chennai',
-  taxRegistrationNumber: '33AAAAA0000A1Z5',
+  taxRegistrationNumber: '33AAAAA0000A1Z9',
   paymentTermsDays: 15,
   active: true,
   documentCount: 2,
@@ -107,7 +107,7 @@ describe('Suppliers screen (M15-01)', () => {
     renderApp('/suppliers')
 
     expect(await screen.findByText('Anand Wholesale')).toBeTruthy()
-    expect(screen.getByText('33AAAAA0000A1Z5')).toBeTruthy()
+    expect(screen.getByText('33AAAAA0000A1Z9')).toBeTruthy()
 
     await user.click(screen.getByRole('button', { name: 'Add supplier' }))
     const dialog = await screen.findByRole('dialog', { name: 'Add supplier' })

@@ -596,7 +596,8 @@ function createServices(
     audit,
     creditSettings: creditSettingsRepository,
     clock,
-    timeZone: () => storeRepository.get()?.timeZone ?? 'Asia/Kolkata'
+    timeZone: () => storeRepository.get()?.timeZone ?? 'Asia/Kolkata',
+    chargesGst: () => pricing.rules().regime === 'gst'
   })
   const credit = new CreditService({
     db,

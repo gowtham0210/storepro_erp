@@ -140,7 +140,7 @@ describe('The A4 credit note (A4-08)', () => {
       phone: '+91 98765 43210',
       email: null,
       address: '7 Temple Street\nChennai 600001',
-      taxRegistrationNumber: '33AAPFU0939F1ZV'
+      taxRegistrationNumber: '33AAPFU0939F1Z2'
     }).customerId
     receive([[imei(1), imei(2)], ['SN-2'], ['SN-3'], ['SN-4']])
 
@@ -203,7 +203,7 @@ describe('The A4 credit note (A4-08)', () => {
     expect(doc.creditTo).toMatchObject({
       name: 'Meena Stores',
       addressLines: ['7 Temple Street', 'Chennai 600001'],
-      taxId: '33AAPFU0939F1ZV'
+      taxId: '33AAPFU0939F1Z2'
     })
     expect(doc.placeOfSupply).toBe('Tamil Nadu (33)')
     expect(doc.handledBy).toBeTruthy()
@@ -220,12 +220,12 @@ describe('The A4 credit note (A4-08)', () => {
       phone: '+91 98765 43210',
       email: null,
       address: '99 New Road\nMadurai 625001',
-      taxRegistrationNumber: '33AAPFU0939F9ZZ'
+      taxRegistrationNumber: '33AAPFU0939F9ZU'
     })
     expect(note(back.saleReturnId).document.creditTo).toMatchObject({
       name: 'Meena Stores',
       addressLines: ['7 Temple Street', 'Chennai 600001'],
-      taxId: '33AAPFU0939F1ZV'
+      taxId: '33AAPFU0939F1Z2'
     })
   })
 

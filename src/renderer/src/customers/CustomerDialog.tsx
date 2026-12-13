@@ -1,7 +1,18 @@
 import { useQueryClient } from '@tanstack/react-query'
 import type { CustomerSummary } from '@shared/ipc/contract'
 import { customerInputSchema } from '@shared/schemas/customers'
-import { Alert, Button, Dialog, Field, TextArea, TextInput, useToast } from '../components/ui'
+import { isGstinShape, normaliseGstin } from '@shared/gst'
+import { INDIAN_STATES } from '@shared/regions'
+import {
+  Alert,
+  Button,
+  Dialog,
+  Field,
+  Select,
+  TextArea,
+  TextInput,
+  useToast
+} from '../components/ui'
 import { useForm } from '../forms/useForm'
 import { invoke } from '../ipc/client'
 import { describeError } from '../lib/describeError'
@@ -35,7 +46,8 @@ export function CustomerDialog({
       phone: customer?.phone ?? '',
       email: customer?.email ?? '',
       address: customer?.address ?? '',
-      taxRegistrationNumber: customer?.taxRegistrationNumber ?? ''
+      taxRegistrationNumber: customer?.taxRegistrationNumber ?? '',
+      stateCode: customer?.stateCode ?? ''
     },
     onSubmit: async (values) => {
       try {
@@ -93,7 +105,35 @@ export function CustomerDialog({
           hint="For invoices to a business"
           error={errors.taxRegistrationNumber}
         >
-          <TextInput {...form.field('taxRegistrationNumber')} maxLength={30} />
+          <TextInput
+            {...form.field('taxRegistrationNumber')}
+            maxLength={30}
+            onChange={(event) => {
+              form.field('taxRegistrationNumber').onChange(event)
+              // A GSTIN starts with the state: fill it in when the state is still empty.
+              const gstin = normaliseGstin(event.target.value)
+              if (isGstinShape(gstin) && form.values.stateCode === '') {
+                form.setValue('stateCode', gstin.slice(0, 2))
+              }
+            }}
+          />
+        </Field>
+        <Field
+          label="State"
+          hint="Where the customer is. A GSTIN fills this in."
+          error={errors.stateCode}
+        >
+          <Select
+            value={String(form.values.stateCode ?? '')}
+            onChange={(event) => form.setValue('stateCode', event.target.value)}
+            options={[
+              { value: '', label: 'Not set' },
+              ...INDIAN_STATES.map((state) => ({
+                value: state.gstCode,
+                label: `${state.name} (${state.gstCode})`
+              }))
+            ]}
+          />
         </Field>
         <Field label="Address" error={errors.address}>
           <TextArea {...form.field('address')} rows={3} maxLength={300} />

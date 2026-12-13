@@ -7,11 +7,11 @@ import { isGstinShape, placeOfSupply } from '@shared/gst'
 
 describe('GSTIN helpers', () => {
   it('knows a GSTIN by its shape and state code', () => {
-    expect(isGstinShape('33AAPFU0939F1ZV')).toBe(true)
+    expect(isGstinShape('33AAPFU0939F1Z2')).toBe(true)
     expect(isGstinShape(' 33aapfu0939f1zv ')).toBe(true)
     expect(isGstinShape('99AAPFU0939F1ZV')).toBe(false)
     expect(isGstinShape('12345')).toBe(false)
-    expect(placeOfSupply('33AAPFU0939F1ZV')).toBe('33-Tamil Nadu')
+    expect(placeOfSupply('33AAPFU0939F1Z2')).toBe('33-Tamil Nadu')
   })
 })
 
@@ -57,15 +57,19 @@ describe('GST export', () => {
       phone: null,
       email: null,
       address: null,
-      taxRegistrationNumber: '33AAPFU0939F1ZV'
+      taxRegistrationNumber: '33AAPFU0939F1Z2'
     })
-    const sloppy = bed.customerService.create(actor, {
-      name: 'Bad Number Co',
-      phone: null,
-      email: null,
-      address: null,
-      taxRegistrationNumber: 'GST-PENDING'
-    })
+    // The screen no longer saves a badly typed GSTIN, but an older or imported customer can have
+    // one, and the export must still list it as a problem. So it is written to the table directly.
+    const sloppy = {
+      customerId: bed.customerRepository.create({
+        name: 'Bad Number Co',
+        phone: null,
+        email: null,
+        address: null,
+        taxRegistrationNumber: 'GST-PENDING'
+      })
+    }
     const total = (lines: [number, number][]) =>
       lines.reduce((s, [v, q]) => s + (v === rice ? 320_00 : 50_00) * (q / 1000), 0)
     const pay = (lines: [number, number][]) => [
@@ -149,7 +153,7 @@ describe('GST export', () => {
     ])
     const b2b = book.getWorksheet('GSTR-1 B2B')!
     // Two rates on one invoice: two rows, then the total row.
-    expect(b2b.getCell('A2').value).toBe('33AAPFU0939F1ZV')
+    expect(b2b.getCell('A2').value).toBe('33AAPFU0939F1Z2')
     expect(b2b.getCell('C2').value).toBe(a.invoiceNumber)
     expect(b2b.getCell('F2').value).toBe('33-Tamil Nadu')
     expect(b2b.rowCount).toBe(4)
@@ -177,7 +181,7 @@ describe('GST export', () => {
       }).supplierId
     // The store is in Maharashtra (27).
     const local = supplier('Local Traders', '27AAPFU0939F1ZV')
-    const faraway = supplier('Chennai Mills', '33AAPFU0939F1ZV')
+    const faraway = supplier('Chennai Mills', '33AAPFU0939F1Z2')
     const plain = supplier('Village Farm', null)
     const receive = (supplierId: number, key: string, gstRateBp: number | null) =>
       bed.purchaseService.saveReceipt(actor, {
