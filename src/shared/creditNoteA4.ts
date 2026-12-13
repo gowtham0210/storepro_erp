@@ -47,6 +47,8 @@ export interface CreditNoteSource {
   customerName: string | null
   reason: string | null
   pricesIncludeTax: boolean
+  /** The state of the sale the goods came from, when it was supplied to another state (IGST). */
+  placeOfSupplyCode?: string | null | undefined
   lines: readonly {
     description: string
     quantityMilli: number
@@ -219,7 +221,7 @@ export function buildCreditNoteA4(
           : `${source.invoiceNumber}, ${formatStoreTime(source.invoiceDate, store.timeZone, 'date')}`,
     handledBy: source.processedByName,
     approvedBy: nonEmpty(source.approvedByName),
-    placeOfSupply: placeOfSupplyOf(store, customer),
+    placeOfSupply: placeOfSupplyOf(store, source.placeOfSupplyCode),
     creditTo: {
       name: name ?? 'Walk-in customer',
       isWalkIn: name === null,

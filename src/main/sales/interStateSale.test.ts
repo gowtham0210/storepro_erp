@@ -208,6 +208,42 @@ describe('Inter-state sales (GST phase C, step 2)', () => {
     expect(replacement.placeOfSupplyCode).toBe('33')
   })
 
+  it('prints the state and the tax that agree: IGST with Tamil Nadu, CGST and SGST with Maharashtra', () => {
+    bed.printingService.setInvoicePrinterConfig(bed.actor(), {
+      enabled: true,
+      printerName: 'HP LaserJet',
+      paperSize: 'A4',
+      onlyPrinter: false,
+      autoPrintAfterCheckout: 'none'
+    })
+    const inter = sell(chennai)
+    const intra = sell(chennai, 'intra')
+    const interPage = bed.printingService.previewInvoiceA4(bed.actor(), { saleId: inter.saleId })
+    expect(interPage.html).toContain('Tamil Nadu (33)')
+    expect(interPage.html).toContain('IGST')
+    expect(interPage.html).not.toContain('SGST')
+    const intraPage = bed.printingService.previewInvoiceA4(bed.actor(), { saleId: intra.saleId })
+    expect(intraPage.html).toContain('Maharashtra (27)')
+    expect(intraPage.html).toContain('SGST')
+    expect(intraPage.html).not.toContain('IGST')
+
+    // The credit note follows the invoice it is against.
+    const back = bed.returnService.create(bed.actor(), {
+      saleId: inter.saleId,
+      reason: null,
+      lines: [
+        { saleItemId: inter.lines[0]!.saleItemId, quantityMilli: 1_000, disposition: 'restock' }
+      ],
+      refunds: [{ paymentMethodId: cash, amountMinor: 100_00 }]
+    })
+    const note = bed.returnService.previewCreditNoteA4(bed.actor(), {
+      saleReturnId: back.saleReturnId
+    })
+    expect(note.html).toContain('Tamil Nadu (33)')
+    expect(note.html).toContain('IGST')
+    expect(note.html).not.toContain('SGST')
+  })
+
   it('charges no GST at all for a store that is not registered, and refuses IGST there', async () => {
     bed.storeService.update(bed.actor(), { ...TEST_STORE, taxRegistrationNumber: null })
     const sale = sell(chennai)

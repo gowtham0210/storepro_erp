@@ -710,6 +710,7 @@ export class PrintingService {
         customerName: ret.customerName,
         reason: ret.reason,
         pricesIncludeTax: ret.pricesIncludeTax,
+        placeOfSupplyCode: sale?.placeOfSupplyCode ?? null,
         lines: ret.lines.map((line) => ({
           description: line.description,
           quantityMilli: line.quantityMilli,

@@ -1,6 +1,6 @@
 # Plan: inter-state sales (IGST) and place of supply — GST phase C
 
-Status: **steps 1 to 4 of 7 built (2026-12-13)**; steps 5 to 7 still to do. Step 2 must not be released before a GST practitioner confirms section 3. Date: 2026-12-12. Follows `GST_EXPORT_PLAN.md` (phases A and B are built).
+Status: **steps 1 to 5 of 7 built (2026-12-13)**; steps 6 and 7 still to do. Step 2 must not be released before a GST practitioner confirms section 3. Date: 2026-12-12. Follows `GST_EXPORT_PLAN.md` (phases A and B are built).
 
 ## 1. The problem in plain words
 
@@ -106,7 +106,7 @@ the screen only previews.
    state, another state, no customer and an override.
 3. **Customers and GSTIN checking** (about half a day) — **built 2026-12-13** (`customers.state_code` in migration `0028`; a GST store cleans and checks a customer's GSTIN, including the check character, when it is saved; the customer form has a State list that a GSTIN fills in; the CSV import does not check the check character yet, and the GST export still lists a bad number it finds in older data): state field, check on save.
 4. **Till screen** (about 1 day) — **built 2026-12-13** (new channel `sales:preview-supply`; a line under the customer shows "Delivered to 33 Tamil Nadu: IGST is charged" or "Customer collects the goods here" with one button to change it; the bill preview and totals follow; the choice goes to checkout. Held bills and the exchange screen do not keep the cashier's choice yet: a resumed bill is decided from the customer again, and the cashier can choose again): preview, change link, held bills, tests.
-5. **Printing** (about 1 day): A4 invoice, receipt, credit note.
+5. **Printing** (about 1 day) — **built 2026-12-13** (the A4 invoice and the A4 credit note print the place of supply kept on the sale, so the state always agrees with the tax; the receipt shows IGST from the sale's own tax rows. Still to check on paper and PDF: a real print): A4 invoice, receipt, credit note.
 6. **GST export** (about 1 day): B2C large sheet, state-wise B2C, notes, tests.
 7. **Docs and the sample shop** (about half a day): add one registered customer in another state so
    the sample shows an IGST bill.

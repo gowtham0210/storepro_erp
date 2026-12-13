@@ -173,15 +173,18 @@ export function storeAddressLines(store: StoreProfile): string[] {
   return [...street, cityLine].filter((line) => line !== '')
 }
 
-/** The state a sale is made in: the buyer's, when their GSTIN names it, else the store's. */
+/**
+ * The state a sale is supplied in (GST phase C): the one kept on the sale when the goods were
+ * delivered to another state (IGST), else the store's own. The buyer's GSTIN no longer decides it
+ * alone, so the state printed always agrees with the tax charged.
+ */
 export function placeOfSupplyOf(
   store: StoreProfile,
-  customer: InvoiceCustomer | null
+  placeOfSupplyCode: string | null | undefined
 ): string | null {
   if (store.countryCode !== 'IN' || store.taxRegistrationNumber === null) return null
-  const buyerCode = customer?.taxRegistrationNumber?.trim().slice(0, 2) ?? ''
   const state =
-    INDIAN_STATES.find((s) => s.gstCode === buyerCode) ??
+    (placeOfSupplyCode ? INDIAN_STATES.find((s) => s.gstCode === placeOfSupplyCode) : undefined) ??
     (store.regionCode === null ? undefined : indianStateByCode(store.regionCode))
   return state ? `${state.name} (${state.gstCode})` : null
 }
@@ -390,7 +393,7 @@ export function buildInvoiceA4(
     invoiceNumber: sale.invoiceNumber,
     dateText: formatStoreTime(sale.completedAt, store.timeZone),
     cashierName: sale.cashierName,
-    placeOfSupply: placeOfSupplyOf(store, customer),
+    placeOfSupply: placeOfSupplyOf(store, sale.placeOfSupplyCode),
     billTo: {
       name: buyerName ?? 'Walk-in customer',
       isWalkIn: buyerName === null,

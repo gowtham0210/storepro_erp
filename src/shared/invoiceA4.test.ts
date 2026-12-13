@@ -223,11 +223,14 @@ describe('A4 invoice, the header and the buyer (A4-04)', () => {
     })
   })
 
-  it("takes the place of supply from the buyer's GSTIN, else from the store", () => {
-    expect(doc.placeOfSupply).toBe('Tamil Nadu (33)')
-    expect(build(saleOf([line(1)])).placeOfSupply).toBe('Karnataka (29)')
+  it("takes the place of supply from the sale: the store's state, or the state kept for IGST", () => {
+    // A buyer's GSTIN in another state does not change it on its own: the tax charged must agree.
+    expect(doc.placeOfSupply).toBe('Karnataka (29)')
     expect(build(saleOf([line(1)]), { ...BUYER, taxRegistrationNumber: null }).placeOfSupply).toBe(
       'Karnataka (29)'
+    )
+    expect(build(saleOf([line(1)], { placeOfSupplyCode: '33' })).placeOfSupply).toBe(
+      'Tamil Nadu (33)'
     )
   })
 
@@ -645,7 +648,7 @@ describe('A4 invoice, the page (A4-04)', () => {
     expect(html).toContain('Lakshmi Rao')
     expect(html).toContain('GSTIN: 33AAPFU0939F1ZV')
     expect(html).toContain('Place of supply')
-    expect(html).toContain('Tamil Nadu (33)')
+    expect(html).toContain('Karnataka (29)')
     expect(html).toContain('Rupees One Hundred Eighteen Only')
     expect(html).toContain('Authorised signatory')
     expect(html).toContain('This is a computer-generated invoice.')

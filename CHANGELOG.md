@@ -17,7 +17,10 @@ before release: a real A4 printer test (`A4-13`), the GST practitioner's review 
   it comes in step 4. The bill total does not change when prices include tax. Returns and exchanges follow the
   sale. A customer now has an optional **State**, which a GSTIN fills in, and a GST store checks a
   customer's GSTIN (including its last character) when the customer is saved. On the billing screen, a
-  line under the customer says which tax the bill carries and lets the cashier change it with one button. **Do not release this before a GST practitioner has confirmed the rule** (plan section 3).
+  line under the customer says which tax the bill carries and lets the cashier change it with one button.
+  The A4 invoice and credit note now print the place of supply kept on the sale (the store's own state, or the
+  buyer's state for IGST), so the printed state always agrees with the tax. Before, a buyer's GSTIN alone
+  chose it. **Do not release this before a GST practitioner has confirmed the rule** (plan section 3).
 
 ### Added
 

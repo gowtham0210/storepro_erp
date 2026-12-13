@@ -518,7 +518,8 @@ describe('The invoice preview sheet (A4-06)', () => {
     expect(text).toContain('Meena Stores')
     expect(text).toContain('7 Temple Street')
     expect(text).toContain('GSTIN: 33AAPFU0939F1Z2')
-    expect(text).toContain('Place of supply: Tamil Nadu (33)')
+    // The fixture is a CGST and SGST sale: its place of supply is the store's own state.
+    expect(text).toContain('Place of supply: Maharashtra (27)')
     expect(text).toContain('IMEI: 490154203237518')
     expect(text).toContain('Total payable')
     expect(text).toContain('Goods can be returned within 7 days')
