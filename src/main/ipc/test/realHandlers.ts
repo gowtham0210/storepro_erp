@@ -41,6 +41,14 @@ export function createRealIpc(
       isPackaged: false,
       versions: { electron: '44', chrome: '152', node: '24' }
     }),
+    checkForUpdates: () =>
+      Promise.resolve({
+        state: 'up_to_date' as const,
+        currentVersion: '1.0.0',
+        latestVersion: '1.0.0',
+        downloadUrl: null,
+        message: 'StorePro 1.0.0 is the latest version.'
+      }),
     getStartupStatus: () => ({
       recoveredFromUncleanShutdown: false,
       previousSessionStartedAt: null

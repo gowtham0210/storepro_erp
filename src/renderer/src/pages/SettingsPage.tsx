@@ -46,6 +46,7 @@ import { BackupSection } from '../backup/BackupSettings'
 import { CreditSettingsSection } from '../credit/CreditSettings'
 import { ReturnPolicySection, ReturnReasonsSection } from '../returns/ReturnPolicySettings'
 import { useStore } from '../store/storeContext'
+import { UpdateSection } from '../updates/UpdateSettings'
 
 /**
  * M03-04, FR-002: the store's details, tax, receipts and stock policy. Each
@@ -131,6 +132,7 @@ export default function SettingsPage(): React.JSX.Element {
         <ReturnPolicySection canEdit={canEdit} />
         <ReturnReasonsSection canEdit={canEdit} />
         <BackupSection canEdit={canEdit} />
+        <UpdateSection />
       </div>
     </>
   )

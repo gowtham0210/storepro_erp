@@ -21,7 +21,9 @@ node scripts/generate-keys.ts      # makes .licence-private-key.pem and prints t
 - The **public key** is already inside StorePro (`src/main/licence/licenceConfig.ts`) for the key that
   was made with the app. If you make a new pair, put the new public key there and rebuild.
 - Copy `.env.example` to `.env` and fill it in. `ADMIN_TOKEN` is a long random text (for `/admin`).
-  `DOWNLOAD_URL` is where the installer is stored (a link).
+  `DOWNLOAD_URL` is where the installer is stored (a link, https). `APP_VERSION` is the newest
+  version, for example `1.2.2`. The "Check for updates" button in StorePro compares its own version
+  with `APP_VERSION`, so change both every time you release a new installer.
 
 ## 2. Run it
 

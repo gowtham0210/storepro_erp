@@ -8,6 +8,10 @@ warranty claims are built (database, service, replacement and screens); the rest
 
 ### Added
 
+- **Check for updates** (Settings, Updates). One button asks the server for the latest StorePro
+  version and says if you are up to date, or shows a download link when a newer one is ready. It
+  sends nothing about the shop and installs nothing by itself. The server reads the latest version
+  from `APP_VERSION` and `DOWNLOAD_URL`, so set both when a new installer is released.
 - Installer signing (`M01-09`): `scripts/sign-windows.cjs` signs StorePro.exe, the uninstaller and the
   installer with SSL.com eSigner (cloud, works from a Mac) or a Windows certificate, and leaves a test
   build unsigned with a warning. Steps are in `docs/windows-signing.md`. A certificate is still needed.

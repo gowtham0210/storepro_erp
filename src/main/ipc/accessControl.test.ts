@@ -29,6 +29,7 @@ const SAMPLE_VARIANT = {
 const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
   'app:get-info': [],
   'app:get-startup-status': [],
+  'app:check-for-updates': [],
   'licence:get-status': [],
   'licence:activate': [{ businessName: 'Test Shop', phone: '9840012345', email: 'a@b.co' }],
   'licence:apply-code': [{ code: 'not-a-real-licence-code-at-all' }],

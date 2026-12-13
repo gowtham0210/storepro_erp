@@ -61,6 +61,7 @@ function setup() {
     logger,
     getAppInfo: () => appInfo,
     getStartupStatus: () => startup,
+    checkForUpdates: () => Promise.reject(new Error('not used here')),
     licence: {} as LicenceService,
     auth: {} as AuthService,
     users: {} as UserService,

@@ -90,6 +90,7 @@ import { LICENCE_PUBLIC_KEY, LICENCE_SERVER_URL } from './licence/licenceConfig'
 import { LicenceRepository } from './licence/licenceRepository'
 import { LicenceService } from './licence/licenceService'
 import { machineCodeFor } from './licence/machineCode'
+import { UpdateService } from './updates/updateService'
 import { SteppedClock, systemClock, type Clock } from './lib/clock'
 import { SampleShopService } from './demo/sampleShopService'
 import {
@@ -268,6 +269,13 @@ function start(logger: Logger, shutdown: ShutdownCoordinator, userData: string):
     fetch: (input, init) => net.fetch(input as string, init),
     logger: logger.child('licence')
   })
+  // "Check for updates" in Settings: asks the same server for the latest version number.
+  const updates = new UpdateService({
+    serverUrl: process.env['STOREPRO_LICENCE_URL'] ?? LICENCE_SERVER_URL,
+    appVersion: app.getVersion(),
+    fetch: (input, init) => net.fetch(input as string, init),
+    logger: logger.child('updates')
+  })
   // Quietly pick up a paid licence, an extension or a block when the internet is there.
   void licence.refresh()
 
@@ -299,6 +307,7 @@ function start(logger: Logger, shutdown: ShutdownCoordinator, userData: string):
       licence,
       getAppInfo,
       getStartupStatus: () => startupStatus,
+      checkForUpdates: () => updates.check(),
       ...services,
       connectivity,
       sample
