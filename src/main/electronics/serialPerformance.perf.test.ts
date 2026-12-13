@@ -452,6 +452,97 @@ describe('release 1.2 performance (50,000 devices)', () => {
     record(`devices CSV export (${DEVICES} devices)`, ms, 5000)
   })
 
+  it('opens, lists and reports warranty claims quickly (1.2.2)', () => {
+    // 300 sold devices get a claim each; the first 100 are also sent to the service centre.
+    const sold = db.all<{ serial_unit_id: number }>(
+      `SELECT serial_unit_id FROM v_serial_status WHERE status = 'SOLD'
+       ORDER BY serial_unit_id LIMIT 300`
+    )
+    const opened: number[] = []
+    const worstOpen = worstOf(sold.length, (i) => {
+      const claim = bed.warrantyClaimService.open(actor, {
+        serialUnitId: sold[i]!.serial_unit_id,
+        problem: 'Does not charge',
+        requestKey: `perf-claim-${i}`,
+        reason: 'Perf check'
+      })
+      opened.push(claim.claimId)
+    })
+    record('open one claim (worst of 300)', worstOpen, 500)
+    const worstSend = worstOf(100, (i) =>
+      bed.warrantyClaimService.send(actor, { claimId: opened[i]!, serviceCentre: 'Mobile Care' })
+    )
+    record('send one claim to the service centre (worst of 100)', worstSend, 500)
+
+    const unfinished = time(() =>
+      bed.warrantyClaimService.list(actor, { status: 'unfinished', limit: 50 })
+    )
+    expect(unfinished.value.total).toBe(300)
+    record('claims tab, unfinished, first page', unfinished.ms, 300)
+    const sent = time(() => bed.warrantyClaimService.list(actor, { status: 'SENT', limit: 50 }))
+    expect(sent.value.total).toBe(100)
+    record('claims tab, sent to the service centre', sent.ms, 300)
+    const forDevice = worstOf(50, (i) =>
+      bed.warrantyClaimService.list(actor, { serialUnitId: sold[i]!.serial_unit_id })
+    )
+    record("a device's claims (worst of 50)", forDevice, 100)
+    const report = time(() => bed.deviceReportService.openClaims(actor))
+    record('open claims report', report.ms, 2000)
+    expect(db.all('SELECT * FROM v_serial_stock_parity')).toEqual([])
+  })
+
+  it('sends devices back to the supplier quickly (1.2.2)', () => {
+    // One bill line of 100 devices: ask what can go back, send 40 back, filter, reverse.
+    const line = db.get<{ id: number; receipt: number; supplier: number }>(
+      `SELECT i.goods_receipt_item_id AS id, g.goods_receipt_id AS receipt, g.supplier_id AS supplier
+       FROM goods_receipt_items i JOIN goods_receipts g ON g.goods_receipt_id = i.goods_receipt_id
+       WHERE g.receipt_number = 'GRN-P000020'`
+    )!
+    const returnable = time(() =>
+      bed.supplierReturnService.listReturnable(actor, { supplierId: line.supplier })
+    )
+    const row = returnable.value.find((l) => l.goodsReceiptItemId === line.id)!
+    expect(row.devices!.length).toBeGreaterThan(40)
+    record(
+      `what can go back (${returnable.value.length} bill lines, devices listed)`,
+      returnable.ms,
+      2000
+    )
+    const chosen = row.devices!.filter((d) => d.status === 'IN_STOCK').slice(0, 40)
+    const sent = time(() =>
+      bed.supplierReturnService.recordReturn(actor, {
+        requestKey: 'perf-sr-1',
+        supplierId: line.supplier,
+        returnedOn: '2026-10-18',
+        reason: 'Faulty',
+        note: null,
+        supplierReference: null,
+        items: [
+          {
+            goodsReceiptItemId: line.id,
+            quantityMilli: chosen.length * 1000,
+            serialUnitIds: chosen.map((d) => d.serialUnitId)
+          }
+        ]
+      })
+    )
+    record('send 40 devices back to the supplier', sent.ms, 2000)
+    const withSupplier = time(() =>
+      bed.deviceReportService.inStock(actor, { status: 'WITH_SUPPLIER', limit: 50 })
+    )
+    expect(withSupplier.value.total).toBe(40)
+    record('devices in stock, With supplier filter', withSupplier.ms, 2000)
+    expect(db.all('SELECT * FROM v_serial_stock_parity')).toEqual([])
+    const reversed = time(() =>
+      bed.supplierReturnService.reverse(actor, {
+        supplierCreditNoteId: sent.value.creditNote.supplierCreditNoteId,
+        reason: 'Perf check'
+      })
+    )
+    record('reverse a return of 40 devices', reversed.ms, 2000)
+    expect(db.all('SELECT * FROM v_serial_stock_parity')).toEqual([])
+  })
+
   it('checks that stock equals devices in under 3 seconds, and the quick integrity check passes', () => {
     const parity = time(() => db.all('SELECT * FROM v_serial_stock_parity'))
     expect(parity.value).toEqual([])

@@ -781,12 +781,34 @@ export class SerialRepository extends Repository {
     serialSecondary: string | null
     status: SerialStatus
   }[] {
+    // Looks each device up by its own id. Joining the status and name views here made them run
+    // for every device in the shop (about 35 ms a bill line with 50,000 devices).
     return this.db.all(
-      `SELECT c.serial_unit_id AS serialUnitId, c.serial_primary AS serialPrimary,
-              c.serial_secondary AS serialSecondary, st.status AS status
+      `SELECT u.serial_unit_id AS serialUnitId,
+              COALESCE(fix.new_serial_primary, u.serial_primary) AS serialPrimary,
+              CASE WHEN fix.serial_event_id IS NULL THEN u.serial_secondary
+                   ELSE fix.new_serial_secondary END AS serialSecondary,
+              CASE last.event_type
+                WHEN 'SOLD' THEN 'SOLD'
+                WHEN 'WARRANTY_REPLACEMENT_IN' THEN 'SOLD'
+                WHEN 'RETURNED_FAULTY' THEN 'FAULTY'
+                WHEN 'FAULTY_SUPPLIER_RETURN_REVERSED' THEN 'FAULTY'
+                WHEN 'RETURNED_WRITTEN_OFF' THEN 'WRITTEN_OFF'
+                WHEN 'ADJUSTED_OUT' THEN 'WRITTEN_OFF'
+                WHEN 'FAULTY_WRITTEN_OFF' THEN 'WRITTEN_OFF'
+                WHEN 'RETURNED_TO_SUPPLIER' THEN 'WITH_SUPPLIER'
+                WHEN 'FAULTY_TO_SUPPLIER' THEN 'WITH_SUPPLIER'
+                WHEN 'WARRANTY_REPLACED_OUT' THEN 'REPLACED'
+                ELSE 'IN_STOCK'
+              END AS status
        FROM serial_events e
-       JOIN v_serial_current c ON c.serial_unit_id = e.serial_unit_id
-       JOIN v_serial_status st ON st.serial_unit_id = e.serial_unit_id
+       JOIN serial_units u ON u.serial_unit_id = e.serial_unit_id
+       LEFT JOIN serial_events fix ON fix.serial_event_id =
+         (SELECT max(m.serial_event_id) FROM serial_events m
+          WHERE m.serial_unit_id = u.serial_unit_id AND m.event_type = 'SERIAL_CORRECTED')
+       JOIN serial_events last ON last.serial_event_id =
+         (SELECT max(m.serial_event_id) FROM serial_events m
+          WHERE m.serial_unit_id = u.serial_unit_id AND m.event_type <> 'SERIAL_CORRECTED')
        WHERE e.event_type = 'RECEIVED' AND e.goods_receipt_item_id = ?
        ORDER BY e.serial_event_id`,
       [goodsReceiptItemId]
