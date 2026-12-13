@@ -358,11 +358,13 @@ describe('Stock and devices stay together (M25-10)', () => {
         items: [{ goodsReceiptItemId, quantityMilli: 1000 }]
       })
 
-    it('are refused for a tracked product, with nothing saved', async () => {
+    it('are refused for a tracked product that names no devices, with nothing saved (M15-20)', async () => {
       receive(phone, 'P-1', 'P-2')
       const refused = await rejection(() => sendBack(lastLine()))
-      expect(refused.code).toBe('CONFLICT')
-      expect(refused.message).toMatch(/later release/)
+      expect(refused.code).toBe('VALIDATION_FAILED')
+      expect(`${refused.message} ${JSON.stringify(refused.details)}`).toMatch(
+        /Choose the device going back: 0 chosen/
+      )
       expect(count('supplier_credit_notes')).toBe(0)
       expect(onHand(phone)).toBe(2000)
       healthy()

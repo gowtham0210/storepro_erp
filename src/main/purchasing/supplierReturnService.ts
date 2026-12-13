@@ -3,6 +3,7 @@ import type {
   SupplierCreditNoteAllocationUpdate,
   SupplierCreditNoteDetail,
   SupplierCreditNoteInput,
+  SupplierCreditNoteLine,
   SupplierCreditNoteListFilter,
   SupplierCreditNoteListPage,
   SupplierCreditNoteResult,
@@ -10,6 +11,7 @@ import type {
   SupplierPaymentAllocationInput,
   SupplierReturnableFilter,
   SupplierReturnableLine,
+  SupplierReturnDevice,
   SupplierReturnInput,
   SupplierSummary
 } from '@shared/ipc/contract'
@@ -21,7 +23,7 @@ import type { AuditLog } from '../audit/auditLog'
 import { assertCan, type Actor } from '../auth/access'
 import { conflict, invalid } from '../catalog/catalogService'
 import type { Database } from '../db/database'
-import type { TrackedGoodsGuard } from '../inventory/trackedGoodsGuard'
+import type { SupplierReturnPlan } from '../electronics/serialService'
 import type { Clock } from '../lib/clock'
 import type { StoreRepository } from '../store/storeRepository'
 import type { SupplierLedgerRepository } from './supplierLedgerRepository'
@@ -36,8 +38,40 @@ export interface SupplierReturnServiceDeps {
   store: StoreRepository
   audit: AuditLog
   clock: Clock
-  /** M25-10: devices with serial numbers do not go back to a supplier in 1.2. */
-  serials?: TrackedGoodsGuard
+  /** M15-20: devices with serial numbers go back by name. Left out when the module is not built in. */
+  serials?: SupplierReturnSerialHooks
+}
+
+/** What the Electronics module does for purchase returns (Release 1.2.2, M15-20). */
+export interface SupplierReturnSerialHooks {
+  supplierReturnDevices(
+    goodsReceiptItemId: number,
+    variantId: number
+  ): SupplierReturnDevice[] | null
+  planSupplierReturn(
+    actor: Actor,
+    lines: readonly {
+      goodsReceiptItemId: number
+      variantId: number
+      quantityMilli: number
+      serialUnitIds?: readonly number[] | undefined
+    }[]
+  ): SupplierReturnPlan | null
+  devicesOnSupplierReturn(
+    supplierCreditNoteId: number
+  ): Map<number, { serialPrimary: string; serialSecondary: string | null; faulty: boolean }[]>
+  assertSupplierReturnReversible(
+    supplierCreditNoteId: number,
+    goodsLines: readonly {
+      supplierCreditNoteItemId: number
+      variantId: number
+      quantityMilli: number
+    }[]
+  ): void
+  reverseSupplierReturn(
+    actor: Actor,
+    supplierCreditNoteId: number
+  ): { serial: string; faulty: boolean }[]
 }
 
 const DEFAULT_PAGE_SIZE = 50
@@ -75,7 +109,22 @@ export class SupplierReturnService {
   listReturnable(actor: Actor, filter: SupplierReturnableFilter): SupplierReturnableLine[] {
     assertCan(actor, 'supplier.view')
     this.requireSupplier(filter.supplierId)
-    return this.deps.returns.listReturnable(filter.supplierId, filter.goodsReceiptId ?? null)
+    return this.deps.returns
+      .listReturnable(filter.supplierId, filter.goodsReceiptId ?? null)
+      .map((line) => {
+        // An item that tracks serial numbers goes back one named device at a time (M15-20).
+        const devices =
+          this.deps.serials?.supplierReturnDevices(line.goodsReceiptItemId, line.variantId) ?? null
+        if (devices === null) return line
+        return {
+          ...line,
+          devices,
+          returnableMilli: Math.min(
+            1000 * devices.length,
+            Math.max(0, line.receivedMilli - line.returnedMilli)
+          )
+        }
+      })
   }
 
   // ---- M15-13: goods going back ---------------------------------------------
@@ -113,20 +162,31 @@ export class SupplierReturnService {
               : `Only ${formatQuantity(left)} of ${row.name} is left on this bill to send back`
           )
         }
+        return { row, quantityMilli: item.quantityMilli, path }
+      })
+
+      // M15-20: items that track serial numbers name their devices. A faulty device goes back too,
+      // but it was never counted in stock, so it does not lower stock again (D5).
+      const plan =
+        this.deps.serials?.planSupplierReturn(
+          actor,
+          lines.map((l, index) => ({
+            goodsReceiptItemId: l.row.goodsReceiptItemId,
+            variantId: l.row.variantId,
+            quantityMilli: l.quantityMilli,
+            serialUnitIds: input.items[index]?.serialUnitIds
+          }))
+        ) ?? null
+      for (const { row, quantityMilli, path } of lines) {
         // Goods that are not on the shelf cannot go back, whatever the store's stock rule says.
-        if (row.tracksInventory && item.quantityMilli > (row.onHandMilli ?? 0)) {
+        const fromShelf = quantityMilli - (plan?.faultyMilli(row.goodsReceiptItemId) ?? 0)
+        if (row.tracksInventory && fromShelf > (row.onHandMilli ?? 0)) {
           throw invalid(
             path,
             `Only ${formatQuantity(Math.max(0, row.onHandMilli ?? 0))} of ${row.name} is in stock`
           )
         }
-        return { row, quantityMilli: item.quantityMilli }
-      })
-
-      this.deps.serials?.refuse(
-        lines.map((l) => l.row.variantId),
-        'supplier_return'
-      )
+      }
 
       const id = returns.insertNote({
         requestKey: input.requestKey,
@@ -138,20 +198,25 @@ export class SupplierReturnService {
         userId: actor.userId
       })
       const valueByBill = new Map<number, number>()
+      const noteItemIds = new Map<number, number>()
       lines.forEach(({ row, quantityMilli }, index) => {
         const creditAmountMinor = multiplyByQuantity(row.unitCostMinor, quantityMilli)
-        returns.insertGoodsLine({
+        const noteItemId = returns.insertGoodsLine({
           supplierCreditNoteId: id,
           lineNumber: index + 1,
           goodsReceiptItemId: row.goodsReceiptItemId,
           quantityMilli,
           creditAmountMinor
         })
+        noteItemIds.set(row.goodsReceiptItemId, noteItemId)
         valueByBill.set(
           row.goodsReceiptId,
           (valueByBill.get(row.goodsReceiptId) ?? 0) + creditAmountMinor
         )
       })
+
+      // The devices go back with their lines, in the same transaction (a trigger checks each one).
+      const sent = plan?.record(noteItemIds) ?? []
 
       // Set the value against the bills the goods came from, as far as each still owes.
       const settled: { receipt: string; amount: string }[] = []
@@ -187,6 +252,14 @@ export class SupplierReturnService {
             quantity: formatQuantity(line.quantityMilli ?? 0),
             bill: line.receiptNumber
           })),
+          ...(sent.length > 0
+            ? {
+                devices: sent.map((d) => ({
+                  serial: d.serial,
+                  state: d.faulty ? 'faulty (stock not lowered)' : 'in stock'
+                }))
+              }
+            : {}),
           ...(settled.length > 0 ? { settledAgainst: settled } : {}),
           balanceAfter: this.formatAmount(ledger.balance(input.supplierId))
         }
@@ -317,9 +390,10 @@ export class SupplierReturnService {
       if (note.reversed) {
         throw new AppError('CONFLICT', `${note.creditNoteNumber} has already been reversed.`)
       }
-      this.deps.serials?.refuse(
-        returns.goodsVariantIds(note.supplierCreditNoteId),
-        'supplier_return_reversal'
+      // Stock goes up by the in-stock quantity, so a tracked item's devices must be named on the note.
+      this.deps.serials?.assertSupplierReturnReversible(
+        note.supplierCreditNoteId,
+        returns.goodsLines(note.supplierCreditNoteId)
       )
       const lines = returns.listLines(note.supplierCreditNoteId)
       returns.insertReversal({
@@ -329,6 +403,9 @@ export class SupplierReturnService {
         userId: actor.userId,
         approvedByUserId: actor.override?.approvedBy.userId ?? null
       })
+      // Each device goes back to where it was; a trigger checks the reversal now exists.
+      const backInShop =
+        this.deps.serials?.reverseSupplierReturn(actor, note.supplierCreditNoteId) ?? []
       audit.change({
         action: 'supplier.credit_note_reversed',
         actor,
@@ -344,7 +421,15 @@ export class SupplierReturnService {
                 goodsBackInStock: lines.map((line) => ({
                   item: line.description,
                   quantity: formatQuantity(line.quantityMilli ?? 0)
-                }))
+                })),
+                ...(backInShop.length > 0
+                  ? {
+                      devicesBack: backInShop.map((d) => ({
+                        serial: d.serial,
+                        state: d.faulty ? 'faulty' : 'in stock'
+                      }))
+                    }
+                  : {})
               }
             : {}),
           balanceAfter: this.formatAmount(ledger.balance(note.supplierId))
@@ -438,10 +523,20 @@ export class SupplierReturnService {
     const { returns } = this.deps
     return {
       ...this.toNote(row, this.timeZone()),
-      lines: returns.listLines(supplierCreditNoteId),
+      lines: this.withDevices(supplierCreditNoteId, returns.listLines(supplierCreditNoteId)),
       allocations: returns.listAllocations(supplierCreditNoteId),
       reversal: returns.findReversal(supplierCreditNoteId)
     }
+  }
+
+  /** The devices that went back on each goods line (M15-20), for the note's details. */
+  private withDevices(
+    supplierCreditNoteId: number,
+    lines: SupplierCreditNoteLine[]
+  ): SupplierCreditNoteLine[] {
+    const byLine = this.deps.serials?.devicesOnSupplierReturn(supplierCreditNoteId)
+    if (!byLine || byLine.size === 0) return lines
+    return lines.map((line) => ({ ...line, devices: byLine.get(line.lineNumber) ?? [] }))
   }
 
   private requireNote(supplierCreditNoteId: number): CreditNoteRow {

@@ -123,7 +123,9 @@ export class SupplierReturnRepository extends Repository {
         returnableMilli: Math.max(
           0,
           row.onHandMilli === null ? left : Math.min(left, row.onHandMilli)
-        )
+        ),
+        // Filled in by the service when Electronics is on and the item tracks serial numbers.
+        devices: null
       }
     })
   }
@@ -282,6 +284,26 @@ export class SupplierReturnRepository extends Repository {
       .map((r) => r.variant_id)
   }
 
+  /** The goods lines of a note: where each came from, for the serial numbers that go with them. */
+  goodsLines(supplierCreditNoteId: number): {
+    supplierCreditNoteItemId: number
+    lineNumber: number
+    goodsReceiptItemId: number
+    variantId: number
+    quantityMilli: number
+  }[] {
+    return this.db.all(
+      `SELECT i.supplier_credit_note_item_id AS supplierCreditNoteItemId, i.line_number AS lineNumber,
+              i.goods_receipt_item_id AS goodsReceiptItemId, gi.variant_id AS variantId,
+              i.quantity_milli AS quantityMilli
+       FROM supplier_credit_note_items i
+       JOIN goods_receipt_items gi ON gi.goods_receipt_item_id = i.goods_receipt_item_id
+       WHERE i.supplier_credit_note_id = ?
+       ORDER BY i.line_number`,
+      [supplierCreditNoteId]
+    )
+  }
+
   listLines(supplierCreditNoteId: number): SupplierCreditNoteLine[] {
     const rows = this.db.all<{
       lineNumber: number
@@ -317,7 +339,8 @@ export class SupplierReturnRepository extends Repository {
       unitCode: row.unitCode,
       unitCostMinor: row.unitCostMinor,
       receiptNumber: row.receiptNumber,
-      amountMinor: row.amountMinor
+      amountMinor: row.amountMinor,
+      devices: []
     }))
   }
 

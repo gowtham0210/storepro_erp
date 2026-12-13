@@ -743,6 +743,8 @@ export class SerialRepository extends Repository {
     stockAdjustmentItemId?: number
     saleItemId?: number
     saleReturnItemId?: number
+    /** M15-20: the purchase return line a device went back to the supplier on, or came back from. */
+    supplierCreditNoteItemId?: number
     returnCondition?: 'sealed' | 'opened' | 'faulty'
     newSerialPrimary?: string
     newSerialSecondary?: string | null
@@ -760,12 +762,92 @@ export class SerialRepository extends Repository {
       stock_adjustment_item_id: event.stockAdjustmentItemId ?? null,
       sale_item_id: event.saleItemId ?? null,
       sale_return_item_id: event.saleReturnItemId ?? null,
+      supplier_credit_note_item_id: event.supplierCreditNoteItemId ?? null,
       return_condition: event.returnCondition ?? null,
       new_serial_primary: event.newSerialPrimary ?? null,
       new_serial_secondary: event.newSerialSecondary ?? null,
       reason: event.reason ?? null,
       warranty_claim_id: event.warrantyClaimId ?? null
     })
+  }
+
+  /**
+   * M15-20: the devices that came in on a bill line (their RECEIVED event names it), with where each
+   * is now. These are the only devices that can go back to the supplier on that line.
+   */
+  devicesReceivedOn(goodsReceiptItemId: number): {
+    serialUnitId: number
+    serialPrimary: string
+    serialSecondary: string | null
+    status: SerialStatus
+  }[] {
+    return this.db.all(
+      `SELECT c.serial_unit_id AS serialUnitId, c.serial_primary AS serialPrimary,
+              c.serial_secondary AS serialSecondary, st.status AS status
+       FROM serial_events e
+       JOIN v_serial_current c ON c.serial_unit_id = e.serial_unit_id
+       JOIN v_serial_status st ON st.serial_unit_id = e.serial_unit_id
+       WHERE e.event_type = 'RECEIVED' AND e.goods_receipt_item_id = ?
+       ORDER BY e.serial_event_id`,
+      [goodsReceiptItemId]
+    )
+  }
+
+  /** M15-20: the bill line a device came in on, or null when it did not come in on a bill (D6). */
+  receivedOn(serialUnitId: number): number | null {
+    return (
+      this.db.get<{ id: number }>(
+        `SELECT goods_receipt_item_id AS id FROM serial_events
+         WHERE serial_unit_id = ? AND event_type = 'RECEIVED'`,
+        [serialUnitId]
+      )?.id ?? null
+    )
+  }
+
+  /**
+   * M15-20: the devices that went back to the supplier on the lines of a purchase return, and
+   * whether each still sits with the supplier on that line (so a reversal puts back the right ones).
+   */
+  returnedToSupplier(supplierCreditNoteId: number): {
+    supplierCreditNoteItemId: number
+    lineNumber: number
+    serialUnitId: number
+    serialPrimary: string
+    serialSecondary: string | null
+    faulty: boolean
+    stillWithSupplier: boolean
+  }[] {
+    const rows = this.db.all<{
+      supplierCreditNoteItemId: number
+      lineNumber: number
+      serialUnitId: number
+      serialPrimary: string
+      serialSecondary: string | null
+      eventType: string
+      stillWithSupplier: number
+    }>(
+      `SELECT i.supplier_credit_note_item_id AS supplierCreditNoteItemId, i.line_number AS lineNumber,
+              e.serial_unit_id AS serialUnitId, c.serial_primary AS serialPrimary,
+              c.serial_secondary AS serialSecondary, e.event_type AS eventType,
+              (st.status_event_id = e.serial_event_id) AS stillWithSupplier
+       FROM supplier_credit_note_items i
+       JOIN serial_events e ON e.supplier_credit_note_item_id = i.supplier_credit_note_item_id
+                           AND e.event_type IN ('RETURNED_TO_SUPPLIER', 'FAULTY_TO_SUPPLIER')
+       JOIN v_serial_current c ON c.serial_unit_id = e.serial_unit_id
+       JOIN v_serial_status st ON st.serial_unit_id = e.serial_unit_id
+       WHERE i.supplier_credit_note_id = ?
+       ORDER BY i.line_number, e.serial_event_id`,
+      [supplierCreditNoteId]
+    )
+    return rows.map((r) => ({
+      supplierCreditNoteItemId: r.supplierCreditNoteItemId,
+      lineNumber: r.lineNumber,
+      serialUnitId: r.serialUnitId,
+      serialPrimary: r.serialPrimary,
+      serialSecondary: r.serialSecondary,
+      faulty: r.eventType === 'FAULTY_TO_SUPPLIER',
+      stillWithSupplier: r.stillWithSupplier === 1
+    }))
   }
 
   findById(serialUnitId: number): SerialDevice | undefined {

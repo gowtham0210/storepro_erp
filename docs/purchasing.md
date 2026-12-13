@@ -376,8 +376,10 @@ Two ways the supplier gives you credit. Both lower what you owe. The ledger desi
   The forms say that GST on supplier returns is kept outside StorePro until a GST practitioner
   confirms how to treat it. The open decision now covers only the tax part. This is still so in
   Release 1.2.2 (decided 2026-12-09, D7).
-- **Devices with serial numbers (Release 1.2.2, decided 2026-12-09, not built yet).** In 1.2 and
-  1.2.1 a purchase return of a product that tracks serial numbers is refused. From 1.2.2 **Send goods
+- **Devices with serial numbers (Release 1.2.2, `M15-20`).** In 1.2 and 1.2.1 a purchase return of a
+  product that tracks serial numbers was refused. From 1.2.2 the return names the serial of each device
+  (`serialUnitIds` on each item of `suppliers:record-return`; `suppliers:list-returnable` lists the
+  devices of each bill line in `devices`). The screens for this are `M15-21`. **Send goods
   back** asks for the serial of each device, and each device must have come in on that bill line. A
   device on the shelf lowers stock by one; a device already set aside as **faulty** does not, because
   it was not counted back into stock when the customer returned it (D5). A device that came in without

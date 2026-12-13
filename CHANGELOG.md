@@ -8,6 +8,13 @@ warranty claims are built (database, service, replacement and screens); the rest
 
 ### Added
 
+- **Devices go back to the supplier** (`M15-20`, `M15-22`; the screens are `M15-21`). A purchase return of an item
+  that tracks serial numbers now names its devices, one for each unit, each from the bill line it came in on.
+  A device that is in stock lowers stock by one; a **faulty** device goes back without lowering stock again,
+  because it was never counted back in (migration `0027` changes the stock view for this). A device with no
+  supplier bill, or one that is sold, already with a supplier or written off, is refused and nothing is saved.
+  Reversing the note puts each device back in stock or back as faulty. The audit entry and the device history
+  name each device. Items that do not track serial numbers go back by quantity exactly as before.
 - **A4 invoices for every store** (`A4-18`). The **Invoice printer (A4)** card in Settings is now shown to every
   store, not only electronics stores. Once a store switches A4 on, it can print the A4 invoice, credit note,
   customer statement and repayment receipt, and supplier statement and voucher, with or without the

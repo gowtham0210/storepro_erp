@@ -389,7 +389,8 @@ export const supplierReturnSchema = z
             .number()
             .int('Quantity must be in whole thousandths')
             .min(1, 'Enter a quantity above zero')
-            .max(MAX_QUANTITY_MILLI, 'Quantity is too large')
+            .max(MAX_QUANTITY_MILLI, 'Quantity is too large'),
+          serialUnitIds: z.array(id).max(1000, 'Too many devices on one line').optional()
         })
       )
       .min(1, 'Choose at least one item to send back')

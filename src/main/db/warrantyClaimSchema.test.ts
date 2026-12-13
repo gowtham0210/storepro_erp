@@ -393,10 +393,10 @@ describe('migration 0025 (M25-18)', () => {
       expect(status(shop.db, unitIds[0]!)).toBe('FAULTY')
     })
 
-    it('still takes a faulty device out of stock on the purchase return (known gap, fixed in M15-20)', () => {
-      // D5 says a faulty device must not lower stock again. The stock side is the purchase
-      // return's own movement (v_inventory_movements, 0020), which M15-20 changes. Until
-      // then no service writes FAULTY_TO_SUPPLIER, and this test shows why it must not.
+    it('does not take a faulty device out of stock again on the purchase return (D5, migration 0027)', () => {
+      // The stock side is the purchase return's own movement (v_inventory_movements). Since
+      // migration 0027 it leaves out the line's FAULTY_TO_SUPPLIER devices, so stock and devices
+      // in stock still agree. (Before M15-20 this test showed the gap.)
       const shop = setUpShop(getDb())
       const { unitIds, receiptItemId } = receive(shop, ['SN-1', 'SN-2'], 'GRN000001')
       const sale = sell(shop, [unitIds[0]!], 'INV000001')
@@ -407,9 +407,7 @@ describe('migration 0025 (M25-18)', () => {
         type: 'FAULTY_TO_SUPPLIER',
         creditNoteItemId: noteItemId
       })
-      expect(parity(shop.db)).toEqual([
-        { variant_id: shop.phone.variantId, on_hand_milli: 0, serial_milli: 1000 }
-      ])
+      expect(parity(shop.db)).toEqual([])
     })
 
     it('refuses a device from another bill line, one with no bill, too many devices, and a reversed note', () => {
@@ -882,8 +880,8 @@ describe('upgrade from 0024 to 0025 (M25-18)', () => {
     })
     try {
       expect(migration.fromVersion).toBe(24)
-      expect(migration.applied).toEqual([25, 26])
-      expect(migration.backupPath).toContain('pre-migration-v24-to-v26')
+      expect(migration.applied).toEqual([25, 26, 27])
+      expect(migration.backupPath).toContain('pre-migration-v24-to-v27')
       expect(existsSync(migration.backupPath!)).toBe(true)
 
       // Every event kept with its id; every status, name and warranty the same.

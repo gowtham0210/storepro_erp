@@ -208,8 +208,10 @@ status is sellable, and both keep the serial reserved for ever, like `WRITTEN_OF
 `M25-18`:_ migration `0025_warranty_claims_and_supplier_devices.sql` rebuilds `serial_events`
 (SQLite cannot change its `CHECK` list of types), keeps every row and its id, and adds the two links
 `supplier_credit_note_item_id` (the purchase return line) and `warranty_claim_id`. No service writes
-these events in that task. _Since `M25-20`_ the replacement step writes the two `WARRANTY_*` events;
-the supplier return events come with `M15-20`.
+these events in that task. _Since `M25-20`_ the replacement step writes the two `WARRANTY_*` events.
+_Since `M15-20`_ a purchase return writes `RETURNED_TO_SUPPLIER` or `FAULTY_TO_SUPPLIER` for each
+device (`SerialService.planSupplierReturn`), and reversing the note writes the matching reversal
+(`reverseSupplierReturn`).
 
 | Event                             | Link it must have                                  | Status: from → to                                          | Effect on core stock    |
 | --------------------------------- | -------------------------------------------------- | ---------------------------------------------------------- | ----------------------- |
@@ -227,9 +229,12 @@ type alone. The rules (trigger `serial_events_rules`):
   device with no `RECEIVED` event (opening stock, a stock adjustment) is refused (D6). A reversed note
   takes no more devices, and a line takes no more devices than its quantity.
 - A reversal names the line the device went back on, and the note must already be reversed.
-- **Not built yet (D5):** the purchase return still takes its whole quantity out of core stock
-  (`v_inventory_movements`, `0020`). So a `FAULTY_TO_SUPPLIER` would lower stock a second time.
-  `M15-20` changes the stock side before any service writes that event.
+- **Faulty devices and stock (D5, built in `M15-20`, migration `0027_supplier_return_devices.sql`):**
+  the purchase return's stock movement in `v_inventory_movements` is the line quantity **less 1000
+  for each `FAULTY_TO_SUPPLIER` device on that line**, and the same amount is put back when the note
+  is reversed. A line of faulty devices only moves no stock and leaves no movement row. A line with
+  no device events (an item that does not track serial numbers) moves exactly its quantity, as it
+  has since `0020`.
 - `WARRANTY_REPLACED_OUT` is for the claim's own device, and `WARRANTY_REPLACEMENT_IN` comes after
   it, once per claim, and only while the claim is `SENT`. The new device carries the claim's sale
   line, so it is held under the customer's original invoice: it can have its own claim, and be
@@ -362,7 +367,7 @@ Core code never reads the new tables. For a product that tracks serials, with th
 | **Supplier return** (credit note)   | **Refused** for a tracked product in 1.2, with a clear message ("Devices go back to the supplier in a later release"). This keeps four statuses and matches the postponed scope. The reversal of a note is not affected. **From 1.2.2 (decided):** the return names its devices, each from the bill line it came in on. An `IN_STOCK` device lowers stock by one; a `FAULTY` device does **not**, because it was never counted back into stock (D5). A device that came in with no supplier bill (opening stock, a stock adjustment) is refused; the shop records a supplier credit note instead (D6). Reversing puts each device back to where it was. |
 | Exchange                            | The return half and the sale half each follow their own row above.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 
-_Built in `M25-10` and `M25-13`:_ a return on an invoice names its devices (`SerialService.planReturn`), each with a condition; a return without an invoice is refused for a tracked product, as are supplier returns and the reversal of an older supplier note that would put a tracked product back in stock (`TrackedGoodsGuard`).
+_Built in `M25-10` and `M25-13`:_ a return on an invoice names its devices (`SerialService.planReturn`), each with a condition; a return without an invoice is refused for a tracked product (`TrackedGoodsGuard`). _Built in `M15-20`:_ a **supplier return** names its devices too (`SerialService.planSupplierReturn`): one for each unit, each from that bill line and in stock or faulty; a device with no supplier bill, or one that is sold, already with a supplier or written off, is refused, and nothing is saved. Reversing a note puts each device back in stock or back as faulty. A note made before the item tracked serial numbers names no devices and still cannot be reversed here (it would add stock with no serial numbers).
 
 A request that breaks any of these is refused and nothing is saved. A store whose module is off is
 not affected (§9).
@@ -580,7 +585,7 @@ the claim (shown by its number). See [`audit-log.md`](audit-log.md).
 
 - Warranty claims and replacements (`M25-15`), and the open-claims report. _Built in 1.2.2 (§10)._
 - Paid extended warranty, and a separate manufacturer warranty. _Still out in 1.2.2._
-- Returning devices to the supplier, and supplier credit notes for them (§6.2). _Planned for 1.2.2._
+- Returning devices to the supplier, and supplier credit notes for them (§6.2). _Built in 1.2.2 (`M15-20`); the screens are `M15-21`._
 - Repair job cards, spare parts, hire-purchase, trade-in, and manufacturer registration.
 
 Also out of 1.2.2: swapping a faulty phone from the shop's own shelf as part of a claim (use an
@@ -597,7 +602,7 @@ exchange), and GST on supplier returns (it waits for the GST practitioner).
   held-bill serial sold meanwhile is refused at resume and at checkout.
 - **Void.** A void puts every device back `IN_STOCK`, and `v_serial_warranty` no longer lists the sale.
 - **Atomic saves**, with an injected failure, for a receipt, a sale, a void, a return and a CSV import.
-- **Guards.** A return without an invoice, and a supplier return, are refused for a tracked product.
+- **Guards.** A return without an invoice is refused for a tracked product. A supplier return must name its devices (`supplierReturnDevices.test.ts`).
 - **Isolation.** A store without the module sees no change (§9).
 - **Warranty dates**, including month-end clamping, and an old sale keeps its months after the product
   changes.

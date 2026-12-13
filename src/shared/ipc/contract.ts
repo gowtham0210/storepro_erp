@@ -1283,6 +1283,21 @@ export interface SupplierReturnableLine {
   onHandMilli: number | null
   /** The most that can go back now: what is left of the bill line, and no more than is on the shelf. */
   returnableMilli: number
+  /**
+   * M15-20: for an item that tracks serial numbers (Electronics on), the devices of this bill line
+   * that can go back: in stock or faulty. `returnableMilli` is then one unit for each. Null for
+   * every other item.
+   */
+  devices: SupplierReturnDevice[] | null
+}
+
+/** A device that can go back to the supplier on a purchase return (M15-20). */
+export interface SupplierReturnDevice {
+  serialUnitId: number
+  serialPrimary: string
+  serialSecondary: string | null
+  /** A faulty device goes back too, but it does not lower stock again (it was never counted). */
+  status: 'IN_STOCK' | 'FAULTY'
 }
 
 export interface SupplierReturnableFilter {
@@ -1303,7 +1318,15 @@ export interface SupplierReturnInput {
   note: string | null
   /** The number on the supplier's own credit note, if they have already sent one. */
   supplierReference: string | null
-  items: { goodsReceiptItemId: number; quantityMilli: number }[]
+  items: {
+    goodsReceiptItemId: number
+    quantityMilli: number
+    /**
+     * M15-20: the devices going back, for an item that tracks serial numbers: one for each unit,
+     * each of which came in on this bill line and is in stock or faulty. Left out for other items.
+     */
+    serialUnitIds?: number[] | undefined
+  }[]
   /** Set the value against the bills the goods came from. Default: yes. */
   settleAgainstBills?: boolean | undefined
 }
@@ -1352,6 +1375,8 @@ export interface SupplierCreditNoteLine {
   /** The bill the goods came from. */
   receiptNumber: string | null
   amountMinor: number
+  /** M15-20: the devices that went back on this line, with the state each was in. */
+  devices: { serialPrimary: string; serialSecondary: string | null; faulty: boolean }[]
 }
 
 export type SupplierCreditNoteAllocation = SupplierPaymentAllocation

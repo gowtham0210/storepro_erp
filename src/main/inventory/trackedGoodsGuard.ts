@@ -1,6 +1,9 @@
-/** The ways goods can move that a device with a serial number cannot take part in yet. */
-export type TrackedGoodsAction =
-  'no_invoice_return' | 'supplier_return' | 'supplier_return_reversal'
+/**
+ * The ways goods can move that a device with a serial number cannot take part in without naming
+ * the device. (Purchase returns name their devices since Release 1.2.2, M15-20: see
+ * `SupplierReturnSerialHooks`.)
+ */
+export type TrackedGoodsAction = 'no_invoice_return'
 
 /**
  * M25-10: stock must always equal the devices in stock (docs/electronics.md §6.2). A flow that

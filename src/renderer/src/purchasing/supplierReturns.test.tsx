@@ -42,7 +42,8 @@ const SOAP_LINE: SupplierReturnableLine = {
   receivedMilli: 10_000,
   returnedMilli: 0,
   onHandMilli: 8_000,
-  returnableMilli: 8_000
+  returnableMilli: 8_000,
+  devices: null
 }
 
 const NOTE: SupplierCreditNote = {
@@ -73,7 +74,8 @@ const NOTE_DETAIL: SupplierCreditNoteDetail = {
       unitCode: 'pcs',
       unitCostMinor: 3200,
       receiptNumber: 'GRN000007',
-      amountMinor: 9_600
+      amountMinor: 9_600,
+      devices: []
     }
   ],
   allocations: [],

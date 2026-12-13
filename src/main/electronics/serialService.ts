@@ -12,6 +12,7 @@ import type {
   CustomerDevice,
   SerialSettings,
   StockSerialsInput,
+  SupplierReturnDevice,
   SetSerialTracking as SetTrackingInput
 } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
@@ -50,6 +51,16 @@ export interface SerialServiceDeps {
   /** M25-11: the store's time zone, to work out warranty end dates and today. */
   store: StoreRepository
   clock: Clock
+}
+
+/** M15-20: what `planSupplierReturn` found, ready to be saved with the note. */
+export interface SupplierReturnPlan {
+  /** Faulty devices on this bill line: they go back without lowering stock again (D5). */
+  faultyMilli(goodsReceiptItemId: number): number
+  /** Writes one event for each device, once the note's lines exist (bill line id to note line id). */
+  record(
+    noteItemIds: ReadonlyMap<number, number>
+  ): { goodsReceiptItemId: number; serial: string; faulty: boolean }[]
 }
 
 /** A device that came back on a return, for the audit entry. */
@@ -403,9 +414,7 @@ export class SerialService implements TrackedGoodsGuard {
     const first = tracked[0]
     if (!first) return
     const what: Record<TrackedGoodsAction, string> = {
-      no_invoice_return: `A device cannot be returned without an invoice. Find the invoice it was sold on`,
-      supplier_return: `Devices go back to the supplier in a later release`,
-      supplier_return_reversal: `This note cannot be reversed here, because it would put devices back in stock without their serial numbers`
+      no_invoice_return: `A device cannot be returned without an invoice. Find the invoice it was sold on`
     }
     const names = tracked.map((v) => v.name).join(', ')
     throw new AppError(
@@ -416,6 +425,216 @@ export class SerialService implements TrackedGoodsGuard {
         tracked: tracked.map((v) => v.variantId)
       }
     )
+  }
+
+  // ---- M15-20: devices going back to the supplier -----------------------------------------
+
+  /**
+   * The devices of a bill line that can go back to the supplier: in stock or faulty. Null when the
+   * module is off or the item does not track serial numbers (then the quantity is typed as before).
+   */
+  supplierReturnDevices(
+    goodsReceiptItemId: number,
+    variantId: number
+  ): SupplierReturnDevice[] | null {
+    if (!this.deps.modules.isEnabled('electronics')) return null
+    if (this.deps.serials.variantInfo(variantId)?.tracksSerials !== true) return null
+    return this.deps.serials
+      .devicesReceivedOn(goodsReceiptItemId)
+      .flatMap((d): SupplierReturnDevice[] =>
+        d.status === 'IN_STOCK' || d.status === 'FAULTY'
+          ? [
+              {
+                serialUnitId: d.serialUnitId,
+                serialPrimary: d.serialPrimary,
+                serialSecondary: d.serialSecondary,
+                status: d.status
+              }
+            ]
+          : []
+      )
+  }
+
+  /**
+   * Checks the devices named on a purchase return (docs/electronics.md §4, D5 and D6): a line of an
+   * item that tracks serial numbers must name one device for each unit, each of which came in on
+   * that bill line and is in stock or faulty. A device with no supplier bill (opening stock, a stock
+   * adjustment) is refused. Saves nothing: call `record` on the result, inside the return
+   * transaction, once the note lines exist. Stock goes down only for the in-stock devices.
+   */
+  planSupplierReturn(
+    actor: Actor,
+    lines: readonly {
+      goodsReceiptItemId: number
+      variantId: number
+      quantityMilli: number
+      serialUnitIds?: readonly number[] | undefined
+    }[]
+  ): SupplierReturnPlan | null {
+    const { serials, modules } = this.deps
+    if (lines.some((l) => (l.serialUnitIds?.length ?? 0) > 0)) modules.assertEnabled('electronics')
+    if (!modules.isEnabled('electronics')) return null
+
+    const planned: {
+      goodsReceiptItemId: number
+      serialUnitId: number
+      serial: string
+      faulty: boolean
+    }[] = []
+    const seen = new Set<number>()
+    lines.forEach((line, index) => {
+      const path = `items.${index}.serialUnitIds`
+      const given = line.serialUnitIds ?? []
+      if (serials.variantInfo(line.variantId)?.tracksSerials !== true) {
+        if (given.length > 0) throw invalid(path, 'This item does not have serial numbers')
+        return
+      }
+      if (line.quantityMilli % 1000 !== 0) {
+        throw invalid(`items.${index}.quantityMilli`, 'A device goes back one unit at a time')
+      }
+      const units = line.quantityMilli / 1000
+      if (given.length !== units) {
+        throw invalid(
+          path,
+          `Choose the ${units === 1 ? 'device' : `${units} devices`} going back: ${given.length} chosen`
+        )
+      }
+      const own = serials.devicesReceivedOn(line.goodsReceiptItemId)
+      given.forEach((serialUnitId, position) => {
+        const at = `${path}.${position}`
+        const device = own.find((d) => d.serialUnitId === serialUnitId)
+        if (!device) {
+          const known = serials.findById(serialUnitId)
+          if (!known) throw invalid(at, 'That device does not exist')
+          throw invalid(
+            at,
+            serials.receivedOn(serialUnitId) === null
+              ? `${known.serialPrimary} did not come in on a supplier bill (opening stock or a stock adjustment), so it cannot go back to a supplier. Record a supplier credit note instead`
+              : `${known.serialPrimary} did not come in on this bill line`
+          )
+        }
+        if (seen.has(serialUnitId)) throw invalid(at, `${device.serialPrimary} is chosen twice`)
+        if (device.status !== 'IN_STOCK' && device.status !== 'FAULTY') {
+          const why: Record<string, string> = {
+            SOLD: 'has been sold',
+            WITH_SUPPLIER: 'has already gone back to a supplier',
+            WRITTEN_OFF: 'has been written off',
+            REPLACED: 'was replaced under a warranty claim'
+          }
+          throw invalid(
+            at,
+            `${device.serialPrimary} ${why[device.status] ?? 'is not in the shop'}, so it cannot go back`
+          )
+        }
+        seen.add(serialUnitId)
+        planned.push({
+          goodsReceiptItemId: line.goodsReceiptItemId,
+          serialUnitId,
+          serial: device.serialPrimary,
+          faulty: device.status === 'FAULTY'
+        })
+      })
+    })
+    if (planned.length === 0) return null
+
+    return {
+      faultyMilli: (goodsReceiptItemId) =>
+        1000 *
+        planned.filter((p) => p.goodsReceiptItemId === goodsReceiptItemId && p.faulty).length,
+      record: (noteItemIds) => {
+        const approvedByUserId = actor.override?.approvedBy.userId ?? null
+        return planned.map((p) => {
+          const supplierCreditNoteItemId = noteItemIds.get(p.goodsReceiptItemId)
+          if (supplierCreditNoteItemId === undefined) {
+            throw new Error(`The return has no line for bill line ${p.goodsReceiptItemId}`)
+          }
+          serials.insertEvent({
+            serialUnitId: p.serialUnitId,
+            eventType: p.faulty ? 'FAULTY_TO_SUPPLIER' : 'RETURNED_TO_SUPPLIER',
+            byUserId: actor.userId,
+            approvedByUserId,
+            supplierCreditNoteItemId
+          })
+          return { goodsReceiptItemId: p.goodsReceiptItemId, serial: p.serial, faulty: p.faulty }
+        })
+      }
+    }
+  }
+
+  /** The devices on a purchase return, by line number, for its details and the audit entry. */
+  devicesOnSupplierReturn(
+    supplierCreditNoteId: number
+  ): Map<number, { serialPrimary: string; serialSecondary: string | null; faulty: boolean }[]> {
+    const byLine = new Map<
+      number,
+      { serialPrimary: string; serialSecondary: string | null; faulty: boolean }[]
+    >()
+    for (const d of this.deps.serials.returnedToSupplier(supplierCreditNoteId)) {
+      byLine.set(d.lineNumber, [
+        ...(byLine.get(d.lineNumber) ?? []),
+        { serialPrimary: d.serialPrimary, serialSecondary: d.serialSecondary, faulty: d.faulty }
+      ])
+    }
+    return byLine
+  }
+
+  /**
+   * Before a purchase return is reversed: stock would go up by its in-stock quantity, so every unit
+   * of an item that tracks serial numbers must have its device named on the note. A note made before
+   * the item tracked serial numbers has none, and cannot be reversed here.
+   */
+  assertSupplierReturnReversible(
+    supplierCreditNoteId: number,
+    goodsLines: readonly {
+      supplierCreditNoteItemId: number
+      variantId: number
+      quantityMilli: number
+    }[]
+  ): void {
+    const { serials, modules } = this.deps
+    if (!modules.isEnabled('electronics')) return
+    const named = serials.returnedToSupplier(supplierCreditNoteId)
+    const lacking = goodsLines.filter(
+      (line) =>
+        serials.variantInfo(line.variantId)?.tracksSerials === true &&
+        named.filter((d) => d.supplierCreditNoteItemId === line.supplierCreditNoteItemId).length *
+          1000 !==
+          line.quantityMilli
+    )
+    const first = lacking[0]
+    if (!first) return
+    const names = [...new Set(lacking.map((l) => serials.variantInfo(l.variantId)?.name ?? ''))]
+    throw new AppError(
+      'CONFLICT',
+      `${names.join(', ')} ${names.length === 1 ? 'is' : 'are'} tracked by serial number, but this note did not name the devices that went back. It cannot be reversed here, because it would put devices back in stock without their serial numbers.`,
+      { field: 'lines' }
+    )
+  }
+
+  /**
+   * After the reversal is written: each device that went back on the note returns to where it was,
+   * in stock or faulty. It runs whatever the module setting is now, so stock and devices keep
+   * agreeing. Returns what was put back, for the audit entry.
+   */
+  reverseSupplierReturn(
+    actor: Actor,
+    supplierCreditNoteId: number
+  ): { serial: string; faulty: boolean }[] {
+    const { serials } = this.deps
+    const approvedByUserId = actor.override?.approvedBy.userId ?? null
+    return serials
+      .returnedToSupplier(supplierCreditNoteId)
+      .filter((d) => d.stillWithSupplier)
+      .map((d) => {
+        serials.insertEvent({
+          serialUnitId: d.serialUnitId,
+          eventType: d.faulty ? 'FAULTY_SUPPLIER_RETURN_REVERSED' : 'SUPPLIER_RETURN_REVERSED',
+          byUserId: actor.userId,
+          approvedByUserId,
+          supplierCreditNoteItemId: d.supplierCreditNoteItemId
+        })
+        return { serial: d.serialPrimary, faulty: d.faulty }
+      })
   }
 
   /** M25-04: which of these items carry serial numbers (so the receipt screen asks for them). */
