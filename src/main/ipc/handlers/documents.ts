@@ -1,0 +1,48 @@
+import {
+  salesDocumentCancelSchema,
+  salesDocumentFilterSchema,
+  salesDocumentIdSchema,
+  salesDocumentInputSchema,
+  salesDocumentUpdateSchema
+} from '@shared/schemas/documents'
+import type { SalesDocumentService } from '../../documents/salesDocumentService'
+import type { HandlerDefinition } from '../serviceHost'
+
+type Channel =
+  'documents:create' | 'documents:update' | 'documents:cancel' | 'documents:get' | 'documents:list'
+
+/**
+ * Quotations, sale orders and delivery challans (Phase C, M31). The permission depends on the kind of
+ * document (`quote.manage`, `order.manage` or `challan.manage`), so the service checks it.
+ */
+export function createDocumentHandlers(documents: SalesDocumentService): {
+  [C in Channel]: HandlerDefinition<C>
+} {
+  return {
+    'documents:create': {
+      access: 'signed-in',
+      input: salesDocumentInputSchema,
+      handle: (input, { actor }) => documents.create(actor, input)
+    },
+    'documents:update': {
+      access: 'signed-in',
+      input: salesDocumentUpdateSchema,
+      handle: (input, { actor }) => documents.update(actor, input)
+    },
+    'documents:cancel': {
+      access: 'signed-in',
+      input: salesDocumentCancelSchema,
+      handle: (input, { actor }) => documents.cancel(actor, input)
+    },
+    'documents:get': {
+      access: 'signed-in',
+      input: salesDocumentIdSchema,
+      handle: ({ salesDocumentId }, { actor }) => documents.get(actor, salesDocumentId)
+    },
+    'documents:list': {
+      access: 'signed-in',
+      input: salesDocumentFilterSchema,
+      handle: (input, { actor }) => documents.list(actor, input)
+    }
+  }
+}

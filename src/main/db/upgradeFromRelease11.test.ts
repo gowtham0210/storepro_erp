@@ -28,6 +28,9 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
     'recovery_keys',
     'sale_customer_details',
     'sale_item_warranties',
+    'sales_document_item_taxes',
+    'sales_document_items',
+    'sales_documents',
     'serial_events',
     'serial_settings',
     'serial_units',
@@ -40,7 +43,7 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
   const rowsOf = (db: Database, table: string): unknown[] =>
     table === 'document_sequences'
       ? db.all(
-          "SELECT * FROM document_sequences WHERE document_type <> 'warranty_claim' ORDER BY 1, 2"
+          "SELECT * FROM document_sequences WHERE document_type NOT IN ('warranty_claim', 'estimate', 'sale_order', 'delivery_challan') ORDER BY 1, 2"
         )
       : db.all(`SELECT * FROM ${table} ORDER BY 1, 2`)
   /** The search index's own storage tables, which hold packed binary data and no figures. */
@@ -283,12 +286,12 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
       expect(migration.fromVersion).toBe(RELEASE_11_SCHEMA)
       expect(migration.toVersion).toBe(migrations.at(-1)!.version)
       expect(migration.applied).toEqual(migrations.slice(RELEASE_11_SCHEMA).map((m) => m.version))
-      expect(migration.applied).toEqual([21, 22, 23, 24, 25, 26, 27, 28])
+      expect(migration.applied).toEqual([21, 22, 23, 24, 25, 26, 27, 28, 29])
 
       // The safety backup was made first. It is the 1.1 database, unchanged, and could take the
       // shop back to 1.1.
       expect(migration.backupPath).toBeTruthy()
-      expect(migration.backupPath).toContain('pre-migration-v20-to-v28')
+      expect(migration.backupPath).toContain('pre-migration-v20-to-v29')
       expect(existsSync(migration.backupPath!)).toBe(true)
       const safety = Database.open(migration.backupPath!)
       try {
@@ -327,7 +330,14 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
           )
       )
       expect(new Set(added.map((r) => r.permission_code))).toEqual(
-        new Set(['serial.edit', 'serial.override', 'warranty.manage'])
+        new Set([
+          'serial.edit',
+          'serial.override',
+          'warranty.manage',
+          'quote.manage',
+          'order.manage',
+          'challan.manage'
+        ])
       )
       const roleOf = (code: string) =>
         db.get<{ role_id: number }>('SELECT role_id FROM roles WHERE role_code = ?', [code])!

@@ -32,6 +32,7 @@ import type { PriceListService } from '../../pricing/priceListService'
 import type { PriceResolver } from '../../pricing/priceResolver'
 import type { ReturnReasonService } from '../../returns/returnReasonService'
 import type { ReturnService } from '../../returns/returnService'
+import type { SalesDocumentService } from '../../documents/salesDocumentService'
 import type { SalesService } from '../../sales/salesService'
 import type { ConnectivityMonitor } from '../../connectivity/connectivityMonitor'
 import type { ModuleService } from '../../modules/moduleService'
@@ -83,6 +84,7 @@ function setup() {
     warrantyClaims: {} as WarrantyClaimService,
     payments: {} as PaymentService,
     sales: {} as SalesService,
+    documents: {} as SalesDocumentService,
     printing: {} as PrintingService,
     suppliers: {} as SupplierService,
     purchases: {} as PurchaseService,

@@ -223,7 +223,9 @@ describe('Upgrade from the MVP (M30-11)', () => {
         'SELECT * FROM document_sequences ORDER BY document_type'
       )
       const added = (type: string) =>
-        /^(supplier_|customer_|purchase_return|warranty_claim)/.test(type)
+        /^(supplier_|customer_|purchase_return|warranty_claim|estimate|sale_order|delivery_challan)/.test(
+          type
+        )
       expect(sequences.filter((s) => !added(s.document_type))).toEqual(sequencesBefore)
       expect(
         sequences.filter((s) => added(s.document_type)).every((s) => s.next_number === 1)

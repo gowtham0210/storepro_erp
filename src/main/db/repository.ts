@@ -16,6 +16,9 @@ export type DocumentType =
   | 'customer_receipt'
   | 'purchase_return'
   | 'warranty_claim'
+  | 'estimate'
+  | 'sale_order'
+  | 'delivery_challan'
 
 const IDENTIFIER = /^[a-z][a-z0-9_]*$/
 

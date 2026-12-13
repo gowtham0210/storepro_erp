@@ -37,6 +37,7 @@ describe('seeded permissions (migration 0003)', () => {
       'sale.create',
       'sale.view',
       'discount.apply',
+      'quote.manage',
       'customer.view',
       'customer.manage',
       'credit.sell',

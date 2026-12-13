@@ -78,6 +78,7 @@ export function createRealIpc(
     warrantyClaims: bed.warrantyClaimService,
     payments: bed.paymentService,
     sales: bed.salesService,
+    documents: bed.documentService,
     printing: bed.printingService,
     suppliers: bed.supplierService,
     purchases: bed.purchaseService,

@@ -119,6 +119,21 @@ export const AUDIT_CATEGORIES = [
     ]
   },
   {
+    id: 'documents',
+    label: 'Quotations, orders and challans',
+    actions: [
+      { code: 'estimate.created', label: 'Made a quotation' },
+      { code: 'estimate.updated', label: 'Changed a quotation' },
+      { code: 'estimate.cancelled', label: 'Cancelled a quotation' },
+      { code: 'sale_order.created', label: 'Made a sale order' },
+      { code: 'sale_order.updated', label: 'Changed a sale order' },
+      { code: 'sale_order.cancelled', label: 'Cancelled a sale order' },
+      { code: 'delivery_challan.created', label: 'Made a delivery challan' },
+      { code: 'delivery_challan.updated', label: 'Changed a delivery challan' },
+      { code: 'delivery_challan.cancelled', label: 'Cancelled a delivery challan' }
+    ]
+  },
+  {
     id: 'stock',
     label: 'Stock',
     actions: [

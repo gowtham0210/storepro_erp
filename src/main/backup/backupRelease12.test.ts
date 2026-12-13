@@ -419,7 +419,7 @@ describe('Backup and restore with the Electronics data (M20-09)', () => {
         db
           .all(
             table === 'document_sequences'
-              ? "SELECT * FROM document_sequences WHERE document_type <> 'warranty_claim' ORDER BY 1, 2"
+              ? "SELECT * FROM document_sequences WHERE document_type NOT IN ('warranty_claim', 'estimate', 'sale_order', 'delivery_challan') ORDER BY 1, 2"
               : `SELECT * FROM ${table} ORDER BY 1, 2`
           )
           // Later releases add the GST rate to received lines (0026) and the place of supply to sales

@@ -355,6 +355,33 @@ export class SalesService {
   }
 
   /**
+   * Phase C (M31): what the lines of a quotation, order or challan come to, and the tax they carry,
+   * worked out the way a bill is. Saves nothing and does not look at stock or serial numbers.
+   */
+  priceForDocument(input: {
+    lines: CheckoutInput['lines']
+    billDiscount?: CheckoutInput['billDiscount']
+    customerId: number | null
+    supply?: SupplyKind | null | undefined
+  }) {
+    let customer: ReturnType<SalesRepository['findCustomer']> = null
+    if (input.customerId !== null) {
+      customer = this.deps.sales.findCustomer(input.customerId)
+      if (!customer || !customer.active) throw invalid('customerId', 'Choose an active customer')
+    }
+    const supply = this.decideSupply(
+      customer?.taxRegistrationNumber ?? null,
+      customer?.stateCode ?? null,
+      input.supply ?? null
+    )
+    const priced = this.priceBill(
+      { lines: input.lines, billDiscount: input.billDiscount ?? null },
+      supply?.supply
+    )
+    return { ...priced, supply, customer }
+  }
+
+  /**
    * GST phase C: which tax a bill for this customer would carry, for the till screen to show. The
    * same decision the checkout makes. An unusable choice falls back to the default, since this
    * only previews and the checkout refuses it.

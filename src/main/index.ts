@@ -81,6 +81,8 @@ import { createElectronPrinterAdapter } from './printing/electronPrinterAdapter'
 import { PrinterRepository } from './printing/printerRepository'
 import { PrintingService } from './printing/printingService'
 import { SalesRepository } from './sales/salesRepository'
+import { SalesDocumentRepository } from './documents/salesDocumentRepository'
+import { SalesDocumentService } from './documents/salesDocumentService'
 import { SalesService } from './sales/salesService'
 import { ConnectivityMonitor } from './connectivity/connectivityMonitor'
 import { DatabaseIntegrityError, DatabaseTooNewError, openStoreDatabase, type Database } from './db'
@@ -398,6 +400,7 @@ function createServices(
   warrantyClaims: WarrantyClaimService
   payments: PaymentService
   sales: SalesService
+  documents: SalesDocumentService
   printing: PrintingService
   suppliers: SupplierService
   purchases: PurchaseService
@@ -529,6 +532,14 @@ function createServices(
     audit,
     creditLimits,
     serials
+  })
+  const documents = new SalesDocumentService({
+    db,
+    documents: new SalesDocumentRepository(db, clock),
+    sales,
+    store: storeRepository,
+    audit,
+    clock
   })
   const printing = new PrintingService({
     db,
@@ -724,6 +735,7 @@ function createServices(
     warrantyClaims,
     payments,
     sales,
+    documents,
     printing,
     suppliers,
     purchases,

@@ -681,6 +681,103 @@ export interface CheckoutPaymentInput {
   reference?: string | null | undefined
 }
 
+// ---------------------------------------------------------------------------
+// Sales documents (Phase C, M31): quotations, sale orders and delivery challans.
+// ---------------------------------------------------------------------------
+
+export type SalesDocumentKind = 'estimate' | 'sale_order' | 'delivery_challan'
+export type SalesDocumentStatus = 'open' | 'partial' | 'closed' | 'cancelled'
+
+export interface SalesDocumentLineInput {
+  variantId: number
+  quantityMilli: number
+  unitPriceMinor: number
+  discount?: Discount | null | undefined
+}
+
+export interface SalesDocumentInput {
+  kind: SalesDocumentKind
+  /** Needed for an order and a challan. An estimate may be for someone who is not a customer yet. */
+  customerId?: number | null | undefined
+  /** YYYY-MM-DD: how long an estimate holds, or when an order is due. */
+  dueOn?: string | null | undefined
+  notes?: string | null | undefined
+  lines: SalesDocumentLineInput[]
+  billDiscount?: Discount | null | undefined
+  /** As on a checkout: where the goods are supplied. Left out: decided from the customer. */
+  supply?: 'intra' | 'inter' | null | undefined
+  shippingAddress?: string | null | undefined
+}
+
+export interface SalesDocumentUpdate extends Omit<SalesDocumentInput, 'kind'> {
+  salesDocumentId: number
+}
+
+export interface SalesDocumentLine {
+  lineNumber: number
+  variantId: number
+  description: string
+  sku: string
+  hsnCode: string | null
+  unitCode: string
+  quantityMilli: number
+  unitPriceMinor: number
+  discountMinor: number
+  taxableMinor: number
+  totalMinor: number
+  /** How much of this line has been put on invoices. */
+  invoicedMilli: number
+  taxes: TaxAmount[]
+}
+
+export interface SalesDocumentSummary {
+  salesDocumentId: number
+  kind: SalesDocumentKind
+  documentNumber: string
+  status: SalesDocumentStatus
+  customerId: number | null
+  customerName: string | null
+  issuedAt: number
+  dueOn: string | null
+  grandTotalMinor: number
+  createdByName: string
+}
+
+export interface SalesDocumentDetail extends SalesDocumentSummary {
+  notes: string | null
+  pricesIncludeTax: boolean
+  placeOfSupplyCode: string | null
+  shippingAddress: string | null
+  grossMinor: number
+  discountMinor: number
+  taxableMinor: number
+  taxMinor: number
+  roundOffMinor: number
+  lines: SalesDocumentLine[]
+  taxSummary: TaxSummaryRow[]
+  cancelledAt: number | null
+  cancelReason: string | null
+}
+
+export interface SalesDocumentFilter {
+  kind: SalesDocumentKind
+  status?: SalesDocumentStatus | 'unfinished' | 'all' | undefined
+  customerId?: number | undefined
+  search?: string | undefined
+  /** YYYY-MM-DD, by the day the document was made. */
+  from?: string | undefined
+  to?: string | undefined
+  /** Only documents past their due date that are not finished. */
+  overdue?: boolean | undefined
+  offset?: number | undefined
+  limit?: number | undefined
+}
+
+export interface SalesDocumentPage {
+  items: SalesDocumentSummary[]
+  total: number
+}
+
 /** GST phase C: ask which tax a bill for this customer would carry. Saves nothing. */
 export interface SupplyPreviewInput {
   customerId: number | null
@@ -3910,6 +4007,14 @@ export interface IpcContract {
   'sales:hold': { input: HoldBillInput; output: HeldBillSummary }
   'sales:list-held': { input: void; output: HeldBillSummary[] }
   'sales:preview-supply': { input: SupplyPreviewInput; output: SupplyPreview }
+  'documents:create': { input: SalesDocumentInput; output: SalesDocumentDetail }
+  'documents:update': { input: SalesDocumentUpdate; output: SalesDocumentDetail }
+  'documents:cancel': {
+    input: { salesDocumentId: number; reason: string }
+    output: SalesDocumentDetail
+  }
+  'documents:get': { input: { salesDocumentId: number }; output: SalesDocumentDetail }
+  'documents:list': { input: SalesDocumentFilter; output: SalesDocumentPage }
   'sales:resume-held': { input: { heldBillId: number }; output: HeldBillDetail }
   'sales:discard-held': { input: { heldBillId: number }; output: void }
   'printers:list': { input: void; output: PrinterDeviceInfo[] }
@@ -4310,6 +4415,11 @@ const channelRegistry: Record<IpcChannel, true> = {
   'sales:hold': true,
   'sales:list-held': true,
   'sales:preview-supply': true,
+  'documents:create': true,
+  'documents:update': true,
+  'documents:cancel': true,
+  'documents:get': true,
+  'documents:list': true,
   'sales:resume-held': true,
   'sales:discard-held': true,
   'printers:list': true,

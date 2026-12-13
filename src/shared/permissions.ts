@@ -25,6 +25,15 @@ export const PERMISSION_GROUPS = [
     ]
   },
   {
+    id: 'documents',
+    label: 'Quotations, orders and challans',
+    permissions: [
+      { code: 'quote.manage', description: 'Make and change quotations' },
+      { code: 'order.manage', description: 'Make and change sale orders' },
+      { code: 'challan.manage', description: 'Make and change delivery challans' }
+    ]
+  },
+  {
     id: 'customers',
     label: 'Customers',
     permissions: [

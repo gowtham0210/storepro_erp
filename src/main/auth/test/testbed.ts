@@ -24,6 +24,8 @@ import { SerialService } from '../../electronics/serialService'
 import { SerialReportRepository } from '../../electronics/serialReportRepository'
 import { DeviceReportService } from '../../electronics/serialReportService'
 import { WarrantyClaimRepository } from '../../electronics/warrantyClaimRepository'
+import { SalesDocumentRepository } from '../../documents/salesDocumentRepository'
+import { SalesDocumentService } from '../../documents/salesDocumentService'
 import { WarrantyClaimService } from '../../electronics/warrantyClaimService'
 import { SerialStockService } from '../../electronics/serialStockService'
 import { InventoryRepository } from '../../inventory/inventoryRepository'
@@ -117,6 +119,7 @@ export interface Testbed {
   paymentService: PaymentService
   sales: SalesRepository
   salesService: SalesService
+  documentService: SalesDocumentService
   printers: PrinterRepository
   printingService: PrintingService
   supplierRepository: SupplierRepository
@@ -268,6 +271,14 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
     store: stores,
     modules: moduleService,
     audit
+  })
+  const documentService = new SalesDocumentService({
+    db,
+    documents: new SalesDocumentRepository(db, clock),
+    sales: salesService,
+    store: stores,
+    audit,
+    clock
   })
   const warrantyClaimService = new WarrantyClaimService({
     db,
@@ -488,6 +499,7 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
     warrantyClaimService,
     paymentService,
     salesService,
+    documentService,
     printingService,
     productService: new ProductService({
       db,

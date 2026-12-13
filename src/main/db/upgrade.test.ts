@@ -272,7 +272,8 @@ describe('Clean install, version upgrade, and Windows packaging (M30-09, M01-09)
         type.startsWith('supplier_') ||
         type.startsWith('customer_') ||
         type === 'purchase_return' ||
-        type === 'warranty_claim'
+        type === 'warranty_claim' ||
+        ['estimate', 'sale_order', 'delivery_challan'].includes(type)
       expect(sequencesAfter.filter((row) => !isNew(row.document_type))).toEqual(sequencesBefore)
       expect(sequencesAfter.filter((row) => row.document_type.startsWith('supplier_'))).toEqual([
         { document_type: 'supplier_credit_note', prefix: 'SCN', next_number: 1, min_digits: 6 },
@@ -409,7 +410,8 @@ describe('Clean install, version upgrade, and Windows packaging (M30-09, M01-09)
           (r) =>
             r.document_type !== 'customer_receipt' &&
             r.document_type !== 'purchase_return' &&
-            r.document_type !== 'warranty_claim'
+            r.document_type !== 'warranty_claim' &&
+            !['estimate', 'sale_order', 'delivery_challan'].includes(r.document_type)
         )
       ).toEqual(sequencesBefore)
 

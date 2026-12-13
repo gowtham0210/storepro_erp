@@ -854,7 +854,7 @@ describe('upgrade from 0024 to 0025 (M25-18)', () => {
       ),
       stock: stockOnHand(db, shop.phone.variantId),
       sequences: db.all(
-        "SELECT * FROM document_sequences WHERE document_type <> 'warranty_claim' ORDER BY 1"
+        "SELECT * FROM document_sequences WHERE document_type NOT IN ('warranty_claim', 'estimate', 'sale_order', 'delivery_challan') ORDER BY 1"
       )
     })
     const before = snapshot(old)
@@ -880,8 +880,8 @@ describe('upgrade from 0024 to 0025 (M25-18)', () => {
     })
     try {
       expect(migration.fromVersion).toBe(24)
-      expect(migration.applied).toEqual([25, 26, 27, 28])
-      expect(migration.backupPath).toContain('pre-migration-v24-to-v28')
+      expect(migration.applied).toEqual([25, 26, 27, 28, 29])
+      expect(migration.backupPath).toContain('pre-migration-v24-to-v29')
       expect(existsSync(migration.backupPath!)).toBe(true)
 
       // Every event kept with its id; every status, name and warranty the same.

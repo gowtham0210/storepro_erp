@@ -161,6 +161,15 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
   ],
   'sales:list-held': [],
   'sales:preview-supply': [{ customerId: null }],
+  'documents:create': [
+    { kind: 'estimate', lines: [{ variantId: 1, quantityMilli: 1000, unitPriceMinor: 4500 }] }
+  ],
+  'documents:update': [
+    { salesDocumentId: 1, lines: [{ variantId: 1, quantityMilli: 1000, unitPriceMinor: 4500 }] }
+  ],
+  'documents:cancel': [{ salesDocumentId: 1, reason: 'Not needed' }],
+  'documents:get': [{ salesDocumentId: 1 }],
+  'documents:list': [{ kind: 'estimate' }],
   'sales:resume-held': [{ heldBillId: 1 }],
   'sales:discard-held': [{ heldBillId: 1 }],
   'printers:list': [],
