@@ -276,6 +276,77 @@ describe('invariants over many random bills', () => {
   })
 })
 
+describe('inter-state supply charges IGST (GST phase C)', () => {
+  const rate = { rateBp: 1800, cessRateBp: 0 }
+
+  it('gives one IGST component at the full rate, and CGST + SGST inside the state', () => {
+    expect(taxComponents('gst', rate, 'inter')).toEqual([{ code: 'IGST', rateBp: 1800 }])
+    expect(taxComponents('gst', rate, 'intra')).toEqual([
+      { code: 'CGST', rateBp: 900 },
+      { code: 'SGST', rateBp: 900 }
+    ])
+    expect(taxComponents('gst', rate)).toEqual(taxComponents('gst', rate, 'intra'))
+  })
+
+  it('keeps cess as it is, and charges nothing at a zero rate', () => {
+    expect(taxComponents('gst', { rateBp: 2800, cessRateBp: 1200 }, 'inter')).toEqual([
+      { code: 'IGST', rateBp: 2800 },
+      { code: 'CESS', rateBp: 1200 }
+    ])
+    expect(taxComponents('gst', { rateBp: 0, cessRateBp: 0 }, 'inter')).toEqual([])
+  })
+
+  it('takes an odd rate that CGST and SGST could not split', () => {
+    expect(() => taxComponents('gst', { rateBp: 25, cessRateBp: 0 }, 'intra')).toThrow(PricingError)
+    expect(taxComponents('gst', { rateBp: 25, cessRateBp: 0 }, 'inter')).toEqual([
+      { code: 'IGST', rateBp: 25 }
+    ])
+  })
+
+  it('does not change the regime for stores that charge a plain tax or none', () => {
+    expect(taxComponents('none', rate, 'inter')).toEqual([])
+    expect(taxComponents('single', rate, 'inter')).toEqual(taxComponents('single', rate, 'intra'))
+  })
+
+  it('keeps the same bill total when prices include tax, and a total within 1 paisa a line otherwise', () => {
+    let seed = 11
+    const random = (max: number) => {
+      seed = (seed * 1103515245 + 12345) % 2 ** 31
+      return seed % max
+    }
+    const rates = [0, 500, 1200, 1800, 2800]
+    for (let i = 0; i < 500; i++) {
+      const lines = Array.from({ length: 1 + random(6) }, () => ({
+        quantityMilli: 1 + random(25_000),
+        unitPriceMinor: random(500_000),
+        tax: { rateBp: rates[random(rates.length)] ?? 0, cessRateBp: random(4) === 0 ? 1200 : 0 },
+        discount: random(3) === 0 ? ({ kind: 'percent', bp: random(5000) } as const) : null
+      }))
+      const bill = { lines, billDiscount: null }
+      const pricesIncludeTax = random(2) === 0
+      const base = { pricesIncludeTax, regime: 'gst', roundingMinor: 1 } as const
+      const intra = calculateBill(bill, { ...base, supply: 'intra' })
+      const inter = calculateBill(bill, { ...base, supply: 'inter' })
+      if (pricesIncludeTax) {
+        // The shelf price does not move: only the tax lines change.
+        expect(inter.payableMinor).toBe(intra.payableMinor)
+      } else {
+        expect(Math.abs(inter.payableMinor - intra.payableMinor)).toBeLessThanOrEqual(lines.length)
+      }
+      inter.lines.forEach((l, n) => {
+        expect(l.taxableMinor + l.taxMinor).toBe(pricesIncludeTax ? l.netMinor : l.totalMinor)
+        expect(l.taxes.some((t) => t.code === 'CGST' || t.code === 'SGST')).toBe(false)
+        const was = intra.lines[n]!
+        const igst = l.taxes.find((t) => t.code === 'IGST')?.amountMinor ?? 0
+        const split = was.taxes
+          .filter((t) => t.code === 'CGST' || t.code === 'SGST')
+          .reduce((sum, t) => sum + t.amountMinor, 0)
+        expect(Math.abs(igst - split)).toBeLessThanOrEqual(1)
+      })
+    }
+  })
+})
+
 describe('discount limit (M10-05)', () => {
   it('compares all discounts with the gross amount, exactly', () => {
     expect(discountExceedsLimit({ grossMinor: 10_000, discountMinor: 1000 }, 1000)).toBe(false)

@@ -24,7 +24,7 @@ import { allocate, applyRate, divideRounded, multiplyByQuantity, taxIncludedIn }
 
 /** How a store charges tax, from where it is and whether it is registered. */
 export type TaxRegime =
-  /** India, GST-registered: GST split equally into CGST and SGST (intra-state retail), plus cess. */
+  /** India, GST-registered: CGST and SGST inside the state, IGST between states, plus cess. */
   | 'gst'
   /** Elsewhere, registered: one sales tax (VAT), plus cess if any. */
   | 'single'
@@ -61,9 +61,17 @@ export interface BillInput {
   billDiscount?: Discount | null | undefined
 }
 
+/**
+ * Where the goods are supplied (GST phase C). `intra`: inside the store's state, taxed as CGST and
+ * SGST. `inter`: delivered to another state, taxed as IGST at the full rate.
+ */
+export type SupplyKind = 'intra' | 'inter'
+
 export interface PricingRules {
   pricesIncludeTax: boolean
   regime: TaxRegime
+  /** Left out: `intra`. Only the `gst` regime has an inter-state tax. */
+  supply?: SupplyKind | undefined
   /** Round the payable amount to a multiple of this (minor units); 1 = no rounding. */
   roundingMinor: number
 }
@@ -131,12 +139,16 @@ function assertWhole(value: number, what: string, line: number | null, min = 0):
 /** The tax components charged at a class's rates under a regime. Zero rates charge nothing. */
 export function taxComponents(
   regime: TaxRegime,
-  rate: TaxRate
+  rate: TaxRate,
+  supply: SupplyKind = 'intra'
 ): { code: TaxComponentCode; rateBp: number }[] {
   if (regime === 'none') return []
   const parts: { code: TaxComponentCode; rateBp: number }[] = []
   if (rate.rateBp > 0) {
-    if (regime === 'gst') {
+    if (regime === 'gst' && supply === 'inter') {
+      // One tax at the full rate, so an odd rate (such as 0.25%) needs no split.
+      parts.push({ code: 'IGST', rateBp: rate.rateBp })
+    } else if (regime === 'gst') {
       if (rate.rateBp % 2 !== 0) {
         throw new PricingError('A GST rate must split equally into CGST and SGST', null)
       }
@@ -223,7 +235,7 @@ export function calculateBill(bill: BillInput, rules: PricingRules): BillCalcula
     const lineDiscountMinor = discountAmount(line.discount, grossMinor, index)
     let components
     try {
-      components = taxComponents(rules.regime, line.tax)
+      components = taxComponents(rules.regime, line.tax, rules.supply)
     } catch (error) {
       if (error instanceof PricingError) throw new PricingError(error.message, index)
       throw error

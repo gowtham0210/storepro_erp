@@ -1,6 +1,6 @@
 # Plan: inter-state sales (IGST) and place of supply — GST phase C
 
-Status: plan only, nothing built. Date: 2026-12-12. Follows `GST_EXPORT_PLAN.md` (phases A and B are built).
+Status: **step 1 of 7 built (2026-12-13)**; steps 2 to 7 still to do. Date: 2026-12-12. Follows `GST_EXPORT_PLAN.md` (phases A and B are built).
 
 ## 1. The problem in plain words
 
@@ -92,14 +92,14 @@ the screen only previews.
 - The note "every sale is treated as inside the store's state" is removed.
 
 ### 4.8 Migration and old data
-- Migration `0027_place_of_supply.sql`: add the column to `sales` (nullable), add the customer state
+- Migration `0028_place_of_supply.sql` (`0027` is taken by supplier returns in 1.2.2): add the column to `sales` (nullable), add the customer state
   column. No old row is changed in meaning: a null place of supply means "the store's state".
 - Upgrade tests (the 1.1 upgrade and old-backup tests) must ignore the new columns, as was done for
   `gst_rate_bp`.
 
 ## 5. Build steps (each its own commit, with tests)
 
-1. **Shared logic** (about 1 day): `supply` in `PricingRules`, `taxComponents`, `supplyFor`, state
+1. **Shared logic** (about 1 day) — **done 2026-12-13** (`supply` in `PricingRules`, `taxComponents(regime, rate, supply)`, and `supplyFor` in `src/shared/gst.ts`; tests in `pricing.test.ts` and `gst.test.ts`; nothing calls it yet, so no sale changes): `supply` in `PricingRules`, `taxComponents`, `supplyFor`, state
    helpers; unit and property tests (same totals either way; IGST equals CGST + SGST).
 2. **Database and checkout** (about 1 day): migration, `salesService` decides and stores the place of
    supply, audit entry, returns and exchanges follow the sale. Backend tests with sales in the same
