@@ -57,19 +57,16 @@ export function createPrintingHandlers(printing: PrintingService): {
     },
     'printers:get-invoice-config': {
       access: 'signed-in',
-      module: 'electronics',
       input: z.void(),
       handle: (_, { actor }) => printing.getInvoicePrinterConfig(actor)
     },
     'printers:set-invoice-config': {
       access: 'settings.edit',
-      module: 'electronics',
       input: invoicePrinterConfigSchema,
       handle: (input, { actor }) => printing.setInvoicePrinterConfig(actor, input)
     },
     'printers:test-invoice-print': {
       access: 'settings.edit',
-      module: 'electronics',
       input: z.void(),
       handle: (_, { actor }) => printing.testInvoicePrint(actor)
     },
@@ -85,13 +82,11 @@ export function createPrintingHandlers(printing: PrintingService): {
     },
     'invoices:preview': {
       access: 'sale.view',
-      module: 'electronics',
       input: previewReceiptSchema,
       handle: (input, { actor }) => printing.previewInvoiceA4(actor, input)
     },
     'invoices:print': {
       access: 'sale.view',
-      module: 'electronics',
       overridable: true,
       input: printInvoiceSchema,
       handle: (input, { actor }) => printing.printInvoiceA4(actor, input)

@@ -13,21 +13,52 @@ const A4_CHANNELS: [IpcChannel, unknown][] = [
   ['customers:print-statement-a4', { customerId: 999 }],
   ['customers:print-repayment-receipt-a4', { customerReceiptId: 999 }],
   ['suppliers:print-payment-voucher-a4', { supplierPaymentId: 999 }],
-  ['suppliers:print-statement-a4', { supplierId: 999 }],
-  ['printers:test-invoice-print', undefined]
+  ['suppliers:print-statement-a4', { supplierId: 999 }]
 ]
 
 describe('A4 printing: failures and regressions (A4-11)', () => {
   const getDb = useMigratedDb()
 
-  it('closes every A4 channel while Electronics is off', async () => {
+  it('closes every A4 channel until A4 is switched on, in a store without Electronics (A4-18)', async () => {
     const bed = await setUpStore(getDb())
     const ipc = createRealIpc(bed)
     for (const [channel, input] of A4_CHANNELS) {
       const reply = await ipc.send(channel, input as never)
       expect(reply, channel).toMatchObject({ ok: false })
-      expect(JSON.stringify(reply), channel).toMatch(/Electronics/i)
+      expect(JSON.stringify(reply), channel).toMatch(/A4 invoices are switched off/i)
     }
+    // The test page needs a printer to be chosen first, and says so.
+    expect(await ipc.send('printers:test-invoice-print', undefined as never)).toMatchObject({
+      ok: false,
+      error: { code: 'SETUP_REQUIRED' }
+    })
+  })
+
+  it('opens every A4 channel once A4 is switched on, with Electronics still off (A4-18)', async () => {
+    const bed = await setUpStore(getDb())
+    const ipc = createRealIpc(bed)
+    await ipc.invoke('printers:set-invoice-config', {
+      enabled: true,
+      printerName: 'System Default Printer',
+      paperSize: 'A4',
+      onlyPrinter: false,
+      autoPrintAfterCheckout: 'none'
+    })
+    for (const [channel, input] of A4_CHANNELS) {
+      const reply = await ipc.send(channel, input as never)
+      // They now get as far as looking for the thing to print (nothing has id 999).
+      expect(JSON.stringify(reply), channel).not.toMatch(
+        /A4 invoices are switched off|Electronics/i
+      )
+    }
+  })
+
+  it('a store without Electronics that never switches A4 on sees no change anywhere', async () => {
+    const bed = await setUpStore(getDb())
+    expect(bed.printingService.resolveBillFormat()).toBe('receipt')
+    expect(
+      getDb().all("SELECT * FROM app_settings WHERE setting_key = 'invoiceprinterconfig'")
+    ).toEqual([])
   })
 
   it('a store that never turns A4 on has no invoice printer setting at all', async () => {

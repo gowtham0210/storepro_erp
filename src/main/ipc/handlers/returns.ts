@@ -103,13 +103,11 @@ export function createReturnHandlers(returns: ReturnService): {
     },
     'returns:preview-credit-note': {
       access: 'sale.view',
-      module: 'electronics',
       input: creditNoteSchema,
       handle: (input, { actor }) => returns.previewCreditNoteA4(actor, input)
     },
     'returns:print-credit-note': {
       access: 'sale.view',
-      module: 'electronics',
       overridable: true,
       input: creditNotePrintSchema,
       handle: (input, { actor }) => returns.printCreditNoteA4(actor, input)

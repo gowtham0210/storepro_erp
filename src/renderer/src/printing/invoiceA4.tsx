@@ -1,13 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 import type { InvoiceA4Document } from '@shared/invoiceA4'
 import { invoke } from '../ipc/client'
-import { useStore } from '../store/storeContext'
 
 /** What the screens need to know about the A4 invoice printer (A4-06). */
 export interface InvoicePrinting {
-  /** True once it is known, or at once when Electronics is off. */
+  /** True once the setting is known. */
   settled: boolean
-  /** The A4 buttons are shown: Electronics is on, A4 invoices are on and a printer is chosen. */
+  /** The A4 buttons are shown: A4 invoices are switched on and a printer is chosen (any store). */
   enabled: boolean
   /** "This is my only printer": every bill prints on A4 and the receipt buttons are hidden. */
   onlyPrinter: boolean
@@ -18,17 +17,14 @@ export interface InvoicePrinting {
 const OFF: InvoicePrinting = { settled: true, enabled: false, onlyPrinter: false, autoPrint: false }
 
 /**
- * The invoice printer setting, for the screens that print. A store without Electronics never asks
- * for it and never sees a change: `enabled` stays false.
+ * The invoice printer setting, for the screens that print. Until A4 invoices are switched on (in any
+ * store) `enabled` stays false and the screens look exactly as they did before.
  */
 export function useInvoicePrinting(): InvoicePrinting {
-  const electronics = useStore().enabledModules.includes('electronics')
   const config = useQuery({
     queryKey: ['printers:get-invoice-config'],
-    queryFn: () => invoke('printers:get-invoice-config'),
-    enabled: electronics
+    queryFn: () => invoke('printers:get-invoice-config')
   })
-  if (!electronics) return OFF
   const settled = !config.isPending
   const data = config.data
   if (!data?.enabled || data.printerName === null) return { ...OFF, settled }

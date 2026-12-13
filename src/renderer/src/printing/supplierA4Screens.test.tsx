@@ -78,10 +78,11 @@ const RECEIPT_RESULT = {
 } as const
 
 function serve(options: { electronics: boolean; invoice?: InvoicePrinterConfig }): void {
+  // The setting is read in every store (A4-18); until it is switched on nothing is shown.
+  fakeBackend.on('printers:get-invoice-config', () => options.invoice ?? OFF)
   if (options.electronics) {
     fakeBackend.on('store:get-profile', () => ELECTRONICS_STORE)
     fakeBackend.on('serials:tracked-variants', () => [])
-    fakeBackend.on('printers:get-invoice-config', () => options.invoice ?? OFF)
   }
   fakeBackend.on('suppliers:list', () => ({ items: [SUPPLIER], total: 1 }))
   fakeBackend.on('suppliers:get-statement', () => STATEMENT)
@@ -102,14 +103,20 @@ async function openStatement(): Promise<HTMLElement> {
 }
 
 describe('A4 supplier statement and voucher on the statement window (A4-10)', () => {
-  it('shows no A4 button, and never asks for the setting, in a store without Electronics', async () => {
+  it('shows no A4 button while A4 is off in a store without Electronics (A4-18)', async () => {
     serve({ electronics: false })
     const dialog = await openStatement()
 
+    await waitFor(() => expect(fakeBackend.callsTo('printers:get-invoice-config')).toHaveLength(1))
     expect(within(dialog).getByRole('button', { name: 'Print statement' })).toBeTruthy()
     expect(within(dialog).getByRole('button', { name: 'Print voucher PV000001' })).toBeTruthy()
     expect(within(dialog).queryByRole('button', { name: /A4/ })).toBeNull()
-    expect(fakeBackend.callsTo('printers:get-invoice-config')).toHaveLength(0)
+  })
+
+  it('shows the A4 buttons in a store without Electronics once A4 is on (A4-18)', async () => {
+    serve({ electronics: false, invoice: A4 })
+    const dialog = await openStatement()
+    expect(await within(dialog).findByRole('button', { name: 'Print A4 statement' })).toBeTruthy()
   })
 
   it('shows no A4 button while A4 invoices are off', async () => {

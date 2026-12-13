@@ -229,14 +229,32 @@ describe('The A4 customer statement (A4-09)', () => {
     expect(error.code).toBe('NOT_FOUND')
   })
 
-  it('is closed while Electronics is off', async () => {
+  it('is closed while A4 is switched off in a store without Electronics, and works once it is on (A4-18)', async () => {
     const ipc = createRealIpc(bed)
     bed.moduleService.setEnabled(bed.actor(), { code: 'electronics', enabled: false })
+    await ipc.invoke('printers:set-invoice-config', {
+      enabled: false,
+      printerName: null,
+      paperSize: 'A4',
+      onlyPrinter: false,
+      autoPrintAfterCheckout: 'none'
+    })
     await expect(ipc.invoke('customers:print-statement-a4', { customerId: meena })).rejects.toThrow(
-      /Electronics/i
+      /A4 invoices are switched off/i
     )
     // The statement on the receipt printer still works.
     expect(await ipc.invoke('customers:print-statement', { customerId: meena })).toMatchObject({
+      printed: true
+    })
+    // Switching A4 on is all a store without Electronics needs.
+    await ipc.invoke('printers:set-invoice-config', {
+      enabled: true,
+      printerName: 'System Default Printer',
+      paperSize: 'A4',
+      onlyPrinter: false,
+      autoPrintAfterCheckout: 'none'
+    })
+    expect(await ipc.invoke('customers:print-statement-a4', { customerId: meena })).toMatchObject({
       printed: true
     })
   })

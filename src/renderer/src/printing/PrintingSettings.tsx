@@ -224,12 +224,11 @@ function ReceiptPrinterForm({
 }
 
 /**
- * A4-02: the separate A4 invoice printer of an electronics store. It sits beside the receipt
- * printer card and does not change it. Shown only while the Electronics module is on.
+ * A4-02 and A4-18: the separate A4 invoice printer. It sits beside the receipt printer card and does
+ * not change it. Shown to every store: a grocery store with wholesale customers can switch it on
+ * too. Until it is switched on nothing changes anywhere else.
  */
-export function InvoicePrinterSection({ canEdit }: { canEdit: boolean }): React.JSX.Element | null {
-  const store = useStore()
-  if (!store.enabledModules.includes('electronics')) return null
+export function InvoicePrinterSection({ canEdit }: { canEdit: boolean }): React.JSX.Element {
   return <InvoicePrinterCard canEdit={canEdit} />
 }
 

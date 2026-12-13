@@ -292,15 +292,13 @@ export class PrintingService {
     return this.dispatchReceiptPrint(doc, config, false)
   }
 
-  /** A4-02: the invoice printer setting. Electronics stores only; `settings.edit` to change it. */
+  /** A4-02: the invoice printer setting, for every store. `settings.edit` to change it. */
   getInvoicePrinterConfig(_actor: Actor): InvoicePrinterConfig {
-    this.deps.modules.assertEnabled('electronics')
     return this.deps.printers.getInvoicePrinterConfig()
   }
 
   setInvoicePrinterConfig(actor: Actor, input: InvoicePrinterConfig): InvoicePrinterConfig {
     assertCan(actor, 'settings.edit')
-    this.deps.modules.assertEnabled('electronics')
     const { db, printers, audit } = this.deps
     return db.transaction(() => {
       const before = printers.getInvoicePrinterConfig()
@@ -357,7 +355,6 @@ export class PrintingService {
   /** Prints a test page on the saved invoice printer. It does not need A4 invoices to be switched on yet. */
   async testInvoicePrint(actor: Actor): Promise<InvoicePrintJobResult> {
     assertCan(actor, 'settings.edit')
-    this.deps.modules.assertEnabled('electronics')
     const config = this.deps.printers.getInvoicePrinterConfig()
     const printerName = requireInvoicePrinter(config)
     const profile = this.deps.store.get()
@@ -372,24 +369,32 @@ export class PrintingService {
   }
 
   /**
-   * A4-05: how bills print right now. A4 only when the Electronics module is on, A4 invoices
-   * are switched on and the shop says the invoice printer is its only printer. Every other
-   * case keeps the thermal receipt, exactly as before.
+   * A4-05 and A4-18: how bills print right now. A4 only when A4 invoices are switched on and the
+   * shop says the invoice printer is its only printer, in any store (Electronics or not). Every
+   * other case keeps the thermal receipt, exactly as before.
    */
   resolveBillFormat(): 'receipt' | 'a4' {
-    if (!this.deps.modules.isEnabled('electronics')) return 'receipt'
     const config = this.deps.printers.getInvoicePrinterConfig()
     return config.enabled && config.onlyPrinter && config.printerName !== null ? 'a4' : 'receipt'
   }
 
-  /** Refuses unless the Electronics module is on, for A4 documents printed by other services. */
-  assertElectronicsOn(): void {
-    this.deps.modules.assertEnabled('electronics')
+  /**
+   * A4-18: A4 documents are available when A4 invoices are switched on (Settings, Invoice printer
+   * (A4)), in any store. A store with Electronics keeps what it had: it may preview and print A4
+   * documents whether or not that switch is on. Other services call this before they print one.
+   */
+  assertA4Available(): void {
+    if (this.deps.modules.isEnabled('electronics')) return
+    if (this.deps.printers.getInvoicePrinterConfig().enabled) return
+    throw new AppError(
+      'CONFLICT',
+      'A4 invoices are switched off. Turn them on in Settings, under Invoice printer (A4).'
+    )
   }
 
   /** The A4 invoice of a sale as a page, for the preview frame. Nothing is printed. */
   previewInvoiceA4(actor: Actor, input: PreviewInvoiceInput): InvoicePreview {
-    this.deps.modules.assertEnabled('electronics')
+    this.assertA4Available()
     if (!actor.permissions.has('sale.view') && !actor.permissions.has('sale.create')) {
       assertCan(actor, 'sale.view')
     }
@@ -410,7 +415,7 @@ export class PrintingService {
    * receipt reprint.
    */
   async printInvoiceA4(actor: Actor, input: PrintInvoiceInput): Promise<InvoicePrintJobResult> {
-    this.deps.modules.assertEnabled('electronics')
+    this.assertA4Available()
     const isReprint = Boolean(input.isReprint)
     if (isReprint) {
       if (!actor.permissions.has('sale.reprint')) {
@@ -463,7 +468,7 @@ export class PrintingService {
    * documents (return credit note, statements) print through this too.
    */
   async printA4Html(html: string, output?: A4Output): Promise<InvoicePrintJobResult> {
-    this.deps.modules.assertEnabled('electronics')
+    this.assertA4Available()
     const config = this.deps.printers.getInvoicePrinterConfig()
     if (!config.enabled) {
       throw new AppError('SETUP_REQUIRED', 'Switch on A4 invoices in Settings first')

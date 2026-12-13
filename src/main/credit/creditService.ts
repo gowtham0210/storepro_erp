@@ -385,7 +385,7 @@ export class CreditService {
     { customerReceiptId, pdf }: { customerReceiptId: number } & SaveAsPdf
   ): Promise<InvoicePrintJobResult> {
     assertCan(actor, 'customer.view')
-    this.deps.printing.assertElectronicsOn()
+    this.deps.printing.assertA4Available()
     const receipt = this.requireReceipt(customerReceiptId)
     const record = this.requireCustomer(receipt.customerId)
     const doc = buildCustomerReceiptA4(
@@ -440,7 +440,7 @@ export class CreditService {
     actor: Actor,
     input: CustomerStatementInput & SaveAsPdf
   ): Promise<InvoicePrintJobResult> {
-    this.deps.printing.assertElectronicsOn()
+    this.deps.printing.assertA4Available()
     const statement = this.getStatement(actor, input)
     const record = this.requireCustomer(input.customerId)
     const doc = buildCustomerStatementA4(

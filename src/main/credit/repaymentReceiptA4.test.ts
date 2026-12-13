@@ -146,14 +146,31 @@ describe('The A4 repayment receipt', () => {
     ).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } })
   })
 
-  it('is closed while Electronics is off, and the receipt-printer copy still works', async () => {
+  it('is closed while A4 is switched off in a store without Electronics, and works once it is on (A4-18)', async () => {
     const ipc = createRealIpc(bed)
     bed.moduleService.setEnabled(bed.actor(), { code: 'electronics', enabled: false })
+    await ipc.invoke('printers:set-invoice-config', {
+      enabled: false,
+      printerName: null,
+      paperSize: 'A4',
+      onlyPrinter: false,
+      autoPrintAfterCheckout: 'none'
+    })
     await expect(
       ipc.invoke('customers:print-repayment-receipt-a4', { customerReceiptId: receiptId })
-    ).rejects.toThrow(/Electronics/i)
+    ).rejects.toThrow(/A4 invoices are switched off/i)
     expect(
       await ipc.invoke('customers:print-repayment-receipt', { customerReceiptId: receiptId })
+    ).toMatchObject({ printed: true })
+    await ipc.invoke('printers:set-invoice-config', {
+      enabled: true,
+      printerName: 'System Default Printer',
+      paperSize: 'A4',
+      onlyPrinter: false,
+      autoPrintAfterCheckout: 'none'
+    })
+    expect(
+      await ipc.invoke('customers:print-repayment-receipt-a4', { customerReceiptId: receiptId })
     ).toMatchObject({ printed: true })
   })
 })

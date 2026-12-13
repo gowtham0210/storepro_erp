@@ -701,6 +701,7 @@ export class ReturnService {
 
   /** The A4 credit note as a page, for the preview. Nothing is printed. */
   previewCreditNoteA4(actor: Actor, input: CreditNoteInput): CreditNotePreview {
+    this.deps.printing.assertA4Available()
     assertCan(actor, 'sale.view')
     const { ref, returnedAt } = this.creditNoteTarget(input)
     const { doc, html } = this.deps.printing.buildCreditNoteA4(
@@ -719,7 +720,7 @@ export class ReturnService {
     actor: Actor,
     input: CreditNotePrintInput
   ): Promise<InvoicePrintJobResult> {
-    this.deps.printing.assertElectronicsOn()
+    this.deps.printing.assertA4Available()
     const { ref, returnedAt, returnNumber, entity, invoiceNumber } = this.creditNoteTarget(input)
     const isReprint = this.isDuplicate({ returnedAt }, Boolean(input.isReprint))
     if (isReprint) {

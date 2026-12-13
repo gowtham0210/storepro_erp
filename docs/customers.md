@@ -308,7 +308,7 @@ customer to be allowed credit; letting someone who is not allowed credit spend i
   Open Decisions). Credit-sale invoices are unchanged: their **On account** payment line shows
   what went on the account.
 - **Channels:** `customers:print-repayment-receipt`, `customers:print-statement`.
-- **A4 (electronics stores, A4-09 and A4-10):** with the A4 invoice printer on, the account screen
+- **A4 (any store with the A4 invoice printer on, A4-09, A4-10 and A4-18):** with the A4 invoice printer on, the account screen
   has **Print A4 statement** (with a **Devices bought** table) and **A4 receipt** on each
   repayment. With **This is my only printer** on there is one **Print statement** and one
   **Receipt** button, and the receipt printed after **Collect payment** goes to A4. The A4 receipt

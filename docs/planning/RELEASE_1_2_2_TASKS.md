@@ -1,6 +1,6 @@
 # StorePro — Release 1.2.2 Task Breakdown (Electronics follow-ups)
 
-**Status (2026-12-09):** **decided; building has started.** The owner accepted every recommended answer in section 3 on 2026-12-09 (`R122-01`). The migration (`M25-18`), the claim service with its channels (`M25-19`) the replacement step (`M25-20`) the screens (`M25-15`), the claim slip (`M25-21`), open claims on the warranty report (`M19-20`) and the phase tests (`M25-22`) are done: **phase 18 (warranty claims) is complete.** Next: phase 19, faulty devices back to the supplier (`M15-20`).
+**Status (2026-12-09):** **decided; building has started.** The owner accepted every recommended answer in section 3 on 2026-12-09 (`R122-01`). The migration (`M25-18`), the claim service with its channels (`M25-19`) the replacement step (`M25-20`) the screens (`M25-15`), the claim slip (`M25-21`), open claims on the warranty report (`M19-20`) and the phase tests (`M25-22`) are done: **phase 18 (warranty claims) is complete.** Phase 20 (`A4-18`, A4 for every store) is done. Next: phase 19, faulty devices back to the supplier (`M15-20`).
 
 **Source:** the parts Release 1.2 and 1.2.1 left out: `RELEASE_1_2_TASKS.md` (Out of Release 1.2 Scope), `docs/electronics.md` §2.2, §6.2, §10 and §11, `A4_INVOICE_PLAN.md` Phase B (`A4-18`), `docs/purchasing.md` §17.
 
@@ -117,7 +117,7 @@ A claim that ends **repaired** or **rejected** adds **no** device event: the pho
 
 | ID | Task | Depends on | Size |
 |---|---|---|---|
-| A4-18 | The A4 setting no longer needs Electronics (D8): change the checks in `PrintingService` and the screens, show the card to every store, and test that a grocery store that does **not** switch it on sees nothing new, and one that does prints every A4 document without device lines | R122-01 | M |
+| A4-18 | **Done 2026-12-13.** The A4 setting no longer needs Electronics (D8): change the checks in `PrintingService` and the screens, show the card to every store, and test that a grocery store that does **not** switch it on sees nothing new, and one that does prints every A4 document without device lines | R122-01 | M |
 
 ### Phase 21 — Release
 
@@ -142,7 +142,7 @@ A claim that ends **repaired** or **rejected** adds **no** device event: the pho
 
 - **Rebuilding `serial_events`.** A mistake here breaks every electronics store. The rebuild must also make again the rule and no-edit triggers (`serial_events_rules`, `serial_events_immutable_*`) and the four views (`v_serial_current`, `v_serial_status`, `v_serial_warranty`, `v_serial_stock_parity`), and keep every row id so links from other tables still point at the right event. The upgrade test (`M30-21`) must use real-looking history, and the migration keeps a safety backup as the 1.2 upgrade does.
 - **Faulty devices and stock.** If a faulty device lowers stock on a supplier return, stock and serials drift. D5 and the tests in `M15-22` are there to stop this.
-- **Work from 1.2.1 still open.** The A4 print test on real printers (`A4-13`), the GST practitioner's review (`A4-01`) and the 1.2 shop pilot (`PILOT-03`) are not done. 1.2.2 builds on top of them; it does not replace them. A4 for grocery stores (`A4-18`) should not be offered to real shops before `A4-13` passes.
+- **Work from 1.2.1 still open.** The A4 print test on real printers (`A4-13`), the GST practitioner's review (`A4-01`) and the 1.2 shop pilot (`PILOT-03`) are not done. 1.2.2 builds on top of them; it does not replace them. A4 for grocery stores (`A4-18`) is built, and a store must still switch it on itself; it should not be offered to real shops before `A4-13` passes.
 - **No real shop has used Electronics yet.** Claims and supplier returns are designed from what shops usually do, not from a pilot. Show the claim screens to a shop owner before building them in full, if one is available.
 
 ## 8. Not in this release

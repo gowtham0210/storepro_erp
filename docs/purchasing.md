@@ -318,7 +318,7 @@ It is never edited or deleted.
   balance brought forward, every entry with the balance after it, the totals and what is owed.
 - **Paper:** the receipt printer's roll (58 mm or 80 mm), set under **Manage → Settings**. A long
   statement prints as a long receipt. An electronics store can also print both on A4 (see below).
-- **A4 (electronics stores, A4-10):** with the A4 invoice printer on, the statement window has
+- **A4 (any store with the A4 invoice printer on, A4-10 and A4-18):** with the A4 invoice printer on, the statement window has
   **Print A4 statement** and each payment line has **A4 voucher**; with **This is my only printer**
   on there is just one **Print statement** and one **Voucher** button, and the **Pay** dialog's
   voucher prints on A4. The A4 pages show the supplier's name, address, phone and GSTIN as they are

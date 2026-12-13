@@ -471,7 +471,7 @@ export class SupplierAccountService {
     { supplierPaymentId, pdf }: { supplierPaymentId: number } & SaveAsPdf
   ): Promise<InvoicePrintJobResult> {
     assertCan(actor, 'supplier.view')
-    this.deps.printing.assertElectronicsOn()
+    this.deps.printing.assertA4Available()
     const payment = this.requirePaymentDetail(supplierPaymentId)
     const doc = buildPaymentVoucherA4(
       this.requireStore(),
@@ -505,7 +505,7 @@ export class SupplierAccountService {
     actor: Actor,
     input: SupplierStatementInput & SaveAsPdf
   ): Promise<InvoicePrintJobResult> {
-    this.deps.printing.assertElectronicsOn()
+    this.deps.printing.assertA4Available()
     const statement = this.getStatement(actor, input)
     const doc = buildSupplierStatementA4(
       this.requireStore(),

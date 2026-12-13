@@ -183,10 +183,11 @@ const NO_INVOICE: NoInvoiceReturnDetail = {
 }
 
 function serve(options: { electronics: boolean; invoice?: InvoicePrinterConfig }): void {
+  // The setting is read in every store (A4-18); until it is switched on nothing is shown.
+  fakeBackend.on('printers:get-invoice-config', () => options.invoice ?? OFF)
   if (options.electronics) {
     fakeBackend.on('store:get-profile', () => ELECTRONICS_STORE)
     fakeBackend.on('serials:tracked-variants', () => [])
-    fakeBackend.on('printers:get-invoice-config', () => options.invoice ?? OFF)
   }
   fakeBackend.on('returns:find-sale', () => INVOICE)
   fakeBackend.on('returns:get', () => RETURN)
@@ -261,14 +262,22 @@ async function recordReturn(): Promise<HTMLElement> {
 }
 
 describe('A4 credit note on the return screen (A4-08)', () => {
-  it('shows no A4 button, and never asks for the setting, in a store without Electronics', async () => {
+  it('shows no A4 button while A4 is off in a store without Electronics (A4-18)', async () => {
     serve({ electronics: false })
     const dialog = await openPastReturn('CN000001')
 
+    await waitFor(() => expect(fakeBackend.callsTo('printers:get-invoice-config')).toHaveLength(1))
     expect(within(dialog).getByRole('button', { name: 'Reprint receipt' })).toBeTruthy()
     expect(within(dialog).queryByRole('button', { name: /A4/ })).toBeNull()
     expect(within(dialog).queryByText(/A4 credit note/)).toBeNull()
-    expect(fakeBackend.callsTo('printers:get-invoice-config')).toHaveLength(0)
+  })
+
+  it('shows the A4 credit note button in a store without Electronics once A4 is on (A4-18)', async () => {
+    serve({ electronics: false, invoice: A4 })
+    const dialog = await openPastReturn('CN000001')
+    expect(
+      await within(dialog).findByRole('button', { name: 'Reprint A4 credit note' })
+    ).toBeTruthy()
   })
 
   it('shows no A4 button while A4 invoices are off', async () => {

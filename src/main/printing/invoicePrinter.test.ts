@@ -151,25 +151,30 @@ describe('Invoice printer setting and test page (A4-02)', () => {
     expect(saved).toMatchObject({ onlyPrinter: true, autoPrintAfterCheckout: 'invoice' })
   })
 
-  it('hides everything while Electronics is off, and keeps the setting for later', async () => {
-    const { bed, ipc } = await setUpStore()
-    await ipc.invoke('printers:set-invoice-config', LASER)
+  it('is there in every store: read, change and test page, with or without Electronics (A4-18)', async () => {
+    const { bed, ipc } = await setUpStore(false)
+    // Nothing is saved until the store switches it on, and the default is "off".
+    expect(await ipc.invoke('printers:get-invoice-config')).toEqual(OFF)
+    const saved: InvoicePrinterConfig = { ...LASER, printerName: 'System Default Printer' }
+    await ipc.invoke('printers:set-invoice-config', saved)
+    expect(await ipc.invoke('printers:get-invoice-config')).toEqual(saved)
+    expect(await ipc.invoke('printers:test-invoice-print')).toMatchObject({ printed: true })
 
-    bed.moduleService.setEnabled(bed.actor(), { code: 'electronics', enabled: false })
-    await expect(ipc.invoke('printers:get-invoice-config')).rejects.toThrow(/Electronics/i)
-    await expect(ipc.invoke('printers:set-invoice-config', LASER)).rejects.toThrow(/Electronics/i)
-    await expect(ipc.invoke('printers:test-invoice-print')).rejects.toThrow(/Electronics/i)
-
+    // Turning Electronics on and off later does not touch the setting.
     bed.moduleService.setEnabled(bed.actor(), { code: 'electronics', enabled: true })
-    expect(await ipc.invoke('printers:get-invoice-config')).toEqual(LASER)
+    expect(await ipc.invoke('printers:get-invoice-config')).toEqual(saved)
+    bed.moduleService.setEnabled(bed.actor(), { code: 'electronics', enabled: false })
+    expect(await ipc.invoke('printers:get-invoice-config')).toEqual(saved)
   })
 
-  it('never has the service act when Electronics is off, even without the channel check', async () => {
+  it('lets the service act in a store without Electronics (A4-18)', async () => {
     const { bed } = await setUpStore(false)
-    const service = serviceWith(bed, recordingAdapter())
-    expect(() => service.getInvoicePrinterConfig(bed.actor())).toThrow(/Electronics/i)
-    expect(() => service.setInvoicePrinterConfig(bed.actor(), LASER)).toThrow(/Electronics/i)
-    await expect(service.testInvoicePrint(bed.actor())).rejects.toThrow(/Electronics/i)
+    const adapter = recordingAdapter()
+    const service = serviceWith(bed, adapter)
+    expect(service.getInvoicePrinterConfig(bed.actor())).toEqual(OFF)
+    expect(service.setInvoicePrinterConfig(bed.actor(), LASER)).toEqual(LASER)
+    await expect(service.testInvoicePrint(bed.actor())).resolves.toMatchObject({ printed: true })
+    expect(adapter.sent).toHaveLength(1)
   })
 
   it('falls back to switched off when the saved value is damaged', async () => {

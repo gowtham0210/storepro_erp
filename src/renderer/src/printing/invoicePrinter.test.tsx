@@ -37,13 +37,13 @@ async function openSettings(): Promise<void> {
 }
 
 describe('Invoice printer settings card (A4-02)', () => {
-  it('is hidden in a store without the Electronics module', async () => {
+  it('is shown in a store without the Electronics module too (A4-18)', async () => {
     serve({ electronics: false })
     renderApp('/settings')
 
     expect(await screen.findByRole('heading', { name: 'Receipt printer' })).toBeTruthy()
-    expect(screen.queryByRole('heading', { name: 'Invoice printer (A4)' })).toBeNull()
-    expect(fakeBackend.callsTo('printers:get-invoice-config')).toHaveLength(0)
+    expect(await screen.findByRole('heading', { name: 'Invoice printer (A4)' })).toBeTruthy()
+    await waitFor(() => expect(fakeBackend.callsTo('printers:get-invoice-config')).toHaveLength(1))
   })
 
   it('sits beside the receipt printer card and leaves it alone', async () => {

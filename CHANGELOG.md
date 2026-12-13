@@ -8,6 +8,13 @@ warranty claims are built (database, service, replacement and screens); the rest
 
 ### Added
 
+- **A4 invoices for every store** (`A4-18`). The **Invoice printer (A4)** card in Settings is now shown to every
+  store, not only electronics stores. Once a store switches A4 on, it can print the A4 invoice, credit note,
+  customer statement and repayment receipt, and supplier statement and voucher, with or without the
+  Electronics module; a grocery bill simply has no device lines. A store that does not switch A4 on sees
+  nothing new, and a store with Electronics works as before. When A4 is off, the A4 channels refuse with
+  "A4 invoices are switched off. Turn them on in Settings, under Invoice printer (A4)." Real printers still
+  need the print test (`A4-13`) before this is offered to shops.
 - **Billing counter: search bar, scan window and bill preview.** The scan box is replaced by an
   always-visible **Find items** bar: type a name, SKU or barcode and the matches appear under it with an
   **Add** button; **Enter** adds an exact barcode, SKU or serial number at once (so a scanner typing in the

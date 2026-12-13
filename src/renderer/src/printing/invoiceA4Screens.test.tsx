@@ -133,10 +133,11 @@ function serve(options: {
   invoice?: InvoicePrinterConfig
   autoPrintReceipt?: boolean
 }): void {
+  // The setting is read in every store (A4-18); until it is switched on nothing is shown.
+  fakeBackend.on('printers:get-invoice-config', () => options.invoice ?? OFF)
   if (options.electronics) {
     fakeBackend.on('store:get-profile', () => ELECTRONICS_STORE)
     fakeBackend.on('serials:tracked-variants', () => [])
-    fakeBackend.on('printers:get-invoice-config', () => options.invoice ?? OFF)
   }
   fakeBackend.on('printers:get-config', () => ({
     printerName: null,
@@ -170,14 +171,21 @@ async function completeSale(): Promise<HTMLElement> {
 }
 
 describe('A4 invoice on the sale-completed dialog (A4-06)', () => {
-  it('shows no A4 button, and never asks for the setting, in a store without Electronics', async () => {
+  it('shows no A4 button while A4 is off in a store without Electronics (A4-18)', async () => {
     serve({ electronics: false })
     const dialog = await completeSale()
 
+    await waitFor(() => expect(fakeBackend.callsTo('printers:get-invoice-config')).toHaveLength(1))
     expect(within(dialog).getByRole('button', { name: 'Print receipt' })).toBeTruthy()
     expect(within(dialog).queryByRole('button', { name: /A4 invoice/i })).toBeNull()
     expect(within(dialog).queryByText('A4 invoice preview')).toBeNull()
-    expect(fakeBackend.callsTo('printers:get-invoice-config')).toHaveLength(0)
+  })
+
+  it('shows the A4 invoice button in a store without Electronics once A4 is on (A4-18)', async () => {
+    serve({ electronics: false, invoice: A4 })
+    const dialog = await completeSale()
+    expect(await within(dialog).findByRole('button', { name: 'Print A4 invoice' })).toBeTruthy()
+    expect(within(dialog).getByRole('button', { name: 'Print receipt' })).toBeTruthy()
   })
 
   it('shows no A4 button while A4 invoices are off', async () => {
@@ -465,13 +473,13 @@ describe('A4 invoice reprint on Sell → Sales (A4-06)', () => {
     expect(screen.queryByLabelText('Duplicate receipt preview')).toBeNull()
   })
 
-  it('shows only the receipt button in a store without Electronics', async () => {
+  it('shows only the receipt button in a store without Electronics while A4 is off (A4-18)', async () => {
     serve({ electronics: false })
     const detail = await openInvoice()
 
     expect(await within(detail).findByRole('button', { name: 'Reprint receipt' })).toBeTruthy()
+    await waitFor(() => expect(fakeBackend.callsTo('printers:get-invoice-config')).toHaveLength(1))
     expect(within(detail).queryByRole('button', { name: /A4/i })).toBeNull()
-    expect(fakeBackend.callsTo('printers:get-invoice-config')).toHaveLength(0)
   })
 })
 

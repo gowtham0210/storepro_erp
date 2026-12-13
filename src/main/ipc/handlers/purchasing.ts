@@ -204,13 +204,11 @@ export function createPurchasingHandlers(
     },
     'suppliers:print-payment-voucher-a4': {
       access: 'supplier.view',
-      module: 'electronics',
       input: supplierPaymentA4Schema,
       handle: (input, { actor }) => supplierAccounts.printPaymentVoucherA4(actor, input)
     },
     'suppliers:print-statement-a4': {
       access: 'supplier.view',
-      module: 'electronics',
       input: supplierStatementA4Schema,
       handle: (input, { actor }) => supplierAccounts.printStatementA4(actor, input)
     },

@@ -608,12 +608,33 @@ describe('Printing the A4 invoice (A4-05)', () => {
     expect(service.previewInvoiceA4(bed.actor(), { saleId }).html).not.toContain('can be returned')
   })
 
-  it('does nothing while Electronics is off', async () => {
+  it('does nothing while A4 is switched off in a store without Electronics (A4-18)', async () => {
     bed.moduleService.setEnabled(bed.actor(), { code: 'electronics', enabled: false })
-    expect(() => service.previewInvoiceA4(bed.actor(), { saleId })).toThrow(/Electronics/i)
-    await expect(service.printInvoiceA4(bed.actor(), { saleId })).rejects.toThrow(/Electronics/i)
-    await expect(service.printA4Html('<html></html>')).rejects.toThrow(/Electronics/i)
+    service.setInvoicePrinterConfig(bed.actor(), OFF)
+    expect(() => service.previewInvoiceA4(bed.actor(), { saleId })).toThrow(
+      /A4 invoices are switched off/i
+    )
+    await expect(service.printInvoiceA4(bed.actor(), { saleId })).rejects.toThrow(
+      /A4 invoices are switched off/i
+    )
+    await expect(service.printA4Html('<html></html>')).rejects.toThrow(
+      /A4 invoices are switched off/i
+    )
     expect(adapter.sent).toHaveLength(0)
+  })
+
+  it('works in a store without Electronics once A4 is switched on, with no device lines (A4-18)', async () => {
+    bed.moduleService.setEnabled(bed.actor(), { code: 'electronics', enabled: false })
+    service.setInvoicePrinterConfig(bed.actor(), LASER)
+    const preview = service.previewInvoiceA4(bed.actor(), { saleId })
+    expect(preview.invoiceNumber).toBeTruthy()
+    // A grocery-style bill: items and tax only, no device or serial lines.
+    expect(preview.document.lines.every((line) => line.detailLines.length === 0)).toBe(true)
+    expect(preview.html).not.toMatch(/IMEI|Serial/i)
+    await expect(service.printInvoiceA4(bed.actor(), { saleId })).resolves.toMatchObject({
+      printed: true
+    })
+    expect(adapter.sent).toHaveLength(1)
   })
 
   it('prints any other A4 page on the invoice printer, and refuses it when A4 is off', async () => {
@@ -631,7 +652,7 @@ describe('Printing the A4 invoice (A4-05)', () => {
 describe('Which format bills print in (A4-05)', () => {
   const getDb = useMigratedDb()
 
-  it('is A4 only when Electronics is on, A4 is on and it is the only printer', async () => {
+  it('is A4 only when A4 is on and it is the only printer, in any store (A4-18)', async () => {
     const bed = await setUpStore(getDb())
     const service = bed.printingService
     const only: InvoicePrinterConfig = {
@@ -640,11 +661,14 @@ describe('Which format bills print in (A4-05)', () => {
       autoPrintAfterCheckout: 'invoice'
     }
 
-    // A store that never switched Electronics on prints receipts, whatever is saved.
-    bed.printers.setInvoicePrinterConfig(only)
+    // A store that never switched A4 on prints receipts, with or without Electronics.
     expect(service.resolveBillFormat()).toBe('receipt')
-
     bed.moduleService.setEnabled(bed.actor(), { code: 'electronics', enabled: true })
+    expect(service.resolveBillFormat()).toBe('receipt')
+    bed.moduleService.setEnabled(bed.actor(), { code: 'electronics', enabled: false })
+
+    // A4 as the only printer prints A4 bills, in a store without Electronics too.
+    bed.printers.setInvoicePrinterConfig(only)
     expect(service.resolveBillFormat()).toBe('a4')
 
     // A4 beside the receipt printer: the receipt stays the normal format.
@@ -653,17 +677,19 @@ describe('Which format bills print in (A4-05)', () => {
     bed.printers.setInvoicePrinterConfig(OFF)
     expect(service.resolveBillFormat()).toBe('receipt')
 
-    // Switching Electronics off puts receipts back at once.
+    // Switching Electronics on or off changes nothing: only the A4 setting decides.
     bed.printers.setInvoicePrinterConfig(only)
+    bed.moduleService.setEnabled(bed.actor(), { code: 'electronics', enabled: true })
+    expect(service.resolveBillFormat()).toBe('a4')
     bed.moduleService.setEnabled(bed.actor(), { code: 'electronics', enabled: false })
-    expect(service.resolveBillFormat()).toBe('receipt')
+    expect(service.resolveBillFormat()).toBe('a4')
   })
 })
 
 describe('The invoice channels (A4-05)', () => {
   const getDb = useMigratedDb()
 
-  it('previews and prints through the app channels, and are closed while Electronics is off', async () => {
+  it('previews and prints through the app channels: closed until A4 is switched on, with or without Electronics (A4-18)', async () => {
     const bed = await setUpStore(getDb())
     const ipc = createRealIpc(bed)
     const cash = bed.paymentService.listMethods().find((m) => m.methodCode === 'cash')!
@@ -687,15 +713,15 @@ describe('The invoice channels (A4-05)', () => {
       ]
     })
 
-    // Electronics is off: both channels refuse, and nothing says A4 exists.
+    // A4 is not switched on (and Electronics is off): both channels refuse and say how to fix it.
     await expect(ipc.invoke('invoices:preview', { saleId: sale.saleId })).rejects.toThrow(
-      /Electronics/i
+      /A4 invoices are switched off/i
     )
     await expect(ipc.invoke('invoices:print', { saleId: sale.saleId })).rejects.toThrow(
-      /Electronics/i
+      /A4 invoices are switched off/i
     )
 
-    bed.moduleService.setEnabled(bed.actor(), { code: 'electronics', enabled: true })
+    // Switching A4 on is enough: no Electronics needed.
     await ipc.invoke('printers:set-invoice-config', {
       ...LASER,
       printerName: 'System Default Printer'

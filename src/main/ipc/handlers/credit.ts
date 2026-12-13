@@ -67,7 +67,6 @@ export function createCreditHandlers(credit: CreditService): {
     },
     'customers:print-statement-a4': {
       access: 'customer.view',
-      module: 'electronics',
       input: customerStatementA4Schema,
       handle: (input, { actor }) => credit.printStatementA4(actor, input)
     },
@@ -78,7 +77,6 @@ export function createCreditHandlers(credit: CreditService): {
     },
     'customers:print-repayment-receipt-a4': {
       access: 'customer.view',
-      module: 'electronics',
       input: customerReceiptIdSchema,
       handle: (input, { actor }) => credit.printRepaymentReceiptA4(actor, input)
     },

@@ -470,7 +470,7 @@ describe('The A4 credit note (A4-08)', () => {
     })
   })
 
-  it('does nothing while Electronics is off, and works through the app channels while it is on', async () => {
+  it('works through the app channels, with or without Electronics, and is closed while A4 is switched off (A4-18)', async () => {
     const ipc = createRealIpc(bed)
     await ipc.invoke('printers:set-invoice-config', {
       ...LASER,
@@ -488,12 +488,25 @@ describe('The A4 credit note (A4-08)', () => {
 
     await expect(ipc.invoke('returns:preview-credit-note', {})).rejects.toThrow()
 
+    // A store that switches Electronics off but keeps A4 on still prints its credit notes on A4.
     bed.moduleService.setEnabled(bed.actor(), { code: 'electronics', enabled: false })
+    expect(
+      await ipc.invoke('returns:print-credit-note', { saleReturnId: back.saleReturnId })
+    ).toMatchObject({ printed: true })
+
+    // With A4 switched off as well, both channels refuse.
+    await ipc.invoke('printers:set-invoice-config', {
+      enabled: false,
+      printerName: null,
+      paperSize: 'A4',
+      onlyPrinter: false,
+      autoPrintAfterCheckout: 'none'
+    })
     await expect(
       ipc.invoke('returns:preview-credit-note', { saleReturnId: back.saleReturnId })
-    ).rejects.toThrow(/Electronics/i)
+    ).rejects.toThrow(/A4 invoices are switched off/i)
     await expect(
       ipc.invoke('returns:print-credit-note', { saleReturnId: back.saleReturnId })
-    ).rejects.toThrow(/Electronics/i)
+    ).rejects.toThrow(/A4 invoices are switched off/i)
   })
 })
