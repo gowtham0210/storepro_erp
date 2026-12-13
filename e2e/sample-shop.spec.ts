@@ -27,7 +27,7 @@ test.describe('the sample shop', () => {
       await expect(ui.getByRole('heading', { level: 1, name: 'Billing' })).toBeVisible({
         timeout: 120_000
       })
-      await expect(ui.getByText('Sample shop.')).toBeVisible()
+      await expect(ui.getByText('Sample shop.', { exact: true })).toBeVisible()
       await expect(ui.getByRole('button', { name: 'Start my real shop' })).toBeVisible()
 
       // The shop has products, people and a history.
@@ -42,14 +42,14 @@ test.describe('the sample shop', () => {
       await ui.getByRole('button', { name: 'Start my real shop' }).click()
       await expect(ui.getByText('Start your real shop?')).toBeVisible()
       await ui.getByRole('button', { name: 'Cancel' }).click()
-      await expect(ui.getByText('Sample shop.')).toBeVisible()
+      await expect(ui.getByText('Sample shop.', { exact: true })).toBeVisible()
       await closeStorePro(first)
 
       // The next start asks to sign in; the demo sign-in is on the banner.
       const second = await launchStorePro(userDataDir, { signIn: false })
       await signIn(second.window, { username: 'demo', password: 'sample-shop-2026' })
       await expect(second.window.getByRole('heading', { level: 1, name: 'Billing' })).toBeVisible()
-      await expect(second.window.getByText('Sample shop.')).toBeVisible()
+      await expect(second.window.getByText('Sample shop.', { exact: true })).toBeVisible()
       await closeStorePro(second)
     } finally {
       removeUserDataDir(userDataDir)
