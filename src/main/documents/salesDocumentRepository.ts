@@ -1,4 +1,5 @@
 import type {
+  SalesDocumentAdvance,
   SalesDocumentDetail,
   SalesDocumentFilter,
   SalesDocumentKind,
@@ -51,6 +52,7 @@ interface HeaderRow {
   due_on: string | null
   grand_total_minor: number
   created_by_name: string
+  advance_minor: number
   notes: string | null
   prices_include_tax: number
   place_of_supply_code: string | null
@@ -65,6 +67,8 @@ const HEADER_SELECT = `
          c.name AS customer_name, d.issued_at, d.due_on, d.notes, d.prices_include_tax,
          d.place_of_supply_code, d.shipping_address, d.round_off_minor, d.cancelled_at,
          d.cancel_reason, u.display_name AS created_by_name,
+         coalesce((SELECT a.advance_minor FROM v_order_advances a
+                   WHERE a.sales_document_id = d.sales_document_id), 0) AS advance_minor,
          d.round_off_minor + coalesce((SELECT sum(i.total_minor) FROM sales_document_items i
            WHERE i.sales_document_id = d.sales_document_id), 0) AS grand_total_minor
   FROM sales_documents d
@@ -74,6 +78,7 @@ const HEADER_SELECT = `
 function toSummary(r: HeaderRow): SalesDocumentSummary {
   return {
     salesDocumentId: r.sales_document_id,
+    advanceMinor: r.advance_minor,
     kind: r.kind,
     documentNumber: r.document_number,
     status: r.status,
@@ -178,6 +183,43 @@ export class SalesDocumentRepository extends Repository {
          updated_at = ? WHERE sales_document_id = ?`,
       [this.now(), reason, this.now(), id]
     )
+  }
+
+  addAdvance(customerReceiptId: number, salesDocumentId: number): void {
+    this.db.run(
+      'INSERT INTO order_advances (customer_receipt_id, sales_document_id) VALUES (?, ?)',
+      [customerReceiptId, salesDocumentId]
+    )
+  }
+
+  advancesOf(salesDocumentId: number): SalesDocumentAdvance[] {
+    return this.db
+      .all<{
+        id: number
+        number: string
+        amount: number
+        at: number
+        method: string
+        reversed: number
+      }>(
+        `SELECT r.customer_receipt_id AS id, r.receipt_number AS number, r.amount_minor AS amount,
+                r.received_at AS at, m.name AS method,
+                EXISTS (SELECT 1 FROM customer_credit_entries x
+                        WHERE x.reverses_customer_receipt_id = r.customer_receipt_id) AS reversed
+         FROM order_advances a
+         JOIN customer_receipts r ON r.customer_receipt_id = a.customer_receipt_id
+         JOIN payment_methods m ON m.payment_method_id = r.payment_method_id
+         WHERE a.sales_document_id = ? ORDER BY r.received_at, r.customer_receipt_id`,
+        [salesDocumentId]
+      )
+      .map((r) => ({
+        customerReceiptId: r.id,
+        receiptNumber: r.number,
+        amountMinor: r.amount,
+        receivedAt: r.at,
+        methodName: r.method,
+        reversed: r.reversed === 1
+      }))
   }
 
   /** One document line, with how much of it is on invoices that stand, for putting it on an invoice. */
@@ -380,6 +422,7 @@ export class SalesDocumentRepository extends Repository {
     const discountMinor = sum((l) => l.discountMinor)
     return {
       ...toSummary(header),
+      advances: this.advancesOf(id),
       notes: header.notes,
       pricesIncludeTax: header.prices_include_tax === 1,
       placeOfSupplyCode: header.place_of_supply_code,

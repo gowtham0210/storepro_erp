@@ -702,18 +702,23 @@ export function PaymentDialog({
   // M17-07: "On account" only for a customer allowed credit, by someone who may sell on credit.
   const canSellOnCredit = useCan()('credit.sell')
   const creditAllowed = cart.customerId !== null && cart.customerAllowsCredit && canSellOnCredit
+  // Credit the store holds for this customer (an advance, a refund put on their account) is theirs
+  // to spend, so "On account" is offered for it even to a customer who may not buy on credit.
+  const heldStatus = useQuery({
+    queryKey: ['customers:get-credit-status', cart.customerId],
+    queryFn: () => invoke('customers:get-credit-status', { customerId: cart.customerId ?? 0 }),
+    enabled: cart.customerId !== null
+  })
+  const heldCreditMinor = Math.max(0, -(heldStatus.data?.balanceMinor ?? 0))
+  const onAccountOffered = creditAllowed || heldCreditMinor > 0
   const activeMethods = useMemo(
-    () => methods.filter((m) => m.active && (m.kind !== 'credit' || creditAllowed)),
-    [methods, creditAllowed]
+    () => methods.filter((m) => m.active && (m.kind !== 'credit' || onAccountOffered)),
+    [methods, onAccountOffered]
   )
   const defaultMethod = activeMethods.find((m) => m.kind !== 'credit') ?? activeMethods[0]
   // M17-08: warn before checkout when the amount on account passes the limit.
   const canOverrideCredit = useCan()('credit.override')
-  const creditStatus = useQuery({
-    queryKey: ['customers:get-credit-status', cart.customerId],
-    queryFn: () => invoke('customers:get-credit-status', { customerId: cart.customerId ?? 0 }),
-    enabled: creditAllowed
-  })
+  const creditStatus = creditAllowed ? heldStatus : { data: undefined }
 
   const [entries, setEntries] = useState<PaymentEntryDraft[]>(() => [
     {
@@ -1006,8 +1011,18 @@ export function PaymentDialog({
                   {method?.kind === 'credit' && (
                     <>
                       <p className="text-sm text-fg-muted" role="note">
-                        <Money minor={amountMinor} /> goes on {cart.customerName}’s account, to be
-                        paid later. No money is taken now.
+                        {amountMinor <= heldCreditMinor ? (
+                          <>
+                            <Money minor={amountMinor} /> is taken from the{' '}
+                            <Money minor={heldCreditMinor} /> {cart.customerName} has paid in
+                            advance. No money is taken now.
+                          </>
+                        ) : (
+                          <>
+                            <Money minor={amountMinor} /> goes on {cart.customerName}’s account, to
+                            be paid later. No money is taken now.
+                          </>
+                        )}
                       </p>
                       {creditStatus.data?.availableMinor != null &&
                         amountMinor > creditStatus.data.availableMinor && (

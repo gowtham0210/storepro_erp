@@ -738,6 +738,8 @@ export interface SalesDocumentLine {
 
 export interface SalesDocumentSummary {
   salesDocumentId: number
+  /** Money taken in advance for a sale order and still held (a repayment reversed does not count). */
+  advanceMinor: number
   kind: SalesDocumentKind
   documentNumber: string
   status: SalesDocumentStatus
@@ -749,7 +751,17 @@ export interface SalesDocumentSummary {
   createdByName: string
 }
 
+export interface SalesDocumentAdvance {
+  customerReceiptId: number
+  receiptNumber: string
+  amountMinor: number
+  receivedAt: number
+  methodName: string
+  reversed: boolean
+}
+
 export interface SalesDocumentDetail extends SalesDocumentSummary {
+  advances: SalesDocumentAdvance[]
   notes: string | null
   pricesIncludeTax: boolean
   placeOfSupplyCode: string | null
@@ -763,6 +775,17 @@ export interface SalesDocumentDetail extends SalesDocumentSummary {
   taxSummary: TaxSummaryRow[]
   cancelledAt: number | null
   cancelReason: string | null
+}
+
+/** Money a customer pays in advance for a sale order. It is kept on their account until an invoice uses it. */
+export interface OrderAdvanceInput {
+  salesDocumentId: number
+  /** From the screen, once per form: a repeated save records the advance only once. */
+  requestKey: string
+  amountMinor: number
+  paymentMethodId: number
+  reference: string | null
+  note: string | null
 }
 
 /** The A4 page of a quotation, order or challan, for the preview. */
@@ -4029,6 +4052,7 @@ export interface IpcContract {
   }
   'documents:get': { input: { salesDocumentId: number }; output: SalesDocumentDetail }
   'documents:list': { input: SalesDocumentFilter; output: SalesDocumentPage }
+  'documents:record-advance': { input: OrderAdvanceInput; output: SalesDocumentDetail }
   'documents:preview-a4': { input: { salesDocumentId: number }; output: DocumentA4Preview }
   'documents:print-a4': {
     input: { salesDocumentId: number; pdf?: boolean | undefined }
@@ -4439,6 +4463,7 @@ const channelRegistry: Record<IpcChannel, true> = {
   'documents:cancel': true,
   'documents:get': true,
   'documents:list': true,
+  'documents:record-advance': true,
   'documents:preview-a4': true,
   'documents:print-a4': true,
   'sales:resume-held': true,

@@ -131,6 +131,7 @@ export const AUDIT_CATEGORIES = [
       { code: 'delivery_challan.created', label: 'Made a delivery challan' },
       { code: 'delivery_challan.updated', label: 'Changed a delivery challan' },
       { code: 'delivery_challan.cancelled', label: 'Cancelled a delivery challan' },
+      { code: 'sale_order.advance_recorded', label: 'Took an advance for a sale order' },
       { code: 'estimate.invoiced', label: 'Put a quotation on an invoice' },
       { code: 'sale_order.invoiced', label: 'Put a sale order on an invoice' },
       { code: 'delivery_challan.invoiced', label: 'Put a delivery challan on an invoice' },

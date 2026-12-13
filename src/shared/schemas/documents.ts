@@ -34,6 +34,18 @@ export const salesDocumentPrintSchema = z.object({
   salesDocumentId: id,
   pdf: z.boolean().optional()
 })
+export const orderAdvanceSchema = z.object({
+  salesDocumentId: id,
+  requestKey: z.string().trim().min(1).max(120),
+  amountMinor: z
+    .number()
+    .int('Enter the amount in whole paise')
+    .min(1, 'Enter an amount above zero')
+    .max(1_000_000_000_000),
+  paymentMethodId: id,
+  reference: z.string().trim().max(100).nullable(),
+  note: z.string().trim().max(200).nullable()
+})
 export const salesDocumentCancelSchema = z.object({
   salesDocumentId: id,
   reason: z.string().trim().min(1, 'Say why it is cancelled').max(200)

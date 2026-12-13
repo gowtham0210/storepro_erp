@@ -332,6 +332,129 @@ describe('Orders, challans and invoices (M31)', () => {
     expect(status(quote.salesDocumentId).status).toBe('closed')
   })
 
+  describe('an advance on a sale order (M31-03)', () => {
+    let upi: number
+    let onAccount: number
+    const balance = (customerId: number): number =>
+      bed.creditService.getCreditStatus(bed.actor(), { customerId }).balanceMinor
+    const advance = (salesDocumentId: number, amountMinor: number, key = `adv-${++keys}`) =>
+      bed.documentService.recordAdvance(bed.actor(), {
+        salesDocumentId,
+        requestKey: key,
+        amountMinor,
+        paymentMethodId: cash,
+        reference: null,
+        note: null
+      })
+    beforeEach(() => {
+      const methods = bed.paymentService.listMethods({ includeCredit: true })
+      upi = methods.find((m) => m.kind === 'upi')!.paymentMethodId
+      onAccount = methods.find((m) => m.kind === 'credit')!.paymentMethodId
+    })
+
+    it('is kept on the customer’s account and shown on the order, once, even if the form is sent twice', () => {
+      const order = make('sale_order', anand, [soap, 4_000])
+      const first = advance(order.salesDocumentId, 100_00, 'same-form')
+      expect(first.advanceMinor).toBe(100_00)
+      expect(first.advances).toHaveLength(1)
+      expect(first.advances[0]).toMatchObject({ amountMinor: 100_00, reversed: false })
+      advance(order.salesDocumentId, 100_00, 'same-form')
+      expect(status(order.salesDocumentId).advances).toHaveLength(1)
+      expect(balance(anand)).toBe(-100_00)
+      expect(
+        bed.documentService.list(bed.actor(), { kind: 'sale_order' }).items[0]!.advanceMinor
+      ).toBe(100_00)
+      expect(bed.audit().filter((e) => e.action === 'sale_order.advance_recorded')).toHaveLength(1)
+      void upi
+    })
+
+    it('is taken on a sale order only, while it is open', async () => {
+      const quote = make('estimate', anand, [soap, 1_000])
+      expect((await rejection(() => advance(quote.salesDocumentId, 10_00))).code).toBe('CONFLICT')
+      const order = make('sale_order', anand, [soap, 1_000])
+      bed.documentService.cancel(bed.actor(), {
+        salesDocumentId: order.salesDocumentId,
+        reason: 'x'
+      })
+      expect((await rejection(() => advance(order.salesDocumentId, 10_00))).message).toMatch(
+        /cancelled/
+      )
+      const done = make('sale_order', anand, [soap, 1_000])
+      invoice(anand, { variantId: soap, quantityMilli: 1_000, documentItemId: itemOf(done) })
+      expect((await rejection(() => advance(done.salesDocumentId, 10_00))).message).toMatch(
+        /fully invoiced/
+      )
+      expect(balance(anand)).toBe(0)
+    })
+
+    it('stops counting when the repayment is reversed', () => {
+      const order = make('sale_order', anand, [soap, 4_000])
+      const taken = advance(order.salesDocumentId, 100_00)
+      bed.creditService.reverseRepayment(bed.actor(), {
+        customerReceiptId: taken.advances[0]!.customerReceiptId,
+        reason: 'Entered by mistake'
+      })
+      const after = status(order.salesDocumentId)
+      expect(after.advanceMinor).toBe(0)
+      expect(after.advances[0]!.reversed).toBe(true)
+      expect(balance(anand)).toBe(0)
+    })
+
+    it('is spent by paying the invoice on account, even for a customer who may not buy on credit', async () => {
+      const order = make('sale_order', anand, [soap, 4_000]) // ₹200 + 18% = ₹236
+      advance(order.salesDocumentId, 100_00)
+      const payable = status(order.salesDocumentId).grandTotalMinor
+      const sale = bed.salesService.checkout(bed.actor(), {
+        checkoutKey: 'with-advance',
+        customerId: anand,
+        lines: [
+          {
+            variantId: soap,
+            quantityMilli: 4_000,
+            unitPriceMinor: 50_00,
+            documentItemId: itemOf(order)
+          }
+        ],
+        payments: [
+          { paymentMethodId: onAccount, amountMinor: 100_00 },
+          { paymentMethodId: cash, amountMinor: payable - 100_00 }
+        ]
+      })
+      expect(sale.payments.map((p) => p.kind).sort()).toEqual(['cash', 'credit'])
+      expect(balance(anand)).toBe(0)
+      expect(status(order.salesDocumentId).status).toBe('closed')
+    })
+
+    it('does not let a customer spend more than they hold, and without an advance it still needs credit', async () => {
+      const order = make('sale_order', anand, [soap, 4_000])
+      const total = status(order.salesDocumentId).grandTotalMinor
+      const pay = (onAccountMinor: number) =>
+        rejection(() =>
+          bed.salesService.checkout(bed.actor(), {
+            checkoutKey: `try-${++keys}`,
+            customerId: anand,
+            lines: [{ variantId: soap, quantityMilli: 4_000, unitPriceMinor: 50_00 }],
+            payments: [
+              { paymentMethodId: onAccount, amountMinor: onAccountMinor },
+              { paymentMethodId: cash, amountMinor: total - onAccountMinor }
+            ]
+          })
+        )
+      expect((await pay(50_00)).message).toMatch(/not allowed to buy on credit/)
+      advance(order.salesDocumentId, 50_00)
+      // 50 held, 80 asked: the extra 30 is credit, which this customer may not have.
+      expect((await pay(80_00)).message).toMatch(/not allowed to buy on credit/)
+      expect(balance(anand)).toBe(-50_00)
+      expect(getDb().get('SELECT count(*) AS n FROM sales')).toEqual({ n: 0 })
+    })
+
+    it('needs order.manage and credit.collect', async () => {
+      const order = make('sale_order', anand, [soap, 1_000])
+      await bed.signInAs('cashier')
+      expect((await rejection(() => advance(order.salesDocumentId, 10_00))).code).toBe('FORBIDDEN')
+    })
+  })
+
   it('does not let a document line be linked to two bills beyond its quantity, even by two requests', async () => {
     const order = make('sale_order', anand, [soap, 3_000])
     const item = itemOf(order)

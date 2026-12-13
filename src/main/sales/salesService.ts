@@ -226,7 +226,13 @@ export class SalesService {
       const onAccountIndex = validatedPayments.findIndex((p) => p.kind === 'credit')
       const onAccountMinor = validatedPayments[onAccountIndex]?.amountMinor ?? 0
       let overLimit: { limitMinor: number; balanceAfterMinor: number } | null = null
-      if (onAccountIndex >= 0) {
+      // Credit the store holds for the customer (an advance, a refund put on their account) is theirs
+      // to spend: paying with it extends no credit, so it needs no credit permission or limit.
+      const heldCreditMinor =
+        customerId === null
+          ? 0
+          : Math.max(0, -(this.deps.creditLimits.status(customerId)?.balanceMinor ?? 0))
+      if (onAccountIndex >= 0 && !(customerId !== null && onAccountMinor <= heldCreditMinor)) {
         if (!actor.permissions.has('credit.sell')) throw forbidden('credit.sell')
         const path = `payments.${onAccountIndex}.paymentMethodId`
         if (customerId === null) {

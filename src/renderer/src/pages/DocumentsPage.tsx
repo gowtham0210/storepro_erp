@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
-import { FilePlus2, Pencil, Printer, Receipt, XCircle } from 'lucide-react'
+import { FilePlus2, HandCoins, Pencil, Printer, Receipt, XCircle } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import { useState } from 'react'
 import type {
@@ -27,6 +27,7 @@ import {
   type MenuItem
 } from '../components/ui'
 import { CancelDocumentDialog } from '../documents/CancelDocumentDialog'
+import { AdvanceDialog } from '../documents/AdvanceDialog'
 import { DocumentDialog } from '../documents/DocumentDialog'
 import { DocumentPrintDialog } from '../documents/DocumentPrintDialog'
 import { DOCUMENT_WORDS } from '../documents/documentWords'
@@ -60,6 +61,8 @@ export default function DocumentsPage({ kind }: { kind: SalesDocumentKind }): Re
   const [editing, setEditing] = useState<{ detail?: SalesDocumentDetail } | null>(null)
   const printing = useInvoicePrinting()
   const [printingDoc, setPrintingDoc] = useState<SalesDocumentSummary | null>(null)
+  const canCollect = can('credit.collect')
+  const [advancing, setAdvancing] = useState<SalesDocumentSummary | null>(null)
   const [cancelling, setCancelling] = useState<SalesDocumentSummary | null>(null)
   const [today] = useState(() => businessDateOf(Date.now(), timeZone))
 
@@ -122,6 +125,21 @@ export default function DocumentsPage({ kind }: { kind: SalesDocumentKind }): Re
       align: 'right',
       cell: (d) => <Money minor={d.grandTotalMinor} />
     },
+    ...(kind === 'sale_order'
+      ? [
+          {
+            id: 'advance',
+            header: 'Advance',
+            align: 'right' as const,
+            cell: (d: SalesDocumentSummary) =>
+              d.advanceMinor > 0 ? (
+                <Money minor={d.advanceMinor} />
+              ) : (
+                <span className="text-fg-muted">–</span>
+              )
+          }
+        ]
+      : []),
     {
       id: 'status',
       header: 'Status',
@@ -140,6 +158,19 @@ export default function DocumentsPage({ kind }: { kind: SalesDocumentKind }): Re
       cell: (d) => {
         const items: MenuItem[] = [
           { id: 'open', label: 'Open', icon: <Pencil />, onSelect: () => void open(d) },
+          ...(kind === 'sale_order' &&
+          canManage &&
+          canCollect &&
+          (d.status === 'open' || d.status === 'partial')
+            ? [
+                {
+                  id: 'advance',
+                  label: 'Take an advance',
+                  icon: <HandCoins />,
+                  onSelect: () => setAdvancing(d)
+                }
+              ]
+            : []),
           ...(printing.enabled
             ? [
                 {
@@ -230,6 +261,7 @@ export default function DocumentsPage({ kind }: { kind: SalesDocumentKind }): Re
       {editing && (
         <DocumentDialog kind={kind} quotation={editing.detail} onClose={() => setEditing(null)} />
       )}
+      {advancing && <AdvanceDialog document={advancing} onClose={() => setAdvancing(null)} />}
       {printingDoc && (
         <DocumentPrintDialog document={printingDoc} onClose={() => setPrintingDoc(null)} />
       )}

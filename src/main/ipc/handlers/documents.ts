@@ -1,6 +1,7 @@
 import {
   salesDocumentCancelSchema,
   salesDocumentFilterSchema,
+  orderAdvanceSchema,
   salesDocumentIdSchema,
   salesDocumentInputSchema,
   salesDocumentPrintSchema,
@@ -15,6 +16,7 @@ type Channel =
   | 'documents:cancel'
   | 'documents:get'
   | 'documents:list'
+  | 'documents:record-advance'
   | 'documents:preview-a4'
   | 'documents:print-a4'
 
@@ -45,6 +47,11 @@ export function createDocumentHandlers(documents: SalesDocumentService): {
       access: 'signed-in',
       input: salesDocumentIdSchema,
       handle: ({ salesDocumentId }, { actor }) => documents.get(actor, salesDocumentId)
+    },
+    'documents:record-advance': {
+      access: 'signed-in',
+      input: orderAdvanceSchema,
+      handle: (input, { actor }) => documents.recordAdvance(actor, input)
     },
     'documents:preview-a4': {
       access: 'signed-in',

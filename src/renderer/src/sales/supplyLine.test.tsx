@@ -112,6 +112,40 @@ describe('Billing counter: IGST choice (GST phase C, step 4)', () => {
   })
 })
 
+describe('Credit held for the customer, on the payment screen (Phase C advance)', () => {
+  const status = (balanceMinor: number) =>
+    fakeBackend.on('customers:get-credit-status', () => ({
+      customerId: 5,
+      allowCredit: false,
+      limitMinor: null,
+      usesDefaultLimit: false,
+      balanceMinor,
+      availableMinor: null
+    }))
+
+  it('offers On account, and says it is taken from the advance, for a customer who may not buy on credit', async () => {
+    const user = await startBill()
+    status(-50_000)
+    fireEvent.keyDown(window, { key: 'F12', code: 'F12' })
+    const dialog = await screen.findByRole('dialog', { name: 'Take payment' })
+    const method = within(dialog).getByLabelText('Payment method') as HTMLSelectElement
+    await waitFor(() =>
+      expect(Array.from(method.options).some((o) => o.text === 'On account')).toBe(true)
+    )
+    await user.selectOptions(method, 'On account')
+    expect(await within(dialog).findByText(/paid in advance/)).toBeTruthy()
+  })
+
+  it('does not offer On account when nothing is held and credit is not allowed', async () => {
+    await startBill()
+    status(0)
+    fireEvent.keyDown(window, { key: 'F12', code: 'F12' })
+    const dialog = await screen.findByRole('dialog', { name: 'Take payment' })
+    const method = within(dialog).getByLabelText('Payment method') as HTMLSelectElement
+    expect(Array.from(method.options).some((o) => o.text === 'On account')).toBe(false)
+  })
+})
+
 describe('Ship to on the billing counter (Phase B)', () => {
   it('opens a delivery address box once a customer is chosen, and sends what is typed', async () => {
     const user = await startBill()

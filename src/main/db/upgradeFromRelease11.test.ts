@@ -26,6 +26,7 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
   const NEW_TABLES = [
     'document_links',
     'held_bill_item_serials',
+    'order_advances',
     'recovery_keys',
     'sale_customer_details',
     'sale_item_warranties',
@@ -295,12 +296,12 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
       expect(migration.fromVersion).toBe(RELEASE_11_SCHEMA)
       expect(migration.toVersion).toBe(migrations.at(-1)!.version)
       expect(migration.applied).toEqual(migrations.slice(RELEASE_11_SCHEMA).map((m) => m.version))
-      expect(migration.applied).toEqual([21, 22, 23, 24, 25, 26, 27, 28, 29, 30])
+      expect(migration.applied).toEqual([21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31])
 
       // The safety backup was made first. It is the 1.1 database, unchanged, and could take the
       // shop back to 1.1.
       expect(migration.backupPath).toBeTruthy()
-      expect(migration.backupPath).toContain('pre-migration-v20-to-v30')
+      expect(migration.backupPath).toContain('pre-migration-v20-to-v31')
       expect(existsSync(migration.backupPath!)).toBe(true)
       const safety = Database.open(migration.backupPath!)
       try {

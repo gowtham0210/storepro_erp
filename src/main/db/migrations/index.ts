@@ -28,6 +28,7 @@ import supplierReturnDevices from './0027_supplier_return_devices.sql?raw'
 import placeOfSupply from './0028_place_of_supply.sql?raw'
 import salesDocuments from './0029_sales_documents.sql?raw'
 import documentConversion from './0030_document_conversion.sql?raw'
+import orderAdvances from './0031_order_advances.sql?raw'
 import warrantyClaimsAndSupplierDevices from './0025_warranty_claims_and_supplier_devices.sql?raw'
 
 /**
@@ -79,5 +80,7 @@ export const migrations: readonly Migration[] = [
   // Quotations, sale orders and delivery challans (Phase C, M31-01).
   { version: 29, name: 'sales_documents', sql: salesDocuments },
   // Challans take stock out; documents are put on invoices a part at a time (M31-04, M31-05).
-  { version: 30, name: 'document_conversion', sql: documentConversion }
+  { version: 30, name: 'document_conversion', sql: documentConversion },
+  // Advance payments on sale orders (M31-03).
+  { version: 31, name: 'order_advances', sql: orderAdvances }
 ]

@@ -31,6 +31,8 @@ const STORE: StoreProfile = {
 
 const DOC: SalesDocumentDetail = {
   salesDocumentId: 1,
+  advanceMinor: 0,
+  advances: [],
   kind: 'estimate',
   documentNumber: 'EST000001',
   status: 'open',

@@ -30,6 +30,7 @@ const SOAP: ItemLookup = {
 
 const ROW: SalesDocumentSummary = {
   salesDocumentId: 1,
+  advanceMinor: 0,
   kind: 'estimate',
   documentNumber: 'EST000001',
   status: 'open',
@@ -43,6 +44,7 @@ const ROW: SalesDocumentSummary = {
 
 const DETAIL: SalesDocumentDetail = {
   ...ROW,
+  advances: [],
   dueOn: null,
   notes: null,
   pricesIncludeTax: true,
@@ -372,5 +374,72 @@ describe('Printing a quotation on A4', () => {
     await within(dialog).findByRole('group', { name: 'A4 page preview' })
     await user.click(within(dialog).getByRole('button', { name: 'Print' }))
     expect(await within(dialog).findByText('The printer is not ready')).toBeTruthy()
+  })
+})
+
+describe('An advance on a sale order', () => {
+  const orderRow: SalesDocumentSummary = {
+    ...ROW,
+    kind: 'sale_order',
+    documentNumber: 'SO000001',
+    dueOn: null,
+    advanceMinor: 25_000
+  }
+
+  it('shows the advance held and takes a new one', async () => {
+    const user = userEvent.setup()
+    fakeBackend.on('documents:list', () => ({ items: [orderRow], total: 1 }))
+    fakeBackend.on('documents:record-advance', () => ({
+      ...DETAIL,
+      kind: 'sale_order',
+      advanceMinor: 35_000
+    }))
+    renderApp('/orders')
+    const table = await screen.findByRole('table', { name: 'Sale orders' })
+    expect(await within(table).findByText('Advance')).toBeTruthy()
+    expect(within(table).getByText(/250/)).toBeTruthy()
+
+    await user.click(screen.getByRole('button', { name: 'Actions for SO000001' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Take an advance' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Take an advance for SO000001' })
+    await user.click(within(dialog).getByRole('button', { name: 'Take advance' }))
+    expect(await within(dialog).findByText('Enter an amount above zero')).toBeTruthy()
+    await user.type(within(dialog).getByLabelText(/Amount/), '100')
+    await user.click(within(dialog).getByRole('button', { name: 'Take advance' }))
+    await waitFor(() => expect(fakeBackend.callsTo('documents:record-advance')).toHaveLength(1))
+    expect(fakeBackend.callsTo('documents:record-advance')[0]).toMatchObject({
+      salesDocumentId: 1,
+      amountMinor: 10_000,
+      reference: null
+    })
+  })
+
+  it('has no advance action on a quotation, and no Advance column', async () => {
+    serve()
+    renderApp('/quotations')
+    const user = userEvent.setup()
+    const table = await screen.findByRole('table', { name: 'Quotations' })
+    expect(within(table).queryByText('Advance')).toBeNull()
+    await user.click(await screen.findByRole('button', { name: 'Actions for EST000001' }))
+    await screen.findByRole('menuitem', { name: 'Open' })
+    expect(screen.queryByRole('menuitem', { name: 'Take an advance' })).toBeNull()
+  })
+
+  it('shows what the main program refused', async () => {
+    const user = userEvent.setup()
+    fakeBackend.on('documents:list', () => ({ items: [orderRow], total: 1 }))
+    fakeBackend.on('documents:record-advance', () => {
+      throw new AppError(
+        'CONFLICT',
+        'This sale order is cancelled, so an advance cannot be taken on it.'
+      )
+    })
+    renderApp('/orders')
+    await user.click(await screen.findByRole('button', { name: 'Actions for SO000001' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Take an advance' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Take an advance for SO000001' })
+    await user.type(within(dialog).getByLabelText(/Amount/), '10')
+    await user.click(within(dialog).getByRole('button', { name: 'Take advance' }))
+    expect(await within(dialog).findByText(/is cancelled/)).toBeTruthy()
   })
 })

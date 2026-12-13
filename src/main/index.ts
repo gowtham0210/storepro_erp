@@ -628,6 +628,7 @@ function createServices(
     clock,
     devices: { forCustomer: (actor, customerId) => serials.customerDevices(actor, customerId) }
   })
+  documents.bindCredit(credit)
   const customerImports = new CustomerImportService({
     db,
     customers: customerRepository,

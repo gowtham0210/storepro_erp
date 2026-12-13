@@ -322,6 +322,22 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
     store: stores,
     audit
   })
+  const creditService = new CreditService({
+    db,
+    customers: customerRepository,
+    settings: creditSettingsRepository,
+    ledger: customerLedgerRepository,
+    limits: creditLimits,
+    payments,
+    printing: printingService,
+    store: stores,
+    audit,
+    clock,
+    devices: {
+      forCustomer: (actor, customerId) => serialService.customerDevices(actor, customerId)
+    }
+  })
+  documentService.bindCredit(creditService)
   const savedFiles: Testbed['savedFiles'] = []
   const fileDialog = { cancelNextSave: false }
   const backupRepository = new BackupRepository(db, clock)
@@ -427,21 +443,7 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
       currency: () => stores.get()?.currency ?? DEFAULT_CURRENCY,
       timeZone: () => stores.get()?.timeZone ?? 'Asia/Kolkata'
     }),
-    creditService: new CreditService({
-      db,
-      customers: customerRepository,
-      settings: creditSettingsRepository,
-      ledger: customerLedgerRepository,
-      limits: creditLimits,
-      payments,
-      printing: printingService,
-      store: stores,
-      audit,
-      clock,
-      devices: {
-        forCustomer: (actor, customerId) => serialService.customerDevices(actor, customerId)
-      }
-    }),
+    creditService,
     expenseRepository,
     expenseService: new ExpenseService({
       db,

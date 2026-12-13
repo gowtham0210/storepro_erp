@@ -6,7 +6,8 @@ import type {
   SalesDocumentPage,
   SalesDocumentUpdate,
   DocumentA4Preview,
-  InvoicePrintJobResult
+  InvoicePrintJobResult,
+  OrderAdvanceInput
 } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
 import { formatMoney } from '@shared/money'
@@ -19,6 +20,7 @@ import type { Database } from '../db/database'
 import type { Clock } from '../lib/clock'
 import { buildDocumentA4 } from '@shared/documentA4'
 import { renderInvoiceA4Html, type InvoiceCustomer } from '@shared/invoiceA4'
+import type { CreditService } from '../credit/creditService'
 import type { CustomerRepository } from '../customers/customerRepository'
 import type { PrintingService } from '../printing/printingService'
 import type { InventoryService } from '../inventory/inventoryService'
@@ -67,6 +69,8 @@ const LABEL: Record<SalesDocumentKind, string> = {
  * priced the way a bill is, so the tax (CGST and SGST, or IGST) is the one the invoice will carry.
  */
 export class SalesDocumentService implements SaleDocumentHooks {
+  private credit: Pick<CreditService, 'recordRepayment'> | null = null
+
   constructor(private readonly deps: SalesDocumentServiceDeps) {}
 
   create(actor: Actor, input: SalesDocumentInput): SalesDocumentDetail {
@@ -149,6 +153,74 @@ export class SalesDocumentService implements SaleDocumentHooks {
       (date) => startOfBusinessDay(date, timeZone),
       businessDateOf(this.deps.clock.now(), timeZone)
     )
+  }
+
+  // ---- advance on a sale order (M31-03) --------------------------------------
+
+  /** Late, because the credit service is built after this one. */
+  bindCredit(credit: Pick<CreditService, 'recordRepayment'>): void {
+    this.credit = credit
+  }
+
+  /**
+   * Takes money from the customer for a sale order, before the goods go. It is recorded as a repayment
+   * with nothing set against an invoice, so the customer's account holds the credit; paying an invoice
+   * "On account" spends it. Needs `order.manage` and `credit.collect`.
+   */
+  recordAdvance(actor: Actor, input: OrderAdvanceInput): SalesDocumentDetail {
+    const { db, documents, audit } = this.deps
+    const head = this.head(input.salesDocumentId)
+    assertCan(actor, PERMISSION[head.kind])
+    assertCan(actor, 'credit.collect')
+    if (head.kind !== 'sale_order') {
+      throw new AppError('CONFLICT', 'An advance can be taken on a sale order only.')
+    }
+    if (!this.credit) throw new AppError('INTERNAL', 'Customer accounts are not available')
+    const credit = this.credit
+    db.transaction(() => {
+      const found = this.require(input.salesDocumentId)
+      if (found.status === 'cancelled' || found.status === 'closed') {
+        throw new AppError(
+          'CONFLICT',
+          `This sale order is ${found.status === 'closed' ? 'fully invoiced' : 'cancelled'}, so an advance cannot be taken on it.`
+        )
+      }
+      if (found.customerId === null) throw invalid('customerId', 'The order has no customer')
+      // Taking the same form twice records it once.
+      const today = businessDateOf(
+        this.deps.clock.now(),
+        this.deps.store.get()?.timeZone ?? 'Asia/Kolkata'
+      )
+      const result = credit.recordRepayment(actor, {
+        requestKey: input.requestKey,
+        customerId: found.customerId,
+        amountMinor: input.amountMinor,
+        paymentMethodId: input.paymentMethodId,
+        receivedOn: today,
+        reference: input.reference,
+        note: input.note ?? `Advance for ${found.documentNumber}`,
+        allocations: []
+      })
+      const receiptId = result.receipt.customerReceiptId
+      const currency = this.deps.store.get()?.currency
+      if (
+        !documents.advancesOf(input.salesDocumentId).some((a) => a.customerReceiptId === receiptId)
+      ) {
+        documents.addAdvance(receiptId, input.salesDocumentId)
+        audit.change({
+          action: 'sale_order.advance_recorded',
+          actor,
+          entity: { type: 'sales_document', id: input.salesDocumentId },
+          details: {
+            number: found.documentNumber,
+            customer: found.customerName ?? '',
+            receipt: result.receipt.receiptNumber,
+            ...(currency ? { amount: formatMoney(input.amountMinor, currency) } : {})
+          }
+        })
+      }
+    })
+    return this.require(input.salesDocumentId)
   }
 
   // ---- printing (M31) ---------------------------------------------------------

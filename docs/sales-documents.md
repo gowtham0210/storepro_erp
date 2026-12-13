@@ -11,7 +11,7 @@ Migrations `0029` and `0030`. Screens: **Sell → Quotations**, **Sale orders**,
 | Customer   | Optional                                         | Required                                                           | Required                                                         |
 | Date       | Valid until                                      | Due on                                                             | None                                                             |
 | Stock      | No effect                                        | Open orders **reserve** stock (`v_reserved_stock`); nothing leaves | **Goods leave stock when it is made**; cancelling puts them back |
-| Money      | None                                             | None (an advance is not built yet)                                 | None                                                             |
+| Money      | None                                             | An **advance** can be taken (see below)                            | None                                                             |
 | Permission | `quote.manage` (administrator, manager, cashier) | `order.manage` (administrator, manager)                            | `challan.manage` (administrator, manager)                        |
 
 All three are priced and taxed the way a bill is (CGST and SGST, or IGST for a customer in another state;
@@ -35,6 +35,20 @@ document. Change the quantities or add more goods, then take payment. The bill l
   of invoices that have not been voided (`v_sales_document_item_invoiced`).
 - A document with any of it on an invoice cannot be changed or cancelled.
 
+## Advance on a sale order
+
+**Take an advance** in the Sale orders list records money the customer pays before the goods go (`documents:record-advance`,
+needs `order.manage` and `credit.collect`). It is an ordinary customer repayment with nothing set against an invoice,
+so the customer's account holds the credit (a negative balance) and the order shows it in the **Advance** column. The
+repayment's receipt is on the customer's statement; reversing it, as any repayment, takes it off the order.
+
+The invoice made from the order **spends** it: choose **On account** as the payment for the amount held. Credit the
+store holds for a customer is theirs to spend, so this is allowed even for a customer who may not buy on credit (the
+database rule `sale_payments_credit_rules`, migration `0031`, and the check in `SalesService.checkout`). More than is
+held is credit and still follows the credit rules. The payment screen says the amount is taken from what was paid in
+advance. Cancelling an order leaves the advance on the customer's account; give it back with an ordinary refund or use
+it on another bill.
+
 ## Printing
 
 Each document prints on A4, or saves as a PDF, from **Print or save as PDF** in its list (shown when A4 invoices are
@@ -51,6 +65,6 @@ quotation but not an order.
 
 ## Not built yet
 
-an advance payment on an order; making one invoice from several
+making one invoice from several
 documents of a customer (`M31-06`); the reports for open and overdue orders (`M19-22`); showing the reserved
 quantity on the Inventory screen; the customer's own price list on a document.
