@@ -8,6 +8,15 @@ acceptance list is `docs/planning/ACCEPTANCE_1_2_2.md`. Everything is built. Thr
 before release: a real A4 printer test (`A4-13`), the GST practitioner's review (`A4-01`) and a pilot shop
 (`PILOT-03`).
 
+### Added (GST phase C, not released yet)
+
+- **IGST for sales to another state** (steps 1 and 2 of `docs/planning/GST_PHASE_C_PLAN.md`). A store that
+  charges GST now charges **IGST** at the full rate, in place of CGST and SGST, on a sale to a customer whose
+  GSTIN is in another state, and keeps the state on the sale (migration `0028`). The cashier's choice
+  ("the buyer collects here" or "delivered to another state") is in the checkout request; the till screen for
+  it comes in step 4. The bill total does not change when prices include tax. Returns and exchanges follow the
+  sale. **Do not release this before a GST practitioner has confirmed the rule** (plan section 3).
+
 ### Added
 
 - **Devices go back to the supplier** (`M15-20`, `M15-21`, `M15-22`). A purchase return of an item

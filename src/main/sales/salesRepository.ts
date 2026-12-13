@@ -87,6 +87,8 @@ export interface CreateSaleRecord {
   /** M10-11: the customer's own price list now. */
   priceListId: number | null
   pricesIncludeTax: boolean
+  /** GST phase C: the state an inter-state sale was supplied in; null for the store's state. */
+  placeOfSupplyCode?: string | null
   roundOffMinor: number
   lines: CreateSaleLineRecord[]
   payments: CalculatedPayment[]
@@ -104,6 +106,7 @@ interface SaleHeaderRow {
   customer_name: string | null
   price_list_name: string | null
   prices_include_tax: number
+  place_of_supply_code: string | null
   gross_minor: number
   discount_minor: number
   taxable_minor: number
@@ -252,6 +255,7 @@ export class SalesRepository extends Repository {
     active: boolean
     allowCredit: boolean
     priceListId: number | null
+    taxRegistrationNumber: string | null
   } | null {
     const row = this.db.get<{
       customer_id: number
@@ -259,8 +263,9 @@ export class SalesRepository extends Repository {
       archived_at: number | null
       allow_credit: number
       price_list_id: number | null
+      tax_registration_number: string | null
     }>(
-      'SELECT customer_id, name, archived_at, allow_credit, price_list_id FROM customers WHERE customer_id = ?',
+      'SELECT customer_id, name, archived_at, allow_credit, price_list_id, tax_registration_number FROM customers WHERE customer_id = ?',
       [customerId]
     )
     if (!row) return null
@@ -269,7 +274,8 @@ export class SalesRepository extends Repository {
       name: row.name,
       active: row.archived_at === null,
       allowCredit: row.allow_credit === 1,
-      priceListId: row.price_list_id
+      priceListId: row.price_list_id,
+      taxRegistrationNumber: row.tax_registration_number
     }
   }
 
@@ -297,7 +303,8 @@ export class SalesRepository extends Repository {
       customer_id: input.customerId,
       price_list_id: input.priceListId,
       prices_include_tax: input.pricesIncludeTax ? 1 : 0,
-      round_off_minor: input.roundOffMinor
+      round_off_minor: input.roundOffMinor,
+      ...(input.placeOfSupplyCode ? { place_of_supply_code: input.placeOfSupplyCode } : {})
     })
 
     // A4-15: keep the customer's details as they are now, so a reprint of the invoice matches.
@@ -383,7 +390,7 @@ export class SalesRepository extends Repository {
       `SELECT t.sale_id, t.invoice_number, s.checkout_key, t.completed_at, t.cashier_user_id,
               u.display_name AS cashier_name, t.customer_id, c.name AS customer_name,
               (SELECT l.name FROM price_lists l WHERE l.price_list_id = s.price_list_id) AS price_list_name,
-              s.prices_include_tax, t.gross_minor, t.discount_minor, t.taxable_minor,
+              s.prices_include_tax, s.place_of_supply_code, t.gross_minor, t.discount_minor, t.taxable_minor,
               t.tax_minor, t.round_off_minor, t.grand_total_minor, t.paid_minor
        FROM v_sale_totals t
        JOIN sales s ON s.sale_id = t.sale_id
@@ -500,6 +507,7 @@ export class SalesRepository extends Repository {
       customerName: header.customer_name,
       priceListName: header.price_list_name,
       pricesIncludeTax: header.prices_include_tax === 1,
+      placeOfSupplyCode: header.place_of_supply_code,
       grossMinor: header.gross_minor,
       discountMinor: header.discount_minor,
       taxableMinor: header.taxable_minor,

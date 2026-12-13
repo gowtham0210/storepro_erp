@@ -581,6 +581,7 @@ describe('Returns (M16)', () => {
       customerName: null,
       priceListName: null,
       pricesIncludeTax: true,
+      placeOfSupplyCode: null,
       grossMinor: 75_000,
       discountMinor: 0,
       taxableMinor: 75_000,

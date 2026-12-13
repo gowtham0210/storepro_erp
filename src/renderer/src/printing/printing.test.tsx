@@ -39,6 +39,7 @@ const SAMPLE_SALE: SaleDetail = {
   customerName: null,
   priceListName: null,
   pricesIncludeTax: true,
+  placeOfSupplyCode: null,
   grossMinor: 10_000,
   discountMinor: 0,
   taxableMinor: 9_524,

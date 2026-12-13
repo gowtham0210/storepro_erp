@@ -12,7 +12,21 @@ import type {
 import { AppError } from '@shared/ipc/errors'
 import { DEFAULT_CURRENCY, formatMoney } from '@shared/money'
 import { withSaleSerials } from '@shared/serials'
-import { calculateBill, PricingError, type BillCalculation, type BillInput } from '@shared/pricing'
+import {
+  GST_STATES,
+  isGstinShape,
+  normaliseGstin,
+  supplyFor,
+  type SupplyDecision
+} from '@shared/gst'
+import {
+  calculateBill,
+  PricingError,
+  type BillCalculation,
+  type BillInput,
+  type SupplyKind
+} from '@shared/pricing'
+import { indianStateByCode } from '@shared/regions'
 import type { AuditLog } from '../audit/auditLog'
 import { assertCan, forbidden, type Actor } from '../auth/access'
 import { invalid } from '../catalog/catalogService'
@@ -106,15 +120,20 @@ export class SalesService {
 
       const customerId = input.customerId ?? null
       let customerListId: number | null = null
+      let buyerGstin: string | null = null
       if (customerId !== null) {
         const customer = sales.findCustomer(customerId)
         if (!customer || !customer.active) {
           throw invalid('customerId', 'Choose an active customer')
         }
         customerListId = customer.priceListId
+        buyerGstin = customer.taxRegistrationNumber
       }
 
-      const { resolvedLines, rules, calculated } = this.priceBill(input)
+      // GST phase C: where the goods are supplied decides CGST + SGST or IGST. The server decides;
+      // the screen only previews.
+      const supply = this.decideSupply(buyerGstin, input.supply ?? null)
+      const { resolvedLines, rules, calculated } = this.priceBill(input, supply?.supply)
 
       // M10-11: the price each line should have is the customer's list price, a quantity
       // price or the catalogue price. Anything else typed in is a price override.
@@ -206,6 +225,8 @@ export class SalesService {
         customerId,
         priceListId: customerListId,
         pricesIncludeTax: rules.pricesIncludeTax,
+        // Only an inter-state sale keeps a code; null means the store's state.
+        placeOfSupplyCode: supply?.supply === 'inter' ? supply.placeOfSupplyCode : null,
         roundOffMinor: calculated.roundOffMinor,
         lines: calculated.lines.map((calcLine, index) => {
           const pair = resolvedLines[index]
@@ -272,6 +293,13 @@ export class SalesService {
                 balanceAfter: formatMoney(overLimit.balanceAfterMinor, currency)
               }
             : {}),
+          ...(supply?.supply === 'inter'
+            ? {
+                supply: 'IGST (delivered to another state)',
+                placeOfSupply: this.stateName(supply.placeOfSupplyCode)
+              }
+            : {}),
+          ...(supply?.basis === 'chosen' ? { supplyChosenByCashier: true } : {}),
           ...(devices.length > 0 ? { devices } : {})
         }
       })
@@ -303,14 +331,67 @@ export class SalesService {
    */
   quote(
     actor: Actor,
-    input: Pick<CheckoutInput, 'lines' | 'billDiscount'>
+    input: Pick<CheckoutInput, 'lines' | 'billDiscount' | 'customerId' | 'supply'>
   ): { payableMinor: number } {
     assertCan(actor, 'sale.create')
-    return { payableMinor: this.priceBill(input).calculated.payableMinor }
+    // The same tax decision as the checkout that follows, so the two amounts agree to the paisa.
+    const customer =
+      input.customerId == null ? null : this.deps.sales.findCustomer(input.customerId)
+    const supply = this.decideSupply(customer?.taxRegistrationNumber ?? null, input.supply ?? null)
+    return { payableMinor: this.priceBill(input, supply?.supply).calculated.payableMinor }
+  }
+
+  /**
+   * GST phase C: the tax a sale carries, from the buyer's GSTIN and the cashier's choice. Null for a
+   * store that does not charge GST, or whose own state is not known (then nothing changes: CGST and
+   * SGST as before).
+   */
+  private decideSupply(
+    buyerGstin: string | null,
+    override: SupplyKind | null
+  ): SupplyDecision | null {
+    const rules = this.deps.pricing.rules()
+    if (rules.regime !== 'gst') {
+      if (override !== null) throw invalid('supply', 'IGST applies to GST stores only')
+      return null
+    }
+    const storeStateCode = this.storeStateCode()
+    if (storeStateCode === null) {
+      if (override === 'inter') {
+        throw invalid('supply', 'Set the store’s state in Settings before charging IGST')
+      }
+      return null
+    }
+    try {
+      return supplyFor({ storeStateCode, buyerGstin, override })
+    } catch (error) {
+      if (error instanceof RangeError) throw invalid('supply', error.message)
+      throw error
+    }
+  }
+
+  /** The store's own two-digit GST state code, from its state or the start of its GSTIN. */
+  private storeStateCode(): string | null {
+    const profile = this.deps.store.get()
+    if (!profile) return null
+    if (profile.countryCode === 'IN' && profile.regionCode) {
+      const state = indianStateByCode(profile.regionCode) ?? undefined
+      if (state) return state.gstCode
+    }
+    return isGstinShape(profile.taxRegistrationNumber)
+      ? normaliseGstin(profile.taxRegistrationNumber).slice(0, 2)
+      : null
+  }
+
+  private stateName(code: string): string {
+    return `${code} ${GST_STATES[code] ?? ''}`.trim()
   }
 
   /** Check the lines and work out the bill. Saves nothing. */
-  private priceBill(input: Pick<CheckoutInput, 'lines' | 'billDiscount'>): {
+  private priceBill(
+    input: Pick<CheckoutInput, 'lines' | 'billDiscount'>,
+    supply?: SupplyKind
+  ): {
     resolvedLines: Array<{
       reqLine: CheckoutInput['lines'][number]
       snapshot: CheckoutVariantSnapshot
@@ -347,7 +428,7 @@ export class SalesService {
       return { reqLine: line, snapshot: variant }
     })
 
-    const rules = this.deps.pricing.rules()
+    const rules = { ...this.deps.pricing.rules(), ...(supply ? { supply } : {}) }
     const billInput: BillInput = {
       lines: resolvedLines.map(({ reqLine, snapshot }) => ({
         quantityMilli: reqLine.quantityMilli,

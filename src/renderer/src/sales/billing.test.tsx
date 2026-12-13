@@ -73,6 +73,7 @@ function makeSaleDetail(input: CheckoutInput): SaleDetail {
     customerName: null,
     priceListName: null,
     pricesIncludeTax: true,
+    placeOfSupplyCode: null,
     grossMinor,
     discountMinor: grossMinor - paidMinor,
     taxableMinor: paidMinor,

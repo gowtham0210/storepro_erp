@@ -62,7 +62,11 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
   /** Columns added after Release 1.1 (empty on old rows): the old figures must not change, so they are left out. */
   function withoutNewColumns<T>(row: T): T {
     if (typeof row !== 'object' || row === null) return row
-    const { gst_rate_bp: _rate, ...rest } = row as Record<string, unknown>
+    const {
+      gst_rate_bp: _rate,
+      place_of_supply_code: _place,
+      ...rest
+    } = row as Record<string, unknown>
     return rest as T
   }
 
@@ -115,6 +119,9 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
     })
     // Today's checkout also keeps the buyer's details (1.2.1, migration 23). Release 1.1 had no such
     // table, so it is made for the length of the trading and dropped before the old figures are taken.
+    // The same for the place of supply on a sale (1.2.3, migration 28): made for the length of the
+    // trading, dropped before the file is closed.
+    old.exec('ALTER TABLE sales ADD COLUMN place_of_supply_code TEXT')
     old.exec(`CREATE TABLE sale_customer_details (
       sale_id INTEGER PRIMARY KEY REFERENCES sales (sale_id), customer_name TEXT NOT NULL,
       phone TEXT, address TEXT, tax_registration_number TEXT) STRICT`)
@@ -254,6 +261,7 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
     expect(figuresBefore.receivables.totalOwedMinor).toBeGreaterThan(0)
     expect(figuresBefore.payables.totalOwedMinor).toBeGreaterThan(0)
     expect(oldTables).not.toContain('serial_units')
+    old.exec('ALTER TABLE sales DROP COLUMN place_of_supply_code')
     old.close()
 
     // 2. Release 1.2 opens it, the way the app does at start-up.
@@ -269,12 +277,12 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
       expect(migration.fromVersion).toBe(RELEASE_11_SCHEMA)
       expect(migration.toVersion).toBe(migrations.at(-1)!.version)
       expect(migration.applied).toEqual(migrations.slice(RELEASE_11_SCHEMA).map((m) => m.version))
-      expect(migration.applied).toEqual([21, 22, 23, 24, 25, 26, 27])
+      expect(migration.applied).toEqual([21, 22, 23, 24, 25, 26, 27, 28])
 
       // The safety backup was made first. It is the 1.1 database, unchanged, and could take the
       // shop back to 1.1.
       expect(migration.backupPath).toBeTruthy()
-      expect(migration.backupPath).toContain('pre-migration-v20-to-v27')
+      expect(migration.backupPath).toContain('pre-migration-v20-to-v28')
       expect(existsSync(migration.backupPath!)).toBe(true)
       const safety = Database.open(migration.backupPath!)
       try {

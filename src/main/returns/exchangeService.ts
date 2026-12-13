@@ -71,9 +71,15 @@ export class ExchangeService {
         ...(input.acceptLate === undefined ? {} : { acceptLate: input.acceptLate })
       }
       const quoted = returns.quoteRefund(actor, returnBase)
+      const customerId =
+        input.customerId !== undefined
+          ? input.customerId
+          : this.originalCustomerId(actor, input.saleId)
       const billed = sales.quote(actor, {
         lines: input.replacementLines,
-        billDiscount: input.billDiscount ?? null
+        billDiscount: input.billDiscount ?? null,
+        customerId,
+        supply: input.supply ?? null
       }).payableMinor
       const goodsMinor = quoted.refundDueMinor
       if (goodsMinor <= 0) {
@@ -102,10 +108,6 @@ export class ExchangeService {
       }
 
       const settleMethod = this.settlementMethod(input.settlement)
-      const customerId =
-        input.customerId !== undefined
-          ? input.customerId
-          : this.originalCustomerId(actor, input.saleId)
 
       // The goods first, so what comes back to the shelf can go straight out again.
       const returned = returns.create(actor, {
@@ -118,6 +120,7 @@ export class ExchangeService {
       const sale = sales.checkout(actor, {
         checkoutKey: input.checkoutKey,
         customerId,
+        supply: input.supply ?? null,
         lines: input.replacementLines,
         billDiscount: input.billDiscount ?? null,
         ...(input.serialReason === undefined ? {} : { serialReason: input.serialReason }),

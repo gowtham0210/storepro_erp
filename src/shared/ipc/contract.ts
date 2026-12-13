@@ -690,6 +690,12 @@ export interface CheckoutInput {
   payments: CheckoutPaymentInput[]
   /** When checking out a resumed held bill, deletes the draft atomically if still present. */
   heldBillId?: number | null | undefined
+  /**
+   * GST phase C: where the goods are supplied. `intra`: the buyer collects them in the store's
+   * state (CGST and SGST). `inter`: delivered to the buyer's state (IGST). Left out: decided from
+   * the customer's GSTIN. Only a GST store uses it.
+   */
+  supply?: 'intra' | 'inter' | null | undefined
   /** M25-06: why a device with no serial number is sold. Needed when one is on the bill. */
   serialReason?: string | undefined
   overrideId?: string | undefined
@@ -799,6 +805,8 @@ export interface SaleDetail {
   /** M10-11: the customer's own price list when the sale was made. */
   priceListName: string | null
   pricesIncludeTax: boolean
+  /** The GST state code the goods were supplied in. Null: the store's state (GST phase C). */
+  placeOfSupplyCode: string | null
   grossMinor: number
   discountMinor: number
   taxableMinor: number
@@ -2656,6 +2664,8 @@ export interface ExchangeInput {
   customerId?: number | null | undefined
   replacementLines: CheckoutLineInput[]
   billDiscount?: Discount | null | undefined
+  /** GST phase C: as on a checkout. Left out: decided from the customer's GSTIN. */
+  supply?: 'intra' | 'inter' | null | undefined
   /** M25-14: why a replacement device is sold with no serial number; needed when one is. */
   serialReason?: string | undefined
   /**

@@ -958,7 +958,15 @@ describe('upgrade from 0021 to 0022 (M25-01)', () => {
 
       // Nothing changed
       expect(stockOnHand(db, variantId)).toBe(stockBefore)
-      expect(db.all('SELECT * FROM sales')).toEqual(salesBefore)
+      // The sales rows are the same; the place of supply (0028) is a new column, empty on old rows.
+      expect(
+        db
+          .all<Record<string, unknown>>('SELECT * FROM sales')
+          .map(({ place_of_supply_code: place, ...rest }) => {
+            expect(place).toBeNull()
+            return rest
+          })
+      ).toEqual(salesBefore)
 
       // The new tables are there and empty, and the views work
       for (const table of [

@@ -121,6 +121,7 @@ function saleOf(lines: SaleLineDetail[], overrides: Partial<SaleDetail> = {}): S
     customerName: null,
     priceListName: null,
     pricesIncludeTax: true,
+    placeOfSupplyCode: null,
     grossMinor: sum((l) => l.grossMinor),
     discountMinor: sum((l) => l.discountMinor),
     taxableMinor: sum((l) => l.taxableMinor),

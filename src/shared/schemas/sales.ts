@@ -108,6 +108,8 @@ export const checkoutSchema = z.object({
   billDiscount: discountSchema.nullable().optional(),
   payments: z.array(checkoutPaymentSchema).max(10, 'At most 10 split payments per bill'),
   heldBillId: id.nullable().optional(),
+  /** GST phase C: where the goods are supplied. Left out: decided from the customer's GSTIN. */
+  supply: z.enum(['intra', 'inter']).nullable().optional(),
   /** M25-06: why a device with no serial number is sold. Needed when one is on the bill. */
   serialReason: z.string().max(300).optional(),
   overrideId

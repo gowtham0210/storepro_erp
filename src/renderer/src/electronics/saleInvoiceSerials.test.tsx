@@ -16,6 +16,7 @@ const SALE: SaleDetail = {
   customerName: null,
   priceListName: null,
   pricesIncludeTax: true,
+  placeOfSupplyCode: null,
   grossMinor: 10_000_00,
   discountMinor: 0,
   taxableMinor: 8_474_58,

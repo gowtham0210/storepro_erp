@@ -422,9 +422,14 @@ describe('Backup and restore with the Electronics data (M20-09)', () => {
               ? "SELECT * FROM document_sequences WHERE document_type <> 'warranty_claim' ORDER BY 1, 2"
               : `SELECT * FROM ${table} ORDER BY 1, 2`
           )
-          // 1.2.3 adds the GST rate to received lines (migration 0026); it is empty on old rows.
+          // Later releases add the GST rate to received lines (0026) and the place of supply to sales
+          // (0028); both are empty on old rows.
           .map((row) => {
-            const { gst_rate_bp: _rate, ...rest } = row as Record<string, unknown>
+            const {
+              gst_rate_bp: _rate,
+              place_of_supply_code: _place,
+              ...rest
+            } = row as Record<string, unknown>
             return rest
           })
       )

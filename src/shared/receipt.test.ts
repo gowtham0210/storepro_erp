@@ -46,6 +46,7 @@ const SAMPLE_SALE: SaleDetail = {
   customerName: 'Lakshmi Rao',
   priceListName: null,
   pricesIncludeTax: true,
+  placeOfSupplyCode: null,
   grossMinor: 35_000,
   discountMinor: 1_000,
   taxableMinor: 32_380,

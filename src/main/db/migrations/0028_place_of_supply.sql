@@ -1,0 +1,9 @@
+-- Place of supply on a sale (GST phase C, step 2).
+--
+-- The two-digit GST state code the goods were supplied in, kept on the sale so a reprint or a report
+-- gives the same answer as the first print, even if the customer changes state later.
+-- Only an inter-state sale (IGST) keeps a code. NULL means "the store's state": every sale before this
+-- release, every sale inside the state, and every sale of a store that does not charge GST. Sales cannot be changed afterwards (the existing triggers).
+
+ALTER TABLE sales
+  ADD COLUMN place_of_supply_code TEXT CHECK (place_of_supply_code IS NULL OR length(place_of_supply_code) = 2);

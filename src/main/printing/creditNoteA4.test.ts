@@ -262,8 +262,9 @@ describe('The A4 credit note (A4-08)', () => {
     expect(doc.showTax).toBe(true)
     expect(doc.totals.map((t) => [t.label, t.value])).toEqual([
       ['Goods value (incl. tax)', '₹15,000.00'],
-      ['CGST 9% (incl.)', '₹1,144.07'],
-      ['SGST 9% (incl.)', '₹1,144.07'],
+      // The buyer's GSTIN is in Tamil Nadu and the store in Maharashtra: the sale, and so
+      // the credit, carries IGST (GST phase C).
+      ['IGST 18% (incl.)', '₹2,288.13'],
       ['Total credit', '₹15,000.00']
     ])
     expect(doc.amountInWords).toBe('Rupees Fifteen Thousand Only')

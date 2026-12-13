@@ -1,6 +1,6 @@
 # Plan: inter-state sales (IGST) and place of supply — GST phase C
 
-Status: **step 1 of 7 built (2026-12-13)**; steps 2 to 7 still to do. Date: 2026-12-12. Follows `GST_EXPORT_PLAN.md` (phases A and B are built).
+Status: **steps 1 and 2 of 7 built (2026-12-13)**; steps 3 to 7 still to do. Step 2 must not be released before a GST practitioner confirms section 3. Date: 2026-12-12. Follows `GST_EXPORT_PLAN.md` (phases A and B are built).
 
 ## 1. The problem in plain words
 
@@ -45,8 +45,8 @@ state disagree. Fixing this is the main reason for phase C.
 
 ### 4.1 One new fact per sale
 Add `sales.place_of_supply_code` — a two-digit GST state code, such as `27`. It is stored on the sale
-and never changes (sales are immutable). Existing sales are filled with the store's state (or left
-empty and treated as the store's state when reading). A new table is **not** needed.
+and never changes (sales are immutable). Only an inter-state sale keeps a code. An empty code means the store's state: every older sale,
+and every sale supplied inside the state (decided while building step 2). A new table is **not** needed.
 
 Why on the sale and not derived each time: the customer's GSTIN or the store's state can change later,
 and a reprint or report must give the same answer as the first print.
@@ -101,7 +101,7 @@ the screen only previews.
 
 1. **Shared logic** (about 1 day) — **done 2026-12-13** (`supply` in `PricingRules`, `taxComponents(regime, rate, supply)`, and `supplyFor` in `src/shared/gst.ts`; tests in `pricing.test.ts` and `gst.test.ts`; nothing calls it yet, so no sale changes): `supply` in `PricingRules`, `taxComponents`, `supplyFor`, state
    helpers; unit and property tests (same totals either way; IGST equals CGST + SGST).
-2. **Database and checkout** (about 1 day): migration, `salesService` decides and stores the place of
+2. **Database and checkout** (about 1 day) — **built 2026-12-13** (migration `0028`, `CheckoutInput.supply`, `SaleDetail.placeOfSupplyCode`, the decision in `SalesService`, exchanges priced the same way; tests in `sales/interStateSale.test.ts`. A customer with a GSTIN in another state now gets IGST by default, so the screens must offer the cashier's choice (step 4) before this is released): migration, `salesService` decides and stores the place of
    supply, audit entry, returns and exchanges follow the sale. Backend tests with sales in the same
    state, another state, no customer and an override.
 3. **Customers and GSTIN checking** (about half a day): state field, check on save.

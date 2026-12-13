@@ -25,6 +25,7 @@ import saleCustomerDetails from './0023_sale_customer_details.sql?raw'
 import recoveryKeys from './0024_recovery_keys.sql?raw'
 import purchaseGst from './0026_purchase_gst.sql?raw'
 import supplierReturnDevices from './0027_supplier_return_devices.sql?raw'
+import placeOfSupply from './0028_place_of_supply.sql?raw'
 import warrantyClaimsAndSupplierDevices from './0025_warranty_claims_and_supplier_devices.sql?raw'
 
 /**
@@ -70,5 +71,7 @@ export const migrations: readonly Migration[] = [
   },
   { version: 26, name: 'purchase_gst', sql: purchaseGst },
   // The stock side of devices on a purchase return (Release 1.2.2, M15-20).
-  { version: 27, name: 'supplier_return_devices', sql: supplierReturnDevices }
+  { version: 27, name: 'supplier_return_devices', sql: supplierReturnDevices },
+  // Where a sale was supplied, for IGST (GST phase C, step 2).
+  { version: 28, name: 'place_of_supply', sql: placeOfSupply }
 ]
