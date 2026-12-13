@@ -443,3 +443,87 @@ describe('An advance on a sale order', () => {
     expect(await within(dialog).findByText(/is cancelled/)).toBeTruthy()
   })
 })
+
+describe('One invoice from several documents', () => {
+  const order = (id: number, number: string): SalesDocumentSummary => ({
+    ...ROW,
+    salesDocumentId: id,
+    kind: 'sale_order',
+    documentNumber: number,
+    dueOn: null
+  })
+
+  it('lists a customer’s open orders and challans, and opens one bill with the ticked ones', async () => {
+    const user = userEvent.setup()
+    fakeBackend.on('customers:list', () => ({
+      items: [
+        {
+          customerId: 5,
+          name: 'Anand Stores',
+          phone: null,
+          email: null,
+          address: null,
+          taxRegistrationNumber: null,
+          active: true,
+          allowCredit: false,
+          creditLimitMinor: null,
+          saleCount: 0,
+          lastPurchaseAt: null,
+          priceListId: null,
+          priceListName: null,
+          balanceMinor: 0,
+          overdueMinor: 0
+        }
+      ],
+      total: 1
+    }))
+    fakeBackend.on('documents:list', (filter) => {
+      const items =
+        filter.customerId === 5
+          ? filter.kind === 'sale_order'
+            ? [order(1, 'SO000001'), order(2, 'SO000002')]
+            : [{ ...order(3, 'DC000001'), kind: 'delivery_challan' as const }]
+          : [order(9, 'SO000009')]
+      return { items, total: items.length }
+    })
+    fakeBackend.on('documents:get', (input) => ({
+      ...DETAIL,
+      salesDocumentId: input.salesDocumentId,
+      documentNumber: `D${input.salesDocumentId}`,
+      kind: 'sale_order'
+    }))
+    fakeBackend.on('products:search', () => [SOAP])
+    renderApp('/orders')
+    await user.click(await screen.findByRole('button', { name: 'One invoice from several' }))
+    const dialog = await screen.findByRole('dialog', { name: 'One invoice from several documents' })
+    const picker = await screen.findByRole('dialog', { name: /customer/i })
+    await user.click(await within(picker).findByText('Anand Stores'))
+
+    // Only this customer's documents, orders and challans together, none ticked yet.
+    expect(await within(dialog).findByText('SO000001')).toBeTruthy()
+    expect(within(dialog).getByText('SO000002')).toBeTruthy()
+    expect(within(dialog).getByText('DC000001')).toBeTruthy()
+    expect(within(dialog).queryByText('SO000009')).toBeNull()
+    const make = within(dialog).getByRole('button', { name: 'Make invoice' })
+    expect((make as HTMLButtonElement).disabled).toBe(true)
+
+    await user.click(within(dialog).getByRole('checkbox', { name: /SO000001/ }))
+    await user.click(within(dialog).getByRole('checkbox', { name: /DC000001/ }))
+    await user.click(make)
+    await screen.findByRole('heading', { level: 1, name: 'Billing' })
+    await waitFor(() => expect(fakeBackend.callsTo('documents:get')).toHaveLength(2))
+    expect(
+      (fakeBackend.callsTo('documents:get') as { salesDocumentId: number }[]).map(
+        (c) => c.salesDocumentId
+      )
+    ).toEqual([1, 3])
+    expect(await screen.findByLabelText('Quantity of Neem Soap')).toBeTruthy()
+  })
+
+  it('is not offered on the quotations list', async () => {
+    serve()
+    renderApp('/quotations')
+    await screen.findByRole('button', { name: 'New quotation' })
+    expect(screen.queryByRole('button', { name: 'One invoice from several' })).toBeNull()
+  })
+})

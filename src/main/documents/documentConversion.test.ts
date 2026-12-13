@@ -36,7 +36,13 @@ describe('Orders, challans and invoices (M31)', () => {
     return bed.salesService.checkout(bed.actor(), {
       checkoutKey: `inv-${++keys}`,
       customerId,
-      lines: parts.map((p) => ({ ...p, unitPriceMinor: price(p.variantId) })),
+      lines: parts.map(({ documentItemId, ...p }) => ({
+        ...p,
+        ...(documentItemId === undefined
+          ? {}
+          : { documentItems: [{ documentItemId, quantityMilli: p.quantityMilli }] }),
+        unitPriceMinor: price(p.variantId)
+      })),
       payments: [{ paymentMethodId: cash, amountMinor: Math.round(total * 1.0) || 1 }]
     })
   }
@@ -325,11 +331,123 @@ describe('Orders, challans and invoices (M31)', () => {
     const sale = bed.salesService.checkout(bed.actor(), {
       checkoutKey: 'from-quote',
       customerId: anand,
-      lines: [{ ...line, documentItemId: itemOf(quote) }],
+      lines: [
+        { ...line, documentItems: [{ documentItemId: itemOf(quote), quantityMilli: 2_000 }] }
+      ],
       payments: [{ paymentMethodId: cash, amountMinor: 80_00 }]
     })
     expect(sale.lines[0]!.unitPriceMinor).toBe(40_00)
     expect(status(quote.salesDocumentId).status).toBe('closed')
+  })
+
+  describe('one bill from several documents of a customer (M31-06)', () => {
+    const bill = (
+      customerId: number,
+      quantityMilli: number,
+      parts: { documentItemId: number; quantityMilli: number }[],
+      unitPriceMinor = 50_00
+    ) =>
+      bed.salesService.checkout(bed.actor(), {
+        checkoutKey: `bulk-${++keys}`,
+        customerId,
+        lines: [{ variantId: soap, quantityMilli, unitPriceMinor, documentItems: parts }],
+        payments: [
+          {
+            paymentMethodId: cash,
+            amountMinor: Math.round((unitPriceMinor * quantityMilli) / 1000)
+          }
+        ]
+      })
+
+    it('puts the same item of two orders on one line, and closes both', () => {
+      const one = make('sale_order', anand, [soap, 2_000])
+      const two = make('sale_order', anand, [soap, 3_000])
+      const sale = bill(anand, 5_000, [
+        { documentItemId: itemOf(one), quantityMilli: 2_000 },
+        { documentItemId: itemOf(two), quantityMilli: 3_000 }
+      ])
+      expect(sale.lines).toHaveLength(1)
+      expect(status(one.salesDocumentId).status).toBe('closed')
+      expect(status(two.salesDocumentId).status).toBe('closed')
+      expect(getDb().get('SELECT count(*) AS n FROM document_links')).toEqual({ n: 2 })
+      expect(onHand(soap)).toBe(15_000)
+      // Voiding the one invoice reopens both.
+      bed.salesService.voidSale(bed.actor(), { saleId: sale.saleId, reason: 'Wrong bill' })
+      expect(status(one.salesDocumentId).status).toBe('open')
+      expect(status(two.salesDocumentId).status).toBe('open')
+      expect(onHand(soap)).toBe(20_000)
+      stockMatchesMovements()
+    })
+
+    it('takes a challan and an order together: the challan’s goods were already out', () => {
+      const challan = make('delivery_challan', anand, [soap, 4_000])
+      const order = make('sale_order', anand, [soap, 6_000])
+      expect(onHand(soap)).toBe(16_000)
+      bill(anand, 10_000, [
+        { documentItemId: itemOf(challan), quantityMilli: 4_000 },
+        { documentItemId: itemOf(order), quantityMilli: 6_000 }
+      ])
+      // 4 left on the challan, 6 on the invoice: 10 out in all, never 14.
+      expect(onHand(soap)).toBe(10_000)
+      stockMatchesMovements()
+    })
+
+    it('refuses more from the documents than is on the bill line, another customer’s, and one line twice', async () => {
+      const one = make('sale_order', anand, [soap, 3_000])
+      const two = make('sale_order', meena, [soap, 3_000])
+      const refuse = (fn: () => unknown) => rejection(fn)
+      expect(
+        (
+          await refuse(() =>
+            bill(anand, 2_000, [{ documentItemId: itemOf(one), quantityMilli: 3_000 }])
+          )
+        ).message
+      ).toMatch(/More is put on invoices/)
+      expect(
+        (
+          await refuse(() =>
+            bill(anand, 6_000, [
+              { documentItemId: itemOf(one), quantityMilli: 3_000 },
+              { documentItemId: itemOf(two), quantityMilli: 3_000 }
+            ])
+          )
+        ).message
+      ).toMatch(/another customer/)
+      expect(
+        (
+          await refuse(() =>
+            bill(anand, 2_000, [
+              { documentItemId: itemOf(one), quantityMilli: 1_000 },
+              { documentItemId: itemOf(one), quantityMilli: 1_000 }
+            ])
+          )
+        ).message
+      ).toMatch(/twice/)
+      expect(getDb().get('SELECT count(*) AS n FROM sales')).toEqual({ n: 0 })
+    })
+
+    it('takes any of the agreed prices without a price override, and a different one needs approval', async () => {
+      await bed.signInAs('manager')
+      const cheap = bed.documentService.create(bed.actor(), {
+        kind: 'estimate',
+        customerId: anand,
+        lines: [{ variantId: soap, quantityMilli: 1_000, unitPriceMinor: 40_00 }]
+      })
+      const dear = bed.documentService.create(bed.actor(), {
+        kind: 'estimate',
+        customerId: anand,
+        lines: [{ variantId: soap, quantityMilli: 1_000, unitPriceMinor: 45_00 }]
+      })
+      await bed.signInAs('cashier')
+      const parts = [
+        { documentItemId: itemOf(cheap), quantityMilli: 1_000 },
+        { documentItemId: itemOf(dear), quantityMilli: 1_000 }
+      ]
+      const other = await rejection(() => bill(anand, 2_000, parts, 42_00))
+      expect(other.code).toBe('FORBIDDEN')
+      const sale = bill(anand, 2_000, parts, 45_00)
+      expect(sale.lines[0]!.unitPriceMinor).toBe(45_00)
+    })
   })
 
   describe('an advance on a sale order (M31-03)', () => {
@@ -412,7 +530,7 @@ describe('Orders, challans and invoices (M31)', () => {
             variantId: soap,
             quantityMilli: 4_000,
             unitPriceMinor: 50_00,
-            documentItemId: itemOf(order)
+            documentItems: [{ documentItemId: itemOf(order), quantityMilli: 4_000 }]
           }
         ],
         payments: [

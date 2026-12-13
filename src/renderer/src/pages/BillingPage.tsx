@@ -59,7 +59,7 @@ import {
   addSerialToCart,
   autoPriceMinor,
   createEmptyCart,
-  documentToCart,
+  documentsToCart,
   describePriceSource,
   priceCart,
   removeLineFromCart,
@@ -103,33 +103,46 @@ export default function BillingPage(): React.JSX.Element {
     ;(scanInputRef.current ?? findInputRef.current)?.focus()
   }, [])
   const [typedCart, setCart] = useState<CartState>(() => createEmptyCart())
-  // Phase C: "Make invoice" on a quotation, order or challan brings its lines to the counter.
+  // Phase C: "Make invoice" on a quotation, order or challan (or on several of one customer) brings
+  // their lines to the counter.
   const location = useLocation()
   const navigate = useNavigate()
-  const fromDocumentId = (location.state as { fromDocumentId?: number } | null)?.fromDocumentId
+  const fromState = location.state as { fromDocumentIds?: number[] } | null
+  const fromKey = (fromState?.fromDocumentIds ?? []).join(',')
   useEffect(() => {
-    if (fromDocumentId === undefined) return
+    const ids = fromKey === '' ? [] : fromKey.split(',').map(Number)
+    if (ids.length === 0) return
     let cancelled = false
     void (async () => {
       try {
-        const document = await invoke('documents:get', { salesDocumentId: fromDocumentId })
+        const documents = []
+        for (const id of ids) documents.push(await invoke('documents:get', { salesDocumentId: id }))
+        const customers = new Set(documents.map((d) => d.customerId ?? -1))
+        if (customers.size > 1) {
+          toast.error('These documents are for different customers. Make a bill for each customer.')
+          return
+        }
         const items = new Map<number, ItemLookup>()
-        for (const line of document.lines) {
-          const matches = await invoke('products:search', {
-            query: line.sku || line.description,
-            limit: 20
-          })
-          const found = matches.find((m) => m.variantId === line.variantId)
-          if (found) items.set(line.variantId, found)
+        for (const document of documents) {
+          for (const line of document.lines) {
+            if (items.has(line.variantId)) continue
+            const matches = await invoke('products:search', {
+              query: line.sku || line.description,
+              limit: 20
+            })
+            const found = matches.find((m) => m.variantId === line.variantId)
+            if (found) items.set(line.variantId, found)
+          }
         }
         if (cancelled) return
-        const next = documentToCart(document, items)
+        const next = documentsToCart(documents, items)
+        const names = documents.map((d) => d.documentNumber).join(', ')
         if (next.lines.length === 0) {
-          toast.info(`Nothing is left to invoice on ${document.documentNumber}.`)
+          toast.info(`Nothing is left to invoice on ${names}.`)
         } else {
           setCart(next)
           toast.info(
-            `${document.documentNumber} is on the bill. Change anything, then take payment.`
+            `${names} ${documents.length === 1 ? 'is' : 'are'} on the bill. Change anything, then take payment.`
           )
         }
       } catch (failure) {
@@ -142,8 +155,8 @@ export default function BillingPage(): React.JSX.Element {
     return () => {
       cancelled = true
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each document sent here
-  }, [fromDocumentId])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each set of documents sent here
+  }, [fromKey])
   // The bill as it is now, for checks made after a lookup (a device may already be on it).
   const cartRef = useRef(typedCart)
   useEffect(() => {
@@ -424,6 +437,15 @@ export default function BillingPage(): React.JSX.Element {
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
           {/* Left column: Search bar + Cart lines */}
           <div className="lg:col-span-8 space-y-4">
+            {cart.documentNotes.length > 0 && (
+              <Alert tone="warning" title="Check before you take payment">
+                <ul className="list-disc pl-5">
+                  {cart.documentNotes.map((note) => (
+                    <li key={note}>{note}</li>
+                  ))}
+                </ul>
+              </Alert>
+            )}
             <CustomerBar
               customer={
                 cart.customerId === null

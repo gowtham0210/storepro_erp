@@ -133,7 +133,7 @@ Build `GST_PHASE_C_PLAN.md`. Additions from this comparison:
 | M31-03 | **Done 2026-12-13, with the advance payment** (screens, reserved stock view; see `docs/sales-documents.md`). Sale order: customer required; advance through the existing receipt ledger; due date; `v_reserved_stock` shown in Inventory | L |
 | M31-04 | **Done 2026-12-13** except the A4 print (goods leave stock when it is made). Delivery challan: goods out before the invoice (stock rule per Q1), A4 print with "Received by" | M |
 | M31-05 | **Done 2026-12-13, with the advance spent on the invoice.** Convert to invoice: load into Billing, edits allowed, **partial** leaves the remainder open, the source closes when fully invoiced, editing a converted source is blocked; the order's advance is applied to the invoice | L |
-| M31-06 | Bulk convert several challans/orders of one customer into one invoice, with mismatch warnings | M |
+| M31-06 | **Done 2026-12-13.** Bulk convert several challans/orders of one customer into one invoice, with mismatch warnings | M |
 | M31-07 | **Lists done 2026-12-13** (status, search, overdue; links both ways still to do). Lists under Sell: Quotations, Orders, Challans; filters (status, overdue, customer, dates); links both ways | M |
 | M31-08 | **Done 2026-12-13.** Voiding a converted invoice reopens the source quantities (per Q2) | S |
 | M31-09 | **Done 2026-12-13** (`quote.manage`, `order.manage`, `challan.manage`; a cashier may quote; audit actions `estimate.*`, `sale_order.*`, `delivery_challan.*`). Permissions `quote.manage`, `order.manage`, `challan.manage`; audit actions; role matrix | S |

@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
-import { FilePlus2, HandCoins, Pencil, Printer, Receipt, XCircle } from 'lucide-react'
+import { FilePlus2, Files, HandCoins, Pencil, Printer, Receipt, XCircle } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import { useState } from 'react'
 import type {
@@ -27,6 +27,7 @@ import {
   type MenuItem
 } from '../components/ui'
 import { CancelDocumentDialog } from '../documents/CancelDocumentDialog'
+import { BulkInvoiceDialog } from '../documents/BulkInvoiceDialog'
 import { AdvanceDialog } from '../documents/AdvanceDialog'
 import { DocumentDialog } from '../documents/DocumentDialog'
 import { DocumentPrintDialog } from '../documents/DocumentPrintDialog'
@@ -62,6 +63,7 @@ export default function DocumentsPage({ kind }: { kind: SalesDocumentKind }): Re
   const printing = useInvoicePrinting()
   const [printingDoc, setPrintingDoc] = useState<SalesDocumentSummary | null>(null)
   const canCollect = can('credit.collect')
+  const [bulk, setBulk] = useState(false)
   const [advancing, setAdvancing] = useState<SalesDocumentSummary | null>(null)
   const [cancelling, setCancelling] = useState<SalesDocumentSummary | null>(null)
   const [today] = useState(() => businessDateOf(Date.now(), timeZone))
@@ -188,7 +190,7 @@ export default function DocumentsPage({ kind }: { kind: SalesDocumentKind }): Re
                   label: 'Make invoice',
                   icon: <Receipt />,
                   onSelect: () =>
-                    navigate('/billing', { state: { fromDocumentId: d.salesDocumentId } })
+                    navigate('/billing', { state: { fromDocumentIds: [d.salesDocumentId] } })
                 }
               ]
             : []),
@@ -215,9 +217,16 @@ export default function DocumentsPage({ kind }: { kind: SalesDocumentKind }): Re
         description={words.description}
         actions={
           canManage && (
-            <Button variant="primary" icon={<FilePlus2 />} onClick={() => setEditing({})}>
-              {words.newLabel}
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              {kind !== 'estimate' && (
+                <Button icon={<Files />} onClick={() => setBulk(true)}>
+                  One invoice from several
+                </Button>
+              )}
+              <Button variant="primary" icon={<FilePlus2 />} onClick={() => setEditing({})}>
+                {words.newLabel}
+              </Button>
+            </div>
           )
         }
       />
@@ -261,6 +270,7 @@ export default function DocumentsPage({ kind }: { kind: SalesDocumentKind }): Re
       {editing && (
         <DocumentDialog kind={kind} quotation={editing.detail} onClose={() => setEditing(null)} />
       )}
+      {bulk && <BulkInvoiceDialog onClose={() => setBulk(false)} />}
       {advancing && <AdvanceDialog document={advancing} onClose={() => setAdvancing(null)} />}
       {printingDoc && (
         <DocumentPrintDialog document={printingDoc} onClose={() => setPrintingDoc(null)} />

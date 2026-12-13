@@ -666,8 +666,11 @@ export interface PaymentMethodUpdateInput {
 }
 
 export interface CheckoutLineInput {
-  /** Phase C: the line of a quotation, order or challan this bill line puts on the invoice. */
-  documentItemId?: number | undefined
+  /**
+   * Phase C: the lines of quotations, orders or challans (of the bill's customer) this bill line puts
+   * on the invoice, and how much of each. The quantities add up to no more than the line's.
+   */
+  documentItems?: { documentItemId: number; quantityMilli: number }[] | undefined
   variantId: number
   quantityMilli: number
   unitPriceMinor: number

@@ -28,8 +28,12 @@ export interface CartSerial {
 
 export interface CartLine {
   variantId: number
-  /** Phase C: the quotation, order or challan line this puts on the invoice. */
-  documentItemId?: number | undefined
+  /**
+   * Phase C: the quotation, order and challan lines this puts on the invoice, each with how much of it
+   * is still to invoice and its price. The bill takes from them in order, as far as the quantity goes.
+   */
+  documentItems?:
+    { documentItemId: number; leftMilli: number; unitPriceMinor: number }[] | undefined
   item: ItemLookup
   quantityMilli: number
   /** The unit price used. For a line that is not locked it follows the price lists. */
@@ -63,6 +67,8 @@ export interface CartState {
   supply: 'intra' | 'inter' | null
   /** Where this bill's goods are delivered; empty means the customer's saved delivery address. */
   shippingAddress: string
+  /** Phase C: things to check about a bill made from several documents. */
+  documentNotes: string[]
   /** M25-06: why a device with no serial number is sold; needed when one is on the bill. */
   serialReason: string
 }
@@ -86,6 +92,7 @@ export function createEmptyCart(): CartState {
     heldBillId: null,
     supply: null,
     shippingAddress: '',
+    documentNotes: [],
     serialReason: ''
   }
 }
@@ -329,7 +336,8 @@ export function setCartCustomer(
     customerAllowsCredit: customer?.allowCredit ?? false,
     // A choice made for one customer is not carried to the next.
     supply: null,
-    shippingAddress: ''
+    shippingAddress: '',
+    documentNotes: []
   }
 }
 
@@ -344,6 +352,7 @@ export function resumeHeldBillToCart(held: HeldBillDetail): CartState {
     billDiscount: null,
     supply: null,
     shippingAddress: '',
+    documentNotes: [],
     serialReason: '',
     lines: held.items.map((row) => ({
       variantId: row.item.variantId,
@@ -367,42 +376,106 @@ export function resumeHeldBillToCart(held: HeldBillDetail): CartState {
 }
 
 /**
- * Phase C: a bill made from a quotation, sale order or delivery challan. Each line is what is still
- * to be invoiced, at the price and discount of the document. `items` are the products as the
- * counter knows them, one for each line of the document.
+ * Phase C: a bill made from quotations, sale orders and delivery challans of one customer. Each item
+ * is one line, with what is still to be invoiced from every document it is on, at the price and
+ * discount of the document (the first one's, when they differ). `items` are the products as the
+ * counter knows them. The notes say what to check: documents that disagree about the price of an
+ * item, the state the goods go to, or where they are delivered.
  */
-export function documentToCart(
-  document: SalesDocumentDetail,
+export function documentsToCart(
+  documents: readonly SalesDocumentDetail[],
   items: ReadonlyMap<number, ItemLookup>
 ): CartState {
-  const lines: CartLine[] = []
-  for (const line of document.lines) {
-    const left = line.quantityMilli - line.invoicedMilli
-    const item = items.get(line.variantId)
-    if (left <= 0 || !item) continue
-    // The discount of a part is its share of the discount on the whole line.
-    const discountMinor = Math.round((line.discountMinor * left) / line.quantityMilli)
-    lines.push({
-      variantId: line.variantId,
-      documentItemId: line.documentItemId,
-      item,
-      quantityMilli: left,
-      unitPriceMinor: line.unitPriceMinor,
-      discount: discountMinor > 0 ? { kind: 'amount', minor: discountMinor } : null,
-      // The price agreed on the document stays, whatever the price lists say today.
-      priceLocked: true,
-      price: null,
-      serials: []
-    })
+  const lines = new Map<number, CartLine>()
+  const prices = new Map<number, Set<number>>()
+  const notes: string[] = []
+  for (const document of documents) {
+    for (const line of document.lines) {
+      const left = line.quantityMilli - line.invoicedMilli
+      const item = items.get(line.variantId)
+      if (left <= 0 || !item) continue
+      // The discount of a part is its share of the discount on the whole line.
+      const discountMinor = Math.round((line.discountMinor * left) / line.quantityMilli)
+      const part = {
+        documentItemId: line.documentItemId,
+        leftMilli: left,
+        unitPriceMinor: line.unitPriceMinor
+      }
+      const seen = prices.get(line.variantId) ?? new Set<number>()
+      seen.add(line.unitPriceMinor)
+      prices.set(line.variantId, seen)
+      const existing = lines.get(line.variantId)
+      if (existing) {
+        const before = existing.discount?.kind === 'amount' ? existing.discount.minor : 0
+        lines.set(line.variantId, {
+          ...existing,
+          quantityMilli: existing.quantityMilli + left,
+          discount:
+            before + discountMinor > 0 ? { kind: 'amount', minor: before + discountMinor } : null,
+          documentItems: [...(existing.documentItems ?? []), part]
+        })
+        continue
+      }
+      lines.set(line.variantId, {
+        variantId: line.variantId,
+        documentItems: [part],
+        item,
+        quantityMilli: left,
+        unitPriceMinor: line.unitPriceMinor,
+        discount: discountMinor > 0 ? { kind: 'amount', minor: discountMinor } : null,
+        // The price agreed on the document stays, whatever the price lists say today.
+        priceLocked: true,
+        price: null,
+        serials: []
+      })
+    }
+  }
+  for (const [variantId, set] of prices) {
+    if (set.size > 1) {
+      const name = lines.get(variantId)?.item.name ?? 'An item'
+      notes.push(
+        `${name} has different prices on these documents. The bill uses the first one; change it if that is wrong.`
+      )
+    }
+  }
+  const first = documents[0]
+  if (documents.length > 1 && first) {
+    if (new Set(documents.map((d) => d.placeOfSupplyCode ?? '')).size > 1) {
+      notes.push(
+        'These documents were made for different states, so some have IGST and some CGST and SGST. The bill uses the first one’s.'
+      )
+    }
+    const addresses = new Set(documents.map((d) => d.shippingAddress ?? ''))
+    if (addresses.size > 1) {
+      notes.push(
+        'These documents have different delivery addresses. The bill uses the first one’s.'
+      )
+    }
   }
   return {
     ...createEmptyCart(),
-    customerId: document.customerId,
-    customerName: document.customerName,
-    supply: document.placeOfSupplyCode ? 'inter' : null,
-    shippingAddress: document.shippingAddress ?? '',
-    lines
+    customerId: first?.customerId ?? null,
+    customerName: first?.customerName ?? null,
+    supply: first?.placeOfSupplyCode ? 'inter' : null,
+    shippingAddress: first?.shippingAddress ?? '',
+    documentNotes: notes,
+    lines: [...lines.values()]
   }
+}
+
+/** The document lines a bill line puts on invoices: the quantity goes to them in order, up to what is left. */
+export function documentAllocation(
+  line: CartLine
+): { documentItemId: number; quantityMilli: number }[] {
+  let remaining = line.quantityMilli
+  const parts: { documentItemId: number; quantityMilli: number }[] = []
+  for (const item of line.documentItems ?? []) {
+    const take = Math.min(item.leftMilli, remaining)
+    if (take <= 0) continue
+    parts.push({ documentItemId: item.documentItemId, quantityMilli: take })
+    remaining -= take
+  }
+  return parts
 }
 
 export function priceCart(
@@ -468,7 +541,7 @@ export function toCheckoutInput(
       quantityMilli: line.quantityMilli,
       unitPriceMinor: line.unitPriceMinor,
       discount: line.discount,
-      ...(line.documentItemId === undefined ? {} : { documentItemId: line.documentItemId }),
+      ...(documentAllocation(line).length === 0 ? {} : { documentItems: documentAllocation(line) }),
       ...(line.serials.length > 0 ? { serialUnitIds: line.serials.map((s) => s.serialUnitId) } : {})
     })),
     billDiscount: cart.billDiscount,

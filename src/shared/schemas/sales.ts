@@ -73,8 +73,16 @@ export const checkoutLineSchema = z.object({
     .min(0, "Price can't be negative")
     .max(MAX_PRICE_MINOR, 'Price is too large'),
   discount: discountSchema.nullable().optional(),
-  /** The line of a quotation, order or challan this line puts on the invoice. */
-  documentItemId: id.optional(),
+  /** The lines of quotations, orders or challans this line puts on the invoice, and how much of each. */
+  documentItems: z
+    .array(
+      z.object({
+        documentItemId: id,
+        quantityMilli: z.number().int().min(1).max(MAX_QUANTITY_MILLI)
+      })
+    )
+    .max(50)
+    .optional(),
   /** M25-06: the devices sold on the line, one per unit. Only for items that track serials. */
   serialUnitIds: z.array(id).max(1000).optional()
 })

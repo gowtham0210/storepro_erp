@@ -35,6 +35,20 @@ document. Change the quantities or add more goods, then take payment. The bill l
   of invoices that have not been voided (`v_sales_document_item_invoiced`).
 - A document with any of it on an invoice cannot be changed or cancelled.
 
+## One invoice from several documents (M31-06)
+
+**One invoice from several** on the Sale orders and Delivery challans pages: choose a customer, tick their open sale
+orders and challans, then **Make invoice**. Billing opens with every item once, adding up what is left on each
+document. The same item on several documents is one bill line: the quantity on the bill is shared among the
+documents in order (the oldest first), and any extra is an ordinary sale. The bill line sends `documentItems`
+(the document lines and how much of each) to checkout.
+
+Billing points out, above the bill, what to check: an item with different prices on the documents (the bill uses the
+first one's, and any of the agreed prices is accepted without a price override), documents made for different states
+(IGST on some, CGST and SGST on others), and different delivery addresses. All the documents must be for the bill's
+customer. A challan's goods are already out of stock, so only the rest of a mixed line leaves stock. Voiding the
+invoice reopens every document it came from.
+
 ## Advance on a sale order
 
 **Take an advance** in the Sale orders list records money the customer pays before the goods go (`documents:record-advance`,
@@ -65,6 +79,5 @@ quotation but not an order.
 
 ## Not built yet
 
-making one invoice from several
-documents of a customer (`M31-06`); the reports for open and overdue orders (`M19-22`); showing the reserved
+the reports for open and overdue orders (`M19-22`); showing the reserved
 quantity on the Inventory screen; the customer's own price list on a document.

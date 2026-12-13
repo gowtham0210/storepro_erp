@@ -284,12 +284,12 @@ export class SalesDocumentService implements SaleDocumentHooks {
     lines: readonly {
       variantId: number
       quantityMilli: number
-      documentItemId?: number | undefined
+      documentItems?: { documentItemId: number; quantityMilli: number }[] | undefined
     }[],
     customerId: number | null
   ) {
     const { documents } = this.deps
-    const used = new Map<number, number>()
+    const used = new Set<number>()
     const links: {
       documentItemId: number
       lineIndex: number
@@ -298,47 +298,55 @@ export class SalesDocumentService implements SaleDocumentHooks {
       priceMinor: number
     }[] = []
     lines.forEach((line, index) => {
-      if (line.documentItemId === undefined) return
-      const path = `lines.${index}.documentItemId`
-      const item = documents.itemForInvoice(line.documentItemId)
-      if (!item) throw invalid(path, 'That quotation, order or challan line no longer exists')
-      assertCan(actor, PERMISSION[item.kind])
-      const label = `${LABEL[item.kind]} ${item.documentNumber}`
-      if (item.status === 'cancelled') throw invalid(path, `${label} is cancelled`)
-      if (item.customerId !== null && item.customerId !== customerId) {
-        throw invalid(path, `${label} is for another customer. Choose that customer on the bill.`)
+      const parts = line.documentItems ?? []
+      const path = `lines.${index}.documentItems`
+      const total = parts.reduce((sum, part) => sum + part.quantityMilli, 0)
+      if (total > line.quantityMilli) {
+        throw invalid(path, 'More is put on invoices from the documents than is on this bill line')
       }
-      if (item.variantId !== line.variantId) throw invalid(path, `This line is not on ${label}`)
-      if (used.has(line.documentItemId)) {
-        throw invalid(path, `${label} is on this bill twice. Put each line on the bill once.`)
+      for (const part of parts) {
+        const item = documents.itemForInvoice(part.documentItemId)
+        if (!item) throw invalid(path, 'That quotation, order or challan line no longer exists')
+        assertCan(actor, PERMISSION[item.kind])
+        const label = `${LABEL[item.kind]} ${item.documentNumber}`
+        if (item.status === 'cancelled') throw invalid(path, `${label} is cancelled`)
+        if (item.customerId !== null && item.customerId !== customerId) {
+          throw invalid(path, `${label} is for another customer. Choose that customer on the bill.`)
+        }
+        if (item.variantId !== line.variantId) throw invalid(path, `This line is not on ${label}`)
+        if (used.has(part.documentItemId)) {
+          throw invalid(path, `${label} is on this bill twice. Put each line on the bill once.`)
+        }
+        const left = item.quantityMilli - item.invoicedMilli
+        if (part.quantityMilli > left) {
+          throw invalid(
+            path,
+            left <= 0
+              ? `All of this line of ${label} is already on an invoice`
+              : `Only ${formatQuantity(left)} of this line of ${label} is left to invoice`
+          )
+        }
+        used.add(part.documentItemId)
+        links.push({
+          documentItemId: part.documentItemId,
+          lineIndex: index,
+          quantityMilli: part.quantityMilli,
+          kind: item.kind,
+          priceMinor: item.unitPriceMinor
+        })
       }
-      const left = item.quantityMilli - item.invoicedMilli
-      if (line.quantityMilli > left) {
-        throw invalid(
-          path,
-          left <= 0
-            ? `All of this line of ${label} is already on an invoice`
-            : `Only ${formatQuantity(left)} of this line of ${label} is left to invoice`
-        )
-      }
-      used.set(line.documentItemId, line.quantityMilli)
-      links.push({
-        documentItemId: line.documentItemId,
-        lineIndex: index,
-        quantityMilli: line.quantityMilli,
-        kind: item.kind,
-        priceMinor: item.unitPriceMinor
-      })
     })
     if (links.length === 0) return null
     return {
       // The goods of a challan are already out of stock.
       alreadyOutMilli: (lineIndex: number): number =>
-        links.find((l) => l.lineIndex === lineIndex && l.kind === 'delivery_challan')
-          ?.quantityMilli ?? 0,
-      agreedPriceMinor: (lineIndex: number): number | null =>
-        links.find((l) => l.lineIndex === lineIndex)?.priceMinor ?? null,
+        links
+          .filter((l) => l.lineIndex === lineIndex && l.kind === 'delivery_challan')
+          .reduce((sum, l) => sum + l.quantityMilli, 0),
+      isAgreedPrice: (lineIndex: number, unitPriceMinor: number): boolean =>
+        links.some((l) => l.lineIndex === lineIndex && l.priceMinor === unitPriceMinor),
       record: (recorder: Actor, saleId: number, saleItemIds: readonly number[]): void => {
+        void saleId
         const touched = new Set<number>()
         for (const link of links) {
           const saleItemId = saleItemIds[link.lineIndex]
