@@ -74,8 +74,6 @@ CREATE TABLE sales_document_items (
   discount_minor         INTEGER NOT NULL DEFAULT 0 CHECK (discount_minor >= 0),
   taxable_minor          INTEGER NOT NULL,
   total_minor            INTEGER NOT NULL,
-  -- How much has been put on invoices so far (filled in when a document is converted).
-  invoiced_milli         INTEGER NOT NULL DEFAULT 0 CHECK (invoiced_milli >= 0),
   UNIQUE (sales_document_id, line_number)
 ) STRICT;
 

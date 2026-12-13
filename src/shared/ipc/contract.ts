@@ -526,6 +526,8 @@ export type MovementType =
   | 'goods_receipt'
   | 'purchase_return'
   | 'purchase_return_void'
+  | 'challan'
+  | 'challan_cancel'
   | 'adjustment'
 
 export interface MovementListFilter {
@@ -664,6 +666,8 @@ export interface PaymentMethodUpdateInput {
 }
 
 export interface CheckoutLineInput {
+  /** Phase C: the line of a quotation, order or challan this bill line puts on the invoice. */
+  documentItemId?: number | undefined
   variantId: number
   quantityMilli: number
   unitPriceMinor: number

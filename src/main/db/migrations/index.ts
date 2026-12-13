@@ -27,6 +27,7 @@ import purchaseGst from './0026_purchase_gst.sql?raw'
 import supplierReturnDevices from './0027_supplier_return_devices.sql?raw'
 import placeOfSupply from './0028_place_of_supply.sql?raw'
 import salesDocuments from './0029_sales_documents.sql?raw'
+import documentConversion from './0030_document_conversion.sql?raw'
 import warrantyClaimsAndSupplierDevices from './0025_warranty_claims_and_supplier_devices.sql?raw'
 
 /**
@@ -76,5 +77,7 @@ export const migrations: readonly Migration[] = [
   // Where a sale was supplied, for IGST (GST phase C, step 2).
   { version: 28, name: 'place_of_supply', sql: placeOfSupply },
   // Quotations, sale orders and delivery challans (Phase C, M31-01).
-  { version: 29, name: 'sales_documents', sql: salesDocuments }
+  { version: 29, name: 'sales_documents', sql: salesDocuments },
+  // Challans take stock out; documents are put on invoices a part at a time (M31-04, M31-05).
+  { version: 30, name: 'document_conversion', sql: documentConversion }
 ]

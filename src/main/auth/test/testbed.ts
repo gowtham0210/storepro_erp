@@ -276,10 +276,13 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
     db,
     documents: new SalesDocumentRepository(db, clock),
     sales: salesService,
+    inventory: inventoryService,
+    tracksSerials: (variantId) => serialRepository.variantInfo(variantId)?.tracksSerials === true,
     store: stores,
     audit,
     clock
   })
+  salesService.bindDocuments(documentService)
   const warrantyClaimService = new WarrantyClaimService({
     db,
     claims: new WarrantyClaimRepository(db, clock),

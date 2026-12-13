@@ -24,6 +24,7 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
   const getTempDir = useTempDir()
   const RELEASE_11_SCHEMA = 20
   const NEW_TABLES = [
+    'document_links',
     'held_bill_item_serials',
     'recovery_keys',
     'sale_customer_details',
@@ -127,6 +128,12 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
     // The same for the place of supply on a sale (1.2.3, migration 28): made for the length of the
     // trading, dropped before the file is closed.
     old.exec('ALTER TABLE sales ADD COLUMN place_of_supply_code TEXT')
+    // Voiding a sale looks for the quotations and orders it came from (Phase C): two stand-in tables
+    // for the length of the trading, dropped with the others.
+    old.exec(`CREATE TABLE sales_document_items (
+      sales_document_item_id INTEGER PRIMARY KEY, sales_document_id INTEGER) STRICT`)
+    old.exec(`CREATE TABLE document_links (
+      sales_document_item_id INTEGER, sale_item_id INTEGER, quantity_milli INTEGER) STRICT`)
     old.exec('ALTER TABLE customers ADD COLUMN state_code TEXT')
     old.exec('ALTER TABLE customers ADD COLUMN shipping_address TEXT')
     old.exec(`CREATE TABLE sale_customer_details (
@@ -252,6 +259,8 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
     })
 
     old.exec('DROP TABLE sale_customer_details')
+    old.exec('DROP TABLE document_links')
+    old.exec('DROP TABLE sales_document_items')
     const oldTables = tablesOf(old)
     const oldViews = viewsOf(old)
     const before = everything(old, oldTables, oldViews)
@@ -286,12 +295,12 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
       expect(migration.fromVersion).toBe(RELEASE_11_SCHEMA)
       expect(migration.toVersion).toBe(migrations.at(-1)!.version)
       expect(migration.applied).toEqual(migrations.slice(RELEASE_11_SCHEMA).map((m) => m.version))
-      expect(migration.applied).toEqual([21, 22, 23, 24, 25, 26, 27, 28, 29])
+      expect(migration.applied).toEqual([21, 22, 23, 24, 25, 26, 27, 28, 29, 30])
 
       // The safety backup was made first. It is the 1.1 database, unchanged, and could take the
       // shop back to 1.1.
       expect(migration.backupPath).toBeTruthy()
-      expect(migration.backupPath).toContain('pre-migration-v20-to-v29')
+      expect(migration.backupPath).toContain('pre-migration-v20-to-v30')
       expect(existsSync(migration.backupPath!)).toBe(true)
       const safety = Database.open(migration.backupPath!)
       try {

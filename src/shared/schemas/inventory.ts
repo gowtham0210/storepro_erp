@@ -30,6 +30,8 @@ export const MOVEMENT_TYPES = [
   'goods_receipt',
   'purchase_return',
   'purchase_return_void',
+  'challan',
+  'challan_cancel',
   'adjustment'
 ] as const
 

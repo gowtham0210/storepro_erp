@@ -8,13 +8,15 @@ import type {
 } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
 import { formatMoney } from '@shared/money'
+import { formatQuantity } from '@shared/quantity'
 import { businessDateOf, startOfBusinessDay } from '@shared/storeTime'
 import type { AuditLog } from '../audit/auditLog'
 import { assertCan, type Actor } from '../auth/access'
 import { invalid } from '../catalog/catalogService'
 import type { Database } from '../db/database'
 import type { Clock } from '../lib/clock'
-import type { SalesService } from '../sales/salesService'
+import type { InventoryService } from '../inventory/inventoryService'
+import type { SaleDocumentHooks, SalesService } from '../sales/salesService'
 import type { StoreRepository } from '../store/storeRepository'
 import type { DocumentRecord, SalesDocumentRepository } from './salesDocumentRepository'
 
@@ -22,6 +24,10 @@ export interface SalesDocumentServiceDeps {
   db: Database
   documents: SalesDocumentRepository
   sales: SalesService
+  /** For a challan, which takes stock out: is there enough? */
+  inventory: InventoryService
+  /** True for an item that tracks serial numbers (Electronics). A challan cannot carry one yet. */
+  tracksSerials?: (variantId: number) => boolean
   store: StoreRepository
   audit: AuditLog
   clock: Clock
@@ -44,7 +50,7 @@ const LABEL: Record<SalesDocumentKind, string> = {
  * a cancelled or finished one cannot. A quotation has no effect on stock or money. The lines are
  * priced the way a bill is, so the tax (CGST and SGST, or IGST) is the one the invoice will carry.
  */
-export class SalesDocumentService {
+export class SalesDocumentService implements SaleDocumentHooks {
   constructor(private readonly deps: SalesDocumentServiceDeps) {}
 
   create(actor: Actor, input: SalesDocumentInput): SalesDocumentDetail {
@@ -52,6 +58,7 @@ export class SalesDocumentService {
     const { db, documents, audit } = this.deps
     const id = db.transaction(() => {
       const record = this.record(actor, input.kind, input)
+      this.assertStock(input.kind, record, new Map())
       const created = documents.create(record)
       const saved = this.require(created)
       audit.change({
@@ -72,6 +79,7 @@ export class SalesDocumentService {
     db.transaction(() => {
       this.assertEditable(head, 'changed')
       const record = this.record(actor, head.kind, input)
+      this.assertStock(head.kind, record, documents.quantitiesByVariant(input.salesDocumentId))
       documents.replace(input.salesDocumentId, record)
       audit.change({
         action: `${head.kind}.updated` as const,
@@ -127,7 +135,134 @@ export class SalesDocumentService {
     )
   }
 
+  // ---- putting a document on an invoice (M31-05) ----------------------------
+
+  checkInvoice(
+    actor: Actor,
+    lines: readonly {
+      variantId: number
+      quantityMilli: number
+      documentItemId?: number | undefined
+    }[],
+    customerId: number | null
+  ) {
+    const { documents } = this.deps
+    const used = new Map<number, number>()
+    const links: {
+      documentItemId: number
+      lineIndex: number
+      quantityMilli: number
+      kind: SalesDocumentKind
+    }[] = []
+    lines.forEach((line, index) => {
+      if (line.documentItemId === undefined) return
+      const path = `lines.${index}.documentItemId`
+      const item = documents.itemForInvoice(line.documentItemId)
+      if (!item) throw invalid(path, 'That quotation, order or challan line no longer exists')
+      assertCan(actor, PERMISSION[item.kind])
+      const label = `${LABEL[item.kind]} ${item.documentNumber}`
+      if (item.status === 'cancelled') throw invalid(path, `${label} is cancelled`)
+      if (item.customerId !== null && item.customerId !== customerId) {
+        throw invalid(path, `${label} is for another customer. Choose that customer on the bill.`)
+      }
+      if (item.variantId !== line.variantId) throw invalid(path, `This line is not on ${label}`)
+      if (used.has(line.documentItemId)) {
+        throw invalid(path, `${label} is on this bill twice. Put each line on the bill once.`)
+      }
+      const left = item.quantityMilli - item.invoicedMilli
+      if (line.quantityMilli > left) {
+        throw invalid(
+          path,
+          left <= 0
+            ? `All of this line of ${label} is already on an invoice`
+            : `Only ${formatQuantity(left)} of this line of ${label} is left to invoice`
+        )
+      }
+      used.set(line.documentItemId, line.quantityMilli)
+      links.push({
+        documentItemId: line.documentItemId,
+        lineIndex: index,
+        quantityMilli: line.quantityMilli,
+        kind: item.kind
+      })
+    })
+    if (links.length === 0) return null
+    return {
+      // The goods of a challan are already out of stock.
+      alreadyOutMilli: (lineIndex: number): number =>
+        links.find((l) => l.lineIndex === lineIndex && l.kind === 'delivery_challan')
+          ?.quantityMilli ?? 0,
+      record: (recorder: Actor, saleId: number, saleItemIds: readonly number[]): void => {
+        const touched = new Set<number>()
+        for (const link of links) {
+          const saleItemId = saleItemIds[link.lineIndex]
+          if (saleItemId === undefined) throw new Error(`No sale line at ${link.lineIndex}`)
+          documents.addLink(link.documentItemId, saleItemId, link.quantityMilli)
+          const item = documents.itemForInvoice(link.documentItemId)
+          if (item) touched.add(item.salesDocumentId)
+        }
+        for (const id of touched) {
+          const status = documents.refreshStatus(id)
+          const doc = this.require(id)
+          this.deps.audit.change({
+            action: `${doc.kind}.invoiced` as const,
+            actor: recorder,
+            entity: { type: 'sales_document', id },
+            details: { ...this.details(doc), status }
+          })
+        }
+      }
+    }
+  }
+
+  afterVoid(actor: Actor, saleId: number): void {
+    const { documents, audit } = this.deps
+    for (const id of documents.documentsOfSale(saleId)) {
+      const before = this.require(id)
+      const status = documents.refreshStatus(id)
+      if (status === before.status) continue
+      const doc = this.require(id)
+      audit.change({
+        action: `${doc.kind}.reopened` as const,
+        actor,
+        entity: { type: 'sales_document', id },
+        details: { ...this.details(doc), status }
+      })
+    }
+  }
+
   // ---- internals -----------------------------------------------------------
+
+  /**
+   * A challan takes its goods out of stock when it is made, so there must be enough, and an item with
+   * serial numbers cannot go on one yet. When a challan is changed, only what it adds is checked.
+   */
+  private assertStock(
+    kind: SalesDocumentKind,
+    record: DocumentRecord,
+    alreadyOut: ReadonlyMap<number, number>
+  ): void {
+    if (kind !== 'delivery_challan') return
+    const tracks = this.deps.tracksSerials
+    record.lines.forEach((line, index) => {
+      if (tracks?.(line.variantId)) {
+        throw invalid(
+          `lines.${index}.variantId`,
+          `${line.description} has serial numbers. Make a bill for it instead; a delivery challan cannot carry devices yet.`
+        )
+      }
+    })
+    const needed = new Map<number, number>()
+    for (const line of record.lines) {
+      needed.set(line.variantId, (needed.get(line.variantId) ?? 0) + line.quantityMilli)
+    }
+    this.deps.inventory.assertOutflowAllowed(
+      [...needed].map(([variantId, quantityMilli]) => ({
+        variantId,
+        quantityMilli: quantityMilli - (alreadyOut.get(variantId) ?? 0)
+      }))
+    )
+  }
 
   private head(id: number) {
     const head = this.deps.documents.head(id)
@@ -167,6 +302,16 @@ export class SalesDocumentService {
     if (kind !== 'estimate' && customerId === null) {
       throw invalid('customerId', `Choose the customer for this ${LABEL[kind]}`)
     }
+    const seen = new Set<number>()
+    input.lines.forEach((line, index) => {
+      if (seen.has(line.variantId)) {
+        throw invalid(
+          `lines.${index}.variantId`,
+          'Each item can be on a document once. Add to its quantity instead.'
+        )
+      }
+      seen.add(line.variantId)
+    })
     const dueOn = input.dueOn ?? null
     const today = businessDateOf(
       this.deps.clock.now(),

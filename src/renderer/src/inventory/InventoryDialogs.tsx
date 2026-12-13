@@ -53,6 +53,8 @@ const MOVEMENT_LABELS: Record<MovementType, string> = {
   goods_receipt: 'Goods received',
   purchase_return: 'Returned to supplier',
   purchase_return_void: 'Supplier return reversed',
+  challan: 'Delivery challan',
+  challan_cancel: 'Delivery challan cancelled',
   adjustment: 'Adjustment'
 }
 
@@ -813,6 +815,8 @@ export function MovementHistoryDialog({
                     { value: 'goods_receipt', label: 'Goods received' },
                     { value: 'purchase_return', label: 'Returned to suppliers' },
                     { value: 'purchase_return_void', label: 'Supplier returns reversed' },
+                    { value: 'challan', label: 'Delivery challans' },
+                    { value: 'challan_cancel', label: 'Delivery challans cancelled' },
                     { value: 'adjustment', label: 'Stock adjustments' }
                   ]}
                 />

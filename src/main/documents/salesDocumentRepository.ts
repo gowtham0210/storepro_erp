@@ -180,6 +180,102 @@ export class SalesDocumentRepository extends Repository {
     )
   }
 
+  /** One document line, with how much of it is on invoices that stand, for putting it on an invoice. */
+  itemForInvoice(itemId: number): {
+    salesDocumentId: number
+    documentNumber: string
+    kind: SalesDocumentKind
+    status: SalesDocumentStatus
+    customerId: number | null
+    variantId: number
+    quantityMilli: number
+    invoicedMilli: number
+  } | null {
+    const row = this.db.get<{
+      sales_document_id: number
+      document_number: string
+      kind: SalesDocumentKind
+      status: SalesDocumentStatus
+      customer_id: number | null
+      variant_id: number
+      quantity_milli: number
+      invoiced_milli: number
+    }>(
+      `SELECT d.sales_document_id, d.document_number, d.kind, d.status, d.customer_id,
+              i.variant_id, i.quantity_milli, inv.invoiced_milli
+       FROM sales_document_items i
+       JOIN sales_documents d ON d.sales_document_id = i.sales_document_id
+       JOIN v_sales_document_item_invoiced inv
+         ON inv.sales_document_item_id = i.sales_document_item_id
+       WHERE i.sales_document_item_id = ?`,
+      [itemId]
+    )
+    return row
+      ? {
+          salesDocumentId: row.sales_document_id,
+          documentNumber: row.document_number,
+          kind: row.kind,
+          status: row.status,
+          customerId: row.customer_id,
+          variantId: row.variant_id,
+          quantityMilli: row.quantity_milli,
+          invoicedMilli: row.invoiced_milli
+        }
+      : null
+  }
+
+  addLink(itemId: number, saleItemId: number, quantityMilli: number): void {
+    this.db.run(
+      `INSERT INTO document_links (sales_document_item_id, sale_item_id, quantity_milli)
+       VALUES (?, ?, ?)`,
+      [itemId, saleItemId, quantityMilli]
+    )
+  }
+
+  /** The documents an invoice was made from. */
+  documentsOfSale(saleId: number): number[] {
+    return this.db
+      .all<{ id: number }>(
+        `SELECT DISTINCT i.sales_document_id AS id
+         FROM document_links l
+         JOIN sale_items si ON si.sale_item_id = l.sale_item_id
+         JOIN sales_document_items i ON i.sales_document_item_id = l.sales_document_item_id
+         WHERE si.sale_id = ? ORDER BY 1`,
+        [saleId]
+      )
+      .map((r) => r.id)
+  }
+
+  /** Open, part invoiced or invoiced, from what stands on invoices now. A cancelled one stays cancelled. */
+  refreshStatus(id: number): SalesDocumentStatus {
+    const row = this.db.get<{ total: number; invoiced: number; status: SalesDocumentStatus }>(
+      `SELECT d.status, sum(i.quantity_milli) AS total, sum(inv.invoiced_milli) AS invoiced
+       FROM sales_documents d
+       JOIN sales_document_items i ON i.sales_document_id = d.sales_document_id
+       JOIN v_sales_document_item_invoiced inv
+         ON inv.sales_document_item_id = i.sales_document_item_id
+       WHERE d.sales_document_id = ?`,
+      [id]
+    )
+    if (!row || row.status === 'cancelled') return row?.status ?? 'cancelled'
+    const next: SalesDocumentStatus =
+      row.invoiced <= 0 ? 'open' : row.invoiced >= row.total ? 'closed' : 'partial'
+    if (next !== row.status) this.setStatus(id, next)
+    return next
+  }
+
+  /** Quantity of each item on the lines of a document, to see what a change adds. */
+  quantitiesByVariant(id: number): Map<number, number> {
+    const map = new Map<number, number>()
+    for (const r of this.db.all<{ variant_id: number; quantity_milli: number }>(
+      'SELECT variant_id, quantity_milli FROM sales_document_items WHERE sales_document_id = ?',
+      [id]
+    )) {
+      map.set(r.variant_id, (map.get(r.variant_id) ?? 0) + r.quantity_milli)
+    }
+    return map
+  }
+
   /** The kind and status of a document, to decide who may do what with it. */
   head(id: number): {
     kind: SalesDocumentKind
@@ -192,7 +288,9 @@ export class SalesDocumentRepository extends Repository {
       invoiced: number
     }>(
       `SELECT d.kind, d.status,
-              coalesce((SELECT sum(i.invoiced_milli) FROM sales_document_items i
+              coalesce((SELECT sum(inv.invoiced_milli) FROM sales_document_items i
+                        JOIN v_sales_document_item_invoiced inv
+                          ON inv.sales_document_item_id = i.sales_document_item_id
                         WHERE i.sales_document_id = d.sales_document_id), 0) AS invoiced
        FROM sales_documents d WHERE d.sales_document_id = ?`,
       [id]
@@ -218,8 +316,10 @@ export class SalesDocumentRepository extends Repository {
       total_minor: number
       invoiced_milli: number
     }>(
-      `SELECT i.*, coalesce(v.sku, '') AS sku
+      `SELECT i.*, inv.invoiced_milli, coalesce(v.sku, '') AS sku
        FROM sales_document_items i
+       JOIN v_sales_document_item_invoiced inv
+         ON inv.sales_document_item_id = i.sales_document_item_id
        LEFT JOIN product_variants v ON v.variant_id = i.variant_id
        WHERE i.sales_document_id = ? ORDER BY i.line_number`,
       [id]

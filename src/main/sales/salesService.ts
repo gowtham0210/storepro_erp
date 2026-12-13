@@ -69,6 +69,32 @@ export interface SaleSerialHooks {
   }[]
 }
 
+/**
+ * Phase C (M31): what a quotation, sale order or delivery challan adds to a sale and to a void. The
+ * document service provides it, so the sale does not need to know about documents.
+ */
+export interface SaleDocumentHooks {
+  /**
+   * Checks the bill lines that put a document line on the invoice, before anything is saved. The result
+   * says how much of each line is stock already out on a challan, and records the links once the sale
+   * exists.
+   */
+  checkInvoice(
+    actor: Actor,
+    lines: readonly {
+      variantId: number
+      quantityMilli: number
+      documentItemId?: number | undefined
+    }[],
+    customerId: number | null
+  ): {
+    alreadyOutMilli(lineIndex: number): number
+    record(actor: Actor, saleId: number, saleItemIds: readonly number[]): void
+  } | null
+  /** A sale was voided: the documents it was made from open again, for what it covered. */
+  afterVoid(actor: Actor, saleId: number): void
+}
+
 export interface SalesServiceDeps {
   db: Database
   sales: SalesRepository
@@ -90,7 +116,14 @@ export interface SalesServiceDeps {
  * history (M11, M12, M13-01).
  */
 export class SalesService {
+  private documentHooks: SaleDocumentHooks | null = null
+
   constructor(private readonly deps: SalesServiceDeps) {}
+
+  /** Phase C: the document service connects itself here once both exist. */
+  bindDocuments(hooks: SaleDocumentHooks): void {
+    this.documentHooks = hooks
+  }
 
   /**
    * Complete a sale atomically (M11-07, M11-08, M13-01):
@@ -215,10 +248,16 @@ export class SalesService {
         }
       }
 
+      // Phase C: lines that come from a quotation, order or challan. Goods already out on a challan
+      // do not leave stock again.
+      if (input.lines.some((line) => line.documentItemId !== undefined) && !this.documentHooks) {
+        throw invalid('lines', 'Quotations, orders and challans are not available')
+      }
+      const documentPlan = this.documentHooks?.checkInvoice(actor, input.lines, customerId) ?? null
       inventory.assertOutflowAllowed(
-        input.lines.map((line) => ({
+        input.lines.map((line, index) => ({
           variantId: line.variantId,
-          quantityMilli: line.quantityMilli
+          quantityMilli: line.quantityMilli - (documentPlan?.alreadyOutMilli(index) ?? 0)
         }))
       )
 
@@ -276,6 +315,7 @@ export class SalesService {
 
       // M25-07: each device is marked sold on its line, in this same transaction.
       const devices = serialPlan?.record(createdId) ?? []
+      documentPlan?.record(actor, createdId, sales.saleItemIds(createdId))
 
       const saved = this.requireSale(createdId)
       const currency = store.get()?.currency ?? DEFAULT_CURRENCY
@@ -582,6 +622,7 @@ export class SalesService {
         reason: input.reason
       })
       const devicesBack = this.deps.serials?.voidSale(actor, input.saleId).count ?? 0
+      this.documentHooks?.afterVoid(actor, input.saleId)
       // M17-12: the void takes the sale off the customer's account (the ledger
       // view reads sale_voids); repayments set against it go back on account.
       const freed = sales.freeRepaymentsOf(input.saleId)

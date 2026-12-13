@@ -287,6 +287,16 @@ export class SalesRepository extends Repository {
     }
   }
 
+  /** The ids of a sale's lines, in line order. */
+  saleItemIds(saleId: number): number[] {
+    return this.db
+      .all<{ sale_item_id: number }>(
+        'SELECT sale_item_id FROM sale_items WHERE sale_id = ? ORDER BY line_number',
+        [saleId]
+      )
+      .map((r) => r.sale_item_id)
+  }
+
   findSaleIdByCheckoutKey(checkoutKey: string): number | null {
     return (
       this.db.get<{ sale_id: number }>('SELECT sale_id FROM sales WHERE checkout_key = ?', [

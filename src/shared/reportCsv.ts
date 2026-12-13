@@ -50,6 +50,8 @@ const MOVEMENT_LABELS: Record<string, string> = {
   goods_receipt: 'Goods received',
   purchase_return: 'Returned to supplier',
   purchase_return_void: 'Supplier return reversed',
+  challan: 'Delivery challan',
+  challan_cancel: 'Delivery challan cancelled',
   adjustment: 'Adjustment'
 }
 

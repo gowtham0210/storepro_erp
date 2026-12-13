@@ -537,10 +537,13 @@ function createServices(
     db,
     documents: new SalesDocumentRepository(db, clock),
     sales,
+    inventory,
+    tracksSerials: (variantId) => serialRepository.variantInfo(variantId)?.tracksSerials === true,
     store: storeRepository,
     audit,
     clock
   })
+  sales.bindDocuments(documents)
   const printing = new PrintingService({
     db,
     printers: printerRepository,
