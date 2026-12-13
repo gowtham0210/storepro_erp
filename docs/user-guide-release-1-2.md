@@ -345,5 +345,25 @@ were wrong, ask the owner.
 **I switched Electronics off.** Billing goes back to the way it was. The devices and their history are
 kept, and come back when you switch it on again.
 
-**Warranty claims** (writing down a claim and how it ended) are not in this release. The lookup shows the
-history and warranty only.
+**Warranty claims** (writing down a claim and how it ended) are in Release 1.2.2: see the last section of this guide. In 1.2 the lookup shows the history and warranty only.
+
+## Release 1.2.2: claims, devices back to the supplier, and A4 for every store
+
+**Warranty claims.** Open a claim from a device's page in **Stock → Serial numbers**. Write what the
+problem is. Any user who can sell may open a claim. A manager sends the device to the service centre,
+records it repaired, replaced or rejected, and hands it back. When the service centre gives a new device,
+type its serial number: the new device keeps the old end date of the warranty, and your stock does not
+change. A claim on a device whose warranty has ended needs a manager and a reason. A claim slip can be
+printed on a receipt printer or on A4. The open-claims report shows the claims still open, by age and by
+product.
+
+**Sending devices back to the supplier.** In **Buy → Suppliers**, choose **Returns and credit notes**, then
+**Send goods back**. For an item that has serial numbers you tick the devices that are going back, from the
+bill they came in on. A device that is in stock lowers your stock by one. A **faulty** device (one a
+customer brought back) goes back too, and your stock does not change, because it was never counted. A device
+that came in as opening stock or a stock adjustment has no supplier bill: record a **supplier credit note**
+for it instead. The return's **Details** list the devices, and **Reverse** puts each one back as it was.
+**Reports → Devices in stock** has a new choice, **With supplier (sent back)**.
+
+**A4 bills for every store.** The **Invoice printer (A4)** card in **Settings** is now shown to every store,
+not only electronics stores. A store that does not switch it on sees nothing new.

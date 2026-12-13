@@ -1,10 +1,12 @@
 # Changelog
 
-## 1.2.2 (in progress)
+## 1.2.2
 
 Release 1.2.2 adds warranty claims, sending devices back to the supplier, and A4 bills for every
-store. The plan and its decisions (D1 to D9) are in `docs/planning/RELEASE_1_2_2_TASKS.md`. Only the
-warranty claims are built (database, service, replacement and screens); the rest is still to come.
+store. The plan and its decisions (D1 to D9) are in `docs/planning/RELEASE_1_2_2_TASKS.md`, and the
+acceptance list is `docs/planning/ACCEPTANCE_1_2_2.md`. Everything is built. Three things need a person
+before release: a real A4 printer test (`A4-13`), the GST practitioner's review (`A4-01`) and a pilot shop
+(`PILOT-03`).
 
 ### Added
 

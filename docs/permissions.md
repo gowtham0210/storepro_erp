@@ -116,15 +116,16 @@ and changing price lists stay with managers.
 serial (a placeholder). Both change what stock and warranty records say, and both need a reason, so
 only administrators and managers hold them. A cashier who must sell a device with no serial asks a
 manager to approve it for that one request (section 5). `warranty.manage` is **not** added in 1.2:
-warranty claims (`M25-15`) are postponed, so the permission comes with them.
+warranty claims are postponed to 1.2.2, so the permission comes with them (next paragraph).
 
 **Release 1.2.2 permission** (migration
 [`0025`](../src/main/db/migrations/0025_warranty_claims_and_supplier_devices.sql), `M25-18`, decision
 D3): `warranty.manage`, for administrators and managers. Anyone who can sell may **open** a warranty
 claim, because the customer is at the counter. Sending the device to the service centre, recording it
 repaired, replaced or rejected, handing it back, cancelling a claim, and opening a claim on a device
-whose warranty has ended need `warranty.manage`. A cashier asks a manager to approve. No screen uses
-it yet: the claim screens come in `M25-15`.
+whose warranty has ended need `warranty.manage`. A cashier asks a manager to approve. The claim screens use it
+(`M25-15`). Sending devices back to a supplier (`M15-20`, `M15-21`) uses the permission that already
+covers purchase returns, `purchase.return`; no new permission was added for it.
 
 Permissions for screens that don't exist yet (voids, stock adjustments, backups and so on) are
 in the catalogue now, so later modules only declare them on their handlers.

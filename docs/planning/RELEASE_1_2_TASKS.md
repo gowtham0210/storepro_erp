@@ -173,9 +173,9 @@ Rough total: about 10–12 weeks for one developer; 7–8 with two (receiving an
 
 ## Out of Release 1.2 Scope (deferred)
 
-- **Warranty claims (`M25-15`):** record a claim on a sold device (date, problem, opened by) and move it through *with service centre → repaired / replaced / rejected*; a replacement gives the customer another serial under the same warranty, with no money and no change to the sale. This also postpones the open-claims part of the warranty report, claim tests, and the `warranty.manage` permission itself, which is added with the claims (`docs/electronics.md` §10).
+- **Warranty claims (`M25-15`), built in Release 1.2.2 (see `RELEASE_1_2_2_TASKS.md`):** record a claim on a sold device (date, problem, opened by) and move it through *with service centre → repaired / replaced / rejected*; a replacement gives the customer another serial under the same warranty, with no money and no change to the sale. This also postpones the open-claims part of the warranty report, claim tests, and the `warranty.manage` permission itself, which is added with the claims (`docs/electronics.md` §10).
 - Paid **extended warranty**, and a separate manufacturer warranty (extended warranty may carry its own tax treatment: needs the GST practitioner).
-- Returning faulty devices **to the supplier** and supplier credit notes (waits for the GST answer, as `M15-13` and `M15-14` do in 1.1). In 1.2 a supplier return of a serial-tracked product is **refused** with a clear message (`docs/electronics.md` §6.2).
+- **Built in Release 1.2.2 (`M15-20` to `M15-22`):** returning faulty devices **to the supplier** and supplier credit notes (waits for the GST answer, as `M15-13` and `M15-14` do in 1.1). In 1.2 a supplier return of a serial-tracked product is **refused** with a clear message (`docs/electronics.md` §6.2).
 - Repair job cards, spare parts and service charges (a repair shop is a different product from a retail shop).
 - Hire-purchase, EMI and finance tie-ups.
 - Trade-in and second-hand devices, and buy-back pricing.
