@@ -18,6 +18,7 @@ type Channel =
   | 'documents:get'
   | 'documents:list'
   | 'documents:record-advance'
+  | 'documents:of-sale'
   | 'reports:open-documents'
   | 'documents:preview-a4'
   | 'documents:print-a4'
@@ -54,6 +55,11 @@ export function createDocumentHandlers(documents: SalesDocumentService): {
       access: 'report.view',
       input: z.void(),
       handle: (_input, { actor }) => documents.openReport(actor)
+    },
+    'documents:of-sale': {
+      access: 'sale.view',
+      input: z.object({ saleId: z.number().int().positive() }),
+      handle: ({ saleId }, { actor }) => documents.linksOfSale(actor, saleId)
     },
     'documents:record-advance': {
       access: 'signed-in',

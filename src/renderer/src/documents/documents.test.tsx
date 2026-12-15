@@ -45,6 +45,7 @@ const ROW: SalesDocumentSummary = {
 const DETAIL: SalesDocumentDetail = {
   ...ROW,
   advances: [],
+  invoices: [],
   dueOn: null,
   notes: null,
   pricesIncludeTax: true,
@@ -525,5 +526,141 @@ describe('One invoice from several documents', () => {
     renderApp('/quotations')
     await screen.findByRole('button', { name: 'New quotation' })
     expect(screen.queryByRole('button', { name: 'One invoice from several' })).toBeNull()
+  })
+})
+
+describe('Links between documents and invoices', () => {
+  const ORDER_ROW: SalesDocumentSummary = {
+    ...ROW,
+    kind: 'sale_order',
+    documentNumber: 'SO000001',
+    dueOn: null,
+    status: 'partial'
+  }
+
+  it('opens a document that is partly invoiced as a read-only view with its invoices', async () => {
+    const user = userEvent.setup()
+    fakeBackend.on('documents:list', () => ({ items: [ORDER_ROW], total: 1 }))
+    fakeBackend.on('documents:get', () => ({
+      ...DETAIL,
+      kind: 'sale_order',
+      documentNumber: 'SO000001',
+      status: 'partial',
+      lines: [{ ...DETAIL.lines[0]!, invoicedMilli: 1_000 }],
+      invoices: [
+        {
+          saleId: 7,
+          invoiceNumber: 'INV000007',
+          completedAt: Date.UTC(2026, 11, 11, 6, 0),
+          voided: false,
+          quantityMilli: 1_000
+        },
+        {
+          saleId: 8,
+          invoiceNumber: 'INV000008',
+          completedAt: Date.UTC(2026, 11, 12, 6, 0),
+          voided: true,
+          quantityMilli: 500
+        }
+      ],
+      advances: [
+        {
+          customerReceiptId: 3,
+          receiptNumber: 'CR000003',
+          amountMinor: 10_000,
+          receivedAt: Date.UTC(2026, 11, 10, 6, 0),
+          methodName: 'Cash',
+          reversed: false
+        }
+      ]
+    }))
+    renderApp('/orders')
+    await user.click(await screen.findByRole('button', { name: 'Actions for SO000001' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Open' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Sale order SO000001' })
+    expect(within(dialog).getByText(/put on an invoice, so it can't be changed/)).toBeTruthy()
+    const invoices = within(dialog).getByRole('list', { name: 'Invoices' })
+    expect(within(invoices).getByText('INV000007')).toBeTruthy()
+    expect(within(invoices).getByText('INV000008')).toBeTruthy()
+    expect(within(invoices).getByText('Voided')).toBeTruthy()
+    expect(within(dialog).getByRole('list', { name: 'Advances' })).toBeTruthy()
+    // Nothing to save: it cannot be changed.
+    expect(within(dialog).queryByRole('button', { name: /^Save/ })).toBeNull()
+    expect(
+      (await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations
+    ).toEqual([])
+  })
+
+  it('shows why a cancelled document cannot be changed', async () => {
+    const user = userEvent.setup()
+    fakeBackend.on('documents:list', () => ({ items: [{ ...ROW, status: 'cancelled' }], total: 1 }))
+    fakeBackend.on('documents:get', () => ({
+      ...DETAIL,
+      status: 'cancelled',
+      cancelReason: 'Went elsewhere'
+    }))
+    renderApp('/quotations')
+    await user.click(await screen.findByRole('button', { name: 'Actions for EST000001' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Open' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Quotation EST000001' })
+    expect(within(dialog).getByText('Went elsewhere')).toBeTruthy()
+  })
+
+  it('names the documents an invoice was made from, on the invoice screen', async () => {
+    const user = userEvent.setup()
+    fakeBackend.on('sales:list', () => ({
+      items: [
+        {
+          saleId: 7,
+          invoiceNumber: 'INV000007',
+          completedAt: Date.UTC(2026, 11, 11, 6, 0),
+          cashierName: 'Ravi Kumar',
+          customerName: 'Anand Stores',
+          priceListName: null,
+          lineCount: 1,
+          grandTotalMinor: 11_800,
+          paymentSummary: 'Cash',
+          isVoided: false
+        }
+      ],
+      total: 1
+    }))
+    fakeBackend.on('sales:get', () => ({
+      saleId: 7,
+      invoiceNumber: 'INV000007',
+      checkoutKey: 'k',
+      completedAt: Date.UTC(2026, 11, 11, 6, 0),
+      cashierUserId: 1,
+      cashierName: 'Ravi Kumar',
+      customerId: 5,
+      customerName: 'Anand Stores',
+      priceListName: null,
+      pricesIncludeTax: true,
+      placeOfSupplyCode: null,
+      grossMinor: 11_800,
+      discountMinor: 0,
+      taxableMinor: 10_000,
+      taxMinor: 1_800,
+      roundOffMinor: 0,
+      grandTotalMinor: 11_800,
+      paidMinor: 11_800,
+      tenderedMinor: 11_800,
+      changeMinor: 0,
+      lines: [],
+      taxSummary: [],
+      payments: [],
+      refunds: [],
+      voidInfo: null
+    }))
+    fakeBackend.on('documents:of-sale', () => [
+      { salesDocumentId: 1, kind: 'sale_order', documentNumber: 'SO000001' },
+      { salesDocumentId: 2, kind: 'delivery_challan', documentNumber: 'DC000002' }
+    ])
+    renderApp('/sales')
+    await user.click(await screen.findByRole('button', { name: 'View invoice INV000007' }))
+    const dialog = await screen.findByRole('dialog', { name: /Invoice INV000007/ })
+    const made = await within(dialog).findByText(/Made from/)
+    expect(made.textContent).toContain('sale order SO000001')
+    expect(made.textContent).toContain('delivery challan DC000002')
   })
 })

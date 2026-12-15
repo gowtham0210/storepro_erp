@@ -33,6 +33,7 @@ const DOC: SalesDocumentDetail = {
   salesDocumentId: 1,
   advanceMinor: 0,
   advances: [],
+  invoices: [],
   kind: 'estimate',
   documentNumber: 'EST000001',
   status: 'open',

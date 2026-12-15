@@ -8,6 +8,7 @@ import type {
   DocumentA4Preview,
   InvoicePrintJobResult,
   OpenDocumentsReport,
+  SaleDocumentLink,
   OrderAdvanceInput
 } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
@@ -154,6 +155,16 @@ export class SalesDocumentService implements SaleDocumentHooks {
       (date) => startOfBusinessDay(date, timeZone),
       businessDateOf(this.deps.clock.now(), timeZone)
     )
+  }
+
+  /**
+   * The documents an invoice was made from, for the invoice screen. A person sees only the kinds they
+   * may manage, so a cashier sees a quotation but not an order.
+   */
+  linksOfSale(actor: Actor, saleId: number): SaleDocumentLink[] {
+    return this.deps.documents
+      .linksOfSale(saleId)
+      .filter((link) => actor.permissions.has(PERMISSION[link.kind]))
   }
 
   // ---- reports (M19-22) --------------------------------------------------------

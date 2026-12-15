@@ -450,6 +450,75 @@ describe('Orders, challans and invoices (M31)', () => {
     })
   })
 
+  describe('links between documents and invoices (M31-07)', () => {
+    it('shows the invoices a document is on, and the documents an invoice came from', () => {
+      const order = make('sale_order', anand, [soap, 5_000])
+      const challan = make('delivery_challan', anand, [soap, 2_000])
+      const first = invoice(anand, {
+        variantId: soap,
+        quantityMilli: 3_000,
+        documentItemId: itemOf(order)
+      })
+      const second = bed.salesService.checkout(bed.actor(), {
+        checkoutKey: 'both',
+        customerId: anand,
+        lines: [
+          {
+            variantId: soap,
+            quantityMilli: 4_000,
+            unitPriceMinor: 50_00,
+            documentItems: [
+              { documentItemId: itemOf(order), quantityMilli: 2_000 },
+              { documentItemId: itemOf(challan), quantityMilli: 2_000 }
+            ]
+          }
+        ],
+        payments: [{ paymentMethodId: cash, amountMinor: 200_00 }]
+      })
+      const shown = status(order.salesDocumentId)
+      expect(shown.invoices.map((i) => [i.invoiceNumber, i.quantityMilli, i.voided])).toEqual([
+        [first.invoiceNumber, 3_000, false],
+        [second.invoiceNumber, 2_000, false]
+      ])
+      expect(bed.documentService.linksOfSale(bed.actor(), second.saleId)).toEqual([
+        { salesDocumentId: order.salesDocumentId, kind: 'sale_order', documentNumber: 'SO000001' },
+        {
+          salesDocumentId: challan.salesDocumentId,
+          kind: 'delivery_challan',
+          documentNumber: 'DC000001'
+        }
+      ])
+      expect(bed.documentService.linksOfSale(bed.actor(), first.saleId)).toHaveLength(1)
+    })
+
+    it('marks a voided invoice, which no longer counts', () => {
+      const order = make('sale_order', anand, [soap, 2_000])
+      const sale = invoice(anand, {
+        variantId: soap,
+        quantityMilli: 2_000,
+        documentItemId: itemOf(order)
+      })
+      bed.salesService.voidSale(bed.actor(), { saleId: sale.saleId, reason: 'Wrong bill' })
+      const shown = status(order.salesDocumentId)
+      expect(shown.invoices).toHaveLength(1)
+      expect(shown.invoices[0]!.voided).toBe(true)
+      expect(shown.lines[0]!.invoicedMilli).toBe(0)
+    })
+
+    it('shows a plain invoice no documents, and a person only the kinds they may manage', async () => {
+      const plain = invoice(anand, { variantId: soap, quantityMilli: 1_000 })
+      expect(bed.documentService.linksOfSale(bed.actor(), plain.saleId)).toEqual([])
+      const order = make('sale_order', anand, [soap, 1_000])
+      const sale = invoice(anand, {
+        variantId: soap,
+        quantityMilli: 1_000,
+        documentItemId: itemOf(order)
+      })
+      await bed.signInAs('cashier')
+      expect(bed.documentService.linksOfSale(bed.actor(), sale.saleId)).toEqual([])
+    })
+  })
+
   describe('the open orders and challans report (M19-22)', () => {
     it('lists what is open, how late, and what is pending item by item against stock', () => {
       const order = make('sale_order', anand, [soap, 8_000], [rice, 2_000])

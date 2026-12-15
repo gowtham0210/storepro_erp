@@ -38,6 +38,7 @@ function doc(
     salesDocumentId: id,
     advanceMinor: 0,
     advances: [],
+    invoices: [],
     kind: 'sale_order',
     documentNumber: number,
     status: 'open',

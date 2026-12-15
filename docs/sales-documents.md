@@ -72,6 +72,14 @@ tax invoice. A challan also has a **Received by** box, and a cancelled document 
 `documents:preview-a4` and `documents:print-a4`; they need the permission of the document, so a cashier can print a
 quotation but not an order.
 
+## Links both ways (M31-07)
+
+**Open** on a quotation, order or challan that is part or fully invoiced, or cancelled, shows it read-only: its items with
+how much is invoiced, the **invoices** it is on (a voided invoice is marked and no longer counts), the advances taken,
+and why a cancelled one was cancelled. One that is still untouched opens for changing. An invoice made from documents
+says **Made from sale order SO000001, delivery challan DC000002** on its screen (Sell → Sales → View invoice). The links
+come from `document_links` (`documents:of-sale`); a person sees only the kinds they may manage.
+
 ## Report: orders and challans (M19-22)
 
 **Reports → Orders and challans** (needs `report.view`; `reports:open-documents`) shows, as of today:

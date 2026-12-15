@@ -763,8 +763,27 @@ export interface SalesDocumentAdvance {
   reversed: boolean
 }
 
+/** An invoice a sales document was put on, and how much of the document is on it. */
+export interface SalesDocumentInvoice {
+  saleId: number
+  invoiceNumber: string
+  completedAt: number
+  /** Voided: it no longer counts against the document. */
+  voided: boolean
+  quantityMilli: number
+}
+
+/** A sales document an invoice was made from. */
+export interface SaleDocumentLink {
+  salesDocumentId: number
+  kind: SalesDocumentKind
+  documentNumber: string
+}
+
 export interface SalesDocumentDetail extends SalesDocumentSummary {
   advances: SalesDocumentAdvance[]
+  /** The invoices made from it, oldest first. */
+  invoices: SalesDocumentInvoice[]
   notes: string | null
   pricesIncludeTax: boolean
   placeOfSupplyCode: string | null
@@ -4097,6 +4116,7 @@ export interface IpcContract {
   'documents:get': { input: { salesDocumentId: number }; output: SalesDocumentDetail }
   'documents:list': { input: SalesDocumentFilter; output: SalesDocumentPage }
   'documents:record-advance': { input: OrderAdvanceInput; output: SalesDocumentDetail }
+  'documents:of-sale': { input: { saleId: number }; output: SaleDocumentLink[] }
   'documents:preview-a4': { input: { salesDocumentId: number }; output: DocumentA4Preview }
   'documents:print-a4': {
     input: { salesDocumentId: number; pdf?: boolean | undefined }
@@ -4509,6 +4529,7 @@ const channelRegistry: Record<IpcChannel, true> = {
   'documents:get': true,
   'documents:list': true,
   'documents:record-advance': true,
+  'documents:of-sale': true,
   'documents:preview-a4': true,
   'documents:print-a4': true,
   'sales:resume-held': true,

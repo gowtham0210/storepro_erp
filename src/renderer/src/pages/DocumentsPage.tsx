@@ -30,6 +30,7 @@ import { CancelDocumentDialog } from '../documents/CancelDocumentDialog'
 import { BulkInvoiceDialog } from '../documents/BulkInvoiceDialog'
 import { AdvanceDialog } from '../documents/AdvanceDialog'
 import { DocumentDialog } from '../documents/DocumentDialog'
+import { DocumentSummaryDialog } from '../documents/DocumentSummaryDialog'
 import { DocumentPrintDialog } from '../documents/DocumentPrintDialog'
 import { DOCUMENT_WORDS } from '../documents/documentWords'
 import { invoke } from '../ipc/client'
@@ -60,6 +61,7 @@ export default function DocumentsPage({ kind }: { kind: SalesDocumentKind }): Re
   const settled = useSettled(search.trim())
   const [status, setStatus] = useState<'unfinished' | 'all' | 'cancelled'>('unfinished')
   const [editing, setEditing] = useState<{ detail?: SalesDocumentDetail } | null>(null)
+  const [viewing, setViewing] = useState<SalesDocumentDetail | null>(null)
   const printing = useInvoicePrinting()
   const [printingDoc, setPrintingDoc] = useState<SalesDocumentSummary | null>(null)
   const canCollect = can('credit.collect')
@@ -82,9 +84,11 @@ export default function DocumentsPage({ kind }: { kind: SalesDocumentKind }): Re
 
   const open = async (doc: SalesDocumentSummary): Promise<void> => {
     try {
-      setEditing({
-        detail: await invoke('documents:get', { salesDocumentId: doc.salesDocumentId })
-      })
+      const detail = await invoke('documents:get', { salesDocumentId: doc.salesDocumentId })
+      // Once any of it is on an invoice, or it is cancelled, it can only be looked at.
+      const locked = detail.status !== 'open' || detail.lines.some((line) => line.invoicedMilli > 0)
+      if (locked) setViewing(detail)
+      else setEditing({ detail })
     } catch (failure) {
       toast.error(describeError(failure).message)
     }
@@ -270,6 +274,7 @@ export default function DocumentsPage({ kind }: { kind: SalesDocumentKind }): Re
       {editing && (
         <DocumentDialog kind={kind} quotation={editing.detail} onClose={() => setEditing(null)} />
       )}
+      {viewing && <DocumentSummaryDialog document={viewing} onClose={() => setViewing(null)} />}
       {bulk && <BulkInvoiceDialog onClose={() => setBulk(false)} />}
       {advancing && <AdvanceDialog document={advancing} onClose={() => setAdvancing(null)} />}
       {printingDoc && (

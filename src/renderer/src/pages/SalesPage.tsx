@@ -12,6 +12,7 @@ import type {
 import { SALE_STATUS_FILTERS } from '@shared/schemas/sales'
 import { formatStoreTime } from '@shared/storeTime'
 import { useManagerApproval } from '../auth/ManagerApproval'
+import { SaleDocumentLinks } from '../documents/SaleDocumentLinks'
 import { ExchangeDialog, ExchangeDoneDialog } from '../returns/ExchangeDialog'
 import { NewReturnDialog } from '../returns/NewReturnDialog'
 import { NewNoInvoiceReturnDialog, NoInvoiceReturnDetailDialog } from '../returns/NoInvoiceReturns'
@@ -514,6 +515,8 @@ function SaleDetailDialog({
               {sale.voidInfo.reason}
             </Alert>
           )}
+
+          <SaleDocumentLinks saleId={sale.saleId} />
 
           {(sale.customerName || sale.priceListName) && (
             <p className="text-sm text-fg-muted">

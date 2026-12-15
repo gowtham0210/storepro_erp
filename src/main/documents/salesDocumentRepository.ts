@@ -1,5 +1,7 @@
 import type {
+  SaleDocumentLink,
   SalesDocumentAdvance,
+  SalesDocumentInvoice,
   SalesDocumentDetail,
   SalesDocumentFilter,
   SalesDocumentKind,
@@ -183,6 +185,45 @@ export class SalesDocumentRepository extends Repository {
          updated_at = ? WHERE sales_document_id = ?`,
       [this.now(), reason, this.now(), id]
     )
+  }
+
+  /** The invoices a document is on, with how much of it is on each. */
+  invoicesOf(salesDocumentId: number): SalesDocumentInvoice[] {
+    return this.db
+      .all<{ saleId: number; number: string; at: number; voided: number; qty: number }>(
+        `SELECT s.sale_id AS saleId, s.invoice_number AS number, s.completed_at AS at,
+                EXISTS (SELECT 1 FROM sale_voids v WHERE v.sale_id = s.sale_id) AS voided,
+                sum(l.quantity_milli) AS qty
+         FROM document_links l
+         JOIN sales_document_items i ON i.sales_document_item_id = l.sales_document_item_id
+         JOIN sale_items si ON si.sale_item_id = l.sale_item_id
+         JOIN sales s ON s.sale_id = si.sale_id
+         WHERE i.sales_document_id = ?
+         GROUP BY s.sale_id ORDER BY s.completed_at, s.sale_id`,
+        [salesDocumentId]
+      )
+      .map((r) => ({
+        saleId: r.saleId,
+        invoiceNumber: r.number,
+        completedAt: r.at,
+        voided: r.voided === 1,
+        quantityMilli: r.qty
+      }))
+  }
+
+  /** The documents an invoice was made from. */
+  linksOfSale(saleId: number): SaleDocumentLink[] {
+    return this.db
+      .all<{ id: number; kind: SalesDocumentKind; number: string }>(
+        `SELECT DISTINCT d.sales_document_id AS id, d.kind, d.document_number AS number
+         FROM document_links l
+         JOIN sale_items si ON si.sale_item_id = l.sale_item_id
+         JOIN sales_document_items i ON i.sales_document_item_id = l.sales_document_item_id
+         JOIN sales_documents d ON d.sales_document_id = i.sales_document_id
+         WHERE si.sale_id = ? ORDER BY d.sales_document_id`,
+        [saleId]
+      )
+      .map((r) => ({ salesDocumentId: r.id, kind: r.kind, documentNumber: r.number }))
   }
 
   addAdvance(customerReceiptId: number, salesDocumentId: number): void {
@@ -491,6 +532,7 @@ export class SalesDocumentRepository extends Repository {
     return {
       ...toSummary(header),
       advances: this.advancesOf(id),
+      invoices: this.invoicesOf(id),
       notes: header.notes,
       pricesIncludeTax: header.prices_include_tax === 1,
       placeOfSupplyCode: header.place_of_supply_code,
