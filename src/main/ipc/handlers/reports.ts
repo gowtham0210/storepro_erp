@@ -32,6 +32,7 @@ type Channel =
   | 'reports:receivables'
   | 'reports:payables'
   | 'reports:export'
+  | 'reports:export-as'
   | 'reports:sales-by-hour'
   | 'reports:gst-summary'
   | 'reports:gst-export'
@@ -124,6 +125,11 @@ export function createReportHandlers(reports: ReportService): {
       access: 'report.view',
       input: z.void(),
       handle: (_, { actor }) => reports.payables(actor)
+    },
+    'reports:export-as': {
+      access: 'data.export',
+      input: z.object({ request: reportExportSchema, format: z.enum(['xlsx', 'pdf']) }),
+      handle: (input, { actor }) => reports.exportReportAs(actor, input.request, input.format)
     },
     'reports:export': {
       access: 'data.export',

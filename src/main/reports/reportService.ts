@@ -38,7 +38,9 @@ import type {
   TopProductRank,
   TopProductsReport
 } from '@shared/ipc/contract'
+import { renderReportPageHtml } from '@shared/reportPages'
 import { AppError } from '@shared/ipc/errors'
+import { buildReportWorkbook } from './reportWorkbook'
 import { toCsv, type CsvCell } from '@shared/csv'
 import {
   creditRemindersCsvRows,
@@ -94,6 +96,12 @@ export interface ReportServiceDeps {
   devices?: DeviceReportHooks | undefined
   /** M19-22: the open sale orders and delivery challans. */
   documents?: { openReport(actor: Actor): OpenDocumentsReport } | undefined
+  /** M19-26: saves a finished A4 page as a PDF, asking where. Absent: the PDF is not offered. */
+  pages?:
+    | {
+        savePdf(html: string, name: string): Promise<string | null>
+      }
+    | undefined
 }
 
 /**
@@ -965,6 +973,63 @@ export class ReportService {
       }
     })
     return { status: 'saved', fileName: saved.fileName, rows: dataRows }
+  }
+
+  /**
+   * M19-26: any report as an Excel workbook or a PDF. The table is the one the CSV file has, so all
+   * three show the same figures; the audit entry is the same too.
+   */
+  async exportReportAs(
+    actor: Actor,
+    request: ReportExportRequest,
+    format: 'xlsx' | 'pdf'
+  ): Promise<ReportExportResult> {
+    assertCan(actor, 'report.view')
+    assertCan(actor, 'data.export')
+    const store = this.deps.store.get()
+    if (!store) throw new AppError('SETUP_REQUIRED', 'Set up the store before exporting reports')
+    const ctx: CsvContext = { currency: store.currency, timeZone: store.timeZone }
+    const { fileName, rows, dataRows, period } = this.buildExport(actor, request, ctx)
+    const title = EXPORT_LABELS[request.report]
+    const baseName = fileName.replace(/\.csv$/, '')
+    let savedName: string | null
+    if (format === 'xlsx') {
+      const bytes = await buildReportWorkbook({
+        title,
+        rows,
+        generatedAt: this.deps.clock.now()
+      })
+      savedName =
+        (
+          await this.deps.files.saveBinary(`${baseName}.xlsx`, bytes, {
+            label: 'Excel workbook',
+            extension: 'xlsx'
+          })
+        )?.fileName ?? null
+    } else {
+      const { pages } = this.deps
+      if (!pages) throw new AppError('INTERNAL', 'Saving as PDF is not available on this computer')
+      const html = renderReportPageHtml({
+        title,
+        storeName: store.name,
+        period: period ?? '',
+        rows
+      })
+      const path = await pages.savePdf(html, baseName)
+      savedName = path === null ? null : (path.split(/[\\/]/).pop() ?? path)
+    }
+    if (savedName === null) return { status: 'cancelled' }
+    this.deps.audit.event({
+      action: 'report.exported',
+      actor,
+      details: {
+        report: title,
+        ...(period ? { period } : {}),
+        rows: dataRows,
+        file: savedName
+      }
+    })
+    return { status: 'saved', fileName: savedName, rows: dataRows }
   }
 
   private buildExport(actor: Actor, request: ReportExportRequest, ctx: CsvContext) {

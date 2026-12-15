@@ -19,13 +19,16 @@ export function ExportButton({
 }): React.JSX.Element | null {
   const canExport = useCan()('data.export')
   const toast = useToast()
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState<'csv' | 'xlsx' | 'pdf' | null>(null)
   if (!canExport) return null
 
-  const save = async (): Promise<void> => {
-    setBusy(true)
+  const save = async (format: 'csv' | 'xlsx' | 'pdf'): Promise<void> => {
+    setBusy(format)
     try {
-      const result = await invoke('reports:export', request)
+      const result =
+        format === 'csv'
+          ? await invoke('reports:export', request)
+          : await invoke('reports:export-as', { request, format })
       if (result.status === 'saved') {
         toast.success(
           `Saved ${result.fileName} (${result.rows} ${result.rows === 1 ? 'row' : 'rows'}).`
@@ -34,19 +37,39 @@ export function ExportButton({
     } catch (failure) {
       toast.error(describeError(failure).message)
     } finally {
-      setBusy(false)
+      setBusy(null)
     }
   }
 
   return (
-    <Button
-      size="sm"
-      icon={<Download />}
-      loading={busy}
-      disabled={disabled}
-      onClick={() => void save()}
-    >
-      Export CSV
-    </Button>
+    <div className="flex flex-wrap items-center gap-2">
+      <Button
+        size="sm"
+        icon={<Download />}
+        loading={busy === 'csv'}
+        disabled={disabled || busy !== null}
+        onClick={() => void save('csv')}
+      >
+        Export CSV
+      </Button>
+      <Button
+        size="sm"
+        icon={<Download />}
+        loading={busy === 'xlsx'}
+        disabled={disabled || busy !== null}
+        onClick={() => void save('xlsx')}
+      >
+        Export Excel
+      </Button>
+      <Button
+        size="sm"
+        icon={<Download />}
+        loading={busy === 'pdf'}
+        disabled={disabled || busy !== null}
+        onClick={() => void save('pdf')}
+      >
+        Export PDF
+      </Button>
+    </div>
   )
 }

@@ -10,6 +10,10 @@ before release: a real A4 printer test (`A4-13`), the GST practitioner's review 
 
 ### Added (Phase F, reports, not released yet)
 
+- **Excel and PDF for every report** (`M19-26`). Next to **Export CSV**, every report tab now has **Export Excel** and **Export PDF**. All
+  three are made from the same table, so they always show the same figures. In the Excel file, money and percentages are real numbers; the
+  PDF is an A4 page with the shop name, report name and period, and long tables continue on the next page with the heading repeated. The GST
+  workbook is separate and unchanged.
 - **Day book** (`M19-21`). A new **Day book** tab on Reports lists every bill, customer return refund, repayment (advances included), supplier
   payment and expense of the dates chosen, in time order, with money in and money out and totals. A bill's money in is what was paid, not what
   was put on the customer's account. Voided bills, reversed repayments and payments, and voided expenses are left out. CSV available.

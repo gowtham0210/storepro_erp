@@ -1,4 +1,5 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { DayBookReport } from '@shared/ipc/contract'
 import { fakeBackend } from '../test/fakeBackend'
@@ -60,5 +61,25 @@ describe('Reports: day book (M19-21)', () => {
     fakeBackend.on('reports:day-book', () => ({ ...REPORT, rows: [], inMinor: 0, outMinor: 0 }))
     renderApp('/reports?tab=dayBook')
     expect(await screen.findByText('Nothing was recorded in this period')).toBeTruthy()
+  })
+
+  it('saves the report as CSV, Excel or PDF for the dates on screen (M19-26)', async () => {
+    const user = userEvent.setup()
+    fakeBackend.on('reports:day-book', () => REPORT)
+    fakeBackend.on('reports:export', () => ({ status: 'saved', fileName: 'a.csv', rows: 3 }))
+    fakeBackend.on('reports:export-as', () => ({ status: 'saved', fileName: 'a.xlsx', rows: 3 }))
+    renderApp('/reports?tab=dayBook')
+    await screen.findByRole('table', { name: 'Day book' })
+
+    await user.click(screen.getByRole('button', { name: 'Export Excel' }))
+    await waitFor(() => expect(fakeBackend.callsTo('reports:export-as')).toHaveLength(1))
+    await user.click(screen.getByRole('button', { name: 'Export PDF' }))
+    await waitFor(() => expect(fakeBackend.callsTo('reports:export-as')).toHaveLength(2))
+    await user.click(screen.getByRole('button', { name: 'Export CSV' }))
+    await waitFor(() => expect(fakeBackend.callsTo('reports:export')).toHaveLength(1))
+
+    const [excel, pdf] = fakeBackend.callsTo('reports:export-as')
+    expect(excel).toMatchObject({ format: 'xlsx', request: { report: 'day-book' } })
+    expect(pdf).toMatchObject({ format: 'pdf' })
   })
 })

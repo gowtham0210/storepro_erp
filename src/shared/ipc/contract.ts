@@ -4582,6 +4582,10 @@ export interface IpcContract {
   'reports:receivables': { input: void; output: ReceivablesReport }
   'reports:payables': { input: void; output: PayablesReport }
   'reports:export': { input: ReportExportRequest; output: ReportExportResult }
+  'reports:export-as': {
+    input: { request: ReportExportRequest; format: 'xlsx' | 'pdf' }
+    output: ReportExportResult
+  }
   'reports:sales-by-hour': { input: { from: string; to: string }; output: SalesByHourReport }
   'reports:gst-summary': { input: { from: string; to: string }; output: GstSummary }
   'reports:gst-export': { input: { from: string; to: string }; output: ReportExportResult }
@@ -4888,6 +4892,7 @@ const channelRegistry: Record<IpcChannel, true> = {
   'reports:receivables': true,
   'reports:payables': true,
   'reports:export': true,
+  'reports:export-as': true,
   'reports:sales-by-hour': true,
   'reports:gst-summary': true,
   'reports:gst-export': true,

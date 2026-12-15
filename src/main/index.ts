@@ -734,6 +734,10 @@ function createServices(
     clock,
     devices: deviceReports,
     documents,
+    pages: {
+      savePdf: async (html, name) =>
+        (await printing.printA4Html(html, { pdf: true, name })).savedTo ?? null
+    },
     files: createElectronFileSaver()
   })
   return {

@@ -570,6 +570,9 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
   'reports:receivables': [],
   'reports:payables': [],
   'reports:export': [{ report: 'sales', from: '2026-10-01', to: '2026-10-31' }],
+  'reports:export-as': [
+    { request: { report: 'sales', from: '2026-10-01', to: '2026-10-31' }, format: 'xlsx' }
+  ],
   'backup:get-status': [],
   'backup:set-config': [
     {

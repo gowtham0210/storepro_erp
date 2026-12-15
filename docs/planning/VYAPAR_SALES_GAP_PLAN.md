@@ -171,7 +171,7 @@ Build `GST_PHASE_C_PLAN.md`. Additions from this comparison:
 | M19-23 | **Done 2026-12-15.** Bill-wise profit (cost snapshot on `sale_items`) | S |
 | M19-24 | **Done 2026-12-15** (no other-income entry exists, so not included). Full P&L: profit and margin less expenses, other income | M |
 | M19-25 | **Done 2026-12-15.** Discount report by party and item | S |
-| M19-26 | Excel and PDF export for every report tab (reuse the GST workbook writer and A4 PDF) | M |
+| M19-26 | **Done 2026-12-15.** Excel and PDF export for every report tab (reuse the GST workbook writer and A4 PDF) | M |
 
 ### Phase G — E-filing (M34; needs a decision first)
 GSTR-1 JSON; GSP choice; e-invoice (IRN, signed QR, cancel window, void blocked while an IRN is active); e-way bill (sale and challan, transport details, 24 h cancel).

@@ -371,6 +371,16 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
       clock,
       devices: deviceReportService,
       documents: documentService,
+      pages: {
+        async savePdf(html, name) {
+          if (fileDialog.cancelNextSave) {
+            fileDialog.cancelNextSave = false
+            return null
+          }
+          savedFiles.push({ suggestedName: `${name}.pdf`, fileName: `${name}.pdf`, content: html })
+          return `/tmp/${name}.pdf`
+        }
+      },
       files: {
         async saveText(suggestedName, content) {
           if (fileDialog.cancelNextSave) {
