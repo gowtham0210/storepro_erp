@@ -429,6 +429,14 @@ function SaleDetailDialog({
     queryFn: () => invoke('sales:get', { saleId })
   })
 
+  // M11-22: what the bill earned, for people who may see profit.
+  const canSeeProfit = useCan()('report.profit')
+  const profit = useQuery({
+    queryKey: ['reports:sale-profit', saleId],
+    queryFn: () => invoke('reports:sale-profit', { saleId }),
+    enabled: canSeeProfit
+  })
+
   const reprintPreview = useQuery({
     queryKey: ['receipts:preview', saleId, true],
     queryFn: () => invoke('receipts:preview', { saleId, isReprint: true }),
@@ -640,6 +648,31 @@ function SaleDetailDialog({
               </div>
             ))}
           </div>
+
+          {canSeeProfit && profit.data && (
+            <div className="rounded-md border border-border p-3 text-sm space-y-1.5">
+              <div className="font-semibold text-fg">Profit on this bill</div>
+              <div className="flex justify-between">
+                <span className="text-fg-muted">Sales before tax</span>
+                <Money minor={profit.data.revenueMinor} />
+              </div>
+              <div className="flex justify-between">
+                <span className="text-fg-muted">Cost of the goods</span>
+                <Money minor={profit.data.costMinor} />
+              </div>
+              <div className="flex justify-between font-semibold text-fg">
+                <span>Profit</span>
+                <Money minor={profit.data.profitMinor} />
+              </div>
+              {profit.data.uncostedLines > 0 && (
+                <div className="text-fg-muted">
+                  {profit.data.uncostedLines === 1
+                    ? '1 item has no cost price, so it is left out of the profit.'
+                    : `${profit.data.uncostedLines} items have no cost price, so they are left out of the profit.`}
+                </div>
+              )}
+            </div>
+          )}
 
           {sale.refunds.length > 0 && (
             <div className="rounded-md border border-border p-3 text-sm space-y-1.5">

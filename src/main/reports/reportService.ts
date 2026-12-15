@@ -9,6 +9,7 @@ import type {
   OpenDocumentsReport,
   PayablesReport,
   ProfitFigures,
+  SaleProfit,
   ProfitGroup,
   ProfitReport,
   ReceivablesReport,
@@ -618,6 +619,15 @@ export class ReportService {
     const timeZone = this.timeZone()
     const { from, to } = businessDayRange(filter.from, filter.to, timeZone)
     return this.profitReport(filter, this.deps.reports.profitLines(from, to), timeZone)
+  }
+
+  /** M11-22: what one bill earned, from the cost recorded when it was sold. Needs `report.profit`. */
+  saleProfit(actor: Actor, saleId: number): SaleProfit {
+    assertCan(actor, 'report.view')
+    assertCan(actor, 'report.profit')
+    const found = this.deps.reports.saleProfit(saleId)
+    if (!found) throw new AppError('NOT_FOUND', 'That sale invoice could not be found')
+    return found
   }
 
   private profitReport(

@@ -3451,6 +3451,20 @@ export interface ProfitGroup extends ProfitFigures {
   label: string
 }
 
+/** M11-22: what one bill earned. Needs `report.profit`. */
+export interface SaleProfit {
+  /** Sales before tax. */
+  revenueMinor: number
+  /** Cost of the goods on the lines that had a cost price when sold. */
+  costMinor: number
+  /** Sales before tax on lines that had a cost price. */
+  costedRevenueMinor: number
+  /** Costed sales minus cost. */
+  profitMinor: number
+  /** How many lines had no cost price, so are not in the profit. */
+  uncostedLines: number
+}
+
 export interface ProfitReport {
   from: string
   to: string
@@ -4450,6 +4464,7 @@ export interface IpcContract {
   }
   'reports:collections': { input: { from: string; to: string }; output: CollectionsReport }
   'reports:profit': { input: { from: string; to: string }; output: ProfitReport }
+  'reports:sale-profit': { input: { saleId: number }; output: SaleProfit }
   'reports:receivables': { input: void; output: ReceivablesReport }
   'reports:payables': { input: void; output: PayablesReport }
   'reports:export': { input: ReportExportRequest; output: ReportExportResult }
@@ -4748,6 +4763,7 @@ const channelRegistry: Record<IpcChannel, true> = {
   'reports:sales-by': true,
   'reports:collections': true,
   'reports:profit': true,
+  'reports:sale-profit': true,
   'reports:receivables': true,
   'reports:payables': true,
   'reports:export': true,

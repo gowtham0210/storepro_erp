@@ -25,6 +25,7 @@ type Channel =
   | 'reports:sales-by'
   | 'reports:collections'
   | 'reports:profit'
+  | 'reports:sale-profit'
   | 'reports:receivables'
   | 'reports:payables'
   | 'reports:export'
@@ -90,6 +91,11 @@ export function createReportHandlers(reports: ReportService): {
       access: 'report.profit',
       input: reportRangeSchema,
       handle: (input, { actor }) => reports.profit(actor, input)
+    },
+    'reports:sale-profit': {
+      access: 'report.profit',
+      input: z.object({ saleId: z.number().int().positive() }),
+      handle: (input, { actor }) => reports.saleProfit(actor, input.saleId)
     },
     'reports:receivables': {
       access: 'report.view',

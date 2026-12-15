@@ -1,4 +1,5 @@
 import type {
+  SaleProfit,
   ExpenseCategoryTotal,
   ExpenseMethodTotal,
   MovementType,
@@ -855,6 +856,36 @@ export class ReportRepository extends Repository {
        WHERE r.returned_at >= ?1 AND r.returned_at < ?2`,
       [from, to]
     )
+  }
+
+  /** M11-22: the figures of one bill: sales before tax, and the cost recorded on each line when it was sold. */
+  saleProfit(saleId: number): SaleProfit | null {
+    const row = this.db.get<{
+      lines: number
+      revenue: number
+      costed_revenue: number
+      cost: number
+      uncosted: number
+    }>(
+      `SELECT count(*) AS lines,
+              coalesce(sum(a.taxable_minor), 0) AS revenue,
+              coalesce(sum(CASE WHEN si.unit_cost_minor IS NULL THEN 0 ELSE a.taxable_minor END), 0) AS costed_revenue,
+              coalesce(sum(CASE WHEN si.unit_cost_minor IS NULL THEN 0
+                                ELSE (si.quantity_milli * si.unit_cost_minor + 500) / 1000 END), 0) AS cost,
+              coalesce(sum(CASE WHEN si.unit_cost_minor IS NULL THEN 1 ELSE 0 END), 0) AS uncosted
+       FROM sale_items si
+       JOIN v_sale_item_amounts a ON a.sale_item_id = si.sale_item_id
+       WHERE si.sale_id = ?`,
+      [saleId]
+    )
+    if (!row || row.lines === 0) return null
+    return {
+      revenueMinor: row.revenue,
+      costMinor: row.cost,
+      costedRevenueMinor: row.costed_revenue,
+      profitMinor: row.costed_revenue - row.cost,
+      uncostedLines: row.uncosted
+    }
   }
 
   /**

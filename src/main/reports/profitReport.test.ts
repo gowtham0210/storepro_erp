@@ -194,4 +194,21 @@ describe('profit and margin report (M19-12)', () => {
     expect(rows).toContainEqual(['Total', '650.00', '540.00', '60.00', '10.00', '50.00'])
     expect(rows).toContainEqual(['Toiletries', '350.00', '300.00', '100.00', '25.00', '-50.00'])
   })
+  it('works out what one bill earned from the cost recorded when it was sold (M11-22)', () => {
+    // 4 rice at ₹105.00 with 5% tax included: ₹400.00 before tax, cost 4 × ₹80.00 = ₹320.00.
+    expect(bed.reportService.saleProfit(bed.actor(), riceSale.saleId)).toEqual({
+      revenueMinor: 400_00,
+      costedRevenueMinor: 400_00,
+      costMinor: 320_00,
+      profitMinor: 80_00,
+      uncostedLines: 0
+    })
+    const noCost = sell(loose, 1, 105_00, 'loose-2')
+    expect(bed.reportService.saleProfit(bed.actor(), noCost.saleId)).toMatchObject({
+      revenueMinor: 100_00,
+      costedRevenueMinor: 0,
+      profitMinor: 0,
+      uncostedLines: 1
+    })
+  })
 })

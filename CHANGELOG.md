@@ -10,6 +10,8 @@ before release: a real A4 printer test (`A4-13`), the GST practitioner's review 
 
 ### Added (Phase E, form extras, not released yet)
 
+- **Profit on a bill** (`M11-22`). A past invoice shows sales before tax, the cost of the goods and the profit, to people who may see
+  profit (`report.profit`). The cost is the one recorded when the bill was made. Items with no cost price are left out and counted.
 - **Copy an invoice into a new bill** (`M11-21`). **Copy to new bill** on a past invoice opens the bill screen with the same customer and the
   same items and quantities, at today's prices. Discounts and payments are not copied; an item that can no longer be sold is named and left out.
 - **Buyer's order number, order date and up to four details on a bill** (`M11-18`, `M11-19`). On the bill screen, **Add order number or
