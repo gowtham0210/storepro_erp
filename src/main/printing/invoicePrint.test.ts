@@ -553,12 +553,7 @@ describe('Printing the A4 invoice (A4-05)', () => {
       expect(reprints()).toHaveLength(0)
     })
 
-    it('still needs A4 to be switched on, and says so when the computer cannot save PDFs', async () => {
-      service.setInvoicePrinterConfig(bed.actor(), OFF)
-      expect(
-        await rejection(service.printInvoiceA4(bed.actor(), { saleId, pdf: true }))
-      ).toMatchObject({ code: 'SETUP_REQUIRED' })
-
+    it('says so when the computer cannot save PDFs', async () => {
       service.setInvoicePrinterConfig(bed.actor(), LASER)
       const { savePdf: _unused, ...plain } = adapter
       const noPdf = serviceFor(plain)
@@ -677,6 +672,17 @@ describe('Printing the A4 invoice (A4-05)', () => {
     await expect(service.printA4Html('<html></html>')).rejects.toThrow(
       /A4 invoices are switched off/i
     )
+    expect(adapter.sent).toHaveLength(0)
+  })
+
+  it('still saves an invoice as a PDF while A4 printing is switched off', async () => {
+    bed.moduleService.setEnabled(bed.actor(), { code: 'electronics', enabled: false })
+    service.setInvoicePrinterConfig(bed.actor(), OFF)
+
+    const result = await service.printInvoiceA4(bed.actor(), { saleId, pdf: true })
+
+    expect(result.printed).toBe(true)
+    expect(adapter.saved).toHaveLength(1)
     expect(adapter.sent).toHaveLength(0)
   })
 

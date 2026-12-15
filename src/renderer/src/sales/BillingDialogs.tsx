@@ -1321,16 +1321,14 @@ export function CompletedSaleDialog({
                     : 'Print A4 invoice'}
               </Button>
             )}
-            {a4.enabled && (
-              <Button
-                variant="secondary"
-                loading={savingPdf}
-                aria-label={`Save invoice ${sale.invoiceNumber} as PDF`}
-                onClick={() => void handleSaveInvoicePdf()}
-              >
-                Save as PDF
-              </Button>
-            )}
+            <Button
+              variant="secondary"
+              loading={savingPdf}
+              aria-label={`Save invoice ${sale.invoiceNumber} as PDF`}
+              onClick={() => void handleSaveInvoicePdf()}
+            >
+              Save as PDF
+            </Button>
           </div>
           <Button variant="primary" icon={<CheckCircle2 />} onClick={onDone} autoFocus>
             Start next bill

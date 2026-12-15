@@ -708,16 +708,14 @@ function SaleDetailDialog({
                   {a4.onlyPrinter ? 'Reprint' : 'Reprint A4 invoice'}
                 </Button>
               )}
-              {a4.enabled && (
-                <Button
-                  variant="secondary"
-                  loading={savingPdf}
-                  aria-label={`Save invoice ${sale.invoiceNumber} as PDF`}
-                  onClick={() => void handleReprintInvoice(true)}
-                >
-                  Save as PDF
-                </Button>
-              )}
+              <Button
+                variant="secondary"
+                loading={savingPdf}
+                aria-label={`Save invoice ${sale.invoiceNumber} as PDF`}
+                onClick={() => void handleReprintInvoice(true)}
+              >
+                Save as PDF
+              </Button>
               {!sale.voidInfo && (
                 <Button icon={<Send />} onClick={() => setSharing(true)}>
                   Send to customer

@@ -10,6 +10,8 @@ before release: a real A4 printer test (`A4-13`), the GST practitioner's review 
 
 ### Added (Phase D, sharing, not released yet)
 
+- **Save invoice as PDF always available.** The Save as PDF button on the finished-sale screen and on a past invoice now shows even when
+  A4 printing is switched off in Settings, because a PDF needs no printer.
 - **No DUPLICATE word on a reprinted bill.** A reprinted invoice (thermal receipt and A4 page) now looks like the original. A voided
   invoice still says VOIDED. Credit notes and the manager approval for a reprint are unchanged; the reprint is still recorded in the audit log.
 - **UPI QR code on the A4 invoice and the thermal receipt** (`A4-19`). With a UPI id set in the same card, an invoice with

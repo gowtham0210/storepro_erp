@@ -247,11 +247,12 @@ describe('A4 invoice on the sale-completed dialog (A4-06)', () => {
     expect(within(dialog).getByRole('button', { name: 'Print A4 invoice' })).toBeTruthy()
   })
 
-  it('has no Save as PDF button while A4 is off or without Electronics (A4-14)', async () => {
+  it('still has a Save as PDF button while A4 printing is off (A4-14)', async () => {
     serve({ electronics: true, invoice: OFF })
     const dialog = await completeSale()
     await waitFor(() => expect(fakeBackend.callsTo('printers:get-invoice-config')).toHaveLength(1))
-    expect(within(dialog).queryByRole('button', { name: /as PDF/ })).toBeNull()
+    expect(within(dialog).getByRole('button', { name: /as PDF/ })).toBeTruthy()
+    expect(within(dialog).queryByRole('button', { name: 'Print A4 invoice' })).toBeNull()
   })
 
   it('shows the invoice page only when the preview is opened', async () => {

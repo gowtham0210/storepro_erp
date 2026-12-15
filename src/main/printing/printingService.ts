@@ -473,7 +473,8 @@ export class PrintingService {
    * receipt reprint.
    */
   async printInvoiceA4(actor: Actor, input: PrintInvoiceInput): Promise<InvoicePrintJobResult> {
-    this.assertA4Available()
+    // Saving a PDF needs no printer, so it works even when A4 printing is off.
+    if (!input.pdf) this.assertA4Available()
     const isReprint = Boolean(input.isReprint)
     if (isReprint) {
       if (!actor.permissions.has('sale.reprint')) {
@@ -526,10 +527,13 @@ export class PrintingService {
    * documents (return credit note, statements) print through this too.
    */
   async printA4Html(html: string, output?: A4Output): Promise<InvoicePrintJobResult> {
-    this.assertA4Available()
     const config = this.deps.printers.getInvoicePrinterConfig()
-    if (!config.enabled) {
-      throw new AppError('SETUP_REQUIRED', 'Switch on A4 invoices in Settings first')
+    // A PDF needs no printer, so it can be saved while A4 printing is switched off.
+    if (!output?.pdf) {
+      this.assertA4Available()
+      if (!config.enabled) {
+        throw new AppError('SETUP_REQUIRED', 'Switch on A4 invoices in Settings first')
+      }
     }
     if (output?.pdf) {
       // A4-14: the same page, saved as a file the shop can email.
