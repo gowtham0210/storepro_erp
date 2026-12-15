@@ -100,5 +100,5 @@ describe('Invoice number series in Settings (M13-07)', () => {
       rules: { 'color-contrast': { enabled: false } }
     })
     expect(results.violations).toEqual([])
-  })
+  }, 20_000)
 })

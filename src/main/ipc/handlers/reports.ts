@@ -26,6 +26,7 @@ type Channel =
   | 'reports:collections'
   | 'reports:discounts'
   | 'reports:profit'
+  | 'reports:profit-and-loss'
   | 'reports:sale-profit'
   | 'reports:receivables'
   | 'reports:payables'
@@ -92,6 +93,11 @@ export function createReportHandlers(reports: ReportService): {
       access: 'report.view',
       input: reportRangeSchema,
       handle: (input, { actor }) => reports.collections(actor, input)
+    },
+    'reports:profit-and-loss': {
+      access: 'report.profit',
+      input: reportRangeSchema,
+      handle: (input, { actor }) => reports.profitAndLoss(actor, input)
     },
     'reports:profit': {
       access: 'report.profit',

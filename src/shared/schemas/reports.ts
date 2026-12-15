@@ -165,6 +165,9 @@ export const reportExportSchema = z.discriminatedUnion('report', [
     .object({ report: z.literal('discounts'), from: businessDate, to: businessDate })
     .superRefine(checkRange),
   z
+    .object({ report: z.literal('profit-and-loss'), from: businessDate, to: businessDate })
+    .superRefine(checkRange),
+  z
     .object({
       report: z.literal('sales-by'),
       by: z.enum(SALES_BREAKDOWNS, { message: 'Choose cashier, category or customer' }),

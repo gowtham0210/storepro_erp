@@ -3518,6 +3518,25 @@ export interface SaleProfit {
   uncostedLines: number
 }
 
+/** M19-24: profit on goods sold, less the shop's expenses, over a period. */
+export interface ProfitAndLossReport {
+  from: string
+  to: string
+  /** Sales before tax, net of returns. */
+  salesMinor: number
+  /** Sales on lines that had no cost price; they are in `salesMinor` but not in the profit. */
+  uncostedSalesMinor: number
+  /** Cost of the goods sold on the lines that had a cost price. */
+  costMinor: number
+  /** Costed sales minus cost. */
+  grossProfitMinor: number
+  /** Expenses of the period (voided ones left out), largest first. */
+  expenses: ExpenseCategoryTotal[]
+  expensesMinor: number
+  /** Gross profit minus expenses. Negative: a loss. */
+  netProfitMinor: number
+}
+
 export interface ProfitReport {
   from: string
   to: string
@@ -3666,6 +3685,7 @@ export type ReportExportRequest =
   | { report: 'returns'; from: string; to: string }
   | { report: 'receivables' }
   | { report: 'profit'; from: string; to: string }
+  | { report: 'profit-and-loss'; from: string; to: string }
   | { report: 'discounts'; from: string; to: string }
   | { report: 'sales-by'; by: SalesBreakdownDimension; from: string; to: string }
   | { report: 'payables' }
@@ -4528,6 +4548,7 @@ export interface IpcContract {
   'reports:collections': { input: { from: string; to: string }; output: CollectionsReport }
   'reports:discounts': { input: { from: string; to: string }; output: DiscountReport }
   'reports:profit': { input: { from: string; to: string }; output: ProfitReport }
+  'reports:profit-and-loss': { input: { from: string; to: string }; output: ProfitAndLossReport }
   'reports:sale-profit': { input: { saleId: number }; output: SaleProfit }
   'reports:receivables': { input: void; output: ReceivablesReport }
   'reports:payables': { input: void; output: PayablesReport }
@@ -4832,6 +4853,7 @@ const channelRegistry: Record<IpcChannel, true> = {
   'reports:collections': true,
   'reports:discounts': true,
   'reports:profit': true,
+  'reports:profit-and-loss': true,
   'reports:sale-profit': true,
   'reports:receivables': true,
   'reports:payables': true,

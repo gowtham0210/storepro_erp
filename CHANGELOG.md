@@ -10,6 +10,9 @@ before release: a real A4 printer test (`A4-13`), the GST practitioner's review 
 
 ### Added (Phase F, reports, not released yet)
 
+- **Profit and loss** (`M19-24`). The Profit tab starts with a **Profit and loss** card: sales before tax, cost of goods, gross profit, each
+  expense category of the period, and net profit (gross profit less expenses; a loss shows in red). Voided expenses are left out. Sales with no
+  cost price are not in the profit. There is no "other income" entry in the program yet, so none is included. CSV available.
 - **Discount report** (`M19-25`). A new **Discounts** tab on Reports shows how much was given off in the period, by customer and by item,
   with the percentage of sales before discount. It adds up line discounts and each bill discount's share. Voided bills are left out. The
   CSV has every customer and item.

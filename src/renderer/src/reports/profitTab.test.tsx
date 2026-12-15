@@ -44,6 +44,27 @@ const PROFIT: ProfitReport = {
   ]
 }
 
+describe('Reports: profit and loss (M19-24)', () => {
+  it('shows profit less expenses, and says what is left out', async () => {
+    fakeBackend.on('reports:profit', () => PROFIT)
+    fakeBackend.on('reports:profit-and-loss', () => ({
+      from: '2026-10-19',
+      to: '2026-10-19',
+      salesMinor: 65_000,
+      uncostedSalesMinor: 5_000,
+      costMinor: 54_000,
+      grossProfitMinor: 6_000,
+      expenses: [{ expenseCategoryId: 1, name: 'Rent', count: 1, totalMinor: 2_000 }],
+      expensesMinor: 2_000,
+      netProfitMinor: 4_000
+    }))
+    renderApp('/reports?tab=profit')
+    expect(await screen.findByText('Expenses: Rent')).toBeTruthy()
+    expect(screen.getByText('Net profit')).toBeTruthy()
+    expect(screen.getByText(/so the profit is never overstated/)).toBeTruthy()
+  })
+})
+
 describe('Reports: profit and margin (M19-12)', () => {
   it('shows profit and margin, by day, category and item, and says what is left out', async () => {
     fakeBackend.on('reports:profit', () => PROFIT)

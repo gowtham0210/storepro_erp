@@ -226,4 +226,53 @@ describe('profit and margin report (M19-12)', () => {
     expect(bills.reduce((n, b) => n + b.revenueMinor, 0)).toBe(report().summary.revenueMinor)
     expect(bills.reduce((n, b) => n + b.profitMinor, 0)).toBe(report().summary.profitMinor)
   })
+
+  it('takes the expenses of the period off the profit, voided ones left out (M19-24)', async () => {
+    const categories = bed.expenseService.listCategories(bed.actor())
+    const rent = categories.find((c) => c.name === 'Rent')!.expenseCategoryId
+    const power = categories.find((c) => c.name === 'Electricity')!.expenseCategoryId
+    const add = (categoryId: number, date: string, amountMinor: number) =>
+      bed.expenseService.record(bed.actor(), {
+        expenseCategoryId: categoryId,
+        expenseDate: date,
+        amountMinor,
+        paymentMethodId: cash,
+        description: null
+      })
+    add(rent, '2026-10-19', 20_00)
+    add(power, '2026-10-19', 5_00)
+    add(rent, '2026-10-20', 999_00) // outside the period
+    const gone = add(power, '2026-10-19', 70_00)
+    bed.expenseService.setVoided(bed.actor(), { expenseId: gone.expenseId, voided: true })
+
+    const pnl = bed.reportService.profitAndLoss(bed.actor(), range)
+    const profit = report().summary
+
+    expect(pnl.grossProfitMinor).toBe(profit.profitMinor)
+    expect(pnl.salesMinor).toBe(profit.revenueMinor)
+    expect(pnl.expensesMinor).toBe(25_00)
+    expect(pnl.expenses.map((e) => [e.name, e.totalMinor])).toEqual([
+      ['Rent', 20_00],
+      ['Electricity', 5_00]
+    ])
+    expect(pnl.netProfitMinor).toBe(profit.profitMinor - 25_00)
+
+    const result = await bed.reportService.exportReport(bed.actor(), {
+      report: 'profit-and-loss',
+      ...range
+    })
+    expect(result).toMatchObject({ status: 'saved' })
+    const rows = parseCsvRows(bed.savedFiles.at(-1)!.content)
+    expect(rows).toContainEqual(['Total expenses', '-25.00'])
+    expect(rows.at(-1)).toEqual(['Net profit', ((profit.profitMinor - 25_00) / 100).toFixed(2)])
+  })
+
+  it('is closed to people without report.profit', async () => {
+    await bed.signInAs('cashier')
+    expect(
+      await rejection(() => bed.reportService.profitAndLoss(bed.actor(), range))
+    ).toMatchObject({
+      code: 'FORBIDDEN'
+    })
+  })
 })

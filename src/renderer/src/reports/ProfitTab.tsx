@@ -72,6 +72,11 @@ export function ProfitTab({ range }: { range: ReportRangeState }): React.JSX.Ele
     queryFn: () => invoke('reports:profit', { from, to }),
     enabled: range.error === null
   })
+  const pnl = useQuery({
+    queryKey: ['reports:profit-and-loss', { from, to }],
+    queryFn: () => invoke('reports:profit-and-loss', { from, to }),
+    enabled: range.error === null
+  })
   if (range.error) return <></>
   if (report.error) {
     return (
@@ -118,6 +123,33 @@ export function ProfitTab({ range }: { range: ReportRangeState }): React.JSX.Ele
           definition={REPORT_METRICS.noCostSales.definition}
         />
       </div>
+      {pnl.data && (
+        <Card
+          title="Profit and loss"
+          actions={<ExportButton request={{ report: 'profit-and-loss', from, to }} />}
+        >
+          <dl className="space-y-1.5 text-sm">
+            <PnlRow label="Sales before tax" minor={pnl.data.salesMinor} />
+            <PnlRow label="Cost of goods sold" minor={-pnl.data.costMinor} />
+            <PnlRow label="Gross profit" minor={pnl.data.grossProfitMinor} strong />
+            {pnl.data.expenses.map((e) => (
+              <PnlRow
+                key={e.expenseCategoryId}
+                label={`Expenses: ${e.name}`}
+                minor={-e.totalMinor}
+              />
+            ))}
+            <PnlRow label="Total expenses" minor={-pnl.data.expensesMinor} />
+            <PnlRow label="Net profit" minor={pnl.data.netProfitMinor} strong />
+          </dl>
+          {pnl.data.uncostedSalesMinor > 0 && (
+            <p className="mt-3 text-sm text-fg-muted">
+              Sales with no cost price are in the sales figure above but not in the profit, so the
+              profit is never overstated.
+            </p>
+          )}
+        </Card>
+      )}
       <ProfitCharts days={data.days} byCategory={data.byCategory} />
       <Card
         title="By day"
@@ -175,6 +207,27 @@ export function ProfitTab({ range }: { range: ReportRangeState }): React.JSX.Ele
             : ''}
         </p>
       </Card>
+    </div>
+  )
+}
+
+function PnlRow({
+  label,
+  minor,
+  strong = false
+}: {
+  label: string
+  minor: number
+  strong?: boolean
+}): React.JSX.Element {
+  return (
+    <div
+      className={`flex justify-between ${strong ? 'border-t border-border pt-1.5 font-semibold text-fg' : 'text-fg-muted'}`}
+    >
+      <dt>{label}</dt>
+      <dd className={minor < 0 && strong ? 'text-danger' : undefined}>
+        <Money minor={minor} />
+      </dd>
     </div>
   )
 }

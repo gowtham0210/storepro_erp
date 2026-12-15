@@ -14,6 +14,7 @@ import type {
   DeviceStockRow,
   OpenClaimsReport,
   DiscountReport,
+  ProfitAndLossReport,
   OpenDocumentsReport,
   SerialStatusCode,
   WarrantyClaimStatus,
@@ -620,6 +621,21 @@ export function devicesSoldCsvRows(items: readonly DeviceSoldRow[], ctx: CsvCont
 }
 
 /** M19-22: the open sale orders and delivery challans, then what is pending item by item. */
+/** M19-24: profit and loss: sales, cost, profit, each expense category and what is left. */
+export function profitAndLossCsvRows(report: ProfitAndLossReport, ctx: CsvContext): Table {
+  const m = (minor: number) => money(minor, ctx)
+  return [
+    ['Profit and loss', 'Amount'],
+    ['Sales before tax', m(report.salesMinor)],
+    ['Of which, sales with no cost price (not in profit)', m(report.uncostedSalesMinor)],
+    ['Cost of goods sold', m(report.costMinor)],
+    ['Gross profit', m(report.grossProfitMinor)],
+    ...report.expenses.map((e) => [`Expenses: ${e.name}`, m(-e.totalMinor)]),
+    ['Total expenses', m(-report.expensesMinor)],
+    ['Net profit', m(report.netProfitMinor)]
+  ]
+}
+
 /** M19-25: discount by customer and by item. */
 export function discountsCsvRows(report: DiscountReport, ctx: CsvContext): Table {
   const head = (first: string) => [first, 'Bills', 'Before discount', 'Discount', 'Discount %']

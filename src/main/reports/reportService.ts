@@ -7,6 +7,7 @@ import type {
   CollectionsReport,
   ExpensesReport,
   DiscountReport,
+  ProfitAndLossReport,
   DiscountRow,
   OpenDocumentsReport,
   PayablesReport,
@@ -43,6 +44,7 @@ import {
   expensesCsvRows,
   movementsCsvRows,
   discountsCsvRows,
+  profitAndLossCsvRows,
   openDocumentsCsvRows,
   payablesCsvRows,
   profitCsvRows,
@@ -128,6 +130,7 @@ const EXPORT_LABELS: Record<ReportExportRequest['report'], string> = {
   receivables: 'Receivables',
   profit: 'Profit and margin',
   discounts: 'Discounts',
+  'profit-and-loss': 'Profit and loss',
   'sales-by': 'Sales breakdown',
   payables: 'Payables',
   'devices-in-stock': 'Devices in stock',
@@ -634,6 +637,32 @@ export class ReportService {
     return found
   }
 
+  /**
+   * M19-24: profit on the goods sold, less the expenses of the period. The profit is the one in the
+   * profit report (costed lines only); the expenses are the ones in the expenses report, voided ones
+   * left out. Needs `report.profit`.
+   */
+  profitAndLoss(actor: Actor, range: { from: string; to: string }): ProfitAndLossReport {
+    assertCan(actor, 'report.view')
+    assertCan(actor, 'report.profit')
+    const profit = this.profit(actor, range).summary
+    const expenses = this.expenses(actor, range)
+    const byCategory = [...expenses.byCategory].sort(
+      (a, b) => b.totalMinor - a.totalMinor || a.name.localeCompare(b.name)
+    )
+    return {
+      from: range.from,
+      to: range.to,
+      salesMinor: profit.revenueMinor,
+      uncostedSalesMinor: profit.uncostedRevenueMinor,
+      costMinor: profit.costMinor,
+      grossProfitMinor: profit.profitMinor,
+      expenses: byCategory,
+      expensesMinor: expenses.totalMinor,
+      netProfitMinor: profit.profitMinor - expenses.totalMinor
+    }
+  }
+
   /** M19-25: how much was given off, by customer and by item. Needs `report.view`. */
   discounts(actor: Actor, range: { from: string; to: string }): DiscountReport {
     assertCan(actor, 'report.view')
@@ -1034,6 +1063,15 @@ export class ReportService {
           rows: creditRemindersCsvRows(report, ctx),
           dataRows: report.items.length,
           period: undefined
+        }
+      }
+      case 'profit-and-loss': {
+        const report = this.profitAndLoss(actor, request)
+        return {
+          fileName: `profit-and-loss_${span(request.from, request.to)}.csv`,
+          rows: profitAndLossCsvRows(report, ctx),
+          dataRows: report.expenses.length,
+          period: `${request.from} to ${request.to}`
         }
       }
       case 'discounts': {
