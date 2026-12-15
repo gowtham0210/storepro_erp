@@ -24,7 +24,11 @@ const env = process.env
 
 function run(command, args, options = {}) {
   if (env.SIGN_DRY_RUN === '1') {
-    console.log('[sign] would run:', command, args.map((a) => (/password|secret/i.test(a) ? '***' : a)).join(' '))
+    console.log(
+      '[sign] would run:',
+      command,
+      args.map((a) => (/password|secret/i.test(a) ? '***' : a)).join(' ')
+    )
     return
   }
   execFileSync(command, args, { stdio: 'inherit', ...options })
@@ -60,10 +64,14 @@ function signWithSigntool(file) {
     : ['/sha1', env.WIN_CERT_SHA1]
   run(env.SIGNTOOL_PATH || 'signtool.exe', [
     'sign',
-    '/fd', 'sha256',
-    '/tr', TIMESTAMP,
-    '/td', 'sha256',
-    '/d', 'StorePro',
+    '/fd',
+    'sha256',
+    '/tr',
+    TIMESTAMP,
+    '/td',
+    'sha256',
+    '/d',
+    'StorePro',
     ...certificate,
     file
   ])
@@ -80,6 +88,8 @@ exports.default = async function sign(configuration) {
     console.log(`[sign] signtool: ${basename(file)}`)
     signWithSigntool(file)
   } else {
-    console.warn(`[sign] NOT SIGNED: ${basename(file)} (no signing settings; see docs/windows-signing.md)`)
+    console.warn(
+      `[sign] NOT SIGNED: ${basename(file)} (no signing settings; see docs/windows-signing.md)`
+    )
   }
 }

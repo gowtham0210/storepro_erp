@@ -1,8 +1,14 @@
 import { createPrivateKey, createPublicKey, sign, verify } from 'node:crypto'
 import { createHash } from 'node:crypto'
-import { createReadStream, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import {
+  createReadStream,
+  existsSync,
+  openAsBlob,
+  readFileSync,
+  statSync,
+  writeFileSync
+} from 'node:fs'
 import { join } from 'node:path'
-import { Readable } from 'node:stream'
 import { compareVersions, parseFeed, type FeedFile } from '../../licence-server/src/releases.ts'
 
 /**
@@ -200,15 +206,17 @@ export async function uploadRelease(input: UploadInput): Promise<void> {
   const auth = { authorization: `Bearer ${adminToken}` }
   for (const name of [names.feed, names.signature, names.installer, names.blockmap]) {
     const file = join(dir, name)
+    if (!existsSync(file))
+      throw new Error(`${name} is missing from ${dir}. Build the release again.`)
+    // A file on disk, read as it is sent. (A stream body fails on Node 24 over https: "expected
+    // non-null body source". A file body is also safe to send again if the connection restarts.)
     const response = await send(
       new URL(`/admin/releases/${version}/files/${encodeURIComponent(name)}`, serverUrl),
       {
         method: 'PUT',
-        headers: { ...auth, 'content-length': String(statSync(file).size) },
-        body: Readable.toWeb(createReadStream(file)) as unknown as RequestInit['body'],
-        // Needed by Node when the body is a stream.
-        duplex: 'half'
-      } as RequestInit
+        headers: auth,
+        body: await openAsBlob(file)
+      }
     )
     if (!response.ok) throw new Error(await failure(response, `Uploading ${name}`))
   }

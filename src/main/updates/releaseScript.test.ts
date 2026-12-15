@@ -198,7 +198,7 @@ describe('npm run release: checking the build and uploading', () => {
         if (init?.method === 'PUT' && upload) {
           if (!server.isAdmin(authorization)) return reply(401, { error: 'Admin token required.' })
           try {
-            const body = Readable.fromWeb(init.body as never)
+            const body = Readable.fromWeb((init.body as Blob).stream() as never)
             return reply(
               200,
               await server.releases!.stage(upload[1]!, decodeURIComponent(upload[2]!), body)
