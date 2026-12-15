@@ -13,6 +13,7 @@ import type {
   DeviceSoldRow,
   DeviceStockRow,
   OpenClaimsReport,
+  DayBookReport,
   DiscountReport,
   ProfitAndLossReport,
   OpenDocumentsReport,
@@ -621,6 +622,34 @@ export function devicesSoldCsvRows(items: readonly DeviceSoldRow[], ctx: CsvCont
 }
 
 /** M19-22: the open sale orders and delivery challans, then what is pending item by item. */
+const DAY_BOOK_KINDS: Record<string, string> = {
+  sale: 'Bill',
+  return: 'Customer return',
+  repayment: 'Repayment received',
+  supplier_payment: 'Supplier payment',
+  expense: 'Expense'
+}
+
+/** M19-21: the day book, one row per document, with money in and money out. */
+export function dayBookCsvRows(report: DayBookReport, ctx: CsvContext): Table {
+  const m = (minor: number) => money(minor, ctx)
+  return [
+    ['Date', 'Time', 'Type', 'Number', 'Name', 'Bill amount', 'Money in', 'Money out', 'Note'],
+    ...report.rows.map((r) => [
+      businessDateOf(r.at, ctx.timeZone),
+      formatStoreTime(r.at, ctx.timeZone, 'time'),
+      DAY_BOOK_KINDS[r.kind] ?? r.kind,
+      r.number,
+      r.party,
+      r.billMinor === null ? '' : m(r.billMinor),
+      m(r.inMinor),
+      m(r.outMinor),
+      r.note ?? ''
+    ]),
+    ['Total', '', '', '', '', '', m(report.inMinor), m(report.outMinor), '']
+  ]
+}
+
 /** M19-24: profit and loss: sales, cost, profit, each expense category and what is left. */
 export function profitAndLossCsvRows(report: ProfitAndLossReport, ctx: CsvContext): Table {
   const m = (minor: number) => money(minor, ctx)

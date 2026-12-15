@@ -172,6 +172,21 @@ export const REPORT_METRICS = {
     label: 'Discount %',
     definition: 'Discount given as a percentage of the sales before discount.'
   },
+  moneyIn: {
+    label: 'Money in',
+    definition:
+      'Money received in the period: what was paid on bills (not what was put on a customer’s account) and customers’ repayments, advances included. Voided bills and reversed repayments are left out.'
+  },
+  moneyOut: {
+    label: 'Money out',
+    definition:
+      'Money paid out in the period: refunds on customer returns, supplier payments and expenses. Reversed supplier payments and voided expenses are left out.'
+  },
+  moneyNet: {
+    label: 'Money in less money out',
+    definition:
+      'Money in minus money out for the period. A negative figure means more went out than came in.'
+  },
   noCostSales: {
     label: 'Sales with no cost price',
     definition:

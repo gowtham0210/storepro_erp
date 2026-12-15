@@ -6,6 +6,7 @@ import type {
   CollectionRow,
   CollectionsReport,
   ExpensesReport,
+  DayBookReport,
   DiscountReport,
   ProfitAndLossReport,
   DiscountRow,
@@ -43,6 +44,7 @@ import {
   creditRemindersCsvRows,
   expensesCsvRows,
   movementsCsvRows,
+  dayBookCsvRows,
   discountsCsvRows,
   profitAndLossCsvRows,
   openDocumentsCsvRows,
@@ -130,6 +132,7 @@ const EXPORT_LABELS: Record<ReportExportRequest['report'], string> = {
   receivables: 'Receivables',
   profit: 'Profit and margin',
   discounts: 'Discounts',
+  'day-book': 'Day book',
   'profit-and-loss': 'Profit and loss',
   'sales-by': 'Sales breakdown',
   payables: 'Payables',
@@ -663,6 +666,24 @@ export class ReportService {
     }
   }
 
+  /**
+   * M19-21: the day book: every bill, refund, repayment, supplier payment and expense of the period in
+   * time order, with the money that came in and went out. Needs `report.view`.
+   */
+  dayBook(actor: Actor, range: { from: string; to: string }): DayBookReport {
+    assertCan(actor, 'report.view')
+    const timeZone = this.timeZone()
+    const { from, to } = businessDayRange(range.from, range.to, timeZone)
+    const rows = this.deps.reports.dayBookRows(from, to, range.from, range.to)
+    return {
+      from: range.from,
+      to: range.to,
+      rows,
+      inMinor: rows.reduce((n, r) => n + r.inMinor, 0),
+      outMinor: rows.reduce((n, r) => n + r.outMinor, 0)
+    }
+  }
+
   /** M19-25: how much was given off, by customer and by item. Needs `report.view`. */
   discounts(actor: Actor, range: { from: string; to: string }): DiscountReport {
     assertCan(actor, 'report.view')
@@ -1071,6 +1092,15 @@ export class ReportService {
           fileName: `profit-and-loss_${span(request.from, request.to)}.csv`,
           rows: profitAndLossCsvRows(report, ctx),
           dataRows: report.expenses.length,
+          period: `${request.from} to ${request.to}`
+        }
+      }
+      case 'day-book': {
+        const report = this.dayBook(actor, request)
+        return {
+          fileName: `day-book_${span(request.from, request.to)}.csv`,
+          rows: dayBookCsvRows(report, ctx),
+          dataRows: report.rows.length,
           period: `${request.from} to ${request.to}`
         }
       }

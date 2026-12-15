@@ -8,6 +8,7 @@ import { useEnabledModules, useStore } from '../store/storeContext'
 import { GstTab } from '../reports/GstTab'
 import { ExpensesTab } from '../reports/ExpensesTab'
 import { MovementsTab } from '../reports/MovementsTab'
+import { DayBookTab } from '../reports/DayBookTab'
 import { DiscountsTab } from '../reports/DiscountsTab'
 import { OpenDocumentsTab } from '../reports/OpenDocumentsTab'
 import { PayablesTab } from '../reports/PayablesTab'
@@ -27,6 +28,7 @@ import { useReportRange } from '../reports/useReportRange'
 const TABS = [
   ['overview', 'Overview'],
   ['sales', 'Sales'],
+  ['dayBook', 'Day book'],
   ['salesBy', 'Sales by'],
   ['products', 'Top items'],
   ['stock', 'Stock'],
@@ -124,6 +126,7 @@ export default function ReportsPage(): React.JSX.Element {
       {tab === 'purchases' && <PurchasesTab range={range} />}
       {tab === 'expenses' && <ExpensesTab range={range} />}
       {tab === 'returns' && <ReturnsTab range={range} />}
+      {tab === 'dayBook' && <DayBookTab range={range} />}
       {tab === 'profit' && <ProfitTab range={range} />}
       {tab === 'discounts' && <DiscountsTab range={range} />}
       {tab === 'gst' && <GstTab range={range} />}

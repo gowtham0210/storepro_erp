@@ -166,7 +166,7 @@ Build `GST_PHASE_C_PLAN.md`. Additions from this comparison:
 ### Phase F — Reports (M19)
 | Task | Description | Size |
 |---|---|---|
-| M19-21 | Day book: every document of a day with money in/out | M |
+| M19-21 | **Done 2026-12-15.** Day book: every document of a day with money in/out | M |
 | M19-22 | **Done 2026-12-15.** Order and challan reports (open, partial, overdue; item-wise pending) | M |
 | M19-23 | **Done 2026-12-15.** Bill-wise profit (cost snapshot on `sale_items`) | S |
 | M19-24 | **Done 2026-12-15** (no other-income entry exists, so not included). Full P&L: profit and margin less expenses, other income | M |

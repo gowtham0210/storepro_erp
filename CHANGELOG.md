@@ -10,6 +10,9 @@ before release: a real A4 printer test (`A4-13`), the GST practitioner's review 
 
 ### Added (Phase F, reports, not released yet)
 
+- **Day book** (`M19-21`). A new **Day book** tab on Reports lists every bill, customer return refund, repayment (advances included), supplier
+  payment and expense of the dates chosen, in time order, with money in and money out and totals. A bill's money in is what was paid, not what
+  was put on the customer's account. Voided bills, reversed repayments and payments, and voided expenses are left out. CSV available.
 - **Profit and loss** (`M19-24`). The Profit tab starts with a **Profit and loss** card: sales before tax, cost of goods, gross profit, each
   expense category of the period, and net profit (gross profit less expenses; a loss shows in red). Voided expenses are left out. Sales with no
   cost price are not in the profit. There is no "other income" entry in the program yet, so none is included. CSV available.

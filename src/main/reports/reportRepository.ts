@@ -1,4 +1,5 @@
 import type {
+  DayBookRow,
   SaleProfit,
   ExpenseCategoryTotal,
   ExpenseMethodTotal,
@@ -871,6 +872,59 @@ export class ReportRepository extends Repository {
        LEFT JOIN categories c ON c.category_id = p.category_id
        WHERE r.returned_at >= ?1 AND r.returned_at < ?2`,
       [from, to]
+    )
+  }
+
+  /**
+   * M19-21: every document of the period that moved money, or sold something: bills, refunds,
+   * customers' repayments (advances included), supplier payments and expenses. A bill's money in is
+   * what was paid, not what was put on account. Voided bills, reversed repayments and payments, and
+   * voided expenses are left out.
+   */
+  dayBookRows(from: number, to: number, fromDate: string, toDate: string): DayBookRow[] {
+    return this.db.all<DayBookRow>(
+      `SELECT t.completed_at AS at, 'sale' AS kind, t.invoice_number AS number,
+              coalesce(c.name, 'Walk-in') AS party, t.grand_total_minor AS billMinor,
+              (SELECT coalesce(sum(p.amount_minor), 0) FROM sale_payments p
+               JOIN payment_methods m ON m.payment_method_id = p.payment_method_id
+               WHERE p.sale_id = t.sale_id AND m.kind <> 'credit') AS inMinor,
+              0 AS outMinor, NULL AS note
+       FROM v_sale_totals t
+       LEFT JOIN customers c ON c.customer_id = t.customer_id
+       WHERE t.completed_at >= ?1 AND t.completed_at < ?2 AND t.is_voided = 0
+       UNION ALL
+       SELECT r.returned_at, 'return', r.return_number, coalesce(c.name, 'Walk-in'), NULL, 0,
+              (SELECT coalesce(sum(f.amount_minor), 0) FROM return_refunds f
+               JOIN payment_methods m ON m.payment_method_id = f.payment_method_id
+               WHERE f.sale_return_id = r.sale_return_id AND m.kind <> 'credit'),
+              r.reason
+       FROM sale_returns r
+       JOIN sales s ON s.sale_id = r.sale_id
+       LEFT JOIN customers c ON c.customer_id = s.customer_id
+       WHERE r.returned_at >= ?1 AND r.returned_at < ?2
+       UNION ALL
+       SELECT cr.received_at, 'repayment', cr.receipt_number, c.name, NULL, cr.amount_minor, 0,
+              cr.reference
+       FROM customer_receipts cr
+       JOIN customers c ON c.customer_id = cr.customer_id
+       WHERE cr.received_at >= ?1 AND cr.received_at < ?2
+         AND NOT EXISTS (SELECT 1 FROM customer_credit_entries x
+                         WHERE x.reverses_customer_receipt_id = cr.customer_receipt_id)
+       UNION ALL
+       SELECT sp.paid_at, 'supplier_payment', sp.payment_number, s.name, NULL, 0, sp.amount_minor,
+              sp.reference
+       FROM supplier_payments sp
+       JOIN suppliers s ON s.supplier_id = sp.supplier_id
+       WHERE sp.paid_at >= ?1 AND sp.paid_at < ?2
+         AND NOT EXISTS (SELECT 1 FROM supplier_ledger_entries x
+                         WHERE x.reverses_supplier_payment_id = sp.supplier_payment_id)
+       UNION ALL
+       SELECT e.recorded_at, 'expense', '', k.name, NULL, 0, e.amount_minor, e.description
+       FROM expenses e
+       JOIN expense_categories k ON k.expense_category_id = e.expense_category_id
+       WHERE e.expense_date >= ?3 AND e.expense_date <= ?4 AND e.archived_at IS NULL
+       ORDER BY 1, 2, 3`,
+      [from, to, fromDate, toDate]
     )
   }
 

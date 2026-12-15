@@ -3438,6 +3438,33 @@ export interface CollectionRow {
   totalMinor: number
 }
 
+/** M19-21: one line of the day book. */
+export type DayBookKind = 'sale' | 'return' | 'repayment' | 'supplier_payment' | 'expense'
+
+export interface DayBookRow {
+  at: number
+  kind: DayBookKind
+  /** Invoice, return, receipt or payment number; empty for an expense. */
+  number: string
+  /** The customer, supplier or expense category. */
+  party: string
+  /** What a sale came to, whether or not it was paid; null for the others. */
+  billMinor: number | null
+  /** Money that came in with the document: what was paid, not what was put on account. */
+  inMinor: number
+  /** Money that went out with it. */
+  outMinor: number
+  note: string | null
+}
+
+export interface DayBookReport {
+  from: string
+  to: string
+  rows: DayBookRow[]
+  inMinor: number
+  outMinor: number
+}
+
 /** M19-25: what was given off sales, for one customer or one item. */
 export interface DiscountRow {
   key: string
@@ -3685,6 +3712,7 @@ export type ReportExportRequest =
   | { report: 'returns'; from: string; to: string }
   | { report: 'receivables' }
   | { report: 'profit'; from: string; to: string }
+  | { report: 'day-book'; from: string; to: string }
   | { report: 'profit-and-loss'; from: string; to: string }
   | { report: 'discounts'; from: string; to: string }
   | { report: 'sales-by'; by: SalesBreakdownDimension; from: string; to: string }
@@ -4548,6 +4576,7 @@ export interface IpcContract {
   'reports:collections': { input: { from: string; to: string }; output: CollectionsReport }
   'reports:discounts': { input: { from: string; to: string }; output: DiscountReport }
   'reports:profit': { input: { from: string; to: string }; output: ProfitReport }
+  'reports:day-book': { input: { from: string; to: string }; output: DayBookReport }
   'reports:profit-and-loss': { input: { from: string; to: string }; output: ProfitAndLossReport }
   'reports:sale-profit': { input: { saleId: number }; output: SaleProfit }
   'reports:receivables': { input: void; output: ReceivablesReport }
@@ -4853,6 +4882,7 @@ const channelRegistry: Record<IpcChannel, true> = {
   'reports:collections': true,
   'reports:discounts': true,
   'reports:profit': true,
+  'reports:day-book': true,
   'reports:profit-and-loss': true,
   'reports:sale-profit': true,
   'reports:receivables': true,
