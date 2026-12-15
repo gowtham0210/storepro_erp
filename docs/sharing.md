@@ -36,3 +36,11 @@ standard message reaches a shop that never changed it. Changing messages needs `
 
 Channels: `share:compose`, `share:open`, `share:get-templates`, `share:set-templates`. Only `https://wa.me/…` and
 `mailto:…` links are ever opened (`ShareService.open` builds them; the renderer never sends a link).
+
+## Terms and signature on A4 pages
+
+**Settings → Receipt printer → Terms and signature on A4 pages** (`settings.edit`) holds the terms for each kind of A4
+page (invoice, quotation, sale order, delivery challan), the title under the signature line and a signature picture.
+Terms print in a "Terms and conditions" block, one line for each line typed. The picture goes above the signature line.
+Channels: `printers:get-a4-extras`, `printers:set-a4-extras`. A change is audited (`printer.a4_extras_changed`, without
+the picture).

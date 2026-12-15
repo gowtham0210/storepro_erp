@@ -55,6 +55,7 @@ export const AUDIT_CATEGORIES = [
       { code: 'payment_method.archived', label: 'Archived a payment method' },
       { code: 'payment_method.restored', label: 'Restored a payment method' },
       { code: 'printer.updated', label: 'Changed printer settings' },
+      { code: 'printer.a4_extras_changed', label: 'Changed the terms or signature on A4 pages' },
       { code: 'weigh_barcode.updated', label: 'Changed scale barcode settings' },
       { code: 'backup.settings_updated', label: 'Changed backup settings' },
       { code: 'credit.settings_updated', label: 'Changed credit settings' },

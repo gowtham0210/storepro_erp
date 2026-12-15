@@ -849,6 +849,18 @@ export interface ShareOpenInput {
 
 export type MessageTemplates = Record<ShareTypeCode, string>
 
+/** A4-20: terms for each kind of A4 document, the signatory's title and a picture of the signature. */
+export interface A4ExtrasSettings {
+  terms: {
+    invoice: string
+    estimate: string
+    sale_order: string
+    delivery_challan: string
+  }
+  signatoryTitle: string
+  signatureImage: string | null
+}
+
 /** M19-22: one open sale order or delivery challan, for the report. */
 export interface OpenDocumentRow {
   salesDocumentId: number
@@ -4174,6 +4186,8 @@ export interface IpcContract {
   'printers:get-invoice-config': { input: void; output: InvoicePrinterConfig }
   'printers:set-invoice-config': { input: InvoicePrinterConfig; output: InvoicePrinterConfig }
   'printers:test-invoice-print': { input: void; output: InvoicePrintJobResult }
+  'printers:get-a4-extras': { input: void; output: A4ExtrasSettings }
+  'printers:set-a4-extras': { input: A4ExtrasSettings; output: A4ExtrasSettings }
   'invoices:get-logo': { input: void; output: StoreLogo }
   'invoices:set-logo': { input: StoreLogo; output: StoreLogo }
   'invoices:preview': { input: PreviewInvoiceInput; output: InvoicePreview }
@@ -4588,6 +4602,8 @@ const channelRegistry: Record<IpcChannel, true> = {
   'printers:get-invoice-config': true,
   'printers:set-invoice-config': true,
   'printers:test-invoice-print': true,
+  'printers:get-a4-extras': true,
+  'printers:set-a4-extras': true,
   'invoices:get-logo': true,
   'invoices:set-logo': true,
   'invoices:preview': true,

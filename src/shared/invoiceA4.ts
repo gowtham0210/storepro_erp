@@ -137,7 +137,11 @@ export interface InvoiceA4Document {
   refunds: InvoiceA4Payment[]
   /** Return window, warranty and the store's own footer, one paragraph each. */
   notes: string[]
+  /** The shop's terms and conditions for this kind of document, one paragraph each (A4-20). */
+  terms: string[]
   signatory: string
+  /** What is printed under the signature line: "Authorised signatory", or the shop's own words. */
+  signatoryTitle: string
 }
 
 const COMPONENT_ORDER: readonly TaxComponentCode[] = ['CGST', 'SGST', 'IGST', 'CESS', 'TAX']
@@ -444,7 +448,9 @@ export function buildInvoiceA4(
     payments,
     refunds,
     notes,
-    signatory: `For ${store.name}`
+    terms: [],
+    signatory: `For ${store.name}`,
+    signatoryTitle: 'Authorised signatory'
   }
 }
 
@@ -536,6 +542,9 @@ export const INVOICE_CSS = `
   .pay .note { font-size: 8pt; color: #444444; margin-bottom: 0.6mm; }
   .notes { margin-top: 4mm; font-size: 8pt; color: #222222; }
   .notes p { margin: 0.8mm 0; }
+  .terms { margin-top: 3mm; font-size: 7.5pt; color: #222222; }
+  .terms h3 { margin: 0 0 0.8mm 0; font-size: 8pt; text-transform: uppercase; color: #444444; }
+  .terms p { margin: 0.5mm 0; }
   .sign { margin-top: 12mm; display: flex; justify-content: space-between; align-items: flex-end; }
   .sign .auto { font-size: 8pt; color: #444444; }
   .sign .who { text-align: center; min-width: 60mm; border-top: 0.3mm solid #000000; padding-top: 1mm; }
@@ -709,10 +718,11 @@ ${renderLines(doc)}
     </div>
   </div>
   <div class="notes">${doc.notes.map((note) => `<p>${e(note)}</p>`).join('')}</div>
+  ${doc.terms.length > 0 ? `<div class="terms"><h3>Terms and conditions</h3>${doc.terms.map((line) => `<p>${e(line)}</p>`).join('')}</div>` : ''}
   <div class="sign">
     <div class="auto">${e(doc.autoNote)}</div>
     ${doc.receivedBy ? '<div class="who">Received by<br />Name, signature and date</div>' : ''}
-    <div class="who">${e(doc.signatory)}<br />Authorised signatory</div>
+    <div class="who">${e(doc.signatory)}<br />${e(doc.signatoryTitle)}</div>
   </div>
 </div>`
 

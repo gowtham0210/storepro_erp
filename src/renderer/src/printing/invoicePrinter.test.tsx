@@ -209,6 +209,49 @@ describe('Invoice printer settings card (A4-02)', () => {
     expect(screen.getByLabelText('Invoice printer').matches(':disabled')).toBe(true)
   })
 
+  describe('Terms and signature (A4-20)', () => {
+    const EMPTY = {
+      terms: { invoice: '', estimate: '', sale_order: '', delivery_challan: '' },
+      signatoryTitle: '',
+      signatureImage: null
+    }
+
+    it('saves the terms and the title the shop types', async () => {
+      serve({ electronics: true })
+      fakeBackend.on('printers:get-a4-extras', () => EMPTY)
+      fakeBackend.on('printers:set-a4-extras', (input) => input)
+      await openSettings()
+
+      await userEvent.type(
+        await screen.findByLabelText('Invoice terms'),
+        'No returns after 7 days.'
+      )
+      await userEvent.type(screen.getByLabelText('Signatory title'), 'Manager')
+      await userEvent.click(screen.getByRole('button', { name: /Save terms and signature/ }))
+
+      await waitFor(() => expect(fakeBackend.callsTo('printers:set-a4-extras')).toHaveLength(1))
+      expect(fakeBackend.callsTo('printers:set-a4-extras')[0]).toMatchObject({
+        terms: { invoice: 'No returns after 7 days.' },
+        signatoryTitle: 'Manager'
+      })
+    })
+
+    it('refuses a signature file that is not a PNG or JPEG', async () => {
+      serve({ electronics: true })
+      fakeBackend.on('printers:get-a4-extras', () => EMPTY)
+      await openSettings()
+      await screen.findByLabelText('Invoice terms')
+
+      await userEvent.upload(
+        screen.getByLabelText('Choose a signature picture'),
+        new File(['x'], 'sign.gif', { type: 'image/gif' }),
+        { applyAccept: false }
+      )
+
+      expect(await screen.findByText('Choose a PNG or JPEG picture.')).toBeTruthy()
+    })
+  })
+
   describe('Store logo (A4-16)', () => {
     const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB'
 

@@ -6,6 +6,7 @@ import {
   printLabelSchema,
   printInvoiceSchema,
   printReceiptSchema,
+  a4ExtrasSchema,
   storeLogoSchema,
   weighBarcodeSettingsSchema
 } from '@shared/schemas/printing'
@@ -20,6 +21,8 @@ type Channel =
   | 'printers:get-invoice-config'
   | 'printers:set-invoice-config'
   | 'printers:test-invoice-print'
+  | 'printers:get-a4-extras'
+  | 'printers:set-a4-extras'
   | 'invoices:get-logo'
   | 'invoices:set-logo'
   | 'invoices:preview'
@@ -69,6 +72,16 @@ export function createPrintingHandlers(printing: PrintingService): {
       access: 'settings.edit',
       input: z.void(),
       handle: (_, { actor }) => printing.testInvoicePrint(actor)
+    },
+    'printers:get-a4-extras': {
+      access: 'signed-in',
+      input: z.void(),
+      handle: (_, { actor }) => printing.getA4Extras(actor)
+    },
+    'printers:set-a4-extras': {
+      access: 'settings.edit',
+      input: a4ExtrasSchema,
+      handle: (input, { actor }) => printing.setA4Extras(actor, input)
     },
     'invoices:get-logo': {
       access: 'signed-in',

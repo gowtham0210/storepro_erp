@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Printer, Save, Scale } from 'lucide-react'
 import { useState } from 'react'
 import { STORE_LOGO_MAX_BYTES } from '@shared/a4Page'
+import { TERMS_LABELS, TERMS_TYPES, type A4Extras } from '@shared/a4Extras'
 import type {
   InvoicePrinterConfig,
   PrinterConfig,
@@ -13,7 +14,17 @@ import {
   printerConfigSchema,
   weighBarcodeSettingsSchema
 } from '@shared/schemas/printing'
-import { Alert, Button, Card, Field, Select, Spinner, TextInput, useToast } from '../components/ui'
+import {
+  Alert,
+  Button,
+  Card,
+  Field,
+  Select,
+  Spinner,
+  TextArea,
+  TextInput,
+  useToast
+} from '../components/ui'
 import { invoke } from '../ipc/client'
 import { useIpcQuery } from '../ipc/hooks'
 import { describeError } from '../lib/describeError'
@@ -42,6 +53,7 @@ export function ReceiptPrinterSection({ canEdit }: { canEdit: boolean }): React.
         />
       )}
       {config.data && <StoreLogoSection canEdit={canEdit} />}
+      {config.data && <A4ExtrasSection canEdit={canEdit} />}
     </Card>
   )
 }
@@ -349,6 +361,157 @@ function StoreLogoSection({ canEdit }: { canEdit: boolean }): React.JSX.Element 
           </div>
         )}
       </div>
+    </div>
+  )
+}
+
+/** Terms and conditions for each kind of A4 page, and the signature block (A4-20). */
+function A4ExtrasSection({ canEdit }: { canEdit: boolean }): React.JSX.Element {
+  const extras = useIpcQuery('printers:get-a4-extras')
+  return (
+    <div className="mt-4 border-t border-border pt-4">
+      <h3 className="text-sm font-semibold text-fg">Terms and signature on A4 pages</h3>
+      <p className="mt-1 text-sm text-fg-muted">
+        Terms print at the bottom of the A4 page. Each kind of page can have its own. Leave a box
+        empty to print no terms on that page.
+      </p>
+      {extras.error ? (
+        <div className="mt-2">
+          <Alert tone="danger">{describeError(extras.error).message}</Alert>
+        </div>
+      ) : !extras.data ? (
+        <Spinner label="Loading terms" />
+      ) : (
+        <A4ExtrasForm key={JSON.stringify(extras.data)} current={extras.data} canEdit={canEdit} />
+      )}
+    </div>
+  )
+}
+
+function A4ExtrasForm({
+  current,
+  canEdit
+}: {
+  current: A4Extras
+  canEdit: boolean
+}): React.JSX.Element {
+  const queryClient = useQueryClient()
+  const toast = useToast()
+  const [draft, setDraft] = useState<A4Extras>(current)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const save = async (next: A4Extras): Promise<void> => {
+    setError(null)
+    setBusy(true)
+    try {
+      const saved = await invoke('printers:set-a4-extras', next)
+      queryClient.setQueryData(['printers:get-a4-extras'], saved)
+      toast.success('Terms and signature saved.')
+    } catch (failure) {
+      setError(describeError(failure).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleFile = async (file: File | undefined): Promise<void> => {
+    if (!file) return
+    setError(null)
+    if (file.type !== 'image/png' && file.type !== 'image/jpeg') {
+      setError('Choose a PNG or JPEG picture.')
+      return
+    }
+    if (file.size > STORE_LOGO_MAX_BYTES) {
+      setError('That picture is too big. Choose one smaller than 150 KB.')
+      return
+    }
+    const text = await new Promise<string | null>((resolve) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null)
+      reader.onerror = () => resolve(null)
+      reader.readAsDataURL(file)
+    })
+    if (text === null) {
+      setError('That picture could not be read.')
+      return
+    }
+    setDraft((old) => ({ ...old, signatureImage: text }))
+  }
+
+  return (
+    <div className="mt-3 grid gap-3">
+      {error && <Alert tone="danger">{error}</Alert>}
+      {TERMS_TYPES.map((type) => (
+        <Field key={type} label={`${TERMS_LABELS[type]} terms`}>
+          <TextArea
+            rows={3}
+            value={draft.terms[type]}
+            disabled={!canEdit}
+            onChange={(event) => {
+              const value = event.target.value
+              setDraft((old) => ({ ...old, terms: { ...old.terms, [type]: value } }))
+            }}
+          />
+        </Field>
+      ))}
+      <Field
+        label="Signatory title"
+        hint="Printed under the signature line. Empty: Authorised signatory."
+      >
+        <TextInput
+          value={draft.signatoryTitle}
+          maxLength={60}
+          disabled={!canEdit}
+          onChange={(event) => {
+            const value = event.target.value
+            setDraft((old) => ({ ...old, signatoryTitle: value }))
+          }}
+        />
+      </Field>
+      <div className="flex flex-wrap items-center gap-4">
+        {draft.signatureImage ? (
+          <img
+            src={draft.signatureImage}
+            alt="Signature"
+            className="max-h-16 max-w-[200px] rounded border border-border bg-white p-1 object-contain"
+          />
+        ) : (
+          <span className="text-sm text-fg-muted">No signature picture yet.</span>
+        )}
+        {canEdit && (
+          <>
+            <input
+              type="file"
+              accept="image/png,image/jpeg"
+              aria-label="Choose a signature picture"
+              disabled={busy}
+              className="text-sm"
+              onChange={(event) => {
+                const input = event.currentTarget
+                void handleFile(input.files?.[0]).finally(() => {
+                  input.value = ''
+                })
+              }}
+            />
+            {draft.signatureImage && (
+              <Button
+                disabled={busy}
+                onClick={() => setDraft((old) => ({ ...old, signatureImage: null }))}
+              >
+                Remove signature picture
+              </Button>
+            )}
+          </>
+        )}
+      </div>
+      {canEdit && (
+        <div>
+          <Button variant="primary" disabled={busy} onClick={() => void save(draft)}>
+            <Save aria-hidden className="size-4" /> Save terms and signature
+          </Button>
+        </div>
+      )}
     </div>
   )
 }

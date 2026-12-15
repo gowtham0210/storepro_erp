@@ -1,5 +1,6 @@
 import { encodeEscPosReceipt } from '@shared/escpos'
 import type {
+  A4ExtrasSettings,
   CustomerSummary,
   InvoicePreview,
   NoInvoiceReturnDetail,
@@ -22,6 +23,13 @@ import type {
   WeighBarcodeSettings
 } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
+import {
+  applyA4Extras,
+  TERMS_LABELS,
+  TERMS_TYPES,
+  withSignatureImage,
+  type TermsType
+} from '@shared/a4Extras'
 import { forPaperSize, renderA4TestPageHtml, withStoreLogo } from '@shared/a4Page'
 import {
   buildCreditNoteA4,
@@ -33,6 +41,7 @@ import {
   buildInvoiceA4,
   invoiceCopyLabels,
   renderInvoiceA4Html,
+  type InvoiceA4Document,
   type InvoiceCustomer
 } from '@shared/invoiceA4'
 import { RETURN_DISPOSITION_LABELS } from '@shared/returns'
@@ -319,6 +328,52 @@ export class PrintingService {
     })
   }
 
+  /** A4-20: the terms and signature printed on A4 documents. */
+  getA4Extras(_actor: Actor): A4ExtrasSettings {
+    return this.deps.printers.getA4Extras()
+  }
+
+  /** Saves the terms and the signature. The picture itself is not written to the audit log. */
+  setA4Extras(actor: Actor, input: A4ExtrasSettings): A4ExtrasSettings {
+    assertCan(actor, 'settings.edit')
+    const { db, printers, audit } = this.deps
+    return db.transaction(() => {
+      const before = printers.getA4Extras()
+      const saved = printers.setA4Extras(input)
+      const changes: Record<string, unknown> = {}
+      for (const type of TERMS_TYPES) {
+        if (before.terms[type] !== saved.terms[type]) {
+          changes[`${TERMS_LABELS[type]} terms`] = saved.terms[type] === '' ? 'removed' : 'changed'
+        }
+      }
+      if (before.signatoryTitle !== saved.signatoryTitle) {
+        changes.signatoryTitle = { from: before.signatoryTitle, to: saved.signatoryTitle }
+      }
+      if (before.signatureImage !== saved.signatureImage) {
+        changes.signatureImage =
+          saved.signatureImage === null
+            ? 'removed'
+            : before.signatureImage === null
+              ? 'set'
+              : 'replaced'
+      }
+      if (Object.keys(changes).length > 0) {
+        audit.change({
+          action: 'printer.a4_extras_changed',
+          actor,
+          entity: { type: 'business', id: 1 },
+          details: { changes }
+        })
+      }
+      return saved
+    })
+  }
+
+  /** Puts the shop's terms and signatory title on the built page of a kind of document. */
+  withA4Extras(doc: InvoiceA4Document, type: TermsType): InvoiceA4Document {
+    return applyA4Extras(doc, type, this.deps.printers.getA4Extras())
+  }
+
   /** The shop's logo, printed on the bill and on A4 documents. Every store can have one. */
   getStoreLogo(_actor: Actor): StoreLogo {
     return { dataUrl: this.deps.printers.getStoreLogo() }
@@ -479,10 +534,13 @@ export class PrintingService {
         throw new AppError('INTERNAL', 'Saving as PDF is not available on this computer')
       }
       const savedTo = await this.adapter.savePdf(
-        withStoreLogo(
-          forPaperSize(html, config.paperSize),
-          this.deps.printers.getStoreLogo(),
-          config.paperSize
+        withSignatureImage(
+          withStoreLogo(
+            forPaperSize(html, config.paperSize),
+            this.deps.printers.getStoreLogo(),
+            config.paperSize
+          ),
+          this.deps.printers.getA4Extras().signatureImage
         ),
         {
           suggestedName: pdfFileName(output.name),
@@ -498,10 +556,13 @@ export class PrintingService {
     }
     const printerName = requireInvoicePrinter(config)
     await this.adapter.printHtml(
-      withStoreLogo(
-        forPaperSize(html, config.paperSize),
-        this.deps.printers.getStoreLogo(),
-        config.paperSize
+      withSignatureImage(
+        withStoreLogo(
+          forPaperSize(html, config.paperSize),
+          this.deps.printers.getStoreLogo(),
+          config.paperSize
+        ),
+        this.deps.printers.getA4Extras().signatureImage
       ),
       {
         printerName,
@@ -670,11 +731,14 @@ export class PrintingService {
     }
     const sale = withSaleSerials(found, this.deps.serials?.forSale(saleId) ?? [], store.timeZone)
     const customer = this.buyerOf(sale.saleId, sale.customerId)
-    const doc = buildInvoiceA4(store, sale, customer, {
-      isReprint,
-      returnWindowDays: this.deps.returnPolicy?.get().windowDays ?? null,
-      exchangeCredit: this.exchangeCreditOf(saleId)
-    })
+    const doc = this.withA4Extras(
+      buildInvoiceA4(store, sale, customer, {
+        isReprint,
+        returnWindowDays: this.deps.returnPolicy?.get().windowDays ?? null,
+        exchangeCredit: this.exchangeCreditOf(saleId)
+      }),
+      'invoice'
+    )
     return { sale, doc, html: renderInvoiceA4Html(doc) }
   }
 

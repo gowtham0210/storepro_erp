@@ -359,6 +359,62 @@ describe('Printing the A4 invoice (A4-05)', () => {
     })
   })
 
+  describe('Terms and signature (A4-20)', () => {
+    const PNG =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
+    const EXTRAS = {
+      terms: {
+        invoice: 'Goods once sold are not taken back.\nSubject to Chennai courts.',
+        estimate: 'Valid for 15 days.',
+        sale_order: '',
+        delivery_challan: ''
+      },
+      signatoryTitle: 'Manager',
+      signatureImage: PNG
+    }
+
+    it('prints no terms until the shop writes some', async () => {
+      await service.printInvoiceA4(bed.actor(), { saleId })
+
+      const html = adapter.sent[0]!.html
+      expect(html).not.toContain('Terms and conditions')
+      expect(html).toContain('Authorised signatory')
+      expect(html).not.toContain('sig-image"')
+    })
+
+    it('prints the invoice terms, the title and the signature picture', async () => {
+      service.setA4Extras(bed.actor(), EXTRAS)
+      expect(service.getA4Extras(bed.actor())).toEqual(EXTRAS)
+
+      await service.printInvoiceA4(bed.actor(), { saleId })
+
+      const html = adapter.sent[0]!.html
+      expect(html).toContain('Terms and conditions')
+      expect(html).toContain('Goods once sold are not taken back.')
+      expect(html).toContain('Subject to Chennai courts.')
+      expect(html).not.toContain('Valid for 15 days.')
+      expect(html).toContain('Manager')
+      expect(html).toContain(`<img class="sig-image" src="${PNG}"`)
+    })
+
+    it('records a change in the audit log without the picture', () => {
+      service.setA4Extras(bed.actor(), EXTRAS)
+
+      const entry = bed.audit().find((e) => e.action === 'printer.a4_extras_changed')
+      expect(entry).toBeTruthy()
+      expect(entry!.details ?? '').not.toContain('base64')
+    })
+
+    it('refuses a signature that is not a PNG or JPEG picture', () => {
+      expect(() =>
+        service.setA4Extras(bed.actor(), {
+          ...EXTRAS,
+          signatureImage: 'data:text/html;base64,AAAA'
+        })
+      ).toThrow()
+    })
+  })
+
   describe('Store logo (A4-16)', () => {
     const PNG =
       'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='

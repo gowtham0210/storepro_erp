@@ -146,7 +146,7 @@ Build `GST_PHASE_C_PLAN.md`. Additions from this comparison:
 | M33-02 | **Done 2026-12-15.** Email: default mail client with the PDF saved and revealed (no SMTP) | S |
 | M33-03 | **Done 2026-12-15.** Message templates per document type (variables: number, amount, balance, due date) | M |
 | A4-19 | UPI QR (store VPA + amount) on the A4 and thermal receipts | S |
-| A4-20 | Signature image/text and per-document-type T&C on the A4 | S |
+| A4-20 | **Done 2026-12-15.** Signature image/text and per-document-type T&C on the A4 | S |
 
 ### Phase E — Form and numbering extras (M11/M13)
 | Task | Description | Size |

@@ -331,7 +331,8 @@ export class SalesDocumentService implements SaleDocumentHooks {
             shippingAddress: found.shippingAddress
           }
         : null
-    const doc = buildDocumentA4(store, found, buyer)
+    const built = buildDocumentA4(store, found, buyer)
+    const doc = this.deps.printing ? this.deps.printing.withA4Extras(built, found.kind) : built
     return { doc, html: renderInvoiceA4Html(doc) }
   }
 

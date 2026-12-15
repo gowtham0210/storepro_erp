@@ -10,6 +10,9 @@ before release: a real A4 printer test (`A4-13`), the GST practitioner's review 
 
 ### Added (Phase D, sharing, not released yet)
 
+- **Terms and signature on A4 pages** (`A4-20`). **Settings → Receipt printer → Terms and signature on A4 pages** holds
+  separate terms for invoices, quotations, sale orders and delivery challans, the title printed under the signature line
+  (for example Manager) and a signature picture (PNG or JPEG, under 150 KB). Nothing set: the page prints as before.
 - **Send documents by WhatsApp or email** (`M33-01` to `M33-03`; see `docs/sharing.md`). **Send to customer** on an invoice, a
   quotation, a sale order or a delivery challan, and **Remind** on a customer who owes money, fill in a message and open
   WhatsApp or the mail program with the customer's number or address. The PDF is saved first and attached by hand. No

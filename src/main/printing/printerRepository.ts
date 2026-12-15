@@ -3,9 +3,11 @@ import type {
   PrinterConfig,
   WeighBarcodeSettings
 } from '@shared/ipc/contract'
+import { EMPTY_A4_EXTRAS, type A4Extras } from '@shared/a4Extras'
 import { isStoreLogoDataUrl } from '@shared/a4Page'
 import { DEFAULT_WEIGH_BARCODE_CONFIG } from '@shared/scanner'
 import {
+  a4ExtrasSchema,
   invoicePrinterConfigSchema,
   printerConfigSchema,
   weighBarcodeSettingsSchema
@@ -16,6 +18,7 @@ const PRINTER_CONFIG_KEY = 'printerconfig'
 const INVOICE_PRINTER_KEY = 'invoiceprinterconfig'
 const STORE_LOGO_KEY = 'storelogo'
 const WEIGH_BARCODE_KEY = 'weighbarcodeconfig'
+const A4_EXTRAS_KEY = 'a4extras'
 
 export const DEFAULT_PRINTER_CONFIG: PrinterConfig = {
   printerName: null,
@@ -91,6 +94,32 @@ export class PrinterRepository extends Repository {
          setting_value = excluded.setting_value,
          updated_at = excluded.updated_at`,
       [INVOICE_PRINTER_KEY, JSON.stringify(clean), now]
+    )
+    return clean
+  }
+
+  /** A4-20: the terms and signature for A4 documents; empty when none is saved or the value is damaged. */
+  getA4Extras(): A4Extras {
+    const row = this.db.get<{ setting_value: string }>(
+      'SELECT setting_value FROM app_settings WHERE setting_key = ?',
+      [A4_EXTRAS_KEY]
+    )
+    if (!row) return structuredClone(EMPTY_A4_EXTRAS)
+    try {
+      const parsed = a4ExtrasSchema.safeParse(JSON.parse(row.setting_value))
+      return parsed.success ? parsed.data : structuredClone(EMPTY_A4_EXTRAS)
+    } catch {
+      return structuredClone(EMPTY_A4_EXTRAS)
+    }
+  }
+
+  setA4Extras(extras: A4Extras): A4Extras {
+    const clean = a4ExtrasSchema.parse(extras)
+    this.db.run(
+      `INSERT INTO app_settings (setting_key, setting_value, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT (setting_key) DO UPDATE SET setting_value = excluded.setting_value,
+         updated_at = excluded.updated_at`,
+      [A4_EXTRAS_KEY, JSON.stringify(clean), this.now()]
     )
     return clean
   }

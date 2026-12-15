@@ -219,6 +219,14 @@ export function InvoicePagePreview({
           <p key={`${at}-${note}`}>{note}</p>
         ))}
       </div>
+      {invoice.terms.length > 0 && (
+        <div className="mt-3 text-[9px] text-black/80">
+          <div className="font-semibold uppercase text-black/60">Terms and conditions</div>
+          {invoice.terms.map((line, at) => (
+            <p key={`${at}-${line}`}>{line}</p>
+          ))}
+        </div>
+      )}
       <div className="mt-6 flex items-end justify-between text-[10px] text-black/70">
         <span>{invoice.autoNote}</span>
         {invoice.receivedBy && (
@@ -231,7 +239,7 @@ export function InvoicePagePreview({
         <span className="border-t border-black px-6 pt-0.5 text-center">
           {invoice.signatory}
           <br />
-          Authorised signatory
+          {invoice.signatoryTitle}
         </span>
       </div>
     </div>

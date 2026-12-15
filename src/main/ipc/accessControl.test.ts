@@ -182,6 +182,14 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
   ],
   'reports:open-documents': [],
   'documents:of-sale': [{ saleId: 1 }],
+  'printers:get-a4-extras': [],
+  'printers:set-a4-extras': [
+    {
+      terms: { invoice: '', estimate: '', sale_order: '', delivery_challan: '' },
+      signatoryTitle: '',
+      signatureImage: null
+    }
+  ],
   'share:compose': [{ kind: 'invoice', saleId: 1 }],
   'share:open': [
     { via: 'whatsapp', phone: '9840012345', subject: 's', text: 'Hello', label: 'Invoice' }

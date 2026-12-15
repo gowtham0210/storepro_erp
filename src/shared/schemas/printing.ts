@@ -61,6 +61,21 @@ export const storeLogoSchema = z.object({
     .nullable()
 })
 
+/** A4-20: the terms for each kind of A4 document, the signatory's title and a picture of the signature. */
+export const a4ExtrasSchema = z.object({
+  terms: z.object({
+    invoice: z.string().trim().max(1000),
+    estimate: z.string().trim().max(1000),
+    sale_order: z.string().trim().max(1000),
+    delivery_challan: z.string().trim().max(1000)
+  }),
+  signatoryTitle: z.string().trim().max(60),
+  signatureImage: z
+    .string()
+    .refine(isStoreLogoDataUrl, 'Choose a PNG or JPEG picture smaller than 150 KB')
+    .nullable()
+})
+
 export const previewReceiptSchema = z.object({
   saleId: z.number().int().positive(),
   isReprint: z.boolean().optional()
