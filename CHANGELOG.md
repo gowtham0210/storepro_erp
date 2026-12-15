@@ -10,6 +10,8 @@ before release: a real A4 printer test (`A4-13`), the GST practitioner's review 
 
 ### Added (Phase E, form extras, not released yet)
 
+- **Copy an invoice into a new bill** (`M11-21`). **Copy to new bill** on a past invoice opens the bill screen with the same customer and the
+  same items and quantities, at today's prices. Discounts and payments are not copied; an item that can no longer be sold is named and left out.
 - **Buyer's order number, order date and up to four details on a bill** (`M11-18`, `M11-19`). On the bill screen, **Add order number or
   other details** opens boxes for the buyer's order number and date and up to four details with names the cashier types (for example
   "Vehicle no."). They are kept on the sale and printed beside the invoice number on the A4 invoice. The detail names are typed on each

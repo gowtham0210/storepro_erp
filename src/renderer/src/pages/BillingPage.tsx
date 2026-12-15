@@ -61,6 +61,7 @@ import {
   autoPriceMinor,
   createEmptyCart,
   documentsToCart,
+  saleToCart,
   describePriceSource,
   priceCart,
   removeLineFromCart,
@@ -108,7 +109,7 @@ export default function BillingPage(): React.JSX.Element {
   // their lines to the counter.
   const location = useLocation()
   const navigate = useNavigate()
-  const fromState = location.state as { fromDocumentIds?: number[] } | null
+  const fromState = location.state as { fromDocumentIds?: number[]; copySaleId?: number } | null
   const fromKey = (fromState?.fromDocumentIds ?? []).join(',')
   useEffect(() => {
     const ids = fromKey === '' ? [] : fromKey.split(',').map(Number)
@@ -158,6 +159,62 @@ export default function BillingPage(): React.JSX.Element {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each set of documents sent here
   }, [fromKey])
+  // M11-21: an old invoice sent here to be copied into a new bill.
+  const copySaleId = fromState?.copySaleId ?? null
+  useEffect(() => {
+    if (copySaleId === null) return
+    let cancelled = false
+    void (async () => {
+      try {
+        const sale = await invoke('sales:get', { saleId: copySaleId })
+        const items = new Map<number, ItemLookup>()
+        for (const line of sale.lines) {
+          if (items.has(line.variantId)) continue
+          const matches = await invoke('products:search', {
+            query: line.sku || line.description,
+            limit: 20
+          })
+          const found = matches.find((m) => m.variantId === line.variantId)
+          if (found) items.set(line.variantId, found)
+        }
+        let customer: Parameters<typeof setCartCustomer>[1] = null
+        if (sale.customerId !== null && sale.customerName) {
+          const page = await invoke('customers:list', { search: sale.customerName, limit: 20 })
+          const found = page.items.find((c) => c.customerId === sale.customerId)
+          customer = found
+            ? {
+                customerId: found.customerId,
+                name: found.name,
+                allowCredit: found.allowCredit,
+                priceListName: found.priceListName,
+                address: found.address,
+                shippingAddress: found.shippingAddress
+              }
+            : { customerId: sale.customerId, name: sale.customerName }
+        }
+        if (cancelled) return
+        const { cart: next, missing } = saleToCart(sale, items, customer)
+        if (next.lines.length === 0) {
+          toast.error('None of the items on that invoice can be sold now.')
+          return
+        }
+        setCart(next)
+        toast.info(
+          missing.length === 0
+            ? `Items of ${sale.invoiceNumber} are on the bill, at today’s prices. Change anything, then take payment.`
+            : `Items of ${sale.invoiceNumber} are on the bill. Not added: ${missing.join(', ')}.`
+        )
+      } catch (failure) {
+        toast.error(describeError(failure).message)
+      } finally {
+        if (!cancelled) navigate('.', { replace: true, state: null })
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each invoice sent here
+  }, [copySaleId])
   // The bill as it is now, for checks made after a lookup (a device may already be on it).
   const cartRef = useRef(typedCart)
   useEffect(() => {

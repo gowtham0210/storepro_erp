@@ -3,6 +3,7 @@ import {
   Ban,
   ChevronLeft,
   ChevronRight,
+  Copy,
   Eye,
   Printer,
   ReceiptText,
@@ -10,7 +11,7 @@ import {
   Undo2
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import type {
   ExchangeDetail,
   SaleDetail,
@@ -21,6 +22,7 @@ import type {
 import { SALE_STATUS_FILTERS } from '@shared/schemas/sales'
 import { formatStoreTime } from '@shared/storeTime'
 import { useManagerApproval } from '../auth/ManagerApproval'
+import { useCan } from '../auth/permissions'
 import { ShareDialog } from '../share/ShareDialog'
 import { SaleDocumentLinks } from '../documents/SaleDocumentLinks'
 import { ExchangeDialog, ExchangeDoneDialog } from '../returns/ExchangeDialog'
@@ -408,6 +410,8 @@ function SaleDetailDialog({
 }): React.JSX.Element {
   const timeZone = useStoreTimeZone()
   const toast = useToast()
+  const navigate = useNavigate()
+  const canBill = useCan()('sale.create')
   const withApproval = useManagerApproval()
   const [voiding, setVoiding] = useState(false)
   const [reprinting, setReprinting] = useState(false)
@@ -716,6 +720,14 @@ function SaleDetailDialog({
               >
                 Save as PDF
               </Button>
+              {canBill && (
+                <Button
+                  icon={<Copy />}
+                  onClick={() => navigate('/billing', { state: { copySaleId: sale.saleId } })}
+                >
+                  Copy to new bill
+                </Button>
+              )}
               {!sale.voidInfo && (
                 <Button icon={<Send />} onClick={() => setSharing(true)}>
                   Send to customer

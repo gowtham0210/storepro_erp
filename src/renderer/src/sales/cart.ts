@@ -4,6 +4,7 @@ import type {
   HoldBillInput,
   ItemLookup,
   ResolvedLinePrice,
+  SaleDetail,
   SaleReferences,
   SalesDocumentDetail,
   TaxClassSummary
@@ -597,4 +598,27 @@ function referencesOfCart(refs: CartReferences): { references?: SaleReferences }
       custom
     }
   }
+}
+
+/**
+ * M11-21: a new bill with the same customer and the same items and quantities as an old invoice,
+ * at today's prices. Discounts and payments are not copied. Items that can no longer be found are
+ * left out and named in `missing`.
+ */
+export function saleToCart(
+  sale: SaleDetail,
+  items: ReadonlyMap<number, ItemLookup>,
+  customer: Parameters<typeof setCartCustomer>[1]
+): { cart: CartState; missing: string[] } {
+  let cart = setCartCustomer(createEmptyCart(), customer)
+  const missing: string[] = []
+  for (const line of sale.lines) {
+    const item = items.get(line.variantId)
+    if (!item) {
+      missing.push(line.description)
+      continue
+    }
+    cart = addItemToCart(cart, item, line.quantityMilli)
+  }
+  return { cart, missing }
 }
