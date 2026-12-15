@@ -47,4 +47,5 @@ the picture).
 
 The same card holds the shop's **UPI id** (for example `shop@bank`). An A4 invoice with money still due (the credit part
 of a sale) then shows a QR code that opens a UPI app with the amount filled in. A paid invoice, a quotation, an order
-and a challan show none. The thermal receipt has no QR code yet.
+and a challan show none. The thermal receipt shows the same QR code (ESC/POS mode: the printer draws it; driver mode: a picture). Check it on a real
+receipt printer before relying on it.

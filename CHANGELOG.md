@@ -12,8 +12,9 @@ before release: a real A4 printer test (`A4-13`), the GST practitioner's review 
 
 - **No DUPLICATE word on a reprinted bill.** A reprinted invoice (thermal receipt and A4 page) now looks like the original. A voided
   invoice still says VOIDED. Credit notes and the manager approval for a reprint are unchanged; the reprint is still recorded in the audit log.
-- **UPI QR code on the A4 invoice** (`A4-19`, A4 only; the thermal receipt has none yet). With a UPI id set in the same card,
-  an invoice with money still due (a credit sale) shows a QR code that pays that amount.
+- **UPI QR code on the A4 invoice and the thermal receipt** (`A4-19`). With a UPI id set in the same card, an invoice with
+  money still due (a credit sale) shows a QR code that pays that amount. On a thermal printer in ESC/POS mode the printer
+  draws the QR code itself; in driver mode it is a picture. Not yet tested on a real receipt printer.
 - **Terms and signature on A4 pages** (`A4-20`). **Settings → Receipt printer → Terms and signature on A4 pages** holds
   separate terms for invoices, quotations, sale orders and delivery challans, the title printed under the signature line
   (for example Manager) and a signature picture (PNG or JPEG, under 150 KB). Nothing set: the page prints as before.

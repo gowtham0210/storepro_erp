@@ -77,6 +77,21 @@ export function encodeEscPosReceipt(doc: ReceiptDocument, options: EscPosOptions
     }
   }
 
+  // 4b. UPI QR code, printed by the printer itself (GS ( k, QR model 2), centred
+  if (doc.upiLink) {
+    const data = Array.from(doc.upiLink, (ch) => ch.charCodeAt(0) & 0x7f)
+    const size = data.length + 3
+    pushBytes(ESC, 0x61, 0x01)
+    pushAsciiLine('Scan to pay the balance by UPI')
+    pushBytes(GS, 0x28, 0x6b, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00) // model 2
+    pushBytes(GS, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x43, 0x05) // module size 5
+    pushBytes(GS, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x45, 0x31) // error correction M
+    pushBytes(GS, 0x28, 0x6b, size & 0xff, (size >> 8) & 0xff, 0x31, 0x50, 0x30, ...data) // store
+    pushBytes(GS, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x51, 0x30) // print
+    pushBytes(LF)
+    pushBytes(ESC, 0x61, 0x00)
+  }
+
   // 5. Feed 3 trailing lines and partial paper cut (GS V 66 3)
   if (options.cutPaper !== false) {
     pushBytes(LF, LF, LF)

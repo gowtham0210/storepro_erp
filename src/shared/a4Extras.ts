@@ -87,8 +87,13 @@ export function upiQrSvgOf(
 ): string | null {
   const id = upiId.trim()
   if (!isUpiId(id) || amountMinor <= 0) return null
+  return qrSvgOf(upiPayLink(id, storeName, amountMinor, `Invoice ${invoiceNumber}`))
+}
+
+/** Any text as a QR code picture (SVG): black squares on white, with a quiet border. */
+export function qrSvgOf(text: string): string {
   const qr = qrcode(0, 'M')
-  qr.addData(upiPayLink(id, storeName, amountMinor, `Invoice ${invoiceNumber}`))
+  qr.addData(text)
   qr.make()
   const size = qr.getModuleCount()
   const cells: string[] = []

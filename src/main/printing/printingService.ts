@@ -19,12 +19,15 @@ import type {
   PrintLabelInput,
   PrintReceiptInput,
   ReceiptPreview,
+  SaleDetail,
   StoreLogo,
   WeighBarcodeSettings
 } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
 import {
   applyA4Extras,
+  isUpiId,
+  upiPayLink,
   TERMS_LABELS,
   TERMS_TYPES,
   withSignatureImage,
@@ -681,6 +684,16 @@ export class PrintingService {
     return this.dispatchReceiptPrint(doc, config, options.openCashDrawer === true)
   }
 
+  /** The UPI payment link for what a sale left unpaid (credit), or null when the shop set no UPI id or nothing is due. */
+  private upiLinkFor(sale: SaleDetail, storeName: string): string | null {
+    const upiId = this.deps.printers.getA4Extras().upiId.trim()
+    const due = sale.payments
+      .filter((p) => p.kind === 'credit')
+      .reduce((n, p) => n + p.amountMinor, 0)
+    if (!isUpiId(upiId) || due <= 0) return null
+    return upiPayLink(upiId, storeName, due, `Invoice ${sale.invoiceNumber}`)
+  }
+
   private buildSaleReceipt(saleId: number, isReprint: boolean) {
     const found = this.deps.sales.get(saleId)
     if (!found) {
@@ -694,7 +707,8 @@ export class PrintingService {
     const config = this.deps.printers.getPrinterConfig()
     const doc = buildReceiptDocument(store, sale, {
       paperWidthMm: config.paperWidthMm,
-      isReprint
+      isReprint,
+      upiLink: this.upiLinkFor(sale, store.name)
     })
     const html = renderReceiptHtml(doc, this.deps.printers.getStoreLogo())
     return { sale, config, doc, html }

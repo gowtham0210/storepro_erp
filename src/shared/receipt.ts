@@ -7,6 +7,7 @@
  * drivers.
  */
 import type { ReceiptPaperWidthMm, SaleDetail, SaleLineDetail, StoreProfile } from './ipc/contract'
+import { qrSvgOf } from './a4Extras'
 import { isStoreLogoDataUrl } from './a4Page'
 import { formatMoney, type CurrencyFormat } from './money'
 import { formatQuantity } from './quantity'
@@ -22,6 +23,8 @@ export interface ReceiptBuildOptions {
   paperWidthMm: ReceiptPaperWidthMm
   /** Marks the receipt with a prominent Duplicate/Reprint banner (M13-05, FR-043). */
   isReprint?: boolean
+  /** A UPI payment link to print as a QR code under the bill, when money is still due (A4-19). */
+  upiLink?: string | null
 }
 
 export interface ReceiptDocument {
@@ -41,6 +44,8 @@ export interface ReceiptDocument {
   cashierName: string
   customerName: string | null
   lines: string[]
+  /** The UPI link printed as a QR code at the end of the receipt, or null. */
+  upiLink?: string | null
 }
 
 function escapeHtml(text: string): string {
@@ -323,7 +328,8 @@ export function buildReceiptDocument(
     completedAtText,
     cashierName: sale.cashierName,
     customerName: sale.customerName,
-    lines
+    lines,
+    upiLink: options.upiLink ?? null
   }
 }
 
@@ -343,6 +349,9 @@ export function renderReceiptHtml(doc: ReceiptDocument, logoDataUrl: string | nu
       ? `<img class="logo" src="${logoDataUrl}" alt="" />`
       : ''
   const bodyText = escapeHtml(doc.lines.join('\n'))
+  const upi = doc.upiLink
+    ? `<div class="upi">${qrSvgOf(doc.upiLink)}<div>Scan to pay the balance by UPI</div></div>`
+    : ''
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -367,6 +376,8 @@ export function renderReceiptHtml(doc: ReceiptDocument, logoDataUrl: string | nu
     padding: 1mm 0;
     box-sizing: border-box;
   }
+  .upi { margin: 2mm auto 0; text-align: center; font-size: ${fontSizePt}pt; }
+  .upi svg { width: ${widthMm === 58 ? 30 : 36}mm; height: ${widthMm === 58 ? 30 : 36}mm; }
   .logo {
     display: block;
     margin: 0 auto 1.5mm;
@@ -384,6 +395,7 @@ export function renderReceiptHtml(doc: ReceiptDocument, logoDataUrl: string | nu
 </head>
 <body>
 ${logo}<pre>${bodyText}</pre>
+${upi}
 </body>
 </html>`
 }

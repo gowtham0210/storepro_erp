@@ -312,3 +312,28 @@ describe('serial numbers and warranty on the receipt (M25-08)', () => {
     for (const line of doc.lines) expect(line.length).toBeLessThanOrEqual(32)
   })
 })
+
+describe('UPI QR code on the receipt (A4-19)', () => {
+  const LINK = 'upi://pay?pa=shop@okbank&pn=Shop&am=50.00&cu=INR&tn=Invoice%20INV1'
+
+  it('has no QR code unless a UPI link is given', () => {
+    const doc = buildReceiptDocument(STORE, SAMPLE_SALE, { paperWidthMm: 80 })
+    expect(doc.upiLink).toBeNull()
+    expect(renderReceiptHtml(doc)).not.toContain('<svg')
+    expect(Array.from(encodeEscPosReceipt(doc)).join(',')).not.toContain('29,40,107')
+  })
+
+  it('draws the QR code on the printed page and asks the printer for one in ESC/POS', () => {
+    const doc = buildReceiptDocument(STORE, SAMPLE_SALE, { paperWidthMm: 58, upiLink: LINK })
+    expect(renderReceiptHtml(doc)).toContain('<svg')
+    expect(renderReceiptHtml(doc)).toContain('Scan to pay the balance by UPI')
+    const bytes = Array.from(encodeEscPosReceipt(doc))
+    // GS ( k 3 0 49 81 48: print the stored QR code
+    const print = [0x1d, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x51, 0x30]
+    expect(bytes.join(',')).toContain(print.join(','))
+    const text = new TextDecoder().decode(
+      Uint8Array.from(bytes.filter((b) => b >= 0x20 && b < 0x7f))
+    )
+    expect(text).toContain(LINK)
+  })
+})
