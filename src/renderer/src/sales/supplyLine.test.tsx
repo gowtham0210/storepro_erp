@@ -150,7 +150,7 @@ describe('Ship to on the billing counter (Phase B)', () => {
   it('opens a delivery address box once a customer is chosen, and sends what is typed', async () => {
     const user = await startBill()
     await user.click(await screen.findByRole('button', { name: 'Deliver to a different address' }))
-    const box = await screen.findByLabelText('Deliver to')
+    const box = await screen.findByLabelText('Delivery address for this bill')
     await user.type(box, 'Godown 7, Mattuthavani')
     expect((box as HTMLTextAreaElement).value).toBe('Godown 7, Mattuthavani')
     const results = await axe.run(document.body, {
@@ -158,7 +158,13 @@ describe('Ship to on the billing counter (Phase B)', () => {
     })
     expect(results.violations).toEqual([])
     await user.click(screen.getByRole('button', { name: 'Remove' }))
-    expect(screen.queryByLabelText('Deliver to')).toBeNull()
+    expect(screen.queryByLabelText('Delivery address for this bill')).toBeNull()
+  })
+
+  it('shows the billing address and the delivery address of the customer', async () => {
+    await startBill()
+    expect(await screen.findByText('Billing address')).toBeTruthy()
+    expect(screen.getByText('Delivery address')).toBeTruthy()
   })
 
   it('has no delivery address control for a walk-in bill', async () => {

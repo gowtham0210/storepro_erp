@@ -136,12 +136,12 @@ export function CustomerDialog({
             ]}
           />
         </Field>
-        <Field label="Address" error={errors.address}>
+        <Field label="Billing address" error={errors.address}>
           <TextArea {...form.field('address')} rows={3} maxLength={300} />
         </Field>
         <Field
           label="Delivery address"
-          hint="Only if goods are sent somewhere other than the address above"
+          hint="Only if goods are sent somewhere other than the billing address"
           error={errors.shippingAddress}
         >
           <TextArea {...form.field('shippingAddress')} rows={2} maxLength={300} />

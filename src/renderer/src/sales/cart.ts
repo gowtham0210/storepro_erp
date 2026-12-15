@@ -60,6 +60,9 @@ export interface CartState {
   customerName: string | null
   /** M10-11: the customer's own price list, for showing beside their name. */
   customerPriceListName: string | null
+  /** The customer's saved billing and delivery addresses, shown on the bill screen. Not sent with the sale. */
+  customerAddress: string
+  customerDeliveryAddress: string
   /** M17-07: whether that customer may buy on credit, so "On account" is offered. */
   customerAllowsCredit: boolean
   heldBillId: number | null
@@ -88,6 +91,8 @@ export function createEmptyCart(): CartState {
     customerId: null,
     customerName: null,
     customerPriceListName: null,
+    customerAddress: '',
+    customerDeliveryAddress: '',
     customerAllowsCredit: false,
     heldBillId: null,
     supply: null,
@@ -326,6 +331,8 @@ export function setCartCustomer(
     name: string
     allowCredit?: boolean | undefined
     priceListName?: string | null | undefined
+    address?: string | null | undefined
+    shippingAddress?: string | null | undefined
   } | null
 ): CartState {
   return {
@@ -333,6 +340,8 @@ export function setCartCustomer(
     customerId: customer?.customerId ?? null,
     customerName: customer?.name ?? null,
     customerPriceListName: customer?.priceListName ?? null,
+    customerAddress: customer?.address ?? '',
+    customerDeliveryAddress: customer?.shippingAddress ?? '',
     customerAllowsCredit: customer?.allowCredit ?? false,
     // A choice made for one customer is not carried to the next.
     supply: null,
@@ -347,6 +356,8 @@ export function resumeHeldBillToCart(held: HeldBillDetail): CartState {
     customerId: held.customerId,
     customerName: held.customerName,
     customerPriceListName: null,
+    customerAddress: '',
+    customerDeliveryAddress: '',
     customerAllowsCredit: held.customerAllowsCredit,
     heldBillId: held.heldBillId,
     billDiscount: null,

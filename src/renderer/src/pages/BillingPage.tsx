@@ -469,6 +469,8 @@ export default function BillingPage(): React.JSX.Element {
                 // A new customer starts with the delivery address closed again.
                 key={cart.customerId}
                 value={cart.shippingAddress}
+                billingAddress={cart.customerAddress}
+                savedDeliveryAddress={cart.customerDeliveryAddress}
                 onChange={(next) => setCart((prev) => ({ ...prev, shippingAddress: next }))}
               />
             )}

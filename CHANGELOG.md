@@ -10,6 +10,9 @@ before release: a real A4 printer test (`A4-13`), the GST practitioner's review 
 
 ### Added (Phase D, sharing, not released yet)
 
+- **Billing address and delivery address on the bill screen.** Once a customer is chosen, the bill screen shows the customer's billing
+  address and delivery address side by side (delivery says "Same as the billing address" when none is saved). A different delivery
+  address can still be typed for one bill. In the customer form, "Address" is now called "Billing address".
 - **Save invoice as PDF always available.** The Save as PDF button on the finished-sale screen and on a past invoice now shows even when
   A4 printing is switched off in Settings, because a PDF needs no printer.
 - **No DUPLICATE word on a reprinted bill.** A reprinted invoice (thermal receipt and A4 page) now looks like the original. A voided
