@@ -409,7 +409,8 @@ export function profitCsvRows(report: ProfitReport, ctx: CsvContext): Table {
   return sections(
     [head('Date'), ...report.days.map((g) => row(g.label, g)), row('Total', report.summary)],
     [head('Category'), ...report.byCategory.map((g) => row(g.label, g))],
-    [head('Item'), ...report.byProduct.map((g) => row(g.label, g))]
+    [head('Item'), ...report.byProduct.map((g) => row(g.label, g))],
+    [head('Bill'), ...report.byBill.map((g) => row(g.label, g))]
   )
 }
 

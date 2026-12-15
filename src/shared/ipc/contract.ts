@@ -3504,6 +3504,8 @@ export interface ProfitReport {
   /** Items, most profit first. */
   byProduct: ProfitGroup[]
   byCategory: ProfitGroup[]
+  /** M19-23: each bill with its sales, cost and profit; a return counts against its own bill. */
+  byBill: ProfitGroup[]
 }
 
 /** M19-10: a customer who owes money, with how old it is. */

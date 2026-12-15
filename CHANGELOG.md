@@ -8,6 +8,11 @@ acceptance list is `docs/planning/ACCEPTANCE_1_2_2.md`. Everything is built. Thr
 before release: a real A4 printer test (`A4-13`), the GST practitioner's review (`A4-01`) and a pilot shop
 (`PILOT-03`).
 
+### Added (Phase F, reports, not released yet)
+
+- **Profit by bill** (`M19-23`). The profit report has a **By bill** table with sales, cost and profit of each bill, least profit first, so a
+  bill sold at a loss is easy to find. A return counts against its own bill. The CSV has every bill.
+
 ### Added (Phase E, form extras, not released yet)
 
 - **Several invoice number series** (`M13-07`). **Settings → Invoice number series** lists the standard series (your invoice prefix) and lets

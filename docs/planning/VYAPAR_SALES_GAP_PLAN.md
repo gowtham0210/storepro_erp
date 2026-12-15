@@ -168,7 +168,7 @@ Build `GST_PHASE_C_PLAN.md`. Additions from this comparison:
 |---|---|---|
 | M19-21 | Day book: every document of a day with money in/out | M |
 | M19-22 | **Done 2026-12-15.** Order and challan reports (open, partial, overdue; item-wise pending) | M |
-| M19-23 | Bill-wise profit (cost snapshot on `sale_items`) | S |
+| M19-23 | **Done 2026-12-15.** Bill-wise profit (cost snapshot on `sale_items`) | S |
 | M19-24 | Full P&L: profit and margin less expenses, other income | M |
 | M19-25 | Discount report by party and item | S |
 | M19-26 | Excel and PDF export for every report tab (reuse the GST workbook writer and A4 PDF) | M |

@@ -89,6 +89,9 @@ export interface ProfitLine {
   sku: string
   categoryId: number | null
   categoryName: string
+  /** The bill the line belongs to (a return counts against its own bill); null for a return with no invoice. */
+  saleId: number | null
+  invoiceNumber: string | null
   /** Sales before tax; negative on a return. */
   revenueMinor: number
   /** Cost of the goods; negative when returned goods went back on the shelf; null when no cost price was recorded. */
@@ -810,7 +813,8 @@ export class ReportRepository extends Repository {
   profitLines(from: number, to: number): ProfitLine[] {
     const item = `COALESCE(NULLIF(trim(v.variant_name), ''), '')`
     return this.db.all<ProfitLine>(
-      `SELECT s.completed_at AS at, si.variant_id AS variantId,
+      `SELECT s.completed_at AS at, s.sale_id AS saleId, s.invoice_number AS invoiceNumber,
+              si.variant_id AS variantId,
               CASE WHEN ${item} = '' THEN p.name ELSE p.name || ' ' || v.variant_name END AS name,
               v.sku, p.category_id AS categoryId,
               coalesce(c.name, 'No category') AS categoryName,
@@ -826,7 +830,7 @@ export class ReportRepository extends Repository {
        WHERE s.completed_at >= ?1 AND s.completed_at < ?2
          AND NOT EXISTS (SELECT 1 FROM sale_voids x WHERE x.sale_id = s.sale_id)
        UNION ALL
-       SELECT r.returned_at, si.variant_id,
+       SELECT r.returned_at, si.sale_id, (SELECT x.invoice_number FROM sales x WHERE x.sale_id = si.sale_id), si.variant_id,
               CASE WHEN ${item} = '' THEN p.name ELSE p.name || ' ' || v.variant_name END,
               v.sku, p.category_id, coalesce(c.name, 'No category'),
               -(CASE WHEN a.prices_include_tax = 1 THEN a.credit_amount_minor - a.tax_minor
@@ -844,7 +848,7 @@ export class ReportRepository extends Repository {
        LEFT JOIN categories c ON c.category_id = p.category_id
        WHERE r.returned_at >= ?1 AND r.returned_at < ?2
        UNION ALL
-       SELECT r.returned_at, i.variant_id,
+       SELECT r.returned_at, NULL, NULL, i.variant_id,
               CASE WHEN ${item} = '' THEN p.name ELSE p.name || ' ' || v.variant_name END,
               v.sku, p.category_id, coalesce(c.name, 'No category'),
               -i.credit_amount_minor, NULL

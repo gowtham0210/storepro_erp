@@ -698,7 +698,14 @@ export class ReportService {
       ),
       byCategory: [...group((l) => [String(l.categoryId ?? 0), l.categoryName]).values()].sort(
         mostProfit
-      )
+      ),
+      byBill: [
+        ...group((l) =>
+          l.saleId === null
+            ? ['0', 'Returns without an invoice']
+            : [String(l.saleId), l.invoiceNumber ?? String(l.saleId)]
+        ).values()
+      ].sort((a, b) => a.profitMinor - b.profitMinor || a.label.localeCompare(b.label))
     }
   }
 

@@ -85,6 +85,8 @@ export function ProfitTab({ range }: { range: ReportRangeState }): React.JSX.Ele
   const s = data.summary
   const empty = <EmptyState title="No sales in this period" />
   const items = data.byProduct.slice(0, MAX_ITEMS_SHOWN)
+  // Bills with the least profit first, so a bill sold at a loss is easy to find.
+  const bills = data.byBill.slice(0, MAX_ITEMS_SHOWN)
 
   return (
     <div className="space-y-4">
@@ -156,6 +158,22 @@ export function ProfitTab({ range }: { range: ReportRangeState }): React.JSX.Ele
             The CSV has them all.
           </p>
         )}
+      </Card>
+      <Card title="By bill" flush>
+        <DataTable
+          caption="Profit by bill"
+          columns={columns('Bill')}
+          rows={bills}
+          getRowId={(g) => g.key}
+          density="compact"
+          empty={empty}
+        />
+        <p className="px-4 py-3 text-sm text-fg-muted">
+          Least profit first, so a bill sold at a loss comes first.
+          {data.byBill.length > bills.length
+            ? ` Showing ${bills.length} of ${data.byBill.length} bills. The CSV has them all.`
+            : ''}
+        </p>
       </Card>
     </div>
   )

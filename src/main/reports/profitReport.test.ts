@@ -211,4 +211,19 @@ describe('profit and margin report (M19-12)', () => {
       uncostedLines: 1
     })
   })
+
+  it('shows the profit of each bill, a return against its own bill, and the least profit first (M19-23)', () => {
+    const bills = report().byBill
+    const rice = bills.find((b) => b.label === riceSale.invoiceNumber)!
+    // 4 rice: ₹400.00 before tax, cost ₹320.00; the two returns take off ₹100.00 each of sales and
+    // ₹80.00 of cost once (restock). Net: sales ₹200.00, cost ₹240.00.
+    expect(rice.revenueMinor).toBe(200_00)
+    expect(rice.costMinor).toBe(240_00)
+    expect(rice.profitMinor).toBe(-40_00)
+    expect(bills[0]!.label).toBe(riceSale.invoiceNumber)
+    expect(bills.some((b) => b.label === 'Returns without an invoice')).toBe(true)
+    // Bills add up to the whole period.
+    expect(bills.reduce((n, b) => n + b.revenueMinor, 0)).toBe(report().summary.revenueMinor)
+    expect(bills.reduce((n, b) => n + b.profitMinor, 0)).toBe(report().summary.profitMinor)
+  })
 })

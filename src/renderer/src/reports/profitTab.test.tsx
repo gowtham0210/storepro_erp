@@ -37,7 +37,11 @@ const PROFIT: ProfitReport = {
       uncostedRevenueMinor: 10_000
     })
   ],
-  byCategory: [group('9', 'Toiletries')]
+  byCategory: [group('9', 'Toiletries')],
+  byBill: [
+    group('2', 'INV000002', { profitMinor: -4_000, marginBp: -2000 }),
+    group('1', 'INV000001')
+  ]
 }
 
 describe('Reports: profit and margin (M19-12)', () => {
@@ -50,6 +54,10 @@ describe('Reports: profit and margin (M19-12)', () => {
     expect(within(rice).getByText('₹100.00')).toBeTruthy()
     expect(screen.getByRole('table', { name: 'Profit by day' })).toBeTruthy()
     expect(screen.getByRole('table', { name: 'Profit by category' })).toBeTruthy()
+    const bills = screen.getByRole('table', { name: 'Profit by bill' })
+    const rows = within(bills).getAllByRole('row')
+    // The bill that lost money comes first.
+    expect(within(rows[1]!).getByText('INV000002')).toBeTruthy()
     expect(screen.getAllByText('10.0%').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Sales with no cost price').length).toBeGreaterThan(0)
   })
