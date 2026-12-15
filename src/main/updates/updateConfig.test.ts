@@ -8,11 +8,12 @@ const builderYml = readFileSync(new URL('../../../electron-builder.yml', import.
 
 describe('Update settings that ship with the app', () => {
   it('has a public key that is either empty (updates off) or a real Ed25519 key', () => {
-    if (UPDATE_PUBLIC_KEY === '') return
-    const key = createPublicKey(UPDATE_PUBLIC_KEY)
+    const pem: string = UPDATE_PUBLIC_KEY
+    if (pem === '') return
+    const key = createPublicKey(pem)
     expect(key.asymmetricKeyType).toBe('ed25519')
     // A private key pasted by mistake would be a disaster: it must never be in the app.
-    expect(UPDATE_PUBLIC_KEY).not.toContain('PRIVATE')
+    expect(pem).not.toContain('PRIVATE')
   })
 
   it('looks for updates at the same address electron-builder writes into the app', () => {

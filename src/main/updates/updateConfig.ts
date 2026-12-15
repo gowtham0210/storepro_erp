@@ -11,6 +11,9 @@ import { LICENCE_SERVER_URL } from '../licence/licenceConfig'
  * UPDATE_FEED_URL is where the server keeps the update list. Keep it the same as `publish.url` in
  * electron-builder.yml. STOREPRO_UPDATE_URL and STOREPRO_UPDATE_PUBLIC_KEY replace them when testing.
  */
-export const UPDATE_PUBLIC_KEY = ''
+export const UPDATE_PUBLIC_KEY = `-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAnpCpDIVhIxKHnWxrW1UzqcM+qvd68CoGh8fLSlDIpXk=
+-----END PUBLIC KEY-----
+`
 
 export const UPDATE_FEED_URL = `${LICENCE_SERVER_URL}/updates/stable`
