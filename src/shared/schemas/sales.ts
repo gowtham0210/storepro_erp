@@ -124,6 +124,8 @@ export const checkoutSchema = z.object({
   supply: z.enum(['intra', 'inter']).nullable().optional(),
   /** Where the goods are delivered; left out means the customer's saved delivery address. */
   shippingAddress: z.string().trim().max(300).nullable().optional(),
+  /** The number series of the invoice; left out: the standard series. */
+  seriesId: id.nullable().optional(),
   /** The buyer's order number and date, and up to four details typed for this bill. */
   references: z
     .object({

@@ -35,6 +35,7 @@ import {
 } from '../components/ui'
 import { CustomerBar, CustomerPickerDialog } from '../customers/CustomerPicker'
 import { BillDetailsLine } from '../sales/BillDetailsLine'
+import { SeriesPicker } from '../sales/SeriesPicker'
 import { ShipToLine } from '../sales/ShipToLine'
 import { SupplyLine } from '../sales/SupplyLine'
 import { CartLineSerials } from '../electronics/CartLineSerials'
@@ -533,6 +534,11 @@ export default function BillingPage(): React.JSX.Element {
                 onChange={(next) => setCart((prev) => ({ ...prev, shippingAddress: next }))}
               />
             )}
+            <SeriesPicker
+              key={`series-${cart.checkoutKey}`}
+              value={cart.seriesId ?? null}
+              onChange={(seriesId) => setCart((prev) => ({ ...prev, seriesId }))}
+            />
             <BillDetailsLine
               key={cart.checkoutKey}
               value={cart.references}

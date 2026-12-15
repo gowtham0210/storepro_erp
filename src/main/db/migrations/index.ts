@@ -32,6 +32,7 @@ import orderAdvances from './0031_order_advances.sql?raw'
 import saleReferences from './0032_sale_references.sql?raw'
 import saleItemNote from './0033_sale_item_note.sql?raw'
 import paymentTerms from './0034_payment_terms.sql?raw'
+import invoiceSeries from './0035_invoice_series.sql?raw'
 import warrantyClaimsAndSupplierDevices from './0025_warranty_claims_and_supplier_devices.sql?raw'
 
 /**
@@ -91,5 +92,7 @@ export const migrations: readonly Migration[] = [
   // A note on one line of a bill (Phase E, M11-15).
   { version: 33, name: 'sale_item_note', sql: saleItemNote },
   // Payment terms per customer, kept on each credit sale (Phase E, M11-17).
-  { version: 34, name: 'payment_terms', sql: paymentTerms }
+  { version: 34, name: 'payment_terms', sql: paymentTerms },
+  // More than one invoice number series (Phase E, M13-07).
+  { version: 35, name: 'invoice_series', sql: invoiceSeries }
 ]

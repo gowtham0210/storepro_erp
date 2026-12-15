@@ -15,6 +15,7 @@
 import type { Ageing } from '../ageing'
 import type { CreditNoteA4Document } from '../creditNoteA4'
 import type { InvoiceA4Document } from '../invoiceA4'
+import type { InvoiceSeries, InvoiceSeriesInput } from '../invoiceSeries'
 import type { LicenceStatus } from '../licence'
 import type { UpdateStatus } from '../updates'
 import type { ModuleCode } from '../modules'
@@ -978,6 +979,8 @@ export interface CheckoutInput {
   shippingAddress?: string | null | undefined
   /** M11-18, M11-19: the buyer's order number and date, and details typed for this bill. */
   references?: SaleReferences | null | undefined
+  /** M13-07: the number series the invoice number comes from. Left out: the standard series. */
+  seriesId?: number | null | undefined
   /** M25-06: why a device with no serial number is sold. Needed when one is on the bill. */
   serialReason?: string | undefined
   overrideId?: string | undefined
@@ -4211,6 +4214,9 @@ export interface IpcContract {
   'sales:void': { input: VoidSaleInput; output: SaleDetail }
   'sales:hold': { input: HoldBillInput; output: HeldBillSummary }
   'sales:list-held': { input: void; output: HeldBillSummary[] }
+  'sales:list-series': { input: void; output: InvoiceSeries[] }
+  'sales:save-series': { input: InvoiceSeriesInput; output: InvoiceSeries[] }
+  'sales:set-standard-yearly': { input: { resetsYearly: boolean }; output: InvoiceSeries[] }
   'sales:last-prices': {
     input: { customerId: number; variantId: number }
     output: LastPrice[]
@@ -4640,6 +4646,9 @@ const channelRegistry: Record<IpcChannel, true> = {
   'sales:list-held': true,
   'sales:preview-supply': true,
   'sales:last-prices': true,
+  'sales:list-series': true,
+  'sales:save-series': true,
+  'sales:set-standard-yearly': true,
   'documents:create': true,
   'documents:update': true,
   'documents:cancel': true,

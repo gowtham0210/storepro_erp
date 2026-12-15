@@ -10,6 +10,11 @@ before release: a real A4 printer test (`A4-13`), the GST practitioner's review 
 
 ### Added (Phase E, form extras, not released yet)
 
+- **Several invoice number series** (`M13-07`). **Settings → Invoice number series** lists the standard series (your invoice prefix) and lets
+  you add others, such as EXP or B2B. When another series exists, the bill screen has a **Number series** choice. Any series, the standard
+  one included, can start again at 1 each financial year (1 April): its numbers then carry the year, for example EXP26-27-000001. A
+  prefix cannot change once a bill has it, and a series is switched off, never deleted. Only invoices have series for now; quotations,
+  orders and challans keep their one number each.
 - **Payment terms per customer and a due date on credit bills** (`M11-17`). The customer form has **Payment terms (days)**. A credit bill of
   that customer keeps the terms, shows **Due date** on the A4 invoice and in the customer's account, and is overdue the day after the due
   date. Changing the terms later does not move bills already made. A customer with no terms is treated as before: the store's overdue

@@ -12,6 +12,7 @@ import type {
   SupplyPreviewInput,
   VoidSaleInput
 } from '@shared/ipc/contract'
+import { type InvoiceSeries, type InvoiceSeriesInput } from '@shared/invoiceSeries'
 import { AppError } from '@shared/ipc/errors'
 import { DEFAULT_CURRENCY, formatMoney } from '@shared/money'
 import { withSaleSerials } from '@shared/serials'
@@ -156,6 +157,13 @@ export class SalesService {
       const alreadySaved = sales.findSaleIdByCheckoutKey(input.checkoutKey)
       if (alreadySaved !== null) return alreadySaved
 
+      if (input.seriesId != null) {
+        const fy = sales.financialYear(this.deps.store.get()?.timeZone ?? 'UTC')
+        if (!sales.listSeries(fy).some((s) => s.seriesId === input.seriesId && s.active)) {
+          throw invalid('seriesId', 'Choose a number series that is in use')
+        }
+      }
+
       const customerId = input.customerId ?? null
       let customerListId: number | null = null
       let buyerGstin: string | null = null
@@ -292,6 +300,8 @@ export class SalesService {
         shippingAddress:
           input.shippingAddress === undefined ? shippingAddress : input.shippingAddress,
         references: input.references ?? null,
+        seriesId: input.seriesId ?? null,
+        timeZone: this.deps.store.get()?.timeZone ?? 'UTC',
         // Terms matter only on a bill that puts money on the customer's account.
         paymentTermsDays: validatedPayments.some((p) => p.kind === 'credit')
           ? paymentTermsDays
@@ -448,6 +458,77 @@ export class SalesService {
    * same decision the checkout makes. An unusable choice falls back to the default, since this
    * only previews and the checkout refuses it.
    */
+  // ---- Invoice number series (M13-07) ------------------------------------------------------
+
+  /** The standard series and the added ones, each with the number its next bill gets. */
+  listSeries(): InvoiceSeries[] {
+    const { sales, store } = this.deps
+    return sales.listSeries(sales.financialYear(store.get()?.timeZone ?? 'UTC'))
+  }
+
+  /** Adds or changes a series. A prefix cannot change once a bill carries it; a series is never deleted. */
+  saveSeries(actor: Actor, input: InvoiceSeriesInput): InvoiceSeries[] {
+    assertCan(actor, 'settings.edit')
+    const { db, sales, audit } = this.deps
+    db.transaction(() => {
+      if (sales.seriesPrefixTaken(input.prefix, input.seriesId ?? null)) {
+        throw invalid('prefix', 'Another series already uses this prefix')
+      }
+      if (input.seriesId === undefined) {
+        const id = sales.createSeries(input)
+        audit.change({
+          action: 'invoice_series.changed',
+          actor,
+          entity: { type: 'business', id: 1 },
+          details: { added: input.prefix, resetsYearly: input.resetsYearly, seriesId: id }
+        })
+        return
+      }
+      const current = sales.listSeries('').find((s) => s.seriesId === input.seriesId)
+      if (!current) throw invalid('seriesId', 'That number series does not exist')
+      if (current.prefix !== input.prefix && sales.seriesBillCount(current.prefix) > 0) {
+        throw invalid(
+          'prefix',
+          'Bills already have this prefix, so it cannot change. Add a new series instead.'
+        )
+      }
+      sales.updateSeries(input.seriesId, input)
+      audit.change({
+        action: 'invoice_series.changed',
+        actor,
+        entity: { type: 'business', id: 1 },
+        details: {
+          changed: current.prefix,
+          ...(current.prefix !== input.prefix
+            ? { prefix: { from: current.prefix, to: input.prefix } }
+            : {}),
+          ...(current.resetsYearly !== input.resetsYearly
+            ? { resetsYearly: input.resetsYearly }
+            : {}),
+          ...(current.active !== input.active ? { active: input.active } : {})
+        }
+      })
+    })
+    return this.listSeries()
+  }
+
+  /** Whether the standard series starts again at 1 each financial year. */
+  setStandardResetsYearly(actor: Actor, resetsYearly: boolean): InvoiceSeries[] {
+    assertCan(actor, 'settings.edit')
+    const { db, sales, audit } = this.deps
+    db.transaction(() => {
+      if (sales.standardResetsYearly() === resetsYearly) return
+      sales.setStandardResetsYearly(resetsYearly)
+      audit.change({
+        action: 'invoice_series.changed',
+        actor,
+        entity: { type: 'business', id: 1 },
+        details: { standardResetsYearly: resetsYearly }
+      })
+    })
+    return this.listSeries()
+  }
+
   /** M11-20: the last five prices this customer paid for an item, newest first. Voided bills are left out. */
   lastPrices(actor: Actor, customerId: number, variantId: number): LastPrice[] {
     assertCan(actor, 'sale.create')

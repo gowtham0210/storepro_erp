@@ -14,6 +14,8 @@ import type {
   SaleVoidInfo
 } from '@shared/ipc/contract'
 import type { PriceSource } from '@shared/ipc/contract'
+import { financialYearOf, formatInvoiceNumber, type InvoiceSeries } from '@shared/invoiceSeries'
+import { businessDateOf } from '@shared/storeTime'
 import type { CalculatedPayment } from '@shared/payments'
 import type { TaxAmount, TaxComponentCode, TaxSummaryRow } from '@shared/pricing'
 import type { SQLInputValue } from 'node:sqlite'
@@ -97,6 +99,10 @@ export interface CreateSaleRecord {
   shippingAddress?: string | null
   /** The buyer's order number and date, and details typed for this bill. */
   references?: SaleReferences | null
+  /** Which number series the bill's number comes from; null: the standard series (M13-07). */
+  seriesId?: number | null
+  /** The store's time zone, for the financial year of the bill (series that restart each year use it). */
+  timeZone: string
   /** M11-17: the customer's payment terms, kept on a sale that put money on their account. */
   paymentTermsDays?: number | null
   roundOffMinor: number
@@ -320,8 +326,9 @@ export class SalesRepository extends Repository {
    * active transaction, allocating the next sequential invoice number (M11-07, M13-01).
    */
   createSale(input: CreateSaleRecord): number {
-    const invoiceNumber = this.nextDocumentNumber('sale_invoice', (candidate) =>
-      Boolean(this.db.get('SELECT 1 FROM sales WHERE invoice_number = ?', [candidate]))
+    const invoiceNumber = this.allocateInvoiceNumber(
+      input.seriesId ?? null,
+      this.financialYear(input.timeZone)
     )
     const saleId = this.insert('sales', {
       invoice_number: invoiceNumber,
@@ -398,6 +405,189 @@ export class SalesRepository extends Repository {
     }
 
     return saleId
+  }
+
+  // ---- Number series (M13-07) ---------------------------------------------------------------
+
+  /** The financial year today, such as "26-27". */
+  financialYear(timeZone: string): string {
+    return financialYearOf(businessDateOf(this.now(), timeZone))
+  }
+
+  private invoiceNumberTaken(candidate: string): boolean {
+    return Boolean(this.db.get('SELECT 1 FROM sales WHERE invoice_number = ?', [candidate]))
+  }
+
+  private setting(key: string): string | null {
+    return (
+      this.db.get<{ setting_value: string }>(
+        'SELECT setting_value FROM app_settings WHERE setting_key = ?',
+        [key]
+      )?.setting_value ?? null
+    )
+  }
+
+  private putSetting(key: string, value: string): void {
+    this.db.run(
+      `INSERT INTO app_settings (setting_key, setting_value, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT (setting_key) DO UPDATE SET setting_value = excluded.setting_value,
+         updated_at = excluded.updated_at`,
+      [key, value, this.now()]
+    )
+  }
+
+  /** Whether the standard series starts again at 1 each financial year. */
+  standardResetsYearly(): boolean {
+    return this.setting('invoice_standard_yearly') === '1'
+  }
+
+  setStandardResetsYearly(on: boolean): void {
+    this.putSetting('invoice_standard_yearly', on ? '1' : '0')
+  }
+
+  /**
+   * The next invoice number of a series, and the counter moved on. A series that restarts each year
+   * goes back to 1 on the first bill of a new financial year, and its numbers carry the year.
+   */
+  allocateInvoiceNumber(seriesId: number | null, fy: string): string {
+    if (seriesId === null) {
+      if (!this.standardResetsYearly()) {
+        return this.nextDocumentNumber('sale_invoice', (c) => this.invoiceNumberTaken(c))
+      }
+      if (this.setting('invoice_standard_fy') !== fy) {
+        this.db.run(
+          "UPDATE document_sequences SET next_number = 1 WHERE document_type = 'sale_invoice'"
+        )
+        this.putSetting('invoice_standard_fy', fy)
+      }
+      const seq = this.db.get<{ prefix: string; next_number: number; min_digits: number }>(
+        "SELECT prefix, next_number, min_digits FROM document_sequences WHERE document_type = 'sale_invoice'"
+      )
+      if (!seq) throw new Error('Document sequence sale_invoice not found')
+      let count = seq.next_number
+      while (this.invoiceNumberTaken(formatInvoiceNumber(seq.prefix, count, seq.min_digits, fy)))
+        count++
+      this.db.run(
+        "UPDATE document_sequences SET next_number = ? WHERE document_type = 'sale_invoice'",
+        [count + 1]
+      )
+      return formatInvoiceNumber(seq.prefix, count, seq.min_digits, fy)
+    }
+    const row = this.db.get<{
+      prefix: string
+      next_number: number
+      min_digits: number
+      resets_yearly: number
+      last_fy: string | null
+      active: number
+    }>('SELECT * FROM invoice_series WHERE series_id = ?', [seriesId])
+    if (!row || row.active !== 1) throw new Error('That number series is not in use')
+    const yearly = row.resets_yearly === 1
+    let count = yearly && row.last_fy !== fy ? 1 : row.next_number
+    while (
+      this.invoiceNumberTaken(
+        formatInvoiceNumber(row.prefix, count, row.min_digits, yearly ? fy : null)
+      )
+    )
+      count++
+    this.db.run(
+      'UPDATE invoice_series SET next_number = ?, last_fy = ?, updated_at = ? WHERE series_id = ?',
+      [count + 1, yearly ? fy : row.last_fy, this.now(), seriesId]
+    )
+    return formatInvoiceNumber(row.prefix, count, row.min_digits, yearly ? fy : null)
+  }
+
+  /** The standard series and the added ones, for the settings screen and the bill. */
+  listSeries(fy: string): InvoiceSeries[] {
+    const standard = this.db.get<{ prefix: string; next_number: number; min_digits: number }>(
+      "SELECT prefix, next_number, min_digits FROM document_sequences WHERE document_type = 'sale_invoice'"
+    )
+    const out: InvoiceSeries[] = []
+    if (standard) {
+      const yearly = this.standardResetsYearly()
+      const fresh = yearly && this.setting('invoice_standard_fy') !== fy
+      out.push({
+        seriesId: null,
+        prefix: standard.prefix,
+        isStandard: true,
+        nextNumberText: formatInvoiceNumber(
+          standard.prefix,
+          fresh ? 1 : standard.next_number,
+          standard.min_digits,
+          yearly ? fy : null
+        ),
+        resetsYearly: yearly,
+        active: true
+      })
+    }
+    for (const row of this.db.all<{
+      series_id: number
+      prefix: string
+      next_number: number
+      min_digits: number
+      resets_yearly: number
+      last_fy: string | null
+      active: number
+    }>('SELECT * FROM invoice_series ORDER BY series_id')) {
+      const yearly = row.resets_yearly === 1
+      const fresh = yearly && row.last_fy !== fy
+      out.push({
+        seriesId: row.series_id,
+        prefix: row.prefix,
+        isStandard: false,
+        nextNumberText: formatInvoiceNumber(
+          row.prefix,
+          fresh ? 1 : row.next_number,
+          row.min_digits,
+          yearly ? fy : null
+        ),
+        resetsYearly: yearly,
+        active: row.active === 1
+      })
+    }
+    return out
+  }
+
+  /** True when another series (or the standard one) already uses this prefix. */
+  seriesPrefixTaken(prefix: string, exceptSeriesId: number | null): boolean {
+    const standard = this.db.get<{ prefix: string }>(
+      "SELECT prefix FROM document_sequences WHERE document_type = 'sale_invoice'"
+    )
+    if (standard?.prefix.toUpperCase() === prefix.toUpperCase()) return true
+    return Boolean(
+      this.db.get('SELECT 1 FROM invoice_series WHERE prefix = ? AND series_id IS NOT ?', [
+        prefix,
+        exceptSeriesId
+      ])
+    )
+  }
+
+  createSeries(input: { prefix: string; resetsYearly: boolean; active: boolean }): number {
+    return this.insertWithTimestamps('invoice_series', {
+      prefix: input.prefix,
+      resets_yearly: input.resetsYearly ? 1 : 0,
+      active: input.active ? 1 : 0
+    })
+  }
+
+  updateSeries(
+    seriesId: number,
+    input: { prefix: string; resetsYearly: boolean; active: boolean }
+  ): void {
+    this.update('invoice_series', 'series_id', seriesId, {
+      prefix: input.prefix,
+      resets_yearly: input.resetsYearly ? 1 : 0,
+      active: input.active ? 1 : 0
+    })
+  }
+
+  /** How many bills use a series' prefix; a prefix cannot change once a bill has it. */
+  seriesBillCount(prefix: string): number {
+    return (
+      this.db.get<{ n: number }>('SELECT count(*) AS n FROM sales WHERE invoice_number LIKE ?', [
+        `${prefix.replace(/[\\%_]/g, '\\$&')}%`
+      ])?.n ?? 0
+    )
   }
 
   /** M11-20: the unit prices charged to a customer for an item, newest bill first. */

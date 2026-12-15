@@ -160,7 +160,7 @@ Build `GST_PHASE_C_PLAN.md`. Additions from this comparison:
 | M11-20 | **Done 2026-12-15** (in the item edit box). Last 5 prices to this customer in the item picker | S |
 | M11-21 | **Done 2026-12-15.** Duplicate an invoice into a new bill | S |
 | M11-22 | **Done 2026-12-15** (on a past invoice, not on the open bill). Show profit on the bill (needs `report.view`) | S |
-| M13-07 | Several prefixes per document type, one default; optional FY reset | M |
+| M13-07 | **Done 2026-12-15** (sale invoices only). Several prefixes per document type, one default; optional FY reset | M |
 | M13-08 | **Done 2026-12-15** (A4 pages; not the thermal receipt). Rename document types on print (e.g. "Tax Invoice", "Bill of Supply") | S |
 
 ### Phase F — Reports (M19)

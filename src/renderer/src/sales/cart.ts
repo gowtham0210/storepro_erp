@@ -76,6 +76,8 @@ export interface CartState {
   shippingAddress: string
   /** The buyer's order number and date, and details typed for this bill (M11-18, M11-19). */
   references: CartReferences
+  /** M13-07: the invoice number series picked for this bill; empty: the standard series. */
+  seriesId?: number | null | undefined
   /** Phase C: things to check about a bill made from several documents. */
   documentNotes: string[]
   /** M25-06: why a device with no serial number is sold; needed when one is on the bill. */
@@ -589,6 +591,7 @@ export function toCheckoutInput(
     heldBillId: cart.heldBillId,
     ...(cart.supply === null ? {} : { supply: cart.supply }),
     ...referencesOfCart(cart.references),
+    ...(cart.seriesId == null ? {} : { seriesId: cart.seriesId }),
     ...(cart.shippingAddress.trim() === '' ? {} : { shippingAddress: cart.shippingAddress.trim() }),
     ...(cart.lines.some((l) => l.serials.some((s) => s.isPlaceholder)) &&
     cart.serialReason.trim() !== ''

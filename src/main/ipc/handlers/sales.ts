@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { invoiceSeriesInputSchema } from '@shared/invoiceSeries'
 import {
   checkoutSchema,
   findByInvoiceSchema,
@@ -30,6 +31,9 @@ type Channel =
   | 'sales:list-held'
   | 'sales:preview-supply'
   | 'sales:last-prices'
+  | 'sales:list-series'
+  | 'sales:save-series'
+  | 'sales:set-standard-yearly'
   | 'sales:resume-held'
   | 'sales:discard-held'
 
@@ -97,6 +101,21 @@ export function createSalesHandlers(
       access: 'sale.create',
       input: z.void(),
       handle: (_, { actor }) => sales.listHeldBills(actor)
+    },
+    'sales:list-series': {
+      access: 'signed-in',
+      input: z.void(),
+      handle: () => sales.listSeries()
+    },
+    'sales:save-series': {
+      access: 'settings.edit',
+      input: invoiceSeriesInputSchema,
+      handle: (input, { actor }) => sales.saveSeries(actor, input)
+    },
+    'sales:set-standard-yearly': {
+      access: 'settings.edit',
+      input: z.object({ resetsYearly: z.boolean() }),
+      handle: (input, { actor }) => sales.setStandardResetsYearly(actor, input.resetsYearly)
     },
     'sales:last-prices': {
       access: 'sale.create',

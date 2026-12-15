@@ -46,6 +46,7 @@ import { BackupSection } from '../backup/BackupSettings'
 import { CreditSettingsSection } from '../credit/CreditSettings'
 import { ReturnPolicySection, ReturnReasonsSection } from '../returns/ReturnPolicySettings'
 import { useStore } from '../store/storeContext'
+import { InvoiceSeriesSection } from '../sales/InvoiceSeriesSection'
 import { MessageTemplatesSection } from '../share/MessageTemplatesSection'
 import { UpdateSection } from '../updates/UpdateSettings'
 
@@ -118,6 +119,7 @@ export default function SettingsPage(): React.JSX.Element {
         </Section>
         <ReceiptPrinterSection canEdit={canEdit} />
         <InvoicePrinterSection canEdit={canEdit} />
+        <InvoiceSeriesSection canEdit={canEdit} />
         <MessageTemplatesSection canEdit={canEdit} />
         <WeighBarcodeSection canEdit={canEdit} />
         <Section
