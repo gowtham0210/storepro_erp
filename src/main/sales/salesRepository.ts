@@ -64,6 +64,8 @@ interface VariantSnapshotRow {
 }
 
 export interface CreateSaleLineRecord {
+  /** A note typed on this line, printed under the item. */
+  note?: string | null
   variantId: number
   description: string
   hsnCode: string | null
@@ -127,6 +129,7 @@ interface SaleLineRow {
   line_number: number
   variant_id: number
   description: string
+  line_note: string | null
   sku: string
   hsn_code: string | null
   unit_code: string
@@ -363,7 +366,8 @@ export class SalesRepository extends Repository {
         price_list_id: line.priceListId,
         offer_id: line.offerId,
         offer_name: line.offerName,
-        offer_saving_minor: line.offerSavingMinor
+        offer_saving_minor: line.offerSavingMinor,
+        ...(line.note?.trim() ? { line_note: line.note.trim() } : {})
       })
       for (const tax of line.taxes) {
         this.insert('sale_item_taxes', {
@@ -492,7 +496,7 @@ export class SalesRepository extends Repository {
 
     const lines = this.db
       .all<SaleLineRow>(
-        `SELECT si.sale_item_id, si.line_number, si.variant_id, si.description, v.sku,
+        `SELECT si.sale_item_id, si.line_number, si.variant_id, si.description, si.line_note, v.sku,
                 si.hsn_code, si.unit_code, un.allows_fraction, si.quantity_milli,
                 si.unit_price_minor, si.price_source, si.offer_name, si.offer_saving_minor,
                 (SELECT l.name FROM price_lists l WHERE l.price_list_id = si.price_list_id) AS price_list_name,
@@ -511,6 +515,7 @@ export class SalesRepository extends Repository {
         lineNumber: row.line_number,
         variantId: row.variant_id,
         description: row.description,
+        note: row.line_note,
         sku: row.sku,
         hsnCode: row.hsn_code,
         unitCode: row.unit_code,

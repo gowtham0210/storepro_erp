@@ -677,6 +677,8 @@ export interface CheckoutLineInput {
   quantityMilli: number
   unitPriceMinor: number
   discount?: Discount | null | undefined
+  /** M11-15: a note printed under the item on the invoice. */
+  note?: string | null | undefined
   /** M25-06: the devices sold on the line, one per unit. Only for items that track serials. */
   serialUnitIds?: number[] | undefined
 }
@@ -1009,6 +1011,8 @@ export interface SaleLineSerial {
 
 export interface SaleLineDetail {
   saleItemId: number
+  /** M11-15: the note typed on this line, if any. */
+  note?: string | null | undefined
   lineNumber: number
   variantId: number
   description: string

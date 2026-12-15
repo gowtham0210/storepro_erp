@@ -200,10 +200,11 @@ export function LineEditDialog({
   line: CartLine
   /** The customer on the bill: their last prices for this item are shown (M11-20). */
   customerId?: number | null
-  onSave: (unitPriceMinor: number, discount: Discount | null) => void
+  onSave: (unitPriceMinor: number, discount: Discount | null, note: string) => void
   onClose: () => void
 }): React.JSX.Element {
   const currency = useCurrency()
+  const [noteText, setNoteText] = useState(line.note ?? '')
   const [priceText, setPriceText] = useState(() =>
     toDecimalString(line.unitPriceMinor, currency.minorUnits)
   )
@@ -274,7 +275,7 @@ export function LineEditDialog({
       if (minor > 0) nextDiscount = { kind: 'amount', minor }
     }
 
-    onSave(nextPriceMinor, nextDiscount)
+    onSave(nextPriceMinor, nextDiscount, noteText)
     onClose()
   }
 
@@ -327,6 +328,14 @@ export function LineEditDialog({
             </ul>
           </div>
         )}
+
+        <Field label="Note on the invoice" hint="Optional. Printed under the item.">
+          <TextInput
+            value={noteText}
+            maxLength={200}
+            onChange={(e) => setNoteText(e.target.value)}
+          />
+        </Field>
 
         <Field label="Line discount">
           <Select

@@ -306,6 +306,7 @@ export class SalesService {
           return {
             variantId: snapshot.variantId,
             description: snapshot.name,
+            note: reqLine.note ?? null,
             hsnCode: snapshot.hsnCode,
             unitCode: snapshot.unitCode,
             quantityMilli: reqLine.quantityMilli,

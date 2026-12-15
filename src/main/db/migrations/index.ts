@@ -30,6 +30,7 @@ import salesDocuments from './0029_sales_documents.sql?raw'
 import documentConversion from './0030_document_conversion.sql?raw'
 import orderAdvances from './0031_order_advances.sql?raw'
 import saleReferences from './0032_sale_references.sql?raw'
+import saleItemNote from './0033_sale_item_note.sql?raw'
 import warrantyClaimsAndSupplierDevices from './0025_warranty_claims_and_supplier_devices.sql?raw'
 
 /**
@@ -85,5 +86,7 @@ export const migrations: readonly Migration[] = [
   // Advance payments on sale orders (M31-03).
   { version: 31, name: 'order_advances', sql: orderAdvances },
   // The buyer's order number and date, and custom details on a bill (Phase E, M11-18, M11-19).
-  { version: 32, name: 'sale_references', sql: saleReferences }
+  { version: 32, name: 'sale_references', sql: saleReferences },
+  // A note on one line of a bill (Phase E, M11-15).
+  { version: 33, name: 'sale_item_note', sql: saleItemNote }
 ]

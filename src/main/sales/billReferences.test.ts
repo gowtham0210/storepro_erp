@@ -67,6 +67,23 @@ describe('Order number and custom details on a bill (M11-18, M11-19)', () => {
     expect(html).toContain('TN 59 AB 1234')
   })
 
+  it('prints a note typed on one line under that item, on the A4 invoice and the receipt (M11-15)', () => {
+    const sale = bed.salesService.checkout(bed.actor(), {
+      checkoutKey: 'note-1',
+      lines: [
+        { variantId, quantityMilli: 1_000, unitPriceMinor: 100_00, note: '  Gift wrapped  ' }
+      ],
+      payments: [{ paymentMethodId: cash, amountMinor: 100_00, tenderedMinor: 100_00 }]
+    })
+
+    expect(bed.salesService.get(bed.actor(), sale.saleId).lines[0]!.note).toBe('Gift wrapped')
+    expect(page(sale.saleId)).toContain('Gift wrapped')
+    const receipt = bed.printingService.previewReceipt(bed.actor(), { saleId: sale.saleId })
+    expect(receipt.lines.join('\n')).toContain('Gift wrapped')
+    const plain = sell()
+    expect(bed.salesService.get(bed.actor(), plain.saleId).lines[0]!.note ?? null).toBeNull()
+  })
+
   it('refuses more than four details and a badly written date', () => {
     const base = {
       checkoutKey: 'k',

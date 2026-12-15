@@ -428,6 +428,7 @@ describe('Backup and restore with the Electronics data (M20-09)', () => {
             const {
               gst_rate_bp: _rate,
               place_of_supply_code: _place,
+              line_note: _note,
               state_code: _state,
               shipping_address: _shipping,
               ...rest

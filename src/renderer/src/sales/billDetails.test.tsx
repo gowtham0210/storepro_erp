@@ -6,7 +6,7 @@ import type { ItemLookup } from '@shared/ipc/contract'
 import { findAndAdd } from '../test/billingEntry'
 import { fakeBackend } from '../test/fakeBackend'
 import { renderApp } from '../test/renderApp'
-import { addItemToCart, createEmptyCart, toCheckoutInput } from './cart'
+import { addItemToCart, createEmptyCart, toCheckoutInput, updateLineNote } from './cart'
 
 const RICE: ItemLookup = {
   variantId: 10,
@@ -65,5 +65,15 @@ describe('Order number and details on the bill screen (M11-18, M11-19)', () => {
       poDate: null,
       custom: [{ label: 'Vehicle no.', value: 'TN 59' }]
     })
+  })
+
+  it('sends the note typed on a line, and nothing when it is cleared (M11-15)', () => {
+    const paid = [{ paymentMethodId: 1, amountMinor: 100 }]
+    let cart = addItemToCart(createEmptyCart(), RICE)
+    expect(toCheckoutInput(cart, paid).lines[0]).not.toHaveProperty('note')
+    cart = updateLineNote(cart, 10, '  Gift wrapped ')
+    expect(toCheckoutInput(cart, paid).lines[0]!.note).toBe('Gift wrapped')
+    cart = updateLineNote(cart, 10, '   ')
+    expect(toCheckoutInput(cart, paid).lines[0]).not.toHaveProperty('note')
   })
 })

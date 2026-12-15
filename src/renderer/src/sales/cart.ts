@@ -50,6 +50,8 @@ export interface CartLine {
   price: ResolvedLinePrice | null
   /** M25-06: the devices picked for the line, for an item that tracks serial numbers. */
   serials: CartSerial[]
+  /** M11-15: a note printed under the item on the invoice. */
+  note?: string | undefined
 }
 
 export interface CartState {
@@ -263,6 +265,17 @@ export function serialGaps(
 /** The price the lists give a line: what it costs unless the cashier changes it. */
 export function autoPriceMinor(line: CartLine): number {
   return line.price?.unitPriceMinor ?? line.item.sellingPriceMinor
+}
+
+/** M11-15: set or clear the note printed under an item. */
+export function updateLineNote(cart: CartState, variantId: number, note: string): CartState {
+  const text = note.trim()
+  return {
+    ...cart,
+    lines: cart.lines.map((line) =>
+      line.variantId === variantId ? { ...line, note: text === '' ? undefined : text } : line
+    )
+  }
 }
 
 export function updateLinePriceAndDiscount(
@@ -567,6 +580,7 @@ export function toCheckoutInput(
       quantityMilli: line.quantityMilli,
       unitPriceMinor: line.unitPriceMinor,
       discount: line.discount,
+      ...(line.note && line.note.trim() !== '' ? { note: line.note.trim() } : {}),
       ...(documentAllocation(line).length === 0 ? {} : { documentItems: documentAllocation(line) }),
       ...(line.serials.length > 0 ? { serialUnitIds: line.serials.map((s) => s.serialUnitId) } : {})
     })),

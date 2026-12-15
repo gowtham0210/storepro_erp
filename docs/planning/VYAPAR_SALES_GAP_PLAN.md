@@ -152,7 +152,7 @@ Build `GST_PHASE_C_PLAN.md`. Additions from this comparison:
 | Task | Description | Size |
 |---|---|---|
 | M11-14 | Free quantity (zero value, stock out, own column; GST rule per Q3) | M |
-| M11-15 | Line description, printed | S |
+| M11-15 | **Done 2026-12-15.** Line description, printed | S |
 | M11-16 | Additional charges ×3 (name, amount, tax class), in the tax summary and GST export | M |
 | M11-17 | Payment terms per customer → due date on each credit invoice; overdue from the due date | M |
 | M11-18 | **Done 2026-12-15.** PO no./date on the sale | S |

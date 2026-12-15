@@ -10,6 +10,8 @@ before release: a real A4 printer test (`A4-13`), the GST practitioner's review 
 
 ### Added (Phase E, form extras, not released yet)
 
+- **A note on one line of a bill** (`M11-15`). The edit box of an item on the bill has a **Note on the invoice** field (up to 200 letters).
+  The note is kept on the sale and printed under the item, on the A4 invoice and on the thermal receipt.
 - **Last five prices to this customer** (`M11-20`). In the edit box of an item on the bill, a customer's last five prices for that item are
   listed with the invoice number and quantity. Clicking one fills the price box. Voided bills are left out.
 - **Own heading on each kind of A4 page** (`M13-08`). In the same Settings card as the terms, the shop can write the heading for invoices,

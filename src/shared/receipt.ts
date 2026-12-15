@@ -133,9 +133,10 @@ function indented(text: string, columns: number): string[] {
  * device. The receipt indents these lines; the A4 invoice prints them as they are.
  */
 export function deviceDetailLines(item: SaleLineDetail, timeZone: string): string[] {
+  const note = item.note?.trim() ? [item.note.trim()] : []
   const devices = item.serials
-  if (!devices || devices.length === 0) return []
-  const out: string[] = []
+  if (!devices || devices.length === 0) return note
+  const out: string[] = [...note]
   for (const d of devices) {
     const numbers = d.serialSecondary
       ? `${d.serialPrimary} / ${d.serialSecondary}`

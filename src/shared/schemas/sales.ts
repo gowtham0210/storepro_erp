@@ -73,6 +73,8 @@ export const checkoutLineSchema = z.object({
     .min(0, "Price can't be negative")
     .max(MAX_PRICE_MINOR, 'Price is too large'),
   discount: discountSchema.nullable().optional(),
+  /** A note printed under the item on the invoice. */
+  note: z.string().trim().max(200).nullable().optional(),
   /** The lines of quotations, orders or challans this line puts on the invoice, and how much of each. */
   documentItems: z
     .array(

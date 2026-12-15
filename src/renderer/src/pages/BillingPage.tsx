@@ -71,6 +71,7 @@ import {
   serialOnBill,
   setBillDiscount,
   setCartCustomer,
+  updateLineNote,
   updateLinePriceAndDiscount,
   updateLineQuantity,
   type CartLine,
@@ -747,14 +748,18 @@ export default function BillingPage(): React.JSX.Element {
           <LineEditDialog
             line={modal.line}
             customerId={cart.customerId}
-            onSave={(unitPriceMinor, discount) =>
+            onSave={(unitPriceMinor, discount, note) =>
               setCart((prev) =>
-                updateLinePriceAndDiscount(
-                  prev,
+                updateLineNote(
+                  updateLinePriceAndDiscount(
+                    prev,
+                    modal.line.variantId,
+                    unitPriceMinor,
+                    discount,
+                    autoPriceMinor(modal.line)
+                  ),
                   modal.line.variantId,
-                  unitPriceMinor,
-                  discount,
-                  autoPriceMinor(modal.line)
+                  note
                 )
               )
             }
@@ -928,6 +933,7 @@ function CartLineRow({
             </Badge>
           )}
         </div>
+        {line.note && <div className="text-sm text-fg-muted">Note: {line.note}</div>}
         {tracked && <CartLineSerials line={line} onAdd={onAddSerial} onRemove={onRemoveSerial} />}
       </td>
 

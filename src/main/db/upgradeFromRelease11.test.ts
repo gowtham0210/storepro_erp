@@ -71,6 +71,7 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
     const {
       gst_rate_bp: _rate,
       place_of_supply_code: _place,
+      line_note: _note,
       state_code: _state,
       shipping_address: _shipping,
       ...rest
@@ -138,6 +139,7 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
       sales_document_item_id INTEGER, sale_item_id INTEGER, quantity_milli INTEGER) STRICT`)
     old.exec(`CREATE TABLE sale_references (
       sale_id INTEGER PRIMARY KEY, po_number TEXT, po_date TEXT, custom_fields TEXT NOT NULL DEFAULT '[]') STRICT`)
+    old.exec('ALTER TABLE sale_items ADD COLUMN line_note TEXT')
     old.exec('ALTER TABLE customers ADD COLUMN state_code TEXT')
     old.exec('ALTER TABLE customers ADD COLUMN shipping_address TEXT')
     old.exec(`CREATE TABLE sale_customer_details (
@@ -282,6 +284,7 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
     expect(figuresBefore.receivables.totalOwedMinor).toBeGreaterThan(0)
     expect(figuresBefore.payables.totalOwedMinor).toBeGreaterThan(0)
     expect(oldTables).not.toContain('serial_units')
+    old.exec('ALTER TABLE sale_items DROP COLUMN line_note')
     old.exec('ALTER TABLE sales DROP COLUMN place_of_supply_code')
     old.exec('ALTER TABLE customers DROP COLUMN state_code')
     old.exec('ALTER TABLE customers DROP COLUMN shipping_address')
@@ -300,12 +303,12 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
       expect(migration.fromVersion).toBe(RELEASE_11_SCHEMA)
       expect(migration.toVersion).toBe(migrations.at(-1)!.version)
       expect(migration.applied).toEqual(migrations.slice(RELEASE_11_SCHEMA).map((m) => m.version))
-      expect(migration.applied).toEqual([21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32])
+      expect(migration.applied).toEqual([21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33])
 
       // The safety backup was made first. It is the 1.1 database, unchanged, and could take the
       // shop back to 1.1.
       expect(migration.backupPath).toBeTruthy()
-      expect(migration.backupPath).toContain('pre-migration-v20-to-v32')
+      expect(migration.backupPath).toContain('pre-migration-v20-to-v33')
       expect(existsSync(migration.backupPath!)).toBe(true)
       const safety = Database.open(migration.backupPath!)
       try {
