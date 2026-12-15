@@ -161,7 +161,7 @@ Build `GST_PHASE_C_PLAN.md`. Additions from this comparison:
 | M11-21 | **Done 2026-12-15.** Duplicate an invoice into a new bill | S |
 | M11-22 | **Done 2026-12-15** (on a past invoice, not on the open bill). Show profit on the bill (needs `report.view`) | S |
 | M13-07 | Several prefixes per document type, one default; optional FY reset | M |
-| M13-08 | Rename document types on print (e.g. "Tax Invoice", "Bill of Supply") | S |
+| M13-08 | **Done 2026-12-15** (A4 pages; not the thermal receipt). Rename document types on print (e.g. "Tax Invoice", "Bill of Supply") | S |
 
 ### Phase F — Reports (M19)
 | Task | Description | Size |

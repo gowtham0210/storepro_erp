@@ -186,6 +186,7 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
   'printers:set-a4-extras': [
     {
       terms: { invoice: '', estimate: '', sale_order: '', delivery_challan: '' },
+      titles: { invoice: '', estimate: '', sale_order: '', delivery_challan: '' },
       signatoryTitle: '',
       signatureImage: null,
       upiId: ''

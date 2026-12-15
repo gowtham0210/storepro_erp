@@ -211,6 +211,7 @@ describe('Invoice printer settings card (A4-02)', () => {
 
   describe('Terms and signature (A4-20)', () => {
     const EMPTY = {
+      titles: { invoice: '', estimate: '', sale_order: '', delivery_challan: '' },
       terms: { invoice: '', estimate: '', sale_order: '', delivery_challan: '' },
       signatoryTitle: '',
       signatureImage: null,

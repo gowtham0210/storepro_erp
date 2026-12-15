@@ -363,6 +363,7 @@ describe('Printing the A4 invoice (A4-05)', () => {
     const PNG =
       'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
     const EXTRAS = {
+      titles: { invoice: 'Bill of Supply', estimate: '', sale_order: '', delivery_challan: '' },
       terms: {
         invoice: 'Goods once sold are not taken back.\nSubject to Chennai courts.',
         estimate: 'Valid for 15 days.',
@@ -391,6 +392,8 @@ describe('Printing the A4 invoice (A4-05)', () => {
 
       const html = adapter.sent[0]!.html
       expect(html).toContain('Terms and conditions')
+      expect(html).toContain('BILL OF SUPPLY')
+      expect(html).not.toContain('TAX INVOICE')
       expect(html).toContain('Goods once sold are not taken back.')
       expect(html).toContain('Subject to Chennai courts.')
       expect(html).not.toContain('Valid for 15 days.')

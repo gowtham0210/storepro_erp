@@ -10,6 +10,8 @@ before release: a real A4 printer test (`A4-13`), the GST practitioner's review 
 
 ### Added (Phase E, form extras, not released yet)
 
+- **Own heading on each kind of A4 page** (`M13-08`). In the same Settings card as the terms, the shop can write the heading for invoices,
+  quotations, sale orders and delivery challans (for example "Bill of Supply"). Empty: the standard heading. Credit notes are unchanged.
 - **Profit on a bill** (`M11-22`). A past invoice shows sales before tax, the cost of the goods and the profit, to people who may see
   profit (`report.profit`). The cost is the one recorded when the bill was made. Items with no cost price are left out and counted.
 - **Copy an invoice into a new bill** (`M11-21`). **Copy to new bill** on a past invoice opens the bill screen with the same customer and the

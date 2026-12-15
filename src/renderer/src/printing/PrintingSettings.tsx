@@ -443,6 +443,23 @@ function A4ExtrasForm({
     <div className="mt-3 grid gap-3">
       {error && <Alert tone="danger">{error}</Alert>}
       {TERMS_TYPES.map((type) => (
+        <Field
+          key={`${type}-title`}
+          label={`${TERMS_LABELS[type]} heading`}
+          hint="Printed at the top of the page. Empty: the standard heading."
+        >
+          <TextInput
+            value={draft.titles[type]}
+            maxLength={40}
+            disabled={!canEdit}
+            onChange={(event) => {
+              const value = event.target.value
+              setDraft((old) => ({ ...old, titles: { ...old.titles, [type]: value } }))
+            }}
+          />
+        </Field>
+      ))}
+      {TERMS_TYPES.map((type) => (
         <Field key={type} label={`${TERMS_LABELS[type]} terms`}>
           <TextArea
             rows={3}

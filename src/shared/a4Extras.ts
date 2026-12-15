@@ -20,6 +20,8 @@ export const TERMS_LABELS: Record<TermsType, string> = {
 export interface A4Extras {
   /** The terms and conditions printed on each kind of document. Empty: none. */
   terms: Record<TermsType, string>
+  /** The heading printed on each kind of page instead of the standard one, for example "BILL OF SUPPLY". Empty: the standard heading. */
+  titles: Record<TermsType, string>
   /** What is printed under the signature line instead of "Authorised signatory", for example "Manager". */
   signatoryTitle: string
   /** A picture of the signature (PNG or JPEG), printed above the line. */
@@ -30,6 +32,7 @@ export interface A4Extras {
 
 export const EMPTY_A4_EXTRAS: A4Extras = {
   terms: { invoice: '', estimate: '', sale_order: '', delivery_challan: '' },
+  titles: { invoice: '', estimate: '', sale_order: '', delivery_challan: '' },
   signatoryTitle: '',
   signatureImage: null,
   upiId: ''
@@ -57,9 +60,11 @@ export function applyA4Extras(
     type === 'invoice' && doc.dueMinor > 0
       ? upiQrSvgOf(extras.upiId, doc.store.name, doc.dueMinor, doc.invoiceNumber)
       : null
-  if (terms.length === 0 && title === '' && upiQrSvg === null) return doc
+  const heading = (extras.titles?.[type] ?? '').trim()
+  if (terms.length === 0 && title === '' && upiQrSvg === null && heading === '') return doc
   return {
     ...doc,
+    title: heading === '' ? doc.title : heading.toUpperCase(),
     terms,
     upiQrSvg,
     signatoryTitle: title === '' ? doc.signatoryTitle : title

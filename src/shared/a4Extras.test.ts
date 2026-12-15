@@ -26,6 +26,16 @@ describe('applyA4Extras', () => {
     expect(applyA4Extras(doc, 'invoice', EMPTY_A4_EXTRAS)).toBe(doc)
   })
 
+  it('puts the shop’s own heading on that kind of page, in capitals', () => {
+    const extras = {
+      ...EMPTY_A4_EXTRAS,
+      titles: { ...EMPTY_A4_EXTRAS.titles, invoice: 'Bill of Supply' }
+    }
+    const plain = { ...doc, title: 'INVOICE' } as unknown as InvoiceA4Document
+    expect(applyA4Extras(plain, 'invoice', extras).title).toBe('BILL OF SUPPLY')
+    expect(applyA4Extras(plain, 'estimate', extras)).toBe(plain)
+  })
+
   it('adds the terms of that kind of document and the title', () => {
     const extras = {
       ...EMPTY_A4_EXTRAS,

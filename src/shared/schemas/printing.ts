@@ -70,6 +70,14 @@ export const a4ExtrasSchema = z.object({
     sale_order: z.string().trim().max(1000),
     delivery_challan: z.string().trim().max(1000)
   }),
+  titles: z
+    .object({
+      invoice: z.string().trim().max(40),
+      estimate: z.string().trim().max(40),
+      sale_order: z.string().trim().max(40),
+      delivery_challan: z.string().trim().max(40)
+    })
+    .default({ invoice: '', estimate: '', sale_order: '', delivery_challan: '' }),
   signatoryTitle: z.string().trim().max(60),
   signatureImage: z
     .string()

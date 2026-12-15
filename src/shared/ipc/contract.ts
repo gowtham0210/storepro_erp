@@ -857,6 +857,13 @@ export interface A4ExtrasSettings {
     sale_order: string
     delivery_challan: string
   }
+  /** The heading printed on each kind of page instead of the standard one; empty: the standard. */
+  titles: {
+    invoice: string
+    estimate: string
+    sale_order: string
+    delivery_challan: string
+  }
   signatoryTitle: string
   signatureImage: string | null
   upiId: string
