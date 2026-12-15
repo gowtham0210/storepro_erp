@@ -79,6 +79,7 @@ export function createRealIpc(
     payments: bed.paymentService,
     sales: bed.salesService,
     documents: bed.documentService,
+    share: bed.shareService,
     printing: bed.printingService,
     suppliers: bed.supplierService,
     purchases: bed.purchaseService,

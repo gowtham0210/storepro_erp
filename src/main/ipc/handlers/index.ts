@@ -25,6 +25,7 @@ import type { PriceResolver } from '../../pricing/priceResolver'
 import type { ReturnReasonService } from '../../returns/returnReasonService'
 import type { ReturnService } from '../../returns/returnService'
 import type { SalesDocumentService } from '../../documents/salesDocumentService'
+import type { ShareService } from '../../share/shareService'
 import type { SalesService } from '../../sales/salesService'
 import type { ConnectivityMonitor } from '../../connectivity/connectivityMonitor'
 import type { LicenceService } from '../../licence/licenceService'
@@ -43,6 +44,7 @@ import { createCreditHandlers } from './credit'
 import { createCustomerHandlers } from './customers'
 import type { CreditService } from '../../credit/creditService'
 import { createDocumentHandlers } from './documents'
+import { createShareHandlers } from './share'
 import { createElectronicsHandlers } from './electronics'
 import { createExpenseHandlers } from './expenses'
 import { createImportHandlers } from './import'
@@ -94,6 +96,7 @@ export interface HandlerDeps extends AppHandlerDeps {
   payments: PaymentService
   sales: SalesService
   documents: SalesDocumentService
+  share: ShareService
   printing: PrintingService
   suppliers: SupplierService
   purchases: PurchaseService
@@ -138,6 +141,7 @@ export function createHandlers(deps: HandlerDeps): HandlerMap {
     ),
     ...createSalesHandlers(deps.payments, deps.sales),
     ...createDocumentHandlers(deps.documents),
+    ...createShareHandlers(deps.share),
     ...createPrintingHandlers(deps.printing),
     ...createPurchasingHandlers(
       deps.suppliers,

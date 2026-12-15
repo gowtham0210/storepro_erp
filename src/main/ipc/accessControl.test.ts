@@ -182,6 +182,20 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
   ],
   'reports:open-documents': [],
   'documents:of-sale': [{ saleId: 1 }],
+  'share:compose': [{ kind: 'invoice', saleId: 1 }],
+  'share:open': [
+    { via: 'whatsapp', phone: '9840012345', subject: 's', text: 'Hello', label: 'Invoice' }
+  ],
+  'share:get-templates': [],
+  'share:set-templates': [
+    {
+      invoice: 'a {number}',
+      estimate: 'b',
+      sale_order: 'c',
+      delivery_challan: 'd',
+      payment_reminder: 'e'
+    }
+  ],
   'documents:preview-a4': [{ salesDocumentId: 1 }],
   'documents:print-a4': [{ salesDocumentId: 1 }],
   'sales:resume-held': [{ heldBillId: 1 }],

@@ -812,6 +812,43 @@ export interface OrderAdvanceInput {
   note: string | null
 }
 
+// ---------------------------------------------------------------------------
+// Sharing documents by WhatsApp or email (Phase D, M33).
+// ---------------------------------------------------------------------------
+
+export type ShareTypeCode =
+  'invoice' | 'estimate' | 'sale_order' | 'delivery_challan' | 'payment_reminder'
+
+/** What to share: an invoice, a quotation, order or challan, or a reminder to a customer. */
+export type ShareTarget =
+  | { kind: 'invoice'; saleId: number }
+  | { kind: 'document'; salesDocumentId: number }
+  | { kind: 'reminder'; customerId: number }
+
+/** The message and the customer's contact details, for the share window to show and change. */
+export interface SharePreview {
+  type: ShareTypeCode
+  /** The message, from the template for this kind of document. */
+  text: string
+  subject: string
+  phone: string | null
+  email: string | null
+  /** The name the PDF is saved under, without ".pdf". Null for a reminder, which has no page. */
+  pdfName: string | null
+}
+
+export interface ShareOpenInput {
+  via: 'whatsapp' | 'email'
+  phone?: string | null | undefined
+  email?: string | null | undefined
+  subject: string
+  text: string
+  /** What is being shared, for the audit log: "Invoice INV000001". */
+  label: string
+}
+
+export type MessageTemplates = Record<ShareTypeCode, string>
+
 /** M19-22: one open sale order or delivery challan, for the report. */
 export interface OpenDocumentRow {
   salesDocumentId: number
@@ -4119,6 +4156,10 @@ export interface IpcContract {
   'documents:list': { input: SalesDocumentFilter; output: SalesDocumentPage }
   'documents:record-advance': { input: OrderAdvanceInput; output: SalesDocumentDetail }
   'documents:of-sale': { input: { saleId: number }; output: SaleDocumentLink[] }
+  'share:compose': { input: ShareTarget; output: SharePreview }
+  'share:open': { input: ShareOpenInput; output: void }
+  'share:get-templates': { input: void; output: MessageTemplates }
+  'share:set-templates': { input: MessageTemplates; output: MessageTemplates }
   'documents:preview-a4': { input: { salesDocumentId: number }; output: DocumentA4Preview }
   'documents:print-a4': {
     input: { salesDocumentId: number; pdf?: boolean | undefined }
@@ -4532,6 +4573,10 @@ const channelRegistry: Record<IpcChannel, true> = {
   'documents:list': true,
   'documents:record-advance': true,
   'documents:of-sale': true,
+  'share:compose': true,
+  'share:open': true,
+  'share:get-templates': true,
+  'share:set-templates': true,
   'documents:preview-a4': true,
   'documents:print-a4': true,
   'sales:resume-held': true,

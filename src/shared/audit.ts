@@ -95,7 +95,9 @@ export const AUDIT_CATEGORIES = [
       { code: 'exchange.created', label: 'Exchanged goods (return and new bill)' },
       { code: 'return.printed', label: 'Printed a return receipt' },
       { code: 'return.reprinted', label: 'Reprinted a return receipt' },
-      { code: 'sale.reprinted', label: 'Reprinted an invoice' }
+      { code: 'sale.reprinted', label: 'Reprinted an invoice' },
+      { code: 'share.opened', label: 'Opened WhatsApp or email to send a document' },
+      { code: 'share.templates_changed', label: 'Changed the messages sent with documents' }
     ]
   },
   {

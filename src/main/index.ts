@@ -7,6 +7,7 @@ import {
   net,
   powerMonitor,
   session,
+  shell,
   type BrowserWindow
 } from 'electron'
 import type { AppInfo, StartupStatus } from '@shared/ipc/contract'
@@ -81,6 +82,7 @@ import { createElectronPrinterAdapter } from './printing/electronPrinterAdapter'
 import { PrinterRepository } from './printing/printerRepository'
 import { PrintingService } from './printing/printingService'
 import { SalesRepository } from './sales/salesRepository'
+import { ShareService } from './share/shareService'
 import { SalesDocumentRepository } from './documents/salesDocumentRepository'
 import { SalesDocumentService } from './documents/salesDocumentService'
 import { SalesService } from './sales/salesService'
@@ -401,6 +403,7 @@ function createServices(
   payments: PaymentService
   sales: SalesService
   documents: SalesDocumentService
+  share: ShareService
   printing: PrintingService
   suppliers: SupplierService
   purchases: PurchaseService
@@ -629,6 +632,17 @@ function createServices(
     devices: { forCustomer: (actor, customerId) => serials.customerDevices(actor, customerId) }
   })
   documents.bindCredit(credit)
+  const share = new ShareService({
+    db,
+    store: storeRepository,
+    customers: customerRepository,
+    sales,
+    documents,
+    creditLimits,
+    audit,
+    adapter: { openExternal: (url) => shell.openExternal(url) },
+    now: () => clock.now()
+  })
   const customerImports = new CustomerImportService({
     db,
     customers: customerRepository,
@@ -743,6 +757,7 @@ function createServices(
     payments,
     sales,
     documents,
+    share,
     printing,
     suppliers,
     purchases,

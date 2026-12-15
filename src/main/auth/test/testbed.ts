@@ -26,6 +26,7 @@ import { DeviceReportService } from '../../electronics/serialReportService'
 import { WarrantyClaimRepository } from '../../electronics/warrantyClaimRepository'
 import { SalesDocumentRepository } from '../../documents/salesDocumentRepository'
 import { SalesDocumentService } from '../../documents/salesDocumentService'
+import { ShareService } from '../../share/shareService'
 import { WarrantyClaimService } from '../../electronics/warrantyClaimService'
 import { SerialStockService } from '../../electronics/serialStockService'
 import { InventoryRepository } from '../../inventory/inventoryRepository'
@@ -120,6 +121,9 @@ export interface Testbed {
   sales: SalesRepository
   salesService: SalesService
   documentService: SalesDocumentService
+  shareService: ShareService
+  /** The links the share service opened: WhatsApp and mail windows. */
+  openedLinks: string[]
   printers: PrinterRepository
   printingService: PrintingService
   supplierRepository: SupplierRepository
@@ -338,6 +342,22 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
     }
   })
   documentService.bindCredit(creditService)
+  const openedLinks: string[] = []
+  const shareService = new ShareService({
+    db,
+    store: stores,
+    customers: customerRepository,
+    sales: salesService,
+    documents: documentService,
+    creditLimits,
+    audit,
+    adapter: {
+      openExternal: async (url) => {
+        openedLinks.push(url)
+      }
+    },
+    now: () => clock.now()
+  })
   const savedFiles: Testbed['savedFiles'] = []
   const fileDialog = { cancelNextSave: false }
   const backupRepository = new BackupRepository(db, clock)
@@ -508,6 +528,8 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
     paymentService,
     salesService,
     documentService,
+    shareService,
+    openedLinks,
     printingService,
     productService: new ProductService({
       db,
