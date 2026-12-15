@@ -21,6 +21,8 @@ before release: a real A4 printer test (`A4-13`), the GST practitioner's review 
   cancelled. **Make invoice** opens Billing with what is still to be invoiced, at the document's price; part of it
   can be invoiced and the rest stays open. An invoice made from a challan does not take the goods out again.
   Voiding the invoice reopens the document.
+- **Reserved stock on Inventory** (`M31-03`). Under the stock quantity, **Stock → Inventory** shows what open sale orders have
+  promised, and warns when it is more than is in stock.
 - **Links between documents and invoices** (`M31-07`). A document that is part or fully invoiced opens read-only with the
   invoices it is on; an invoice shows which documents it was made from.
 - **Report: orders and challans** (`M19-22`). **Reports → Orders and challans** lists the open and part-invoiced sale orders

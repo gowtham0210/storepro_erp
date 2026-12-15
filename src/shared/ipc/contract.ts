@@ -506,6 +506,8 @@ export interface StockListItem {
   sellingPriceMinor: number
   costPriceMinor: number | null
   onHandMilli: number
+  /** Promised to customers on open sale orders and not yet invoiced. It is still on the shelf. */
+  reservedMilli: number
   reorderLevelMilli: number | null
   isLowStock: boolean
 }

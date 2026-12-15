@@ -154,6 +154,26 @@ describe('Orders, challans and invoices (M31)', () => {
       stockMatchesMovements()
     })
 
+    it('is shown on the stock list, and goes down as the order is invoiced or cancelled', () => {
+      const reservedOf = (v: number) =>
+        bed.inventoryService.list(bed.actor(), { limit: 100 }).items.find((i) => i.variantId === v)
+          ?.reservedMilli
+      expect(reservedOf(rice)).toBe(0)
+      const order = make('sale_order', anand, [rice, 6_000])
+      expect(reservedOf(rice)).toBe(6_000)
+      // It is still on the shelf: reserving moves nothing.
+      expect(onHand(rice)).toBe(20_000)
+      invoice(anand, { variantId: rice, quantityMilli: 2_000, documentItemId: itemOf(order) })
+      expect(reservedOf(rice)).toBe(4_000)
+      const other = make('sale_order', meena, [rice, 3_000])
+      expect(reservedOf(rice)).toBe(7_000)
+      bed.documentService.cancel(bed.actor(), {
+        salesDocumentId: other.salesDocumentId,
+        reason: 'x'
+      })
+      expect(reservedOf(rice)).toBe(4_000)
+    })
+
     it('is not a quotation or an order: those move nothing', () => {
       make('estimate', anand, [rice, 5_000])
       make('sale_order', anand, [rice, 5_000])

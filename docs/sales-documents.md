@@ -72,6 +72,13 @@ tax invoice. A challan also has a **Received by** box, and a cancelled document 
 `documents:preview-a4` and `documents:print-a4`; they need the permission of the document, so a cashier can print a
 quotation but not an order.
 
+## Reserved stock on the Inventory screen
+
+**Stock → Inventory** shows, under the quantity in stock, how much open sale orders have **promised** (not yet invoiced),
+in red with "more than you have" when it is more than is on the shelf. Reserving moves nothing: the goods are still in
+stock until the invoice. The figure is `reservedMilli` on the stock list, from `v_reserved_stock`; it goes down as an
+order is invoiced and goes away when the order is cancelled.
+
 ## Links both ways (M31-07)
 
 **Open** on a quotation, order or challan that is part or fully invoiced, or cancelled, shows it read-only: its items with
@@ -98,5 +105,4 @@ It saves as a CSV (`report: 'open-documents'`) with the same two tables.
 
 ## Not built yet
 
-showing the reserved
-quantity on the Inventory screen; the customer's own price list on a document.
+the customer's own price list on a document.

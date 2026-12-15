@@ -47,6 +47,7 @@ interface StockRow {
   selling_price_minor: number
   cost_price_minor: number | null
   on_hand_milli: number
+  reserved_milli: number
   reorder_level_milli: number | null
 }
 
@@ -229,6 +230,7 @@ export class InventoryRepository extends Repository {
                   JOIN products p ON p.product_id = v.product_id
                   JOIN units u ON u.unit_code = v.unit_code
                   JOIN v_stock_on_hand s ON s.variant_id = v.variant_id
+                  LEFT JOIN v_reserved_stock rs ON rs.variant_id = v.variant_id
                   LEFT JOIN categories c ON c.category_id = p.category_id`
     const whereSql = `WHERE ${where.join(' AND ')}`
 
@@ -237,7 +239,8 @@ export class InventoryRepository extends Repository {
     const rows = this.db.all<StockRow>(
       `SELECT v.variant_id, p.product_id, p.name AS product_name, v.variant_name, v.sku,
               ${BARCODES} AS barcodes, c.name AS category_name, v.unit_code, u.allows_fraction,
-              v.selling_price_minor, v.cost_price_minor, s.on_hand_milli, v.reorder_level_milli
+              v.selling_price_minor, v.cost_price_minor, s.on_hand_milli,
+              coalesce(rs.reserved_milli, 0) AS reserved_milli, v.reorder_level_milli
        ${from}
        ${whereSql}
        ORDER BY p.name COLLATE NOCASE, p.product_id, v.variant_name IS NOT NULL, v.variant_name, v.variant_id
@@ -263,6 +266,7 @@ export class InventoryRepository extends Repository {
         sellingPriceMinor: row.selling_price_minor,
         costPriceMinor: row.cost_price_minor,
         onHandMilli: row.on_hand_milli,
+        reservedMilli: row.reserved_milli,
         reorderLevelMilli: row.reorder_level_milli,
         isLowStock:
           row.on_hand_milli <= 0 ||

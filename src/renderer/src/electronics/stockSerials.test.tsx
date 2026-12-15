@@ -25,6 +25,7 @@ const PHONE: StockListItem = {
   sellingPriceMinor: 10_000_00,
   costPriceMinor: 8_000_00,
   onHandMilli: 3000,
+  reservedMilli: 0,
   reorderLevelMilli: null,
   isLowStock: false
 }
@@ -234,6 +235,7 @@ describe('Enable serial tracking on the product screen (M25-05)', () => {
           mrpMinor: null,
           tracksInventory: true,
           onHandMilli: 3000,
+          reservedMilli: 0,
           active: true
         }
       ],

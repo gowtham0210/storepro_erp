@@ -153,18 +153,32 @@ export default function InventoryPage(): React.JSX.Element {
       header: 'In stock',
       align: 'right',
       cell: (item) => (
-        <span className="inline-flex items-center justify-end gap-2">
-          {item.onHandMilli <= 0 ? (
-            <Badge tone="danger">Out of stock</Badge>
-          ) : item.isLowStock ? (
-            <Badge tone="warning">Low stock</Badge>
-          ) : null}
-          <Quantity
-            milli={item.onHandMilli}
-            unit={item.unitCode}
-            className={item.onHandMilli <= 0 ? 'font-medium text-danger' : 'font-medium'}
-          />
-        </span>
+        <div>
+          <span className="inline-flex items-center justify-end gap-2">
+            {item.onHandMilli <= 0 ? (
+              <Badge tone="danger">Out of stock</Badge>
+            ) : item.isLowStock ? (
+              <Badge tone="warning">Low stock</Badge>
+            ) : null}
+            <Quantity
+              milli={item.onHandMilli}
+              unit={item.unitCode}
+              className={item.onHandMilli <= 0 ? 'font-medium text-danger' : 'font-medium'}
+            />
+          </span>
+          {item.reservedMilli > 0 && (
+            <div
+              className={
+                item.reservedMilli > item.onHandMilli
+                  ? 'text-sm text-danger'
+                  : 'text-sm text-fg-muted'
+              }
+            >
+              <Quantity milli={item.reservedMilli} unit={item.unitCode} /> promised on orders
+              {item.reservedMilli > item.onHandMilli ? ' (more than you have)' : ''}
+            </div>
+          )}
+        </div>
       )
     },
     {

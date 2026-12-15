@@ -19,6 +19,7 @@ const RICE: StockListItem = {
   sellingPriceMinor: 6000,
   costPriceMinor: 4800,
   onHandMilli: 12_000,
+  reservedMilli: 0,
   reorderLevelMilli: 5000,
   isLowStock: false
 }
@@ -37,6 +38,7 @@ const SOAP: StockListItem = {
   sellingPriceMinor: 4500,
   costPriceMinor: 3200,
   onHandMilli: 3000,
+  reservedMilli: 0,
   reorderLevelMilli: 5000,
   isLowStock: true
 }
@@ -77,6 +79,27 @@ describe('Inventory screen (M14)', () => {
     )
     expect(screen.queryByText('Sona Masoori Rice')).toBeNull()
     expect(screen.getByText('Neem Soap')).toBeTruthy()
+  })
+
+  it('shows what open sale orders have promised, and warns when it is more than is in stock (M31-03)', async () => {
+    serveInventory([
+      { ...RICE, onHandMilli: 20_000, reservedMilli: 6_000 },
+      { ...SOAP, onHandMilli: 3_000, reservedMilli: 5_000 }
+    ])
+    renderApp('/inventory')
+    expect(await screen.findByText('Sona Masoori Rice')).toBeTruthy()
+    const rice = screen.getByText('Sona Masoori Rice').closest('tr')!
+    expect(within(rice).getByText(/promised on orders/).textContent).toMatch(/6/)
+    expect(within(rice).queryByText(/more than you have/)).toBeNull()
+    const soap = screen.getByText('Neem Soap').closest('tr')!
+    expect(within(soap).getByText(/more than you have/)).toBeTruthy()
+  })
+
+  it('shows nothing about orders for an item nobody has ordered', async () => {
+    serveInventory()
+    renderApp('/inventory')
+    expect(await screen.findByText('Sona Masoori Rice')).toBeTruthy()
+    expect(screen.queryByText(/promised on orders/)).toBeNull()
   })
 
   it('records a stock adjustment and enforces whole-number units', async () => {
@@ -199,6 +222,7 @@ describe('Inventory screen (M14)', () => {
       unitCode: SOAP.unitCode,
       allowsFraction: false,
       onHandMilli: 3000,
+      reservedMilli: 0,
       reorderLevelMilli: 5000,
       total: 2,
       items: [
