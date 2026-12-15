@@ -370,7 +370,8 @@ describe('Printing the A4 invoice (A4-05)', () => {
         delivery_challan: ''
       },
       signatoryTitle: 'Manager',
-      signatureImage: PNG
+      signatureImage: PNG,
+      upiId: 'shop@okbank'
     }
 
     it('prints no terms until the shop writes some', async () => {

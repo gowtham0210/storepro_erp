@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { EMPTY_A4_EXTRAS, applyA4Extras, termsLines, withSignatureImage } from './a4Extras'
+import {
+  EMPTY_A4_EXTRAS,
+  applyA4Extras,
+  isUpiId,
+  termsLines,
+  upiPayLink,
+  upiQrSvgOf,
+  withSignatureImage
+} from './a4Extras'
 import type { InvoiceA4Document } from './invoiceA4'
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB'
@@ -48,5 +56,43 @@ describe('withSignatureImage', () => {
     expect(withSignatureImage(page, null)).toBe(page)
     expect(withSignatureImage(page, 'data:text/html;base64,AAAA')).toBe(page)
     expect(withSignatureImage('<style></style><p>x</p>', PNG)).toBe('<style></style><p>x</p>')
+  })
+})
+
+describe('UPI QR code (A4-19)', () => {
+  it('accepts a UPI id and refuses text that is not one', () => {
+    expect(isUpiId('shop@okbank')).toBe(true)
+    expect(isUpiId('9876543210@ybl')).toBe(true)
+    expect(isUpiId('shop')).toBe(false)
+    expect(isUpiId('shop@')).toBe(false)
+    expect(isUpiId('a b@bank')).toBe(false)
+  })
+
+  it('builds the link a UPI app opens, with the amount in rupees', () => {
+    expect(upiPayLink('shop@okbank', 'Sri Stores', 125050, 'Invoice INV-1')).toBe(
+      'upi://pay?pa=shop@okbank&pn=Sri%20Stores&am=1250.50&cu=INR&tn=Invoice%20INV-1'
+    )
+  })
+
+  it('draws a QR picture only for a valid id and an amount due', () => {
+    expect(upiQrSvgOf('shop@okbank', 'Sri Stores', 5000, 'INV-1')).toMatch(/^<svg .*<rect /)
+    expect(upiQrSvgOf('', 'Sri Stores', 5000, 'INV-1')).toBeNull()
+    expect(upiQrSvgOf('bad id', 'Sri Stores', 5000, 'INV-1')).toBeNull()
+    expect(upiQrSvgOf('shop@okbank', 'Sri Stores', 0, 'INV-1')).toBeNull()
+  })
+
+  it('puts the QR code on an invoice with money due, and on no other kind of page', () => {
+    const doc = {
+      terms: [],
+      signatoryTitle: 'x',
+      dueMinor: 5000,
+      upiQrSvg: null,
+      invoiceNumber: 'INV-1',
+      store: { name: 'Sri' }
+    } as unknown as InvoiceA4Document
+    const extras = { ...EMPTY_A4_EXTRAS, upiId: 'shop@okbank' }
+    expect(applyA4Extras(doc, 'invoice', extras).upiQrSvg).toContain('<svg')
+    expect(applyA4Extras(doc, 'estimate', extras).upiQrSvg).toBeNull()
+    expect(applyA4Extras({ ...doc, dueMinor: 0 }, 'invoice', extras).upiQrSvg).toBeNull()
   })
 })

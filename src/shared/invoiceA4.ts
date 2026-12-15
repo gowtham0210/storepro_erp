@@ -139,6 +139,10 @@ export interface InvoiceA4Document {
   notes: string[]
   /** The shop's terms and conditions for this kind of document, one paragraph each (A4-20). */
   terms: string[]
+  /** What the customer has not paid yet, in minor units: the amount on the UPI QR code (A4-19). */
+  dueMinor: number
+  /** The UPI QR code as an SVG picture, when the shop has set a UPI id and money is due. */
+  upiQrSvg: string | null
   signatory: string
   /** What is printed under the signature line: "Authorised signatory", or the shop's own words. */
   signatoryTitle: string
@@ -449,6 +453,10 @@ export function buildInvoiceA4(
     refunds,
     notes,
     terms: [],
+    dueMinor: sale.payments
+      .filter((p) => p.kind === 'credit')
+      .reduce((n, p) => n + p.amountMinor, 0),
+    upiQrSvg: null,
     signatory: `For ${store.name}`,
     signatoryTitle: 'Authorised signatory'
   }
@@ -542,6 +550,8 @@ export const INVOICE_CSS = `
   .pay .note { font-size: 8pt; color: #444444; margin-bottom: 0.6mm; }
   .notes { margin-top: 4mm; font-size: 8pt; color: #222222; }
   .notes p { margin: 0.8mm 0; }
+  .upi { margin-top: 3mm; display: flex; gap: 3mm; align-items: center; font-size: 8pt; }
+  .upi svg { width: 24mm; height: 24mm; }
   .terms { margin-top: 3mm; font-size: 7.5pt; color: #222222; }
   .terms h3 { margin: 0 0 0.8mm 0; font-size: 8pt; text-transform: uppercase; color: #444444; }
   .terms p { margin: 0.5mm 0; }
@@ -718,6 +728,7 @@ ${renderLines(doc)}
     </div>
   </div>
   <div class="notes">${doc.notes.map((note) => `<p>${e(note)}</p>`).join('')}</div>
+  ${doc.upiQrSvg ? `<div class="upi">${doc.upiQrSvg}<div>Scan to pay the balance by UPI</div></div>` : ''}
   ${doc.terms.length > 0 ? `<div class="terms"><h3>Terms and conditions</h3>${doc.terms.map((line) => `<p>${e(line)}</p>`).join('')}</div>` : ''}
   <div class="sign">
     <div class="auto">${e(doc.autoNote)}</div>

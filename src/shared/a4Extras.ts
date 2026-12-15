@@ -3,6 +3,7 @@
  * terms and conditions, and the signature block can name the person who signs and show a picture of
  * the signature. All of it is optional: with nothing set, a page is as it was.
  */
+import qrcode from 'qrcode-generator'
 import { STORE_LOGO_MAX_CHARS, isStoreLogoDataUrl } from './a4Page'
 import type { InvoiceA4Document } from './invoiceA4'
 
@@ -23,12 +24,15 @@ export interface A4Extras {
   signatoryTitle: string
   /** A picture of the signature (PNG or JPEG), printed above the line. */
   signatureImage: string | null
+  /** The shop's UPI id (for example shop@bank). With it, an invoice with money due shows a QR code to pay it. */
+  upiId: string
 }
 
 export const EMPTY_A4_EXTRAS: A4Extras = {
   terms: { invoice: '', estimate: '', sale_order: '', delivery_challan: '' },
   signatoryTitle: '',
-  signatureImage: null
+  signatureImage: null,
+  upiId: ''
 }
 
 export const SIGNATURE_MAX_CHARS = STORE_LOGO_MAX_CHARS
@@ -49,12 +53,50 @@ export function applyA4Extras(
 ): InvoiceA4Document {
   const terms = termsLines(extras.terms[type] ?? '')
   const title = extras.signatoryTitle.trim()
-  if (terms.length === 0 && title === '') return doc
+  const upiQrSvg =
+    type === 'invoice' && doc.dueMinor > 0
+      ? upiQrSvgOf(extras.upiId, doc.store.name, doc.dueMinor, doc.invoiceNumber)
+      : null
+  if (terms.length === 0 && title === '' && upiQrSvg === null) return doc
   return {
     ...doc,
     terms,
+    upiQrSvg,
     signatoryTitle: title === '' ? doc.signatoryTitle : title
   }
+}
+
+/** The UPI id is name@handle: letters, digits, dots, dashes and underscores. */
+export function isUpiId(text: string): boolean {
+  return /^[a-zA-Z0-9._-]{2,64}@[a-zA-Z][a-zA-Z0-9]{1,31}$/.test(text)
+}
+
+/** The link a UPI app opens: pay this id this amount. Minor units are paise. */
+export function upiPayLink(upiId: string, name: string, amountMinor: number, note: string): string {
+  const rupees = (amountMinor / 100).toFixed(2)
+  const q = (v: string): string => encodeURIComponent(v)
+  return `upi://pay?pa=${upiId}&pn=${q(name)}&am=${rupees}&cu=INR&tn=${q(note)}`
+}
+
+/** A QR code (SVG) that pays the amount to the shop's UPI id, or null when no valid id is set. */
+export function upiQrSvgOf(
+  upiId: string,
+  storeName: string,
+  amountMinor: number,
+  invoiceNumber: string
+): string | null {
+  const id = upiId.trim()
+  if (!isUpiId(id) || amountMinor <= 0) return null
+  const qr = qrcode(0, 'M')
+  qr.addData(upiPayLink(id, storeName, amountMinor, `Invoice ${invoiceNumber}`))
+  qr.make()
+  const size = qr.getModuleCount()
+  const cells: string[] = []
+  for (let r = 0; r < size; r++)
+    for (let c = 0; c < size; c++)
+      if (qr.isDark(r, c)) cells.push(`<rect x="${c + 2}" y="${r + 2}" width="1" height="1" />`)
+  const box = size + 4
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${box} ${box}" shape-rendering="crispEdges" role="img" aria-label="UPI QR code"><rect width="${box}" height="${box}" fill="#fff" />${cells.join('')}</svg>`
 }
 
 function signatureCss(): string {

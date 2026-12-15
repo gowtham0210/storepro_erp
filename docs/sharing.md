@@ -44,3 +44,7 @@ page (invoice, quotation, sale order, delivery challan), the title under the sig
 Terms print in a "Terms and conditions" block, one line for each line typed. The picture goes above the signature line.
 Channels: `printers:get-a4-extras`, `printers:set-a4-extras`. A change is audited (`printer.a4_extras_changed`, without
 the picture).
+
+The same card holds the shop's **UPI id** (for example `shop@bank`). An A4 invoice with money still due (the credit part
+of a sale) then shows a QR code that opens a UPI app with the amount filled in. A paid invoice, a quotation, an order
+and a challan show none. The thermal receipt has no QR code yet.

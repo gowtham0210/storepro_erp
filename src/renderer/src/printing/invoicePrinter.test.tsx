@@ -213,7 +213,8 @@ describe('Invoice printer settings card (A4-02)', () => {
     const EMPTY = {
       terms: { invoice: '', estimate: '', sale_order: '', delivery_challan: '' },
       signatoryTitle: '',
-      signatureImage: null
+      signatureImage: null,
+      upiId: ''
     }
 
     it('saves the terms and the title the shop types', async () => {

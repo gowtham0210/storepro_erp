@@ -456,6 +456,20 @@ function A4ExtrasForm({
         </Field>
       ))}
       <Field
+        label="UPI id for the QR code"
+        hint="For example shop@bank. An invoice with money still due shows a QR code to pay it."
+      >
+        <TextInput
+          value={draft.upiId}
+          maxLength={100}
+          disabled={!canEdit}
+          onChange={(event) => {
+            const value = event.target.value
+            setDraft((old) => ({ ...old, upiId: value }))
+          }}
+        />
+      </Field>
+      <Field
         label="Signatory title"
         hint="Printed under the signature line. Empty: Authorised signatory."
       >

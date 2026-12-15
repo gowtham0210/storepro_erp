@@ -69,6 +69,7 @@
   "dependencies": {
     "electron-updater": "^6.8.11",
     "exceljs": "^4.4.0",
+    "qrcode-generator": "^2.0.4",
     "zod": "^4.6.7"
   }
 }

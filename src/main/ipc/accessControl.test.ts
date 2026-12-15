@@ -187,7 +187,8 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
     {
       terms: { invoice: '', estimate: '', sale_order: '', delivery_challan: '' },
       signatoryTitle: '',
-      signatureImage: null
+      signatureImage: null,
+      upiId: ''
     }
   ],
   'share:compose': [{ kind: 'invoice', saleId: 1 }],

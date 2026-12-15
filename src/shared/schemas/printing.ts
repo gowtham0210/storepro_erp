@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isUpiId } from '../a4Extras'
 import { isStoreLogoDataUrl } from '../a4Page'
 
 export const printerConfigSchema = z.object({
@@ -73,7 +74,12 @@ export const a4ExtrasSchema = z.object({
   signatureImage: z
     .string()
     .refine(isStoreLogoDataUrl, 'Choose a PNG or JPEG picture smaller than 150 KB')
-    .nullable()
+    .nullable(),
+  upiId: z
+    .string()
+    .trim()
+    .max(100)
+    .refine((v) => v === '' || isUpiId(v), 'Write the UPI id like shop@bank')
 })
 
 export const previewReceiptSchema = z.object({

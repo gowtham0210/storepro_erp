@@ -859,6 +859,7 @@ export interface A4ExtrasSettings {
   }
   signatoryTitle: string
   signatureImage: string | null
+  upiId: string
 }
 
 /** M19-22: one open sale order or delivery challan, for the report. */

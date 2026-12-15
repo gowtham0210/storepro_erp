@@ -10,6 +10,8 @@ before release: a real A4 printer test (`A4-13`), the GST practitioner's review 
 
 ### Added (Phase D, sharing, not released yet)
 
+- **UPI QR code on the A4 invoice** (`A4-19`, A4 only; the thermal receipt has none yet). With a UPI id set in the same card,
+  an invoice with money still due (a credit sale) shows a QR code that pays that amount.
 - **Terms and signature on A4 pages** (`A4-20`). **Settings → Receipt printer → Terms and signature on A4 pages** holds
   separate terms for invoices, quotations, sale orders and delivery challans, the title printed under the signature line
   (for example Manager) and a signature picture (PNG or JPEG, under 150 KB). Nothing set: the page prints as before.
