@@ -1,14 +1,13 @@
 # Changelog
 
-## 1.2.2
+## 1.3.0
 
-Release 1.2.2 adds warranty claims, sending devices back to the supplier, and A4 bills for every
-store. The plan and its decisions (D1 to D9) are in `docs/planning/RELEASE_1_2_2_TASKS.md`, and the
-acceptance list is `docs/planning/ACCEPTANCE_1_2_2.md`. Everything is built. Three things need a person
-before release: a real A4 printer test (`A4-13`), the GST practitioner's review (`A4-01`) and a pilot shop
-(`PILOT-03`).
+Release 1.3.0 adds sales documents (quotations, sale orders, delivery challans), inter-state sales with
+IGST, sharing by WhatsApp and email, a UPI QR code, many bill extras, and new reports. The plan is
+`docs/planning/VYAPAR_SALES_GAP_PLAN.md`. The IGST and GST rules need a GST practitioner to confirm
+section 3 of `docs/planning/GST_PHASE_C_PLAN.md` before shops rely on them.
 
-### Added (Phase F, reports, not released yet)
+### Added (Phase F, reports)
 
 - **Excel and PDF for every report** (`M19-26`). Next to **Export CSV**, every report tab now has **Export Excel** and **Export PDF**. All
   three are made from the same table, so they always show the same figures. In the Excel file, money and percentages are real numbers; the
@@ -26,7 +25,7 @@ before release: a real A4 printer test (`A4-13`), the GST practitioner's review 
 - **Profit by bill** (`M19-23`). The profit report has a **By bill** table with sales, cost and profit of each bill, least profit first, so a
   bill sold at a loss is easy to find. A return counts against its own bill. The CSV has every bill.
 
-### Added (Phase E, form extras, not released yet)
+### Added (Phase E, form extras)
 
 - **Several invoice number series** (`M13-07`). **Settings → Invoice number series** lists the standard series (your invoice prefix) and lets
   you add others, such as EXP or B2B. When another series exists, the bill screen has a **Number series** choice. Any series, the standard
@@ -52,7 +51,7 @@ before release: a real A4 printer test (`A4-13`), the GST practitioner's review 
   "Vehicle no."). They are kept on the sale and printed beside the invoice number on the A4 invoice. The detail names are typed on each
   bill; the shop cannot yet set them up once in Settings.
 
-### Added (Phase D, sharing, not released yet)
+### Added (Phase D, sharing)
 
 - **Billing address and delivery address on the bill screen.** Once a customer is chosen, the bill screen shows the customer's billing
   address and delivery address side by side (delivery says "Same as the billing address" when none is saved). A different delivery
@@ -72,7 +71,7 @@ before release: a real A4 printer test (`A4-13`), the GST practitioner's review 
   WhatsApp or the mail program with the customer's number or address. The PDF is saved first and attached by hand. No
   online service is used. **Settings → Messages sent with documents** holds the message for each kind of document.
 
-### Added (Phase C, sales documents, not released yet)
+### Added (Phase C, sales documents)
 
 - **Quotations** (`M31-01`, `M31-02`, `M31-09`). **Sell → Quotations** lists quotations and makes, changes and
   cancels them. A quotation prices the goods the way a bill does (CGST and SGST, or IGST for a buyer in another
@@ -100,7 +99,7 @@ before release: a real A4 printer test (`A4-13`), the GST practitioner's review 
 - **A4 print and PDF of quotations, sale orders and challans.** **Print or save as PDF** in each list shows the page and
   prints it on the A4 printer or saves a PDF. A challan has a Received by box; a cancelled document says CANCELLED.
 
-### Added (GST phase C, not released yet)
+### Added (GST phase C)
 
 - **IGST for sales to another state** (steps 1 and 2 of `docs/planning/GST_PHASE_C_PLAN.md`). A store that
   charges GST now charges **IGST** at the full rate, in place of CGST and SGST, on a sale to a customer whose
@@ -116,6 +115,14 @@ before release: a real A4 printer test (`A4-13`), the GST practitioner's review 
 - **Delivery address** (Phase B). A customer can have a delivery address; the billing screen can set another for one
   bill. The sale keeps it with the buyer's other details and the A4 invoice prints it under **Ship to** when it differs
   from the billing address.
+
+## 1.2.2
+
+Release 1.2.2 adds warranty claims, sending devices back to the supplier, and A4 bills for every
+store. The plan and its decisions (D1 to D9) are in `docs/planning/RELEASE_1_2_2_TASKS.md`, and the
+acceptance list is `docs/planning/ACCEPTANCE_1_2_2.md`. Everything is built. Three things need a person
+before release: a real A4 printer test (`A4-13`), the GST practitioner's review (`A4-01`) and a pilot shop
+(`PILOT-03`).
 
 ### Added
 
