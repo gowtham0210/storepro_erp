@@ -76,3 +76,29 @@ describe('Last prices to this customer (M11-20)', () => {
     expect(fakeBackend.callsTo('sales:last-prices')).toHaveLength(0)
   })
 })
+
+describe('Addresses of the customer chosen on the bill', () => {
+  it('shows the customer’s saved billing and delivery addresses', async () => {
+    const user = userEvent.setup()
+    fakeBackend.on('products:search', () => [RICE])
+    fakeBackend.on('customers:list', () => ({
+      items: [
+        {
+          ...MEENA,
+          address: '12/34 Mint Street, Bangalore',
+          shippingAddress: 'Godown 7, Hosur Road'
+        }
+      ],
+      total: 1
+    }))
+    renderApp('/billing')
+    await screen.findByRole('heading', { level: 1, name: 'Billing' })
+    fireEvent.keyDown(window, { key: 'F4', code: 'F4' })
+    await findAndAdd(user, 'rice', 'Ponni Rice 5 kg')
+    await user.click(screen.getByRole('button', { name: 'Add customer' }))
+    await user.click(await within(await screen.findByRole('dialog')).findByText('Meena Stores'))
+
+    expect(await screen.findByText('12/34 Mint Street, Bangalore')).toBeTruthy()
+    expect(screen.getByText('Godown 7, Hosur Road')).toBeTruthy()
+  })
+})

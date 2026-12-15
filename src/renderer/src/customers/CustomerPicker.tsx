@@ -16,6 +16,9 @@ export interface PickedCustomer {
   allowCredit?: boolean
   /** M10-11: their own price list, shown beside their name on the bill. */
   priceListName?: string | null
+  /** Saved billing and delivery addresses, shown on the bill screen. */
+  address?: string | null | undefined
+  shippingAddress?: string | null | undefined
 }
 
 /** M17-02: the customer on the bill, with a way to choose or clear one. Billing works without one. */
@@ -146,7 +149,9 @@ export function CustomerPickerDialog({
                     customerId: first.customerId,
                     name: first.name,
                     allowCredit: first.allowCredit,
-                    priceListName: first.priceListName
+                    priceListName: first.priceListName,
+                    address: first.address,
+                    shippingAddress: first.shippingAddress
                   })
                 }
               }}
@@ -178,7 +183,9 @@ export function CustomerPickerDialog({
                           customerId: c.customerId,
                           name: c.name,
                           allowCredit: c.allowCredit,
-                          priceListName: c.priceListName
+                          priceListName: c.priceListName,
+                          address: c.address,
+                          shippingAddress: c.shippingAddress
                         })
                       }
                     >
@@ -208,7 +215,9 @@ export function CustomerPickerDialog({
               customerId: saved.customerId,
               name: saved.name,
               allowCredit: saved.allowCredit,
-              priceListName: saved.priceListName
+              priceListName: saved.priceListName,
+              address: saved.address,
+              shippingAddress: saved.shippingAddress
             })
           }
         />
