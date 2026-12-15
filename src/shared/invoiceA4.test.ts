@@ -664,10 +664,9 @@ describe('A4 invoice, the page (A4-04)', () => {
     expect(html).not.toContain('<div class="watermark">')
   })
 
-  it('shows DUPLICATE / REPRINT as a banner and a watermark', () => {
+  it('has no DUPLICATE banner or watermark on a reprint', () => {
     const copy = renderInvoiceA4Html(build(sale, BUYER, { isReprint: true }))
-    expect(copy).toContain('<div class="banner">DUPLICATE / REPRINT</div>')
-    expect(copy).toContain('<div class="watermark">DUPLICATE</div>')
+    expect(copy).not.toContain('DUPLICATE')
   })
 
   it('shows VOIDED on a voided sale, above a reprint banner when both apply', () => {
@@ -683,7 +682,7 @@ describe('A4 invoice, the page (A4-04)', () => {
     })
     const page = renderInvoiceA4Html(build(voided, null, { isReprint: true }))
     expect(page).toContain('<div class="banner">VOIDED INVOICE</div>')
-    expect(page).toContain('<div class="banner">DUPLICATE / REPRINT</div>')
+    expect(page).not.toContain('DUPLICATE / REPRINT')
     expect(page).toContain('<div class="watermark">VOIDED</div>')
     expect(page).not.toContain('Wrong item')
   })

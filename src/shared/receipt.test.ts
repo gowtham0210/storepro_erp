@@ -175,7 +175,7 @@ describe('Receipt template engine (M13-02, M13-03, M13-05)', () => {
     }
   })
 
-  it('marks reprinted receipts with DUPLICATE / REPRINT and voided sales with VOIDED INVOICE (M13-05)', () => {
+  it('prints a reprint like the original, with no DUPLICATE word, and marks voided sales with VOIDED INVOICE (M13-05)', () => {
     const voidedSale: SaleDetail = {
       ...SAMPLE_SALE,
       voidInfo: {
@@ -194,7 +194,7 @@ describe('Receipt template engine (M13-02, M13-03, M13-05)', () => {
     expect(doc.isReprint).toBe(true)
     expect(doc.isVoided).toBe(true)
     const fullText = doc.lines.join('\n')
-    expect(fullText).toContain('*** DUPLICATE / REPRINT ***')
+    expect(fullText).not.toContain('DUPLICATE')
     expect(fullText).toContain('*** VOIDED INVOICE ***')
   })
 })

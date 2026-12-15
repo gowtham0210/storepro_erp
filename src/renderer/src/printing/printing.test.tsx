@@ -306,7 +306,7 @@ describe('Printing, hardware & grocery UI workflows (M13, M21, M24)', () => {
     )
     await userEvent.click(within(approvalDialog).getByRole('button', { name: 'Approve' }))
 
-    const previewPre = await screen.findByLabelText('Duplicate receipt preview')
+    const previewPre = await screen.findByLabelText('Reprint receipt preview')
     expect(previewPre.textContent).toContain('*** DUPLICATE / REPRINT ***')
     expect(fakeBackend.callsTo('receipts:print').at(-1)).toEqual({
       saleId: 101,

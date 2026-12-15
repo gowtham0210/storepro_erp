@@ -457,10 +457,9 @@ function SaleDetailDialog({
       setShowInvoicePreview(true)
       if (pdf) {
         // A closed save window saves nothing and says nothing.
-        if (result.printed)
-          toast.success(`Invoice ${sale.invoiceNumber} saved as a PDF (Duplicate).`)
+        if (result.printed) toast.success(`Invoice ${sale.invoiceNumber} saved as a PDF.`)
       } else {
-        toast.success(`Reprinted invoice ${sale.invoiceNumber} on A4 (Duplicate).`)
+        toast.success(`Reprinted invoice ${sale.invoiceNumber} on A4.`)
       }
     } catch (failure) {
       setReprintError(describeError(failure).message)
@@ -484,7 +483,7 @@ function SaleDetailDialog({
       )
       if (!result) return
       setShowReprintPreview(true)
-      toast.success(`Reprinted invoice ${sale.invoiceNumber} (Duplicate).`)
+      toast.success(`Reprinted invoice ${sale.invoiceNumber}.`)
     } catch (failure) {
       setReprintError(describeError(failure).message)
     } finally {
@@ -660,13 +659,12 @@ function SaleDetailDialog({
           {a4.enabled && showInvoicePreview && (
             <div className="rounded-md border border-border bg-surface-subtle p-3 space-y-2">
               <div className="flex items-center justify-between text-xs font-semibold text-fg">
-                <span>Duplicate / Reprint A4 invoice</span>
-                <Badge tone="warning">DUPLICATE / REPRINT</Badge>
+                <span>Reprint A4 invoice</span>
               </div>
               {invoicePreview.data ? (
                 <InvoicePagePreview
                   invoice={invoicePreview.data.document}
-                  label="Duplicate A4 invoice preview"
+                  label="Reprint A4 invoice preview"
                 />
               ) : invoicePreview.isError ? (
                 <Alert tone="danger">{describeError(invoicePreview.error).message}</Alert>
@@ -679,11 +677,10 @@ function SaleDetailDialog({
           {showReprintPreview && reprintPreview.data && !(a4.enabled && a4.onlyPrinter) && (
             <div className="rounded-md border border-border bg-surface-subtle p-3 space-y-2">
               <div className="flex items-center justify-between text-xs font-semibold text-fg">
-                <span>Duplicate / Reprint receipt ({reprintPreview.data.paperWidthMm} mm)</span>
-                <Badge tone="warning">DUPLICATE / REPRINT</Badge>
+                <span>Reprint receipt ({reprintPreview.data.paperWidthMm} mm)</span>
               </div>
               <pre
-                aria-label="Duplicate receipt preview"
+                aria-label="Reprint receipt preview"
                 className="max-h-56 overflow-y-auto rounded bg-surface p-2 font-mono text-xs leading-snug text-fg"
               >
                 {reprintPreview.data.lines.join('\n')}

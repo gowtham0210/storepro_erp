@@ -653,13 +653,10 @@ export function renderInvoiceA4Html(doc: InvoiceA4Document, copyLabel?: string):
     .map(([label, value]) => `<tr><td>${e(label ?? '')}</td><td>${e(value ?? '')}</td></tr>`)
     .join('')
 
-  const banners = [
-    ...(doc.isReprint ? ['DUPLICATE / REPRINT'] : []),
-    ...(doc.isVoided ? [doc.voidedText] : [])
-  ]
+  const banners = [...(doc.isVoided ? [doc.voidedText] : [])]
     .map((text) => `<div class="banner">${e(text)}</div>`)
     .join('\n')
-  const watermark = doc.isVoided ? 'VOIDED' : doc.isReprint ? 'DUPLICATE' : null
+  const watermark = doc.isVoided ? 'VOIDED' : null
 
   const billTo = [
     `<div class="name">${e(doc.billTo.name)}</div>`,

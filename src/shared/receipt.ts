@@ -197,12 +197,7 @@ export function buildReceiptDocument(
     lines.push(...centerText(store.receiptHeader.trim(), columns))
   }
 
-  // Banners for Duplicate/Reprint (M13-05) and Voided sales
-  if (isReprint) {
-    lines.push(ruleDouble)
-    lines.push(...centerText('*** DUPLICATE / REPRINT ***', columns))
-    lines.push(ruleDouble)
-  }
+  // A reprint looks like the original: the shop asked for no DUPLICATE word on a bill. Voided sales still say so.
   if (isVoided) {
     lines.push(ruleDouble)
     lines.push(...centerText('*** VOIDED INVOICE ***', columns))

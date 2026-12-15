@@ -68,13 +68,8 @@ export function InvoicePagePreview({
       aria-label={label}
       className="max-h-96 overflow-auto rounded border border-border bg-white p-4 text-[11px] leading-snug text-black shadow-sm"
     >
-      {(invoice.isReprint || invoice.isVoided) && (
+      {invoice.isVoided && (
         <div className="mb-2 space-y-1">
-          {invoice.isReprint && (
-            <div className="border-2 border-black py-1 text-center text-xs font-bold tracking-widest">
-              DUPLICATE / REPRINT
-            </div>
-          )}
           {invoice.isVoided && (
             <div className="border-2 border-black py-1 text-center text-xs font-bold tracking-widest">
               {invoice.voidedText}

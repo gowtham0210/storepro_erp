@@ -220,7 +220,7 @@ describe('PrintingService, variable-weight barcodes & label printing (M13, M21, 
       isReprint: true
     })
     expect(reprintPreview.isReprint).toBe(true)
-    expect(reprintPreview.lines.join('\n')).toContain('*** DUPLICATE / REPRINT ***')
+    expect(reprintPreview.lines.join('\n')).not.toContain('DUPLICATE')
 
     // Manager approves override for sale.reprint
     const approval = await ipc.invoke('auth:approve-override', {

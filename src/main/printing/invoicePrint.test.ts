@@ -260,7 +260,7 @@ describe('Printing the A4 invoice (A4-05)', () => {
     const sale = bed.sales.get(saleId)!
     await service.printInvoiceA4(bed.actor(), { saleId, isReprint: true })
 
-    expect(adapter.sent[0]!.html).toContain('DUPLICATE / REPRINT')
+    expect(adapter.sent[0]!.html).not.toContain('DUPLICATE / REPRINT')
     expect(reprints()).toHaveLength(1)
     expect(JSON.parse(reprints()[0]!.details!)).toEqual({
       invoiceNumber: sale.invoiceNumber,
@@ -334,7 +334,7 @@ describe('Printing the A4 invoice (A4-05)', () => {
       await service.printInvoiceA4(bed.actor(), { saleId, isReprint: true })
 
       expect(adapter.sent).toHaveLength(1)
-      expect(adapter.sent[0]!.html).toContain('DUPLICATE / REPRINT')
+      expect(adapter.sent[0]!.html).not.toContain('DUPLICATE / REPRINT')
       expect(adapter.sent[0]!.html).not.toContain('ORIGINAL FOR RECIPIENT')
       expect(reprints()).toHaveLength(1)
     })
@@ -534,7 +534,7 @@ describe('Printing the A4 invoice (A4-05)', () => {
       const sale = bed.sales.get(saleId)!
       await service.printInvoiceA4(bed.actor(), { saleId, isReprint: true, pdf: true })
 
-      expect(adapter.saved[0]!.html).toContain('DUPLICATE / REPRINT')
+      expect(adapter.saved[0]!.html).not.toContain('DUPLICATE / REPRINT')
       expect(JSON.parse(reprints()[0]!.details!)).toEqual({
         invoiceNumber: sale.invoiceNumber,
         format: 'a4',

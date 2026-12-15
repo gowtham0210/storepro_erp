@@ -404,8 +404,8 @@ describe('A4 invoice reprint on Sell → Sales (A4-06)', () => {
     await userEvent.type(within(approval).getByLabelText("Approver's password"), 'secret-pass')
     await userEvent.click(within(approval).getByRole('button', { name: 'Approve' }))
 
-    const page = await screen.findByRole('group', { name: 'Duplicate A4 invoice preview' })
-    expect(page.textContent).toContain('DUPLICATE / REPRINT')
+    const page = await screen.findByRole('group', { name: 'Reprint A4 invoice preview' })
+    expect(page.textContent).not.toContain('DUPLICATE')
     expect(fakeBackend.callsTo('invoices:print').at(-1)).toEqual({
       saleId: 101,
       isReprint: true,
@@ -442,7 +442,7 @@ describe('A4 invoice reprint on Sell → Sales (A4-06)', () => {
     await userEvent.type(within(approval).getByLabelText("Approver's password"), 'secret-pass')
     await userEvent.click(within(approval).getByRole('button', { name: 'Approve' }))
 
-    expect(await screen.findByText('Invoice INV000001 saved as a PDF (Duplicate).')).toBeTruthy()
+    expect(await screen.findByText('Invoice INV000001 saved as a PDF.')).toBeTruthy()
     expect(fakeBackend.callsTo('invoices:print').at(-1)).toEqual({
       saleId: 101,
       isReprint: true,
@@ -471,7 +471,7 @@ describe('A4 invoice reprint on Sell → Sales (A4-06)', () => {
       expect(fakeBackend.callsTo('invoices:print')).toEqual([{ saleId: 101, isReprint: true }])
     )
     expect(fakeBackend.callsTo('receipts:print')).toHaveLength(0)
-    expect(screen.queryByLabelText('Duplicate receipt preview')).toBeNull()
+    expect(screen.queryByLabelText('Reprint receipt preview')).toBeNull()
   })
 
   it('shows only the receipt button in a store without Electronics while A4 is off (A4-18)', async () => {
@@ -513,7 +513,7 @@ describe('The invoice preview sheet (A4-06)', () => {
 
     const page = screen.getByRole('group', { name: 'A4 invoice preview' })
     const text = page.textContent ?? ''
-    expect(text).toContain('DUPLICATE / REPRINT')
+    expect(text).not.toContain('DUPLICATE / REPRINT')
     expect(text).toContain('VOIDED INVOICE')
     expect(text).toContain('Meena Stores')
     expect(text).toContain('7 Temple Street')
