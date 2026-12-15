@@ -791,6 +791,46 @@ export interface OrderAdvanceInput {
   note: string | null
 }
 
+/** M19-22: one open sale order or delivery challan, for the report. */
+export interface OpenDocumentRow {
+  salesDocumentId: number
+  kind: 'sale_order' | 'delivery_challan'
+  documentNumber: string
+  customerName: string
+  issuedOn: string
+  dueOn: string | null
+  /** Days past the due date; 0 when it is not late or has no date. */
+  daysOverdue: number
+  status: 'open' | 'partial'
+  totalMinor: number
+  /** What is still to invoice, by quantity of all lines and by value of the lines (before tax). */
+  pendingLines: number
+  advanceMinor: number
+}
+
+/** M19-22: what is still to be invoiced, item by item. */
+export interface PendingItemRow {
+  variantId: number
+  name: string
+  sku: string
+  unitCode: string
+  /** Still to invoice on open sale orders. */
+  orderedPendingMilli: number
+  /** Out of stock on delivery challans and not yet invoiced. */
+  challanPendingMilli: number
+  onHandMilli: number | null
+  /** More is promised on orders than is on the shelf. */
+  shortMilli: number
+}
+
+/** M19-22: the open sale orders and delivery challans, and what is pending item by item. */
+export interface OpenDocumentsReport {
+  asOf: string
+  items: OpenDocumentRow[]
+  pending: PendingItemRow[]
+  counts: { open: number; partial: number; overdue: number }
+}
+
 /** The A4 page of a quotation, order or challan, for the preview. */
 export interface DocumentA4Preview {
   salesDocumentId: number
@@ -3484,6 +3524,7 @@ export type ReportExportRequest =
     }
   | { report: 'warranty'; withinDays: number }
   | { report: 'open-claims' }
+  | { report: 'open-documents' }
   | { report: 'devices-sold'; from: string; to: string; search?: string | undefined }
 
 /** When the store sells: bills and what was billed in each hour of the day, over a period. */
@@ -4352,6 +4393,7 @@ export interface IpcContract {
   'reports:devices-in-stock': { input: DevicesInStockFilter; output: DevicesInStockReport }
   'reports:warranty': { input: WarrantyReportFilter; output: WarrantyReport }
   'reports:open-claims': { input: void; output: OpenClaimsReport }
+  'reports:open-documents': { input: void; output: OpenDocumentsReport }
   'reports:devices-sold': { input: DevicesSoldFilter; output: DevicesSoldReport }
   'serials:import-preview': { input: SerialImportInput; output: SerialImportPreview }
   'serials:import-commit': { input: SerialImportInput; output: SerialImportResult }
@@ -4639,6 +4681,7 @@ const channelRegistry: Record<IpcChannel, true> = {
   'reports:devices-in-stock': true,
   'reports:warranty': true,
   'reports:open-claims': true,
+  'reports:open-documents': true,
   'reports:devices-sold': true,
   'serials:import-preview': true,
   'serials:import-commit': true,

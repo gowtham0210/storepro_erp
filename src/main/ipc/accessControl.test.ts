@@ -180,6 +180,7 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
       note: null
     }
   ],
+  'reports:open-documents': [],
   'documents:preview-a4': [{ salesDocumentId: 1 }],
   'documents:print-a4': [{ salesDocumentId: 1 }],
   'sales:resume-held': [{ heldBillId: 1 }],

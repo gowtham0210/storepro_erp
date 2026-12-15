@@ -6,6 +6,7 @@ import type {
   CollectionRow,
   CollectionsReport,
   ExpensesReport,
+  OpenDocumentsReport,
   PayablesReport,
   ProfitFigures,
   ProfitGroup,
@@ -38,6 +39,7 @@ import {
   creditRemindersCsvRows,
   expensesCsvRows,
   movementsCsvRows,
+  openDocumentsCsvRows,
   payablesCsvRows,
   profitCsvRows,
   purchasesCsvRows,
@@ -82,6 +84,8 @@ export interface ReportServiceDeps {
   files: FileSaver
   /** M19-16 to M19-18: the Electronics module's device reports; absent without it. */
   devices?: DeviceReportHooks | undefined
+  /** M19-22: the open sale orders and delivery challans. */
+  documents?: { openReport(actor: Actor): OpenDocumentsReport } | undefined
 }
 
 /**
@@ -124,6 +128,7 @@ const EXPORT_LABELS: Record<ReportExportRequest['report'], string> = {
   'devices-in-stock': 'Devices in stock',
   warranty: 'Warranty',
   'open-claims': 'Open warranty claims',
+  'open-documents': 'Open orders and challans',
   'devices-sold': 'Devices sold'
 }
 
@@ -990,6 +995,18 @@ export class ReportService {
           throw new AppError('CONFLICT', 'The Electronics module is not available.')
         }
         return this.deps.devices.exportDevices(actor, request, ctx)
+      }
+      case 'open-documents': {
+        if (!this.deps.documents) {
+          throw new AppError('CONFLICT', 'Sale orders and challans are not available.')
+        }
+        const report = this.deps.documents.openReport(actor)
+        return {
+          fileName: `open-orders-and-challans_${report.asOf}.csv`,
+          rows: openDocumentsCsvRows(report, ctx),
+          dataRows: report.items.length,
+          period: undefined
+        }
       }
       case 'payables': {
         const report = this.payables(actor)

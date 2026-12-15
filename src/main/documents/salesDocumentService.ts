@@ -7,6 +7,7 @@ import type {
   SalesDocumentUpdate,
   DocumentA4Preview,
   InvoicePrintJobResult,
+  OpenDocumentsReport,
   OrderAdvanceInput
 } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
@@ -153,6 +154,52 @@ export class SalesDocumentService implements SaleDocumentHooks {
       (date) => startOfBusinessDay(date, timeZone),
       businessDateOf(this.deps.clock.now(), timeZone)
     )
+  }
+
+  // ---- reports (M19-22) --------------------------------------------------------
+
+  /**
+   * The open and part-invoiced sale orders and delivery challans, how many are late, and what is
+   * still to invoice item by item against what is in stock. Needs `report.view`.
+   */
+  openReport(actor: Actor): OpenDocumentsReport {
+    assertCan(actor, 'report.view')
+    const timeZone = this.deps.store.get()?.timeZone ?? 'Asia/Kolkata'
+    const today = businessDateOf(this.deps.clock.now(), timeZone)
+    const dayNumber = (date: string): number =>
+      Math.floor(Date.parse(`${date}T00:00:00Z`) / 86_400_000)
+    const items = this.deps.documents.openDocuments().map((r) => {
+      const daysOverdue =
+        r.dueOn !== null && r.dueOn < today ? dayNumber(today) - dayNumber(r.dueOn) : 0
+      return {
+        salesDocumentId: r.id,
+        kind: r.kind,
+        documentNumber: r.number,
+        customerName: r.customer,
+        issuedOn: businessDateOf(r.issuedAt, timeZone),
+        dueOn: r.dueOn,
+        daysOverdue,
+        status: r.status,
+        totalMinor: r.total,
+        pendingLines: r.pendingLines,
+        advanceMinor: r.advance
+      }
+    })
+    const pending = this.deps.documents.pendingItems().map((r) => ({
+      ...r,
+      shortMilli:
+        r.onHandMilli === null ? 0 : Math.max(0, r.orderedPendingMilli - Math.max(0, r.onHandMilli))
+    }))
+    return {
+      asOf: today,
+      items,
+      pending,
+      counts: {
+        open: items.filter((r) => r.status === 'open').length,
+        partial: items.filter((r) => r.status === 'partial').length,
+        overdue: items.filter((r) => r.daysOverdue > 0).length
+      }
+    }
   }
 
   // ---- advance on a sale order (M31-03) --------------------------------------

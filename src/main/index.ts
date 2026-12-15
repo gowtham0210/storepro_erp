@@ -719,6 +719,7 @@ function createServices(
     audit,
     clock,
     devices: deviceReports,
+    documents,
     files: createElectronFileSaver()
   })
   return {

@@ -350,6 +350,7 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
       audit,
       clock,
       devices: deviceReportService,
+      documents: documentService,
       files: {
         async saveText(suggestedName, content) {
           if (fileDialog.cancelNextSave) {

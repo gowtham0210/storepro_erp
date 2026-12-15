@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import {
   salesDocumentCancelSchema,
   salesDocumentFilterSchema,
@@ -17,6 +18,7 @@ type Channel =
   | 'documents:get'
   | 'documents:list'
   | 'documents:record-advance'
+  | 'reports:open-documents'
   | 'documents:preview-a4'
   | 'documents:print-a4'
 
@@ -47,6 +49,11 @@ export function createDocumentHandlers(documents: SalesDocumentService): {
       access: 'signed-in',
       input: salesDocumentIdSchema,
       handle: ({ salesDocumentId }, { actor }) => documents.get(actor, salesDocumentId)
+    },
+    'reports:open-documents': {
+      access: 'report.view',
+      input: z.void(),
+      handle: (_input, { actor }) => documents.openReport(actor)
     },
     'documents:record-advance': {
       access: 'signed-in',

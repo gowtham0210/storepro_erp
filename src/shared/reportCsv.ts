@@ -13,6 +13,7 @@ import type {
   DeviceSoldRow,
   DeviceStockRow,
   OpenClaimsReport,
+  OpenDocumentsReport,
   SerialStatusCode,
   WarrantyClaimStatus,
   WarrantyReport,
@@ -614,4 +615,48 @@ export function devicesSoldCsvRows(items: readonly DeviceSoldRow[], ctx: CsvCont
       r.returned ? 'Yes' : ''
     ])
   ]
+}
+
+/** M19-22: the open sale orders and delivery challans, then what is pending item by item. */
+export function openDocumentsCsvRows(report: OpenDocumentsReport, ctx: CsvContext): Table {
+  return sections(
+    [
+      [
+        'Document',
+        'Type',
+        'Customer',
+        'Date',
+        'Due on',
+        'Days overdue',
+        'Status',
+        'Lines still to invoice',
+        'Total',
+        'Advance held'
+      ],
+      ...report.items.map((r) => [
+        r.documentNumber,
+        r.kind === 'sale_order' ? 'Sale order' : 'Delivery challan',
+        r.customerName,
+        r.issuedOn,
+        r.dueOn ?? '',
+        r.daysOverdue,
+        r.status === 'partial' ? 'Part invoiced' : 'Open',
+        r.pendingLines,
+        money(r.totalMinor, ctx),
+        money(r.advanceMinor, ctx)
+      ])
+    ],
+    [
+      ['Item', 'SKU', 'Unit', 'On open orders', 'Out on challans', 'In stock', 'Short by'],
+      ...report.pending.map((r) => [
+        r.name,
+        r.sku,
+        r.unitCode,
+        formatQuantity(r.orderedPendingMilli),
+        formatQuantity(r.challanPendingMilli),
+        r.onHandMilli === null ? '' : formatQuantity(r.onHandMilli),
+        r.shortMilli > 0 ? formatQuantity(r.shortMilli) : ''
+      ])
+    ]
+  )
 }

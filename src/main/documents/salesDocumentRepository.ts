@@ -222,6 +222,74 @@ export class SalesDocumentRepository extends Repository {
       }))
   }
 
+  /** Open and part-invoiced sale orders and challans, with how many lines are still to invoice. */
+  openDocuments(): {
+    id: number
+    kind: 'sale_order' | 'delivery_challan'
+    number: string
+    customer: string
+    issuedAt: number
+    dueOn: string | null
+    status: 'open' | 'partial'
+    total: number
+    pendingLines: number
+    advance: number
+  }[] {
+    return this.db.all(
+      `SELECT d.sales_document_id AS id, d.kind, d.document_number AS number,
+              coalesce(c.name, '') AS customer, d.issued_at AS issuedAt, d.due_on AS dueOn,
+              d.status,
+              d.round_off_minor + coalesce((SELECT sum(i.total_minor) FROM sales_document_items i
+                WHERE i.sales_document_id = d.sales_document_id), 0) AS total,
+              (SELECT count(*) FROM sales_document_items i
+               JOIN v_sales_document_item_invoiced inv
+                 ON inv.sales_document_item_id = i.sales_document_item_id
+               WHERE i.sales_document_id = d.sales_document_id
+                 AND inv.invoiced_milli < i.quantity_milli) AS pendingLines,
+              coalesce((SELECT a.advance_minor FROM v_order_advances a
+                        WHERE a.sales_document_id = d.sales_document_id), 0) AS advance
+       FROM sales_documents d
+       LEFT JOIN customers c ON c.customer_id = d.customer_id
+       WHERE d.kind IN ('sale_order', 'delivery_challan') AND d.status IN ('open', 'partial')
+       ORDER BY d.issued_at, d.sales_document_id`
+    )
+  }
+
+  /** What is still to invoice on open orders and challans, item by item, with what is in stock. */
+  pendingItems(): {
+    variantId: number
+    name: string
+    sku: string
+    unitCode: string
+    orderedPendingMilli: number
+    challanPendingMilli: number
+    onHandMilli: number | null
+  }[] {
+    return this.db.all(
+      `SELECT v.variant_id AS variantId,
+              CASE WHEN v.variant_name IS NULL THEN p.name ELSE p.name || ' ' || v.variant_name END
+                AS name,
+              coalesce(v.sku, '') AS sku, v.unit_code AS unitCode,
+              sum(CASE WHEN d.kind = 'sale_order' THEN i.quantity_milli - inv.invoiced_milli ELSE 0 END)
+                AS orderedPendingMilli,
+              sum(CASE WHEN d.kind = 'delivery_challan' THEN i.quantity_milli - inv.invoiced_milli ELSE 0 END)
+                AS challanPendingMilli,
+              CASE WHEN p.tracks_inventory = 1
+                THEN (SELECT coalesce(sum(m.quantity_delta_milli), 0) FROM v_inventory_movements m
+                      WHERE m.variant_id = v.variant_id) END AS onHandMilli
+       FROM sales_document_items i
+       JOIN sales_documents d ON d.sales_document_id = i.sales_document_id
+       JOIN v_sales_document_item_invoiced inv
+         ON inv.sales_document_item_id = i.sales_document_item_id
+       JOIN product_variants v ON v.variant_id = i.variant_id
+       JOIN products p ON p.product_id = v.product_id
+       WHERE d.kind IN ('sale_order', 'delivery_challan') AND d.status IN ('open', 'partial')
+         AND inv.invoiced_milli < i.quantity_milli
+       GROUP BY v.variant_id
+       ORDER BY name`
+    )
+  }
+
   /** One document line, with how much of it is on invoices that stand, for putting it on an invoice. */
   itemForInvoice(itemId: number): {
     salesDocumentId: number

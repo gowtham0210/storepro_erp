@@ -8,6 +8,7 @@ import { useEnabledModules, useStore } from '../store/storeContext'
 import { GstTab } from '../reports/GstTab'
 import { ExpensesTab } from '../reports/ExpensesTab'
 import { MovementsTab } from '../reports/MovementsTab'
+import { OpenDocumentsTab } from '../reports/OpenDocumentsTab'
 import { PayablesTab } from '../reports/PayablesTab'
 import { OverviewTab } from '../reports/OverviewTab'
 import { ProductsTab } from '../reports/ProductsTab'
@@ -37,6 +38,7 @@ const TABS = [
   ['reminders', 'Credit reminders'],
   ['receivables', 'Owed to us'],
   ['payables', 'We owe'],
+  ['openDocuments', 'Orders and challans'],
   ['devicesInStock', 'Devices in stock'],
   ['warranty', 'Warranty'],
   ['devicesSold', 'Devices sold']
@@ -53,6 +55,7 @@ const AS_OF_NOW: TabId[] = [
   'reminders',
   'receivables',
   'payables',
+  'openDocuments',
   'devicesInStock',
   'warranty'
 ]
@@ -124,6 +127,7 @@ export default function ReportsPage(): React.JSX.Element {
       {tab === 'reminders' && <RemindersTab />}
       {tab === 'receivables' && <ReceivablesTab />}
       {tab === 'payables' && <PayablesTab />}
+      {tab === 'openDocuments' && <OpenDocumentsTab />}
       {tab === 'devicesInStock' && <DevicesInStockTab />}
       {tab === 'warranty' && <WarrantyTab />}
       {tab === 'devicesSold' && <DevicesSoldTab range={range} />}

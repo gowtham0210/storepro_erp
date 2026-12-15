@@ -450,6 +450,62 @@ describe('Orders, challans and invoices (M31)', () => {
     })
   })
 
+  describe('the open orders and challans report (M19-22)', () => {
+    it('lists what is open, how late, and what is pending item by item against stock', () => {
+      const order = make('sale_order', anand, [soap, 8_000], [rice, 2_000])
+      const second = make('sale_order', meena, [soap, 15_000])
+      const challan = make('delivery_challan', anand, [rice, 3_000])
+      const done = make('sale_order', meena, [rice, 1_000])
+      invoice(meena, { variantId: rice, quantityMilli: 1_000, documentItemId: itemOf(done) })
+      invoice(anand, { variantId: soap, quantityMilli: 3_000, documentItemId: itemOf(order, 0) })
+      // Age one due date, as time would.
+      getDb().run('UPDATE sales_documents SET due_on = ? WHERE sales_document_id = ?', [
+        '2020-01-01',
+        second.salesDocumentId
+      ])
+
+      const report = bed.documentService.openReport(bed.actor())
+      // The fully invoiced order is gone.
+      expect(report.items.map((r) => r.documentNumber).sort()).toEqual(
+        [order.documentNumber, second.documentNumber, challan.documentNumber].sort()
+      )
+      expect(report.counts).toEqual({ open: 2, partial: 1, overdue: 1 })
+      const late = report.items.find((r) => r.documentNumber === second.documentNumber)!
+      expect(late.daysOverdue).toBeGreaterThan(2000)
+      expect(late.customerName).toBe('Meena Stores')
+      expect(report.items.find((r) => r.documentNumber === order.documentNumber)).toMatchObject({
+        status: 'partial',
+        pendingLines: 2
+      })
+
+      const soapRow = report.pending.find((r) => r.variantId === soap)!
+      // 5 left on the first order and 15 on the second: 20 promised, 20 on the shelf.
+      expect(soapRow).toMatchObject({
+        orderedPendingMilli: 20_000,
+        challanPendingMilli: 0,
+        onHandMilli: 17_000 // 20 less the 3 invoiced
+      })
+      expect(soapRow.shortMilli).toBe(3_000)
+      const riceRow = report.pending.find((r) => r.variantId === rice)!
+      expect(riceRow).toMatchObject({ orderedPendingMilli: 2_000, challanPendingMilli: 3_000 })
+      expect(riceRow.shortMilli).toBe(0)
+    })
+
+    it('needs report.view, and saves as a CSV', async () => {
+      make('sale_order', anand, [soap, 2_000])
+      const result = await bed.reportService.exportReport(bed.actor(), { report: 'open-documents' })
+      expect(result.status).toBe('saved')
+      const file = bed.savedFiles.at(-1)!
+      expect(file.fileName).toMatch(/^open-orders-and-challans_\d{4}-\d{2}-\d{2}\.csv$/)
+      expect(file.content).toContain('SO000001')
+      expect(file.content).toContain('Neem Soap')
+      await bed.signInAs('cashier')
+      expect((await rejection(() => bed.documentService.openReport(bed.actor()))).code).toBe(
+        'FORBIDDEN'
+      )
+    })
+  })
+
   describe('an advance on a sale order (M31-03)', () => {
     let upi: number
     let onAccount: number

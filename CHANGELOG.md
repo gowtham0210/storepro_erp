@@ -21,6 +21,8 @@ before release: a real A4 printer test (`A4-13`), the GST practitioner's review 
   cancelled. **Make invoice** opens Billing with what is still to be invoiced, at the document's price; part of it
   can be invoiced and the rest stays open. An invoice made from a challan does not take the goods out again.
   Voiding the invoice reopens the document.
+- **Report: orders and challans** (`M19-22`). **Reports → Orders and challans** lists the open and part-invoiced sale orders
+  and delivery challans with how late each is, and what is still to invoice item by item against stock, with CSV export.
 - **One invoice from several documents** (`M31-06`). On the Sale orders and Delivery challans pages, **One invoice from
   several** takes a customer's open orders and challans onto one bill. The same item of several documents is one line;
   Billing warns about different prices, states or delivery addresses.

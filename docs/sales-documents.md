@@ -72,6 +72,17 @@ tax invoice. A challan also has a **Received by** box, and a cancelled document 
 `documents:preview-a4` and `documents:print-a4`; they need the permission of the document, so a cashier can print a
 quotation but not an order.
 
+## Report: orders and challans (M19-22)
+
+**Reports → Orders and challans** (needs `report.view`; `reports:open-documents`) shows, as of today:
+
+- How many sale orders and delivery challans are **open**, **part invoiced** and **late** (an order past its due date).
+- Each open document with its customer, due date, days late, lines still to invoice, total and any advance held.
+- **Still to invoice, item by item:** what is pending on open orders, what is out on challans and not yet invoiced,
+  what is in stock, and how much the open orders are **short by** (more promised than is on the shelf).
+
+It saves as a CSV (`report: 'open-documents'`) with the same two tables.
+
 ## Audit
 
 `estimate.`, `sale_order.` and `delivery_challan.` followed by `created`, `updated`, `cancelled`, `invoiced`
@@ -79,5 +90,5 @@ quotation but not an order.
 
 ## Not built yet
 
-the reports for open and overdue orders (`M19-22`); showing the reserved
+showing the reserved
 quantity on the Inventory screen; the customer's own price list on a document.
