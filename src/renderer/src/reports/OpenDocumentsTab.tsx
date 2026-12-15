@@ -131,7 +131,7 @@ export function OpenDocumentsTab(): React.JSX.Element {
   if (!report.data) return <Spinner label="Loading the open orders and challans" />
   const { items, pending, counts } = report.data
   return (
-    <>
+    <div className="space-y-4">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Stat
           label="Open"
@@ -180,6 +180,6 @@ export function OpenDocumentsTab(): React.JSX.Element {
           />
         </Card>
       )}
-    </>
+    </div>
   )
 }
