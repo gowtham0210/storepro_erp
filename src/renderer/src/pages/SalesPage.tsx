@@ -1,5 +1,14 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Ban, ChevronLeft, ChevronRight, Eye, Printer, ReceiptText, Undo2 } from 'lucide-react'
+import {
+  Ban,
+  ChevronLeft,
+  ChevronRight,
+  Eye,
+  Printer,
+  ReceiptText,
+  Send,
+  Undo2
+} from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import type {
@@ -12,6 +21,7 @@ import type {
 import { SALE_STATUS_FILTERS } from '@shared/schemas/sales'
 import { formatStoreTime } from '@shared/storeTime'
 import { useManagerApproval } from '../auth/ManagerApproval'
+import { ShareDialog } from '../share/ShareDialog'
 import { SaleDocumentLinks } from '../documents/SaleDocumentLinks'
 import { ExchangeDialog, ExchangeDoneDialog } from '../returns/ExchangeDialog'
 import { NewReturnDialog } from '../returns/NewReturnDialog'
@@ -401,6 +411,7 @@ function SaleDetailDialog({
   const withApproval = useManagerApproval()
   const [voiding, setVoiding] = useState(false)
   const [reprinting, setReprinting] = useState(false)
+  const [sharing, setSharing] = useState(false)
   const [reprintError, setReprintError] = useState<string | null>(null)
   const [showReprintPreview, setShowReprintPreview] = useState(false)
   // A4-06: reprint on the A4 invoice printer, for electronics stores that switched it on.
@@ -711,6 +722,11 @@ function SaleDetailDialog({
                 </Button>
               )}
               {!sale.voidInfo && (
+                <Button icon={<Send />} onClick={() => setSharing(true)}>
+                  Send to customer
+                </Button>
+              )}
+              {!sale.voidInfo && (
                 <Button icon={<Undo2 />} onClick={() => onReturn(sale.invoiceNumber)}>
                   Return items
                 </Button>
@@ -725,6 +741,13 @@ function SaleDetailDialog({
           </div>
         </div>
       </Dialog>
+
+      {sharing && (
+        <ShareDialog
+          target={{ kind: 'invoice', saleId: sale.saleId }}
+          onClose={() => setSharing(false)}
+        />
+      )}
 
       {voiding && (
         <VoidSaleDialog

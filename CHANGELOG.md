@@ -8,6 +8,13 @@ acceptance list is `docs/planning/ACCEPTANCE_1_2_2.md`. Everything is built. Thr
 before release: a real A4 printer test (`A4-13`), the GST practitioner's review (`A4-01`) and a pilot shop
 (`PILOT-03`).
 
+### Added (Phase D, sharing, not released yet)
+
+- **Send documents by WhatsApp or email** (`M33-01` to `M33-03`; see `docs/sharing.md`). **Send to customer** on an invoice, a
+  quotation, a sale order or a delivery challan, and **Remind** on a customer who owes money, fill in a message and open
+  WhatsApp or the mail program with the customer's number or address. The PDF is saved first and attached by hand. No
+  online service is used. **Settings → Messages sent with documents** holds the message for each kind of document.
+
 ### Added (Phase C, sales documents, not released yet)
 
 - **Quotations** (`M31-01`, `M31-02`, `M31-09`). **Sell → Quotations** lists quotations and makes, changes and

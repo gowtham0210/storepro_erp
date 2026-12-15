@@ -10,6 +10,7 @@ import {
   Landmark,
   Pencil,
   Plus,
+  Send,
   Tags,
   Upload,
   Users,
@@ -52,6 +53,7 @@ import { CustomerOpeningBalanceDialog } from '../credit/CustomerOpeningBalanceDi
 import { CustomerDialog, refreshCustomers } from '../customers/CustomerDialog'
 import { CustomerHistoryDialog } from '../customers/CustomerHistoryDialog'
 import { CustomerImportDialog } from '../customers/CustomerImportDialog'
+import { ShareDialog } from '../share/ShareDialog'
 import { invoke } from '../ipc/client'
 import { useIpcQuery } from '../ipc/hooks'
 import { describeError } from '../lib/describeError'
@@ -69,6 +71,7 @@ type DialogState =
   | { kind: 'account'; customer: CustomerSummary }
   | { kind: 'collect'; customer: CustomerSummary }
   | { kind: 'import' }
+  | { kind: 'remind'; customer: CustomerSummary }
   | null
 
 /**
@@ -334,6 +337,17 @@ export default function CustomersPage(): React.JSX.Element {
         ]
         return (
           <span className="inline-flex gap-1">
+            {c.active && c.balanceMinor > 0 && (
+              <Button
+                size="sm"
+                variant="ghost"
+                icon={<Send />}
+                aria-label={`Send a payment reminder to ${c.name}`}
+                onClick={() => setDialog({ kind: 'remind', customer: c })}
+              >
+                Remind
+              </Button>
+            )}
             {canCollect && c.active && (
               <Button
                 size="sm"
@@ -476,6 +490,12 @@ export default function CustomersPage(): React.JSX.Element {
         <CustomerDialog customer={dialog.customer} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === 'import' && <CustomerImportDialog onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'remind' && (
+        <ShareDialog
+          target={{ kind: 'reminder', customerId: dialog.customer.customerId }}
+          onClose={() => setDialog(null)}
+        />
+      )}
       {dialog?.kind === 'collect' && (
         <CollectPaymentDialog customer={dialog.customer} onClose={() => setDialog(null)} />
       )}

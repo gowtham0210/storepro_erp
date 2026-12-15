@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
-import { FilePlus2, Files, HandCoins, Pencil, Printer, Receipt, XCircle } from 'lucide-react'
+import { FilePlus2, Files, HandCoins, Pencil, Printer, Receipt, Send, XCircle } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import { useState } from 'react'
 import type {
@@ -37,6 +37,7 @@ import { invoke } from '../ipc/client'
 import { describeError } from '../lib/describeError'
 import { useSettled } from '../lib/useSettled'
 import { useInvoicePrinting } from '../printing/invoiceA4'
+import { ShareDialog } from '../share/ShareDialog'
 import { useStoreTimeZone } from '../store/storeContext'
 
 const PAGE_SIZE = 50
@@ -66,6 +67,7 @@ export default function DocumentsPage({ kind }: { kind: SalesDocumentKind }): Re
   const [printingDoc, setPrintingDoc] = useState<SalesDocumentSummary | null>(null)
   const canCollect = can('credit.collect')
   const [bulk, setBulk] = useState(false)
+  const [sharing, setSharing] = useState<SalesDocumentSummary | null>(null)
   const [advancing, setAdvancing] = useState<SalesDocumentSummary | null>(null)
   const [cancelling, setCancelling] = useState<SalesDocumentSummary | null>(null)
   const [today] = useState(() => businessDateOf(Date.now(), timeZone))
@@ -177,6 +179,16 @@ export default function DocumentsPage({ kind }: { kind: SalesDocumentKind }): Re
                 }
               ]
             : []),
+          ...(d.status !== 'cancelled'
+            ? [
+                {
+                  id: 'share',
+                  label: 'Send to customer',
+                  icon: <Send />,
+                  onSelect: () => setSharing(d)
+                }
+              ]
+            : []),
           ...(printing.enabled
             ? [
                 {
@@ -273,6 +285,12 @@ export default function DocumentsPage({ kind }: { kind: SalesDocumentKind }): Re
       )}
       {editing && (
         <DocumentDialog kind={kind} quotation={editing.detail} onClose={() => setEditing(null)} />
+      )}
+      {sharing && (
+        <ShareDialog
+          target={{ kind: 'document', salesDocumentId: sharing.salesDocumentId }}
+          onClose={() => setSharing(null)}
+        />
       )}
       {viewing && <DocumentSummaryDialog document={viewing} onClose={() => setViewing(null)} />}
       {bulk && <BulkInvoiceDialog onClose={() => setBulk(false)} />}

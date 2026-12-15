@@ -142,9 +142,9 @@ Build `GST_PHASE_C_PLAN.md`. Additions from this comparison:
 ### Phase D — Sharing and invoice finish (new module M33)
 | Task | Description | Size |
 |---|---|---|
-| M33-01 | WhatsApp share: `wa.me/<phone>` with a template text; PDF saved for attaching (no API) | S |
-| M33-02 | Email: default mail client with the PDF saved and revealed (no SMTP) | S |
-| M33-03 | Message templates per document type (variables: number, amount, balance, due date) | M |
+| M33-01 | **Done 2026-12-15.** WhatsApp share: `wa.me/<phone>` with a template text; PDF saved for attaching (no API) | S |
+| M33-02 | **Done 2026-12-15.** Email: default mail client with the PDF saved and revealed (no SMTP) | S |
+| M33-03 | **Done 2026-12-15.** Message templates per document type (variables: number, amount, balance, due date) | M |
 | A4-19 | UPI QR (store VPA + amount) on the A4 and thermal receipts | S |
 | A4-20 | Signature image/text and per-document-type T&C on the A4 | S |
 
