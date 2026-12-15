@@ -48,7 +48,8 @@ export function CustomerDialog({
       address: customer?.address ?? '',
       taxRegistrationNumber: customer?.taxRegistrationNumber ?? '',
       stateCode: customer?.stateCode ?? '',
-      shippingAddress: customer?.shippingAddress ?? ''
+      shippingAddress: customer?.shippingAddress ?? '',
+      paymentTermsDays: customer?.paymentTermsDays == null ? '' : String(customer.paymentTermsDays)
     },
     onSubmit: async (values) => {
       try {
@@ -145,6 +146,13 @@ export function CustomerDialog({
           error={errors.shippingAddress}
         >
           <TextArea {...form.field('shippingAddress')} rows={2} maxLength={300} />
+        </Field>
+        <Field
+          label="Payment terms (days)"
+          hint="Days to pay a credit bill. Empty: the store's overdue days apply."
+          error={errors.paymentTermsDays}
+        >
+          <TextInput {...form.field('paymentTermsDays')} inputMode="numeric" maxLength={3} />
         </Field>
         <button type="submit" hidden />
       </form>

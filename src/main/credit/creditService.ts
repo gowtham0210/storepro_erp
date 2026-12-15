@@ -506,15 +506,23 @@ export class CreditService {
     this.requireCustomer(filter.customerId)
     const timeZone = this.timeZone()
     const today = businessDateOf(this.deps.clock.now(), timeZone)
-    const overdueBefore = addDays(today, -this.deps.settings.get().overdueDays)
+    const storeDays = this.deps.settings.get().overdueDays
     return this.deps.ledger
       .listInvoices(filter.customerId, (filter.status ?? 'outstanding') === 'outstanding')
-      .map((invoice) => ({
-        ...invoice,
-        overdue:
-          invoice.outstandingMinor > 0 &&
-          businessDateOf(invoice.completedAt, timeZone) < overdueBefore
-      }))
+      .map((invoice) => {
+        const billedOn = businessDateOf(invoice.completedAt, timeZone)
+        const terms = invoice.paymentTermsDays ?? null
+        // M11-17: a bill with payment terms is due that many days after it was made, and is overdue
+        // the day after. Without terms, the store's overdue days apply, as before.
+        const dueOn = terms === null ? null : addDays(billedOn, terms)
+        return {
+          ...invoice,
+          dueOn,
+          overdue:
+            invoice.outstandingMinor > 0 &&
+            (dueOn !== null ? dueOn < today : billedOn < addDays(today, -storeDays))
+        }
+      })
   }
 
   /** Replace the invoices a repayment is set against. An empty list puts it all on account. */

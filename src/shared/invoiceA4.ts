@@ -14,7 +14,7 @@ import type { TaxComponentCode } from './pricing'
 import { formatQuantity } from './quantity'
 import { deviceDetailLines } from './receipt'
 import { INDIAN_STATES, indianStateByCode } from './regions'
-import { formatStoreTime } from './storeTime'
+import { addDays, businessDateOf, formatStoreTime } from './storeTime'
 import { formatBusinessDate } from './supplierDocuments'
 
 /** The buyer's details, read from the customer record when the invoice is printed. */
@@ -449,7 +449,19 @@ export function buildInvoiceA4(
     dateText: formatStoreTime(sale.completedAt, store.timeZone),
     cashierName: sale.cashierName,
     placeOfSupply: placeOfSupplyOf(store, sale.placeOfSupplyCode),
-    referenceRows: referenceRowsOf(sale.references),
+    referenceRows: [
+      ...referenceRowsOf(sale.references),
+      ...(sale.paymentTermsDays == null
+        ? []
+        : [
+            {
+              label: 'Due date',
+              value: formatBusinessDate(
+                addDays(businessDateOf(sale.completedAt, store.timeZone), sale.paymentTermsDays)
+              )
+            }
+          ])
+    ],
     billTo: {
       name: buyerName ?? 'Walk-in customer',
       isWalkIn: buyerName === null,

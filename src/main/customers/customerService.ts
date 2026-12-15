@@ -38,7 +38,8 @@ function readable(input: CustomerInput): Record<string, unknown> {
     address: input.address,
     taxRegistrationNumber: input.taxRegistrationNumber,
     stateCode: input.stateCode ?? null,
-    shippingAddress: input.shippingAddress ?? null
+    shippingAddress: input.shippingAddress ?? null,
+    paymentTermsDays: input.paymentTermsDays ?? null
   }
 }
 
@@ -55,8 +56,9 @@ export class CustomerService {
     assertCan(actor, 'customer.view')
     const timeZone = this.deps.timeZone()
     const today = businessDateOf(this.deps.clock.now(), timeZone)
-    const cutoff = addDays(today, -this.deps.creditSettings.get().overdueDays)
-    return this.deps.customers.list(filter, startOfBusinessDay(cutoff, timeZone))
+    const storeDays = this.deps.creditSettings.get().overdueDays
+    const cutoff = addDays(today, -storeDays)
+    return this.deps.customers.list(filter, startOfBusinessDay(cutoff, timeZone), storeDays)
   }
 
   create(actor: Actor, input: CustomerInput): CustomerSummary {

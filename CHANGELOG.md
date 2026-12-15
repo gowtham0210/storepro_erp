@@ -10,6 +10,10 @@ before release: a real A4 printer test (`A4-13`), the GST practitioner's review 
 
 ### Added (Phase E, form extras, not released yet)
 
+- **Payment terms per customer and a due date on credit bills** (`M11-17`). The customer form has **Payment terms (days)**. A credit bill of
+  that customer keeps the terms, shows **Due date** on the A4 invoice and in the customer's account, and is overdue the day after the due
+  date. Changing the terms later does not move bills already made. A customer with no terms is treated as before: the store's overdue
+  days apply.
 - **A note on one line of a bill** (`M11-15`). The edit box of an item on the bill has a **Note on the invoice** field (up to 200 letters).
   The note is kept on the sale and printed under the item, on the A4 invoice and on the thermal receipt.
 - **Last five prices to this customer** (`M11-20`). In the edit box of an item on the bill, a customer's last five prices for that item are

@@ -161,6 +161,7 @@ export class SalesService {
       let buyerGstin: string | null = null
       let buyerStateCode: string | null = null
       let shippingAddress: string | null = null
+      let paymentTermsDays: number | null = null
       if (customerId !== null) {
         const customer = sales.findCustomer(customerId)
         if (!customer || !customer.active) {
@@ -170,6 +171,7 @@ export class SalesService {
         buyerGstin = customer.taxRegistrationNumber
         buyerStateCode = customer.stateCode
         shippingAddress = customer.shippingAddress
+        paymentTermsDays = customer.paymentTermsDays
       }
 
       // GST phase C: where the goods are supplied decides CGST + SGST or IGST. The server decides;
@@ -290,6 +292,10 @@ export class SalesService {
         shippingAddress:
           input.shippingAddress === undefined ? shippingAddress : input.shippingAddress,
         references: input.references ?? null,
+        // Terms matter only on a bill that puts money on the customer's account.
+        paymentTermsDays: validatedPayments.some((p) => p.kind === 'credit')
+          ? paymentTermsDays
+          : null,
         roundOffMinor: calculated.roundOffMinor,
         lines: calculated.lines.map((calcLine, index) => {
           const pair = resolvedLines[index]

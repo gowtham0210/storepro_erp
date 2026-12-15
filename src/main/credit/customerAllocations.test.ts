@@ -247,6 +247,58 @@ describe('CreditService: setting repayments against invoices (M17-10)', () => {
     expect(invoices().map((i) => i[4])).toEqual(['unpaid'])
   })
 
+  it('uses the customer’s payment terms for the due date and for overdue, kept on each bill (M11-17)', () => {
+    const net15 = addCustomer('Net Fifteen')
+    const current = bed.customerService.list(bed.actor()).items.find((c) => c.customerId === net15)!
+    bed.customerService.update(bed.actor(), {
+      customerId: net15,
+      name: current.name,
+      phone: null,
+      email: null,
+      address: null,
+      taxRegistrationNumber: null,
+      paymentTermsDays: 15
+    })
+    const saleId = sell(1_000_00, 1_000_00, net15)
+    sell(500_00, 500_00, meena)
+    const mine = () => bed.creditService.listInvoices(bed.actor(), { customerId: net15 })[0]!
+    const theirs = () => bed.creditService.listInvoices(bed.actor(), { customerId: meena })[0]!
+
+    expect(mine().paymentTermsDays).toBe(15)
+    expect(mine().dueOn).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(theirs().dueOn ?? null).toBeNull()
+
+    // Day 15: due today, not yet overdue. Day 16: overdue. A customer with no terms waits 30 days.
+    bed.clock.time += 15 * DAY_MS
+    expect(mine().overdue).toBe(false)
+    bed.clock.time += DAY_MS
+    expect(mine().overdue).toBe(true)
+    expect(theirs().overdue).toBe(false)
+    expect(
+      bed.customerService.list(bed.actor()).items.find((c) => c.customerId === net15)!.overdueMinor
+    ).toBe(1_000_00)
+    expect(
+      bed.customerService.list(bed.actor()).items.find((c) => c.customerId === meena)!.overdueMinor
+    ).toBe(0)
+
+    // Changing the customer's terms later does not move the bill already made.
+    bed.customerService.update(bed.actor(), {
+      customerId: net15,
+      name: current.name,
+      phone: null,
+      email: null,
+      address: null,
+      taxRegistrationNumber: null,
+      paymentTermsDays: 60
+    })
+    expect(mine().overdue).toBe(true)
+    expect(bed.salesService.get(bed.actor(), saleId).paymentTermsDays).toBe(15)
+
+    // A bill paid in cash keeps no terms.
+    const cashSale = sell(100_00, 0, net15)
+    expect(bed.salesService.get(bed.actor(), cashSale).paymentTermsDays ?? null).toBeNull()
+  })
+
   it('marks an invoice overdue once it is older than the store’s overdue days', () => {
     sell(1_000_00)
     const overdue = () =>

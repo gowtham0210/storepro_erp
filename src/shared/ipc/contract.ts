@@ -1099,6 +1099,8 @@ export interface SaleDetail {
   pricesIncludeTax: boolean
   /** The GST state code the goods were supplied in. Null: the store's state (GST phase C). */
   placeOfSupplyCode: string | null
+  /** M11-17: the days the customer had to pay this bill, when it was a credit bill with terms. */
+  paymentTermsDays?: number | null | undefined
   grossMinor: number
   discountMinor: number
   taxableMinor: number
@@ -2504,6 +2506,8 @@ export interface CustomerInput {
   stateCode?: string | null | undefined
   /** Where goods are delivered, when it is not the address above. Optional. */
   shippingAddress?: string | null | undefined
+  /** M11-17: days the customer has to pay a credit bill. Empty: the store's overdue days apply. */
+  paymentTermsDays?: number | null | undefined
 }
 
 export interface CustomerUpdate extends CustomerInput {
@@ -2618,8 +2622,12 @@ export interface CustomerInvoice {
   paidMinor: number
   outstandingMinor: number
   paymentStatus: CustomerInvoicePaymentStatus
-  /** Older than the store's overdue days with something still owed. */
+  /** Past its due date with something still owed. */
   overdue: boolean
+  /** M11-17: the days the customer had to pay this bill; null: the store's overdue days applied. */
+  paymentTermsDays?: number | null | undefined
+  /** M11-17: the last day to pay, as YYYY-MM-DD. Set only when the bill had payment terms. */
+  dueOn?: string | null | undefined
 }
 
 export interface CustomerInvoiceListFilter {

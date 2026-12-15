@@ -84,6 +84,34 @@ describe('Order number and custom details on a bill (M11-18, M11-19)', () => {
     expect(bed.salesService.get(bed.actor(), plain.saleId).lines[0]!.note ?? null).toBeNull()
   })
 
+  it('prints the due date on a credit bill of a customer with payment terms (M11-17)', () => {
+    const customerId = bed.customerService.create(bed.actor(), {
+      name: 'Net Fifteen',
+      phone: null,
+      email: null,
+      address: null,
+      taxRegistrationNumber: null,
+      paymentTermsDays: 15
+    }).customerId
+    bed.creditService.setCustomerCredit(bed.actor(), {
+      customerId,
+      allowCredit: true,
+      creditLimitMinor: 10_000_00
+    })
+    const onAccount = bed.paymentService
+      .listMethods({ includeCredit: true })
+      .find((m) => m.kind === 'credit')!
+    const sale = bed.salesService.checkout(bed.actor(), {
+      checkoutKey: 'terms-1',
+      customerId,
+      lines: [{ variantId, quantityMilli: 1_000, unitPriceMinor: 100_00 }],
+      payments: [{ paymentMethodId: onAccount.paymentMethodId, amountMinor: 100_00 }]
+    })
+    expect(page(sale.saleId)).toContain('Due date')
+    // A bill paid in cash has no due date.
+    expect(page(sell().saleId)).not.toContain('Due date')
+  })
+
   it('refuses more than four details and a badly written date', () => {
     const base = {
       checkoutKey: 'k',

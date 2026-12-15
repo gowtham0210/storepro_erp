@@ -101,9 +101,39 @@ describe('Customers screen (M17-01)', () => {
           address: null,
           taxRegistrationNumber: null,
           shippingAddress: null,
+          paymentTermsDays: null,
           stateCode: null
         }
       ])
+    )
+  })
+
+  it('sends the payment terms in days, and refuses text that is not a number (M11-17)', async () => {
+    const user = userEvent.setup()
+    serveCustomers()
+    fakeBackend.on('customers:create', (input) => ({
+      ...ARJUN,
+      customerId: 3,
+      ...input,
+      saleCount: 0,
+      lastPurchaseAt: null
+    }))
+    renderApp('/customers')
+    await screen.findByText('Meena Sundar')
+    await user.click(screen.getByRole('button', { name: 'Add customer' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Add customer' })
+    await user.type(within(dialog).getByLabelText(/Customer name/), 'Kavitha')
+
+    await user.type(within(dialog).getByLabelText(/Payment terms/), 'abc')
+    await user.click(within(dialog).getByRole('button', { name: 'Add customer' }))
+    expect(await within(dialog).findByText('Write the days as a number')).toBeTruthy()
+    expect(fakeBackend.callsTo('customers:create')).toHaveLength(0)
+
+    await user.clear(within(dialog).getByLabelText(/Payment terms/))
+    await user.type(within(dialog).getByLabelText(/Payment terms/), '15')
+    await user.click(within(dialog).getByRole('button', { name: 'Add customer' }))
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('customers:create')[0]).toMatchObject({ paymentTermsDays: 15 })
     )
   })
 

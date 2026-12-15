@@ -208,7 +208,9 @@ export class CustomerLedgerRepository extends Repository {
       `SELECT sale_id AS saleId, invoice_number AS invoiceNumber, completed_at AS completedAt,
               charged_minor AS chargedMinor, returned_minor AS returnedMinor,
               allocated_minor AS paidMinor, outstanding_minor AS outstandingMinor,
-              payment_status AS paymentStatus
+              payment_status AS paymentStatus,
+              (SELECT s.payment_terms_days FROM sales s WHERE s.sale_id = v_customer_invoices.sale_id)
+                AS paymentTermsDays
        FROM v_customer_invoices
        WHERE customer_id = ? ${outstandingOnly ? 'AND outstanding_minor > 0' : ''}
        ORDER BY completed_at, sale_id`,

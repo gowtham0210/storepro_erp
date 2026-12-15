@@ -962,8 +962,9 @@ describe('upgrade from 0021 to 0022 (M25-01)', () => {
       expect(
         db
           .all<Record<string, unknown>>('SELECT * FROM sales')
-          .map(({ place_of_supply_code: place, ...rest }) => {
+          .map(({ place_of_supply_code: place, payment_terms_days: terms, ...rest }) => {
             expect(place).toBeNull()
+            expect(terms).toBeNull()
             return rest
           })
       ).toEqual(salesBefore)

@@ -41,6 +41,17 @@ export const customerInputSchema = z.object({
   address: optionalText('the address', 300),
   taxRegistrationNumber: optionalText('the GSTIN or tax number', 30),
   shippingAddress: optionalText('the delivery address', 300).optional(),
+  /** The days a customer has to pay a credit bill; empty: the store's overdue days apply. */
+  paymentTermsDays: z.preprocess(
+    (value) => (value === '' ? null : typeof value === 'string' ? Number(value) : value),
+    z
+      .number('Write the days as a number')
+      .int('Write whole days')
+      .min(0, 'Days cannot be negative')
+      .max(365, 'At most 365 days')
+      .nullable()
+      .optional()
+  ),
   /** GST phase C: a two-digit GST state code, such as 33 for Tamil Nadu. */
   stateCode: z.preprocess(
     (value) => (value === '' ? null : value),

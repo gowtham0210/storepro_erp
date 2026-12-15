@@ -181,6 +181,7 @@ function UnpaidInvoices({ customerId }: { customerId: number }): React.JSX.Eleme
       cell: (i) => (
         <span>
           <span className="font-mono">{i.invoiceNumber}</span>{' '}
+          {i.dueOn && <span className="text-fg-muted">Due {formatBusinessDate(i.dueOn)}</span>}
           {i.overdue && <Badge tone="danger">Overdue</Badge>}
         </span>
       )

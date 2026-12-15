@@ -22,6 +22,7 @@ interface CustomerRow {
   tax_registration_number: string | null
   state_code: string | null
   shipping_address: string | null
+  payment_terms_days?: number | null
   archived_at: number | null
   allow_credit: number
   credit_limit_minor: number | null
@@ -30,6 +31,10 @@ interface CustomerRow {
   price_list_id: number | null
   price_list_name: string | null
 }
+
+/** Takes three parameters: the store's cut-off instant and the store's overdue days, twice (M11-17). */
+const OVERDUE_BY_TERMS = (invoice: string): string =>
+  `${invoice}.completed_at < ? + (? - coalesce((SELECT s.payment_terms_days FROM sales s WHERE s.sale_id = ${invoice}.sale_id), ?)) * 86400000`
 
 const NOT_VOIDED = `NOT EXISTS (SELECT 1 FROM sale_voids v WHERE v.sale_id = s.sale_id)`
 
@@ -50,6 +55,7 @@ function toCustomer(row: CustomerRow): CustomerSummary {
     taxRegistrationNumber: row.tax_registration_number,
     stateCode: row.state_code,
     shippingAddress: row.shipping_address,
+    paymentTermsDays: row.payment_terms_days ?? null,
     active: row.archived_at === null,
     allowCredit: row.allow_credit === 1,
     creditLimitMinor: row.credit_limit_minor,
@@ -62,8 +68,12 @@ function toCustomer(row: CustomerRow): CustomerSummary {
 
 /** Customers (M17-01). Archived, never deleted, so past sales keep their customer. */
 export class CustomerRepository extends Repository {
-  /** `overdueBefore`: invoices completed before this instant are overdue (M17-14). */
-  list(filter: CustomerListFilter, overdueBefore: number): CustomerListPage {
+  /**
+   * `overdueBefore`: invoices completed before this instant are overdue (M17-14), counting the store's
+   * `storeDays`. An invoice with its own payment terms (M11-17) is overdue that many days after it was
+   * made instead: its cut-off moves by the difference in days.
+   */
+  list(filter: CustomerListFilter, overdueBefore: number, storeDays: number): CustomerListPage {
     const where: string[] = []
     const params: SQLInputValue[] = []
     const status = filter.status ?? 'active'
@@ -119,8 +129,8 @@ export class CustomerRepository extends Repository {
         overdue_minor:
           this.db.get<{ n: number }>(
             `SELECT coalesce(sum(outstanding_minor), 0) AS n FROM v_customer_invoices
-             WHERE customer_id = ? AND completed_at < ? AND outstanding_minor > 0`,
-            [row.customer_id, overdueBefore]
+             WHERE customer_id = ? AND ${OVERDUE_BY_TERMS('v_customer_invoices')} AND outstanding_minor > 0`,
+            [row.customer_id, overdueBefore, storeDays, storeDays]
           )?.n ?? 0
       }))
     } else {
@@ -132,7 +142,7 @@ export class CustomerRepository extends Repository {
             `, coalesce((SELECT b.balance_minor FROM v_customer_balances b
                          WHERE b.customer_id = c.customer_id), 0) AS balance_minor,
                (SELECT coalesce(sum(i.outstanding_minor), 0) FROM v_customer_invoices i
-                WHERE i.customer_id = c.customer_id AND i.completed_at < ?
+                WHERE i.customer_id = c.customer_id AND ${OVERDUE_BY_TERMS('i')}
                   AND i.outstanding_minor > 0) AS overdue_minor
              FROM customers c`
           )}
@@ -141,6 +151,8 @@ export class CustomerRepository extends Repository {
       total =
         this.db.get<{ n: number }>(`${listed} SELECT count(*) AS n FROM listed ${duesSql}`, [
           overdueBefore,
+          storeDays,
+          storeDays,
           ...params
         ])?.n ?? 0
       rows = this.db.all<Row>(
@@ -148,7 +160,14 @@ export class CustomerRepository extends Repository {
          SELECT * FROM listed ${duesSql}
          ORDER BY name COLLATE NOCASE, customer_id
          LIMIT ? OFFSET ?`,
-        [overdueBefore, ...params, filter.limit ?? DEFAULT_CUSTOMER_PAGE_SIZE, filter.offset ?? 0]
+        [
+          overdueBefore,
+          storeDays,
+          storeDays,
+          ...params,
+          filter.limit ?? DEFAULT_CUSTOMER_PAGE_SIZE,
+          filter.offset ?? 0
+        ]
       )
     }
     return {
@@ -179,7 +198,8 @@ export class CustomerRepository extends Repository {
       address: input.address,
       tax_registration_number: input.taxRegistrationNumber,
       state_code: input.stateCode ?? null,
-      shipping_address: input.shippingAddress ?? null
+      shipping_address: input.shippingAddress ?? null,
+      ...(input.paymentTermsDays == null ? {} : { payment_terms_days: input.paymentTermsDays })
     })
   }
 
@@ -191,7 +211,8 @@ export class CustomerRepository extends Repository {
       address: input.address,
       tax_registration_number: input.taxRegistrationNumber,
       state_code: input.stateCode ?? null,
-      shipping_address: input.shippingAddress ?? null
+      shipping_address: input.shippingAddress ?? null,
+      payment_terms_days: input.paymentTermsDays ?? null
     })
   }
 
