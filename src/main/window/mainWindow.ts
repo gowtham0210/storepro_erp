@@ -1,4 +1,6 @@
-import { BrowserWindow, screen } from 'electron'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { app, BrowserWindow, screen } from 'electron'
 import type { Logger } from '../logging/logger'
 import { MIN_WINDOW_SIZE, type WindowState, type WindowStateStore } from './windowState'
 
@@ -16,7 +18,12 @@ export function createMainWindow(options: MainWindowOptions): BrowserWindow {
   const { preloadPath, rendererUrl, stateStore, enableDevTools, logger } = options
   const state = stateStore.load(screen.getAllDisplays().map((display) => display.workArea))
 
+  // The window icon for a copy run from source. An installed Windows copy takes its icon from
+  // StorePro.exe (electron-builder puts build/icon.ico there), so a missing file is fine.
+  const iconPath = join(app.getAppPath(), 'build', 'icon.png')
+
   const window = new BrowserWindow({
+    ...(existsSync(iconPath) ? { icon: iconPath } : {}),
     ...(state.x !== undefined && state.y !== undefined ? { x: state.x, y: state.y } : {}),
     width: state.width,
     height: state.height,

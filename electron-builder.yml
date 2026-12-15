@@ -37,6 +37,8 @@ electronFuses:
 
 win:
   executableName: StorePro
+  # The app icon (build/icon.ico holds 16 to 256 px). The installer and the uninstaller use it too.
+  icon: build/icon.ico
   artifactName: ${productName}-Setup-${version}-${arch}.${ext}
   # M01-09: Code signing. electron-builder calls scripts/sign-windows.cjs for StorePro.exe, the
   # uninstaller and the installer. It signs with SSL.com eSigner or a certificate when its settings

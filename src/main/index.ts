@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   app,
@@ -199,6 +200,11 @@ function bootstrap(): void {
   app
     .whenReady()
     .then(() => {
+      // A copy run from source shows the StorePro icon in the Mac Dock too (an installed copy has it built in).
+      const dockIcon = join(app.getAppPath(), 'build', 'icon.png')
+      if (process.platform === 'darwin' && !app.isPackaged && existsSync(dockIcon)) {
+        app.dock?.setIcon(dockIcon)
+      }
       mainWindow = start(logger, shutdown, userData)
     })
     .catch((error: unknown) => {
