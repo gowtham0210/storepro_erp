@@ -3,7 +3,7 @@
 (function () {
   var onLicenceHost = /(^|\.)deepwebstudio\.dev$/.test(location.hostname)
   var API = onLicenceHost ? '' : 'https://licence.deepwebstudio.dev'
-  var FALLBACK = 'https://licence.deepwebstudio.dev/download/StorePro-Setup-1.2.2-x64.exe'
+  var FALLBACK = 'https://licence.deepwebstudio.dev/download/StorePro-Setup-1.3.0-x64.exe'
   var pageUrl = (onLicenceHost ? location.origin : 'https://licence.deepwebstudio.dev') + '/download'
   var isPhone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
   var downloadUrl = FALLBACK
