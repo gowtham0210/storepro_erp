@@ -4,6 +4,7 @@ import type {
   HeldBillSerial,
   HeldBillSummary,
   HoldBillInput,
+  LastPrice,
   SaleDetail,
   SaleListFilter,
   SaleListPage,
@@ -440,6 +441,12 @@ export class SalesService {
    * same decision the checkout makes. An unusable choice falls back to the default, since this
    * only previews and the checkout refuses it.
    */
+  /** M11-20: the last five prices this customer paid for an item, newest first. Voided bills are left out. */
+  lastPrices(actor: Actor, customerId: number, variantId: number): LastPrice[] {
+    assertCan(actor, 'sale.create')
+    return this.deps.sales.lastPrices(customerId, variantId, 5)
+  }
+
   previewSupply(actor: Actor, input: SupplyPreviewInput): SupplyPreview {
     assertCan(actor, 'sale.create')
     const customer =

@@ -94,3 +94,46 @@ describe('Order number and custom details on a bill (M11-18, M11-19)', () => {
     ).toBe(true)
   })
 })
+
+describe('Last prices to a customer (M11-20)', () => {
+  const getDb = useMigratedDb()
+
+  it('gives the last five prices of an item to a customer, newest first, without voided bills', async () => {
+    const bed = await setUpStore(getDb())
+    const variantId = bed.productService.create(bed.actor(), {
+      name: 'Neem Soap',
+      categoryId: null,
+      taxClassId: taxClassId(bed, 'GST 18%'),
+      hsnCode: null,
+      tracksInventory: false,
+      variants: [variant({ sellingPriceMinor: 100_00, mrpMinor: null })]
+    }).variants[0]!.variantId
+    const cash = bed.paymentService.listMethods().find((m) => m.kind === 'cash')!.paymentMethodId
+    const customer = (name: string) =>
+      bed.customerService.create(bed.actor(), {
+        name,
+        phone: null,
+        email: null,
+        address: null,
+        taxRegistrationNumber: null
+      }).customerId
+    const meena = customer('Meena')
+    const other = customer('Other')
+    const sell = (customerId: number, price: number, key: string) =>
+      bed.salesService.checkout(bed.actor(), {
+        checkoutKey: key,
+        customerId,
+        lines: [{ variantId, quantityMilli: 1_000, unitPriceMinor: price }],
+        payments: [{ paymentMethodId: cash, amountMinor: price, tenderedMinor: price }]
+      })
+    const sales = [90, 91, 92, 93, 94, 95, 96].map((p, i) => sell(meena, p * 100, `m-${i}`))
+    sell(other, 50_00, 'o-1')
+    bed.salesService.voidSale(bed.actor(), { saleId: sales[6]!.saleId, reason: 'Wrong bill' })
+
+    const prices = bed.salesService.lastPrices(bed.actor(), meena, variantId)
+
+    expect(prices.map((p) => p.unitPriceMinor)).toEqual([95_00, 94_00, 93_00, 92_00, 91_00])
+    expect(prices[0]!.invoiceNumber).toBe(sales[5]!.invoiceNumber)
+    expect(bed.salesService.lastPrices(bed.actor(), customer('New'), variantId)).toEqual([])
+  })
+})

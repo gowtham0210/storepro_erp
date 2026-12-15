@@ -10,6 +10,8 @@ before release: a real A4 printer test (`A4-13`), the GST practitioner's review 
 
 ### Added (Phase E, form extras, not released yet)
 
+- **Last five prices to this customer** (`M11-20`). In the edit box of an item on the bill, a customer's last five prices for that item are
+  listed with the invoice number and quantity. Clicking one fills the price box. Voided bills are left out.
 - **Own heading on each kind of A4 page** (`M13-08`). In the same Settings card as the terms, the shop can write the heading for invoices,
   quotations, sale orders and delivery challans (for example "Bill of Supply"). Empty: the standard heading. Credit notes are unchanged.
 - **Profit on a bill** (`M11-22`). A past invoice shows sales before tax, the cost of the goods and the profit, to people who may see

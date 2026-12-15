@@ -29,6 +29,7 @@ type Channel =
   | 'sales:hold'
   | 'sales:list-held'
   | 'sales:preview-supply'
+  | 'sales:last-prices'
   | 'sales:resume-held'
   | 'sales:discard-held'
 
@@ -96,6 +97,14 @@ export function createSalesHandlers(
       access: 'sale.create',
       input: z.void(),
       handle: (_, { actor }) => sales.listHeldBills(actor)
+    },
+    'sales:last-prices': {
+      access: 'sale.create',
+      input: z.object({
+        customerId: z.number().int().positive(),
+        variantId: z.number().int().positive()
+      }),
+      handle: (input, { actor }) => sales.lastPrices(actor, input.customerId, input.variantId)
     },
     'sales:preview-supply': {
       access: 'sale.create',

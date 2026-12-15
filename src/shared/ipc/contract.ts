@@ -3458,6 +3458,14 @@ export interface ProfitGroup extends ProfitFigures {
   label: string
 }
 
+/** M11-20: a price this customer was charged for an item on an earlier bill. */
+export interface LastPrice {
+  invoiceNumber: string
+  completedAt: number
+  unitPriceMinor: number
+  quantityMilli: number
+}
+
 /** M11-22: what one bill earned. Needs `report.profit`. */
 export interface SaleProfit {
   /** Sales before tax. */
@@ -4191,6 +4199,10 @@ export interface IpcContract {
   'sales:void': { input: VoidSaleInput; output: SaleDetail }
   'sales:hold': { input: HoldBillInput; output: HeldBillSummary }
   'sales:list-held': { input: void; output: HeldBillSummary[] }
+  'sales:last-prices': {
+    input: { customerId: number; variantId: number }
+    output: LastPrice[]
+  }
   'sales:preview-supply': { input: SupplyPreviewInput; output: SupplyPreview }
   'documents:create': { input: SalesDocumentInput; output: SalesDocumentDetail }
   'documents:update': { input: SalesDocumentUpdate; output: SalesDocumentDetail }
@@ -4615,6 +4627,7 @@ const channelRegistry: Record<IpcChannel, true> = {
   'sales:hold': true,
   'sales:list-held': true,
   'sales:preview-supply': true,
+  'sales:last-prices': true,
   'documents:create': true,
   'documents:update': true,
   'documents:cancel': true,

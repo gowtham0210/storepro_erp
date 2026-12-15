@@ -193,10 +193,13 @@ export function ProductSearchDialog({
 /** M11-05: Edit unit price and line discount for a cart line. */
 export function LineEditDialog({
   line,
+  customerId = null,
   onSave,
   onClose
 }: {
   line: CartLine
+  /** The customer on the bill: their last prices for this item are shown (M11-20). */
+  customerId?: number | null
   onSave: (unitPriceMinor: number, discount: Discount | null) => void
   onClose: () => void
 }): React.JSX.Element {
@@ -214,6 +217,12 @@ export function LineEditDialog({
       : toDecimalString(line.discount.minor, currency.minorUnits)
   })
   const [error, setError] = useState<string | null>(null)
+  const lastPrices = useQuery({
+    queryKey: ['sales:last-prices', customerId, line.variantId],
+    queryFn: () =>
+      invoke('sales:last-prices', { customerId: customerId ?? 0, variantId: line.variantId }),
+    enabled: customerId !== null
+  })
 
   const handleSubmit = (event: React.FormEvent): void => {
     event.preventDefault()
@@ -293,6 +302,31 @@ export function LineEditDialog({
             autoFocus
           />
         </Field>
+
+        {lastPrices.data && lastPrices.data.length > 0 && (
+          <div className="text-sm">
+            <div className="font-medium text-fg">Last prices to this customer</div>
+            <ul className="mt-1 space-y-1">
+              {lastPrices.data.map((entry) => (
+                <li key={entry.invoiceNumber} className="flex items-center justify-between gap-2">
+                  <span className="text-fg-muted">
+                    {entry.invoiceNumber} · {formatQuantity(entry.quantityMilli)} ×
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`Use ${formatMoney(entry.unitPriceMinor, currency)} from ${entry.invoiceNumber}`}
+                    onClick={() =>
+                      setPriceText(toDecimalString(entry.unitPriceMinor, currency.minorUnits))
+                    }
+                  >
+                    {formatMoney(entry.unitPriceMinor, currency)}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         <Field label="Line discount">
           <Select

@@ -4,6 +4,7 @@ import type {
   HeldBillLineInput,
   HeldBillSummary,
   ItemLookup,
+  LastPrice,
   SaleDetail,
   SaleReferences,
   SaleLineDetail,
@@ -389,6 +390,21 @@ export class SalesRepository extends Repository {
     }
 
     return saleId
+  }
+
+  /** M11-20: the unit prices charged to a customer for an item, newest bill first. */
+  lastPrices(customerId: number, variantId: number, limit: number): LastPrice[] {
+    return this.db.all<LastPrice>(
+      `SELECT s.invoice_number AS invoiceNumber, s.completed_at AS completedAt,
+              si.unit_price_minor AS unitPriceMinor, si.quantity_milli AS quantityMilli
+       FROM sale_items si
+       JOIN sales s ON s.sale_id = si.sale_id
+       WHERE s.customer_id = ? AND si.variant_id = ?
+         AND NOT EXISTS (SELECT 1 FROM sale_voids x WHERE x.sale_id = s.sale_id)
+       ORDER BY s.completed_at DESC, s.sale_id DESC
+       LIMIT ?`,
+      [customerId, variantId, limit]
+    )
   }
 
   /** M11-18, M11-19: what was typed for this bill, or null when nothing was. */

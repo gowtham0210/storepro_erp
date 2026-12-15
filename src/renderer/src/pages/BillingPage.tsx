@@ -746,6 +746,7 @@ export default function BillingPage(): React.JSX.Element {
         {modal?.kind === 'line-edit' && (
           <LineEditDialog
             line={modal.line}
+            customerId={cart.customerId}
             onSave={(unitPriceMinor, discount) =>
               setCart((prev) =>
                 updateLinePriceAndDiscount(
