@@ -967,6 +967,8 @@ export interface CheckoutInput {
    * any. It is kept on the sale with the buyer's other details.
    */
   shippingAddress?: string | null | undefined
+  /** M11-18, M11-19: the buyer's order number and date, and details typed for this bill. */
+  references?: SaleReferences | null | undefined
   /** M25-06: why a device with no serial number is sold. Needed when one is on the bill. */
   serialReason?: string | undefined
   overrideId?: string | undefined
@@ -1064,6 +1066,14 @@ export interface SaleVoidInfo {
   reason: string
 }
 
+/** M11-18, M11-19: the buyer's order number and date, and details the shop added to a bill. */
+export interface SaleReferences {
+  poNumber: string | null
+  /** YYYY-MM-DD */
+  poDate: string | null
+  custom: { label: string; value: string }[]
+}
+
 export interface SaleDetail {
   saleId: number
   invoiceNumber: string
@@ -1092,6 +1102,8 @@ export interface SaleDetail {
   payments: SalePaymentDetail[]
   refunds: ReturnRefundDetail[]
   voidInfo: SaleVoidInfo | null
+  /** Left out or null when the bill has none of these. */
+  references?: SaleReferences | null | undefined
 }
 
 export type SaleStatusFilter = 'all' | 'completed' | 'voided'

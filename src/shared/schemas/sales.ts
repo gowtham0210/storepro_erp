@@ -122,6 +122,25 @@ export const checkoutSchema = z.object({
   supply: z.enum(['intra', 'inter']).nullable().optional(),
   /** Where the goods are delivered; left out means the customer's saved delivery address. */
   shippingAddress: z.string().trim().max(300).nullable().optional(),
+  /** The buyer's order number and date, and up to four details typed for this bill. */
+  references: z
+    .object({
+      poNumber: z.string().trim().max(60).nullable(),
+      poDate: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/, 'Write the date as YYYY-MM-DD')
+        .nullable(),
+      custom: z
+        .array(
+          z.object({
+            label: z.string().trim().min(1, 'Give the detail a name').max(40),
+            value: z.string().trim().min(1, 'Write the detail').max(120)
+          })
+        )
+        .max(4, 'At most 4 extra details per bill')
+    })
+    .nullable()
+    .optional(),
   /** M25-06: why a device with no serial number is sold. Needed when one is on the bill. */
   serialReason: z.string().max(300).optional(),
   overrideId

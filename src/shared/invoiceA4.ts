@@ -8,13 +8,14 @@
  */
 import { amountInWords } from './amountInWords'
 import { escapeHtml, renderA4DocumentHtml } from './a4Page'
-import type { SaleDetail, StoreProfile } from './ipc/contract'
+import type { SaleDetail, SaleReferences, StoreProfile } from './ipc/contract'
 import { formatMoney, toDecimalString, type CurrencyFormat } from './money'
 import type { TaxComponentCode } from './pricing'
 import { formatQuantity } from './quantity'
 import { deviceDetailLines } from './receipt'
 import { INDIAN_STATES, indianStateByCode } from './regions'
 import { formatStoreTime } from './storeTime'
+import { formatBusinessDate } from './supplierDocuments'
 
 /** The buyer's details, read from the customer record when the invoice is printed. */
 export interface InvoiceCustomer {
@@ -117,6 +118,8 @@ export interface InvoiceA4Document {
   cashierName: string
   /** The state the supply is made in, for a store registered for GST; otherwise null. */
   placeOfSupply: string | null
+  /** The buyer's order number and date, and the shop's own details, printed with the invoice number (M11-18, M11-19). */
+  referenceRows: { label: string; value: string }[]
   billTo: {
     name: string
     isWalkIn: boolean
@@ -146,6 +149,20 @@ export interface InvoiceA4Document {
   signatory: string
   /** What is printed under the signature line: "Authorised signatory", or the shop's own words. */
   signatoryTitle: string
+}
+
+/** The lines under the invoice number for what was typed on the bill: order number, order date and the shop's details. */
+export function referenceRowsOf(
+  references: SaleReferences | null | undefined
+): { label: string; value: string }[] {
+  if (!references) return []
+  return [
+    ...(references.poNumber ? [{ label: 'Order no.', value: references.poNumber }] : []),
+    ...(references.poDate
+      ? [{ label: 'Order date', value: formatBusinessDate(references.poDate) }]
+      : []),
+    ...references.custom
+  ]
 }
 
 const COMPONENT_ORDER: readonly TaxComponentCode[] = ['CGST', 'SGST', 'IGST', 'CESS', 'TAX']
@@ -432,6 +449,7 @@ export function buildInvoiceA4(
     dateText: formatStoreTime(sale.completedAt, store.timeZone),
     cashierName: sale.cashierName,
     placeOfSupply: placeOfSupplyOf(store, sale.placeOfSupplyCode),
+    referenceRows: referenceRowsOf(sale.references),
     billTo: {
       name: buyerName ?? 'Walk-in customer',
       isWalkIn: buyerName === null,
@@ -648,7 +666,8 @@ export function renderInvoiceA4Html(doc: InvoiceA4Document, copyLabel?: string):
     [doc.numberLabel, doc.invoiceNumber],
     ['Date', doc.dateText],
     [doc.cashierLabel, doc.cashierName],
-    ...(doc.placeOfSupply ? [['Place of supply', doc.placeOfSupply]] : [])
+    ...(doc.placeOfSupply ? [['Place of supply', doc.placeOfSupply]] : []),
+    ...doc.referenceRows.map((row) => [row.label, row.value])
   ]
     .map(([label, value]) => `<tr><td>${e(label ?? '')}</td><td>${e(value ?? '')}</td></tr>`)
     .join('')

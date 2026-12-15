@@ -8,6 +8,13 @@ acceptance list is `docs/planning/ACCEPTANCE_1_2_2.md`. Everything is built. Thr
 before release: a real A4 printer test (`A4-13`), the GST practitioner's review (`A4-01`) and a pilot shop
 (`PILOT-03`).
 
+### Added (Phase E, form extras, not released yet)
+
+- **Buyer's order number, order date and up to four details on a bill** (`M11-18`, `M11-19`). On the bill screen, **Add order number or
+  other details** opens boxes for the buyer's order number and date and up to four details with names the cashier types (for example
+  "Vehicle no."). They are kept on the sale and printed beside the invoice number on the A4 invoice. The detail names are typed on each
+  bill; the shop cannot yet set them up once in Settings.
+
 ### Added (Phase D, sharing, not released yet)
 
 - **Billing address and delivery address on the bill screen.** Once a customer is chosen, the bill screen shows the customer's billing

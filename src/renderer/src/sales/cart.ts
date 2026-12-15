@@ -4,6 +4,7 @@ import type {
   HoldBillInput,
   ItemLookup,
   ResolvedLinePrice,
+  SaleReferences,
   SalesDocumentDetail,
   TaxClassSummary
 } from '@shared/ipc/contract'
@@ -70,11 +71,22 @@ export interface CartState {
   supply: 'intra' | 'inter' | null
   /** Where this bill's goods are delivered; empty means the customer's saved delivery address. */
   shippingAddress: string
+  /** The buyer's order number and date, and details typed for this bill (M11-18, M11-19). */
+  references: CartReferences
   /** Phase C: things to check about a bill made from several documents. */
   documentNotes: string[]
   /** M25-06: why a device with no serial number is sold; needed when one is on the bill. */
   serialReason: string
 }
+
+export interface CartReferences {
+  poNumber: string
+  /** YYYY-MM-DD, or empty. */
+  poDate: string
+  custom: { label: string; value: string }[]
+}
+
+export const NO_REFERENCES: CartReferences = { poNumber: '', poDate: '', custom: [] }
 
 function nextCheckoutKey(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -97,6 +109,7 @@ export function createEmptyCart(): CartState {
     heldBillId: null,
     supply: null,
     shippingAddress: '',
+    references: NO_REFERENCES,
     documentNotes: [],
     serialReason: ''
   }
@@ -363,6 +376,7 @@ export function resumeHeldBillToCart(held: HeldBillDetail): CartState {
     billDiscount: null,
     supply: null,
     shippingAddress: '',
+    references: NO_REFERENCES,
     documentNotes: [],
     serialReason: '',
     lines: held.items.map((row) => ({
@@ -559,11 +573,28 @@ export function toCheckoutInput(
     payments,
     heldBillId: cart.heldBillId,
     ...(cart.supply === null ? {} : { supply: cart.supply }),
+    ...referencesOfCart(cart.references),
     ...(cart.shippingAddress.trim() === '' ? {} : { shippingAddress: cart.shippingAddress.trim() }),
     ...(cart.lines.some((l) => l.serials.some((s) => s.isPlaceholder)) &&
     cart.serialReason.trim() !== ''
       ? { serialReason: cart.serialReason.trim() }
       : {}),
     ...(overrideId === undefined ? {} : { overrideId })
+  }
+}
+
+/** What goes to checkout for the order number, the order date and the extra details; nothing when all are empty. */
+function referencesOfCart(refs: CartReferences): { references?: SaleReferences } {
+  const custom = refs.custom
+    .map((c) => ({ label: c.label.trim(), value: c.value.trim() }))
+    .filter((c) => c.label !== '' && c.value !== '')
+  const poNumber = refs.poNumber.trim()
+  if (poNumber === '' && refs.poDate === '' && custom.length === 0) return {}
+  return {
+    references: {
+      poNumber: poNumber === '' ? null : poNumber,
+      poDate: refs.poDate === '' ? null : refs.poDate,
+      custom
+    }
   }
 }

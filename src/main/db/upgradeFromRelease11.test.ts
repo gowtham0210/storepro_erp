@@ -30,6 +30,7 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
     'recovery_keys',
     'sale_customer_details',
     'sale_item_warranties',
+    'sale_references',
     'sales_document_item_taxes',
     'sales_document_items',
     'sales_documents',
@@ -135,6 +136,8 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
       sales_document_item_id INTEGER PRIMARY KEY, sales_document_id INTEGER) STRICT`)
     old.exec(`CREATE TABLE document_links (
       sales_document_item_id INTEGER, sale_item_id INTEGER, quantity_milli INTEGER) STRICT`)
+    old.exec(`CREATE TABLE sale_references (
+      sale_id INTEGER PRIMARY KEY, po_number TEXT, po_date TEXT, custom_fields TEXT NOT NULL DEFAULT '[]') STRICT`)
     old.exec('ALTER TABLE customers ADD COLUMN state_code TEXT')
     old.exec('ALTER TABLE customers ADD COLUMN shipping_address TEXT')
     old.exec(`CREATE TABLE sale_customer_details (
@@ -259,6 +262,7 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
       canCombine: false
     })
 
+    old.exec('DROP TABLE sale_references')
     old.exec('DROP TABLE sale_customer_details')
     old.exec('DROP TABLE document_links')
     old.exec('DROP TABLE sales_document_items')
@@ -296,12 +300,12 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
       expect(migration.fromVersion).toBe(RELEASE_11_SCHEMA)
       expect(migration.toVersion).toBe(migrations.at(-1)!.version)
       expect(migration.applied).toEqual(migrations.slice(RELEASE_11_SCHEMA).map((m) => m.version))
-      expect(migration.applied).toEqual([21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31])
+      expect(migration.applied).toEqual([21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32])
 
       // The safety backup was made first. It is the 1.1 database, unchanged, and could take the
       // shop back to 1.1.
       expect(migration.backupPath).toBeTruthy()
-      expect(migration.backupPath).toContain('pre-migration-v20-to-v31')
+      expect(migration.backupPath).toContain('pre-migration-v20-to-v32')
       expect(existsSync(migration.backupPath!)).toBe(true)
       const safety = Database.open(migration.backupPath!)
       try {

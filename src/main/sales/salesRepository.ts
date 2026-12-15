@@ -5,6 +5,7 @@ import type {
   HeldBillSummary,
   ItemLookup,
   SaleDetail,
+  SaleReferences,
   SaleLineDetail,
   SaleListFilter,
   SaleListItem,
@@ -91,6 +92,8 @@ export interface CreateSaleRecord {
   placeOfSupplyCode?: string | null
   /** Where this bill's goods are delivered; null: the customer's saved delivery address. */
   shippingAddress?: string | null
+  /** The buyer's order number and date, and details typed for this bill. */
+  references?: SaleReferences | null
   roundOffMinor: number
   lines: CreateSaleLineRecord[]
   payments: CalculatedPayment[]
@@ -377,7 +380,30 @@ export class SalesRepository extends Repository {
       this.deleteHeldBill(input.heldBillId)
     }
 
+    const refs = input.references
+    if (refs && (refs.poNumber?.trim() || refs.poDate || refs.custom.length > 0)) {
+      this.db.run(
+        'INSERT INTO sale_references (sale_id, po_number, po_date, custom_fields) VALUES (?, ?, ?, ?)',
+        [saleId, refs.poNumber?.trim() || null, refs.poDate || null, JSON.stringify(refs.custom)]
+      )
+    }
+
     return saleId
+  }
+
+  /** M11-18, M11-19: what was typed for this bill, or null when nothing was. */
+  referencesOf(saleId: number): SaleReferences | null {
+    const row = this.db.get<{
+      po_number: string | null
+      po_date: string | null
+      custom_fields: string
+    }>('SELECT po_number, po_date, custom_fields FROM sale_references WHERE sale_id = ?', [saleId])
+    if (!row) return null
+    return {
+      poNumber: row.po_number,
+      poDate: row.po_date,
+      custom: JSON.parse(row.custom_fields) as { label: string; value: string }[]
+    }
   }
 
   /**
@@ -549,7 +575,8 @@ export class SalesRepository extends Repository {
       taxSummary: [...summary.values()],
       payments,
       refunds,
-      voidInfo
+      voidInfo,
+      references: this.referencesOf(saleId)
     }
   }
 

@@ -288,6 +288,7 @@ export class SalesService {
         // What the cashier typed for this bill, else the customer's saved delivery address.
         shippingAddress:
           input.shippingAddress === undefined ? shippingAddress : input.shippingAddress,
+        references: input.references ?? null,
         roundOffMinor: calculated.roundOffMinor,
         lines: calculated.lines.map((calcLine, index) => {
           const pair = resolvedLines[index]

@@ -34,6 +34,7 @@ import {
   useToast
 } from '../components/ui'
 import { CustomerBar, CustomerPickerDialog } from '../customers/CustomerPicker'
+import { BillDetailsLine } from '../sales/BillDetailsLine'
 import { ShipToLine } from '../sales/ShipToLine'
 import { SupplyLine } from '../sales/SupplyLine'
 import { CartLineSerials } from '../electronics/CartLineSerials'
@@ -474,6 +475,11 @@ export default function BillingPage(): React.JSX.Element {
                 onChange={(next) => setCart((prev) => ({ ...prev, shippingAddress: next }))}
               />
             )}
+            <BillDetailsLine
+              key={cart.checkoutKey}
+              value={cart.references}
+              onChange={(next) => setCart((prev) => ({ ...prev, references: next }))}
+            />
             <Card>
               <FindItemsBar
                 inputRef={findInputRef}
