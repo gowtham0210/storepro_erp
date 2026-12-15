@@ -6,6 +6,8 @@ import type {
   CollectionRow,
   CollectionsReport,
   ExpensesReport,
+  DiscountReport,
+  DiscountRow,
   OpenDocumentsReport,
   PayablesReport,
   ProfitFigures,
@@ -40,6 +42,7 @@ import {
   creditRemindersCsvRows,
   expensesCsvRows,
   movementsCsvRows,
+  discountsCsvRows,
   openDocumentsCsvRows,
   payablesCsvRows,
   profitCsvRows,
@@ -124,6 +127,7 @@ const EXPORT_LABELS: Record<ReportExportRequest['report'], string> = {
   returns: 'Returns',
   receivables: 'Receivables',
   profit: 'Profit and margin',
+  discounts: 'Discounts',
   'sales-by': 'Sales breakdown',
   payables: 'Payables',
   'devices-in-stock': 'Devices in stock',
@@ -630,6 +634,61 @@ export class ReportService {
     return found
   }
 
+  /** M19-25: how much was given off, by customer and by item. Needs `report.view`. */
+  discounts(actor: Actor, range: { from: string; to: string }): DiscountReport {
+    assertCan(actor, 'report.view')
+    const timeZone = this.timeZone()
+    const { from, to } = businessDayRange(range.from, range.to, timeZone)
+    const lines = this.deps.reports.discountLines(from, to)
+    const row = (key: string, label: string) => ({
+      key,
+      label,
+      bills: new Set<number>(),
+      grossMinor: 0,
+      discountMinor: 0
+    })
+    const finish = (r: ReturnType<typeof row>): DiscountRow => ({
+      key: r.key,
+      label: r.label,
+      billCount: r.bills.size,
+      grossMinor: r.grossMinor,
+      discountMinor: r.discountMinor,
+      discountBp: r.grossMinor > 0 ? Math.round((r.discountMinor * 10_000) / r.grossMinor) : null
+    })
+    const total = row('total', 'Total')
+    const customers = new Map<string, ReturnType<typeof row>>()
+    const items = new Map<string, ReturnType<typeof row>>()
+    for (const line of lines) {
+      const customerKey = String(line.customerId ?? 0)
+      const itemKey = String(line.variantId)
+      let customer = customers.get(customerKey)
+      if (!customer) {
+        customer = row(customerKey, line.customerName)
+        customers.set(customerKey, customer)
+      }
+      let item = items.get(itemKey)
+      if (!item) {
+        item = row(itemKey, `${line.itemName} (${line.sku})`)
+        items.set(itemKey, item)
+      }
+      const targets = [total, customer, item]
+      for (const t of targets) {
+        t.bills.add(line.saleId)
+        t.grossMinor += line.grossMinor
+        t.discountMinor += line.discountMinor
+      }
+    }
+    const mostDiscount = (a: DiscountRow, b: DiscountRow) =>
+      b.discountMinor - a.discountMinor || a.label.localeCompare(b.label)
+    return {
+      from: range.from,
+      to: range.to,
+      totals: finish(total),
+      byCustomer: [...customers.values()].map(finish).sort(mostDiscount),
+      byItem: [...items.values()].map(finish).sort(mostDiscount)
+    }
+  }
+
   private profitReport(
     range: { from: string; to: string },
     lines: ProfitLine[],
@@ -975,6 +1034,15 @@ export class ReportService {
           rows: creditRemindersCsvRows(report, ctx),
           dataRows: report.items.length,
           period: undefined
+        }
+      }
+      case 'discounts': {
+        const report = this.discounts(actor, request)
+        return {
+          fileName: `discounts_${span(request.from, request.to)}.csv`,
+          rows: discountsCsvRows(report, ctx),
+          dataRows: report.byItem.length,
+          period: `${request.from} to ${request.to}`
         }
       }
       case 'profit': {

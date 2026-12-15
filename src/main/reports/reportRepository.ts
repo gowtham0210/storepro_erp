@@ -98,6 +98,18 @@ export interface ProfitLine {
   costMinor: number | null
 }
 
+/** One sold line for the discount report (M19-25). */
+export interface DiscountLine {
+  saleId: number
+  customerId: number | null
+  customerName: string
+  variantId: number
+  itemName: string
+  sku: string
+  grossMinor: number
+  discountMinor: number
+}
+
 /** One returned line, as the returns report reads it (M16-15). */
 export interface ReturnLineFigures {
   returnNumber: string
@@ -858,6 +870,30 @@ export class ReportRepository extends Repository {
        JOIN products p ON p.product_id = v.product_id
        LEFT JOIN categories c ON c.category_id = p.category_id
        WHERE r.returned_at >= ?1 AND r.returned_at < ?2`,
+      [from, to]
+    )
+  }
+
+  /**
+   * M19-25: every line sold in the period, with what it came to before discount and the discount on
+   * it (its own and its share of the bill discount). Voided bills are left out.
+   */
+  discountLines(from: number, to: number): DiscountLine[] {
+    return this.db.all<DiscountLine>(
+      `SELECT s.sale_id AS saleId, s.customer_id AS customerId,
+              coalesce(c.name, 'Walk-in') AS customerName,
+              si.variant_id AS variantId,
+              CASE WHEN trim(coalesce(v.variant_name, '')) = '' THEN p.name
+                   ELSE p.name || ' ' || v.variant_name END AS itemName, v.sku,
+              a.gross_minor AS grossMinor, a.discount_minor AS discountMinor
+       FROM sale_items si
+       JOIN sales s ON s.sale_id = si.sale_id
+       JOIN v_sale_item_amounts a ON a.sale_item_id = si.sale_item_id
+       JOIN product_variants v ON v.variant_id = si.variant_id
+       JOIN products p ON p.product_id = v.product_id
+       LEFT JOIN customers c ON c.customer_id = s.customer_id
+       WHERE s.completed_at >= ? AND s.completed_at < ?
+         AND NOT EXISTS (SELECT 1 FROM sale_voids x WHERE x.sale_id = s.sale_id)`,
       [from, to]
     )
   }

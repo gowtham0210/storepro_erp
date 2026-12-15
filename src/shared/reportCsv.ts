@@ -13,6 +13,7 @@ import type {
   DeviceSoldRow,
   DeviceStockRow,
   OpenClaimsReport,
+  DiscountReport,
   OpenDocumentsReport,
   SerialStatusCode,
   WarrantyClaimStatus,
@@ -619,6 +620,23 @@ export function devicesSoldCsvRows(items: readonly DeviceSoldRow[], ctx: CsvCont
 }
 
 /** M19-22: the open sale orders and delivery challans, then what is pending item by item. */
+/** M19-25: discount by customer and by item. */
+export function discountsCsvRows(report: DiscountReport, ctx: CsvContext): Table {
+  const head = (first: string) => [first, 'Bills', 'Before discount', 'Discount', 'Discount %']
+  const row = (r: DiscountReport['totals']) => [
+    r.label,
+    r.billCount,
+    money(r.grossMinor, ctx),
+    money(r.discountMinor, ctx),
+    r.discountBp === null ? '' : (r.discountBp / 100).toFixed(1)
+  ]
+  return sections(
+    [head('Total'), row(report.totals)],
+    [head('Customer'), ...report.byCustomer.map(row)],
+    [head('Item'), ...report.byItem.map(row)]
+  )
+}
+
 export function openDocumentsCsvRows(report: OpenDocumentsReport, ctx: CsvContext): Table {
   return sections(
     [

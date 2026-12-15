@@ -3438,6 +3438,29 @@ export interface CollectionRow {
   totalMinor: number
 }
 
+/** M19-25: what was given off sales, for one customer or one item. */
+export interface DiscountRow {
+  key: string
+  label: string
+  billCount: number
+  /** What the lines came to before any discount. */
+  grossMinor: number
+  /** Line discounts and each bill discount's share, together. */
+  discountMinor: number
+  /** Discount as basis points of gross; null when there was no gross. */
+  discountBp: number | null
+}
+
+export interface DiscountReport {
+  from: string
+  to: string
+  totals: DiscountRow
+  /** Customers who got the most discount first; "Walk-in" for bills with no customer. */
+  byCustomer: DiscountRow[]
+  /** Items that had the most discount first. */
+  byItem: DiscountRow[]
+}
+
 export interface CollectionsReport {
   from: string
   to: string
@@ -3643,6 +3666,7 @@ export type ReportExportRequest =
   | { report: 'returns'; from: string; to: string }
   | { report: 'receivables' }
   | { report: 'profit'; from: string; to: string }
+  | { report: 'discounts'; from: string; to: string }
   | { report: 'sales-by'; by: SalesBreakdownDimension; from: string; to: string }
   | { report: 'payables' }
   | {
@@ -4502,6 +4526,7 @@ export interface IpcContract {
     output: SalesBreakdownReport
   }
   'reports:collections': { input: { from: string; to: string }; output: CollectionsReport }
+  'reports:discounts': { input: { from: string; to: string }; output: DiscountReport }
   'reports:profit': { input: { from: string; to: string }; output: ProfitReport }
   'reports:sale-profit': { input: { saleId: number }; output: SaleProfit }
   'reports:receivables': { input: void; output: ReceivablesReport }
@@ -4805,6 +4830,7 @@ const channelRegistry: Record<IpcChannel, true> = {
   'reports:credit-reminders': true,
   'reports:sales-by': true,
   'reports:collections': true,
+  'reports:discounts': true,
   'reports:profit': true,
   'reports:sale-profit': true,
   'reports:receivables': true,

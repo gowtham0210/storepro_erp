@@ -158,6 +158,20 @@ export const REPORT_METRICS = {
     label: 'Margin',
     definition: 'Profit as a percentage of the sales before tax of the lines that had a cost price.'
   },
+  grossBeforeDiscount: {
+    label: 'Sales before discount',
+    definition:
+      'What the lines on completed bills came to at their prices, before any line discount or bill discount. Voided bills are left out.'
+  },
+  discountGiven: {
+    label: 'Discount given',
+    definition:
+      'Line discounts and each bill discount’s share of every line, added together, on completed bills. Voided bills are left out.'
+  },
+  discountPercent: {
+    label: 'Discount %',
+    definition: 'Discount given as a percentage of the sales before discount.'
+  },
   noCostSales: {
     label: 'Sales with no cost price',
     definition:
