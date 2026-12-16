@@ -13,6 +13,7 @@ import { DiscountsTab } from '../reports/DiscountsTab'
 import { OpenDocumentsTab } from '../reports/OpenDocumentsTab'
 import { PayablesTab } from '../reports/PayablesTab'
 import { OverviewTab } from '../reports/OverviewTab'
+import { PartyItemsTab } from '../reports/PartyItemsTab'
 import { ProductsTab } from '../reports/ProductsTab'
 import { ProfitTab } from '../reports/ProfitTab'
 import { PurchasesTab } from '../reports/PurchasesTab'
@@ -32,6 +33,7 @@ const TABS = [
   ['dayBook', 'Day book'],
   ['salesBy', 'Sales by'],
   ['products', 'Top items'],
+  ['partyItems', 'Items by party'],
   ['stock', 'Stock'],
   ['stockDetail', 'Stock detail'],
   ['movements', 'Stock movements'],
@@ -123,6 +125,7 @@ export default function ReportsPage(): React.JSX.Element {
       {tab === 'sales' && <SalesTab range={range} />}
       {tab === 'salesBy' && <SalesByTab range={range} />}
       {tab === 'products' && <ProductsTab range={range} />}
+      {tab === 'partyItems' && <PartyItemsTab range={range} />}
       {tab === 'stock' && <StockTab />}
       {tab === 'stockDetail' && <StockDetailTab range={range} />}
       {tab === 'movements' && <MovementsTab range={range} />}
