@@ -274,8 +274,9 @@ export function describeAuditEntry(entry: AuditLogEntry): string {
             .map((line) => `${text(line.item)} (${text(line.change)})`)
             .join(', ')
         : ''
+      const more = typeof d['moreItems'] === 'number' ? ` and ${d['moreItems']} more` : ''
       const note = d['notes'] ? ` — ${text(d['notes'])}` : ''
-      return `${text(d['adjustmentNumber'] ?? subject)} · ${text(d['reason'])}: ${items}${note}`
+      return `${text(d['adjustmentNumber'] ?? subject)} · ${text(d['reason'])}: ${items}${more}${note}`
     }
     case 'stock.counted': {
       const items = Array.isArray(d['items'])
@@ -290,8 +291,9 @@ export function describeAuditEntry(entry: AuditLogEntry): string {
             .map((line) => `${text(line.item)} ${text(line.recorded)} → ${text(line.counted)}`)
             .join(', ')
         : ''
+      const more = typeof d['moreItems'] === 'number' ? ` and ${d['moreItems']} more` : ''
       const note = d['notes'] ? ` — ${text(d['notes'])}` : ''
-      return `${text(d['adjustmentNumber'] ?? subject)}: ${items}${note}`
+      return `${text(d['adjustmentNumber'] ?? subject)}: ${items}${more}${note}`
     }
     case 'customer.created':
       return [text(d['name'] ?? subject), d['phone'] ? text(d['phone']) : '']

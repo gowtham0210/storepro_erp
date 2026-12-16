@@ -52,6 +52,11 @@ recorded stock:
    variance, and records `stock.counted` in the audit log with recorded, counted and delta
    quantities. If every counted item already matches recorded stock, no adjustment row is created.
 
+- The sheet loads every active tracked item before it opens (`loadAllStock`), or shows an error: it never opens with part of them. It shows 100 at
+  a time, keeps typed counts across pages and searches, and saves at most 5,000 items in one count. 11,000 items load in about 3 seconds.
+- The audit entry of a count or an adjustment lists the first 15 items and how many more there are (`summariseLines`). Every line is in
+  `stock_adjustment_items`.
+
 ## 5. Low-stock alerts and movement history (M14-05, M14-07)
 
 - Each pack size has an optional `reorder_level_milli`. An active tracked item is flagged as **Out

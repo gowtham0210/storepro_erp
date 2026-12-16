@@ -13,7 +13,7 @@ import type {
 } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
 import { formatQuantity, QUANTITY_SCALE } from '@shared/quantity'
-import type { AuditLog } from '../audit/auditLog'
+import { summariseLines, type AuditLog } from '../audit/auditLog'
 import { assertCan, type Actor } from '../auth/access'
 import { invalid } from '../catalog/catalogService'
 import type { Database } from '../db/database'
@@ -171,11 +171,13 @@ export class InventoryService {
           adjustmentNumber: created.adjustmentNumber,
           reason: created.reasonName,
           ...(created.notes ? { notes: created.notes } : {}),
-          items: created.items.map((item) => ({
-            item: item.name,
-            change: `${formatSignedQuantity(item.quantityDeltaMilli)} ${item.unitCode}`,
-            onHandAfter: `${formatQuantity(item.onHandAfterMilli)} ${item.unitCode}`
-          })),
+          ...summariseLines(
+            created.items.map((item) => ({
+              item: item.name,
+              change: `${formatSignedQuantity(item.quantityDeltaMilli)} ${item.unitCode}`,
+              onHandAfter: `${formatQuantity(item.onHandAfterMilli)} ${item.unitCode}`
+            }))
+          ),
           ...(devices.length > 0 ? { devices } : {})
         }
       })
@@ -259,12 +261,14 @@ export class InventoryService {
         details: {
           adjustmentNumber: created.adjustmentNumber,
           ...(created.notes ? { notes: created.notes } : {}),
-          items: variances.map((v) => ({
-            item: v.variant.name,
-            recorded: `${formatQuantity(v.recordedMilli)} ${v.variant.unitCode}`,
-            counted: `${formatQuantity(v.countedMilli)} ${v.variant.unitCode}`,
-            change: `${formatSignedQuantity(v.quantityDeltaMilli)} ${v.variant.unitCode}`
-          })),
+          ...summariseLines(
+            variances.map((v) => ({
+              item: v.variant.name,
+              recorded: `${formatQuantity(v.recordedMilli)} ${v.variant.unitCode}`,
+              counted: `${formatQuantity(v.countedMilli)} ${v.variant.unitCode}`,
+              change: `${formatSignedQuantity(v.quantityDeltaMilli)} ${v.variant.unitCode}`
+            }))
+          ),
           ...(devices.length > 0 ? { devices } : {})
         }
       })

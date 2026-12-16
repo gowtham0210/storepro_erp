@@ -2,8 +2,10 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { StockListItem } from '@shared/ipc/contract'
+import { AppError } from '@shared/ipc/errors'
 import { fakeBackend, userWithRole } from '../test/fakeBackend'
 import { renderApp } from '../test/renderApp'
+import { loadAllStock, STOCK_LOAD_SIZE } from './loadAllStock'
 
 const RICE: StockListItem = {
   variantId: 10,
@@ -53,6 +55,56 @@ function serveInventory(items: StockListItem[] = [RICE, SOAP]): void {
     })
     return {
       items: filtered,
+      total: filtered.length,
+      lowStockCount: items.filter((i) => i.isLowStock).length,
+      outOfStockCount: items.filter((i) => i.onHandMilli <= 0).length
+    }
+  })
+}
+
+function makeStockItems(count: number): StockListItem[] {
+  return Array.from({ length: count }, (_, index) => {
+    const n = index + 1
+    const code = String(n).padStart(3, '0')
+    return {
+      variantId: n,
+      productId: n,
+      productName: `Item ${code}`,
+      variantName: null,
+      name: `Item ${code}`,
+      sku: `SKU-${code}`,
+      barcodes: [],
+      categoryName: null,
+      unitCode: 'pcs',
+      allowsFraction: false,
+      sellingPriceMinor: 1000,
+      costPriceMinor: 800,
+      onHandMilli: 10_000,
+      reservedMilli: 0,
+      reorderLevelMilli: 2000,
+      isLowStock: false
+    }
+  })
+}
+
+function servePagedInventory(items: StockListItem[]): void {
+  fakeBackend.on('inventory:list', (filter) => {
+    const q = filter?.search?.trim().toLowerCase() ?? ''
+    const level = filter?.level ?? 'all'
+    const filtered = items.filter((item) => {
+      if (level === 'low' && !item.isLowStock) return false
+      if (level === 'out' && item.onHandMilli > 0) return false
+      if (!q) return true
+      return (
+        item.name.toLowerCase().includes(q) ||
+        item.sku.toLowerCase().includes(q) ||
+        item.barcodes.some((code) => code.toLowerCase().includes(q))
+      )
+    })
+    const offset = filter?.offset ?? 0
+    const limit = filter?.limit ?? 50
+    return {
+      items: filtered.slice(offset, offset + limit),
       total: filtered.length,
       lowStockCount: items.filter((i) => i.isLowStock).length,
       outOfStockCount: items.filter((i) => i.onHandMilli <= 0).length
@@ -391,6 +443,198 @@ describe('Inventory screen (M14)', () => {
             { variantId: itemA10.variantId, countedMilli: 9500 },
             { variantId: itemA2.variantId, countedMilli: 7000 }
           ]
+        }
+      ])
+    )
+  })
+
+  it('loads all pages of the count sheet, pages 100 rows at a time, and submits counts across pages', async () => {
+    const user = userEvent.setup()
+    servePagedInventory(makeStockItems(450))
+    fakeBackend.on('inventory:reconcile', (input) => ({
+      stockAdjustmentId: 4,
+      adjustmentNumber: 'ADJ000004',
+      reasonCode: 'count_correction',
+      reasonName: 'Stock count correction',
+      adjustedAt: Date.UTC(2026, 9, 19, 9, 0),
+      adjustedByName: 'Ravi Kumar',
+      notes: input.notes,
+      items: []
+    }))
+
+    renderApp('/inventory')
+    await screen.findByText('Item 001')
+
+    await user.click(screen.getByRole('button', { name: 'Count stock' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Count stock' })
+    const table = await within(dialog).findByRole('table', { name: 'Stock count sheet' })
+
+    expect(
+      fakeBackend
+        .callsTo('inventory:list')
+        .filter((c) => (c as { limit?: number })?.limit === STOCK_LOAD_SIZE)
+    ).toEqual([{ limit: STOCK_LOAD_SIZE, offset: 0 }])
+    expect(table.querySelectorAll('tbody tr')).toHaveLength(100)
+    expect(
+      within(dialog).getByText('Counts you type are kept when you change page or search.')
+    ).toBeTruthy()
+
+    const searchInput = within(dialog).getByLabelText(/^Find on sheet/)
+    await user.type(searchInput, '430')
+    expect(within(dialog).getByLabelText('Counted quantity for Item 430')).toBeTruthy()
+    await user.clear(searchInput)
+
+    await user.type(within(dialog).getByLabelText('Counted quantity for Item 001'), '12')
+
+    const nextButton = within(dialog).getByRole('button', { name: 'Next' })
+    for (let i = 0; i < 4; i++) await user.click(nextButton)
+    expect(within(dialog).getByText('Showing 401–450 of 450')).toBeTruthy()
+    await user.type(within(dialog).getByLabelText('Counted quantity for Item 430'), '8')
+
+    expect(within(dialog).getByText('2 counted · 2 with a difference')).toBeTruthy()
+
+    await user.click(within(dialog).getByRole('button', { name: 'Approve count' }))
+
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('inventory:reconcile')).toEqual([
+        {
+          notes: null,
+          items: [
+            { variantId: 1, countedMilli: 12_000 },
+            { variantId: 430, countedMilli: 8000 }
+          ]
+        }
+      ])
+    )
+  })
+
+  it('returns to page 1 with the error message when a wrong count on page 1 is submitted from page 3', async () => {
+    const user = userEvent.setup()
+    servePagedInventory(makeStockItems(450))
+
+    renderApp('/inventory')
+    await screen.findByText('Item 001')
+
+    await user.click(screen.getByRole('button', { name: 'Count stock' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Count stock' })
+    await within(dialog).findByRole('table', { name: 'Stock count sheet' })
+
+    await user.type(within(dialog).getByLabelText('Counted quantity for Item 001'), '1.5')
+
+    const nextButton = within(dialog).getByRole('button', { name: 'Next' })
+    await user.click(nextButton)
+    await user.click(nextButton)
+    expect(within(dialog).getByText('Showing 201–300 of 450')).toBeTruthy()
+
+    await user.click(within(dialog).getByRole('button', { name: 'Approve count' }))
+
+    expect(await within(dialog).findByText('Check the counted quantity of Item 001.')).toBeTruthy()
+    expect(within(dialog).getByText('Showing 1–100 of 450')).toBeTruthy()
+    expect(within(dialog).getByText('This unit can only be sold in whole numbers')).toBeTruthy()
+    expect(fakeBackend.callsTo('inventory:reconcile')).toEqual([])
+  })
+
+  it('reads every page of the stock list, each item once', async () => {
+    servePagedInventory(makeStockItems(450))
+    const loaded = await loadAllStock(200)
+    expect(new Set(loaded.map((i) => i.variantId)).size).toBe(450)
+    expect(loaded).toHaveLength(450)
+    expect(fakeBackend.callsTo('inventory:list')).toEqual([
+      { limit: 200, offset: 0 },
+      { limit: 200, offset: 200 },
+      { limit: 200, offset: 400 }
+    ])
+  })
+
+  it('shows an error and no count table when loading a later stock page fails', async () => {
+    const user = userEvent.setup()
+    const items = makeStockItems(STOCK_LOAD_SIZE + 1)
+    fakeBackend.on('inventory:list', (filter) => {
+      if (filter?.limit === STOCK_LOAD_SIZE && filter?.offset === STOCK_LOAD_SIZE) {
+        throw new AppError('CONFLICT', 'Could not load all stock items')
+      }
+      const offset = filter?.offset ?? 0
+      const limit = filter?.limit ?? 50
+      return {
+        items: items.slice(offset, offset + limit),
+        total: items.length,
+        lowStockCount: 0,
+        outOfStockCount: 0
+      }
+    })
+
+    renderApp('/inventory')
+    await screen.findByText('Item 001')
+
+    await user.click(screen.getByRole('button', { name: 'Count stock' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Count stock' })
+
+    expect(await within(dialog).findByText('Could not load all stock items')).toBeTruthy()
+    expect(within(dialog).queryByRole('table', { name: 'Stock count sheet' })).toBeNull()
+  })
+
+  it('does not save a count or an adjustment when a scanner presses Enter in a search box', async () => {
+    const user = userEvent.setup()
+    servePagedInventory(makeStockItems(3))
+    renderApp('/inventory')
+    await screen.findByText('Item 001')
+
+    await user.click(screen.getByRole('button', { name: 'Count stock' }))
+    const count = await screen.findByRole('dialog', { name: 'Count stock' })
+    await user.type(await within(count).findByLabelText('Counted quantity for Item 001'), '4')
+    await user.type(within(count).getByLabelText(/^Find on sheet/), 'Item 002{Enter}')
+    expect(fakeBackend.callsTo('inventory:reconcile')).toEqual([])
+    expect(screen.getByRole('dialog', { name: 'Count stock' })).toBeTruthy()
+    await user.click(within(count).getByRole('button', { name: 'Cancel' }))
+
+    await user.click(screen.getByRole('button', { name: 'Adjust Item 001' }))
+    const adjust = await screen.findByRole('dialog', { name: 'Adjust stock' })
+    await user.type(await within(adjust).findByLabelText('Quantity for Item 001'), '2')
+    await user.type(within(adjust).getByLabelText(/^Find an item/), 'Item 002{Enter}')
+    expect(fakeBackend.callsTo('inventory:adjust')).toEqual([])
+  })
+
+  it('searches for items beyond the first 200 in the stock adjustment dialog', async () => {
+    const user = userEvent.setup()
+    servePagedInventory(makeStockItems(450))
+    fakeBackend.on('inventory:adjust', (input) => ({
+      stockAdjustmentId: 5,
+      adjustmentNumber: 'ADJ000005',
+      reasonCode: input.reasonCode,
+      reasonName: 'Opening stock',
+      adjustedAt: Date.UTC(2026, 9, 19, 9, 30),
+      adjustedByName: 'Ravi Kumar',
+      notes: input.notes,
+      items: []
+    }))
+
+    renderApp('/inventory')
+    await screen.findByText('Item 001')
+
+    await user.click(screen.getByRole('button', { name: 'Adjust stock' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Adjust stock' })
+    await within(dialog).findByLabelText('Item')
+
+    expect(
+      within(dialog).getByText('Showing 200 of 450 items. Type part of the name to find others.')
+    ).toBeTruthy()
+
+    const findInput = within(dialog).getByLabelText(/^Find an item/)
+    await user.type(findInput, '430')
+    expect(await within(dialog).findByRole('option', { name: /Item 430/ })).toBeTruthy()
+
+    await user.selectOptions(within(dialog).getByLabelText('Item'), '430')
+    expect((findInput as HTMLInputElement).value).toBe('')
+
+    await user.type(within(dialog).getByLabelText('Quantity for Item 430'), '5')
+    await user.click(within(dialog).getByRole('button', { name: 'Record adjustment' }))
+
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('inventory:adjust')).toEqual([
+        {
+          reasonCode: 'opening_stock',
+          notes: null,
+          items: [{ variantId: 430, quantityDeltaMilli: 5000 }]
         }
       ])
     )

@@ -24,6 +24,15 @@
 - The database moves to version 37 (migrations 0036 and 0037). A backup is made first, as with every upgrade. An older StorePro version
   cannot open it afterwards.
 
+### Fixed
+
+- **Counting and adjusting stock in a shop with more than 200 items.** The count sheet and the item list in Adjust stock held only the first
+  200 items and did not say so. The count sheet now has every item, 100 on a page; counts already typed are kept when the page or the search
+  changes, and up to 5,000 items are saved in one count. Adjust stock has a search box for the item.
+- **A count or adjustment with many changed items could not be saved**, because its audit entry became too long. The entry now lists the first
+  15 items and the number of the others. The adjustment itself keeps every line.
+- Pressing Enter in the search box of these two windows, as a barcode scanner does, no longer saves the count or the adjustment.
+
 ### Changed
 
 - **Reports has a list of reports on the left**, under the headings Sales, Stock and purchases, Accounts, Money owed and Devices, in place of

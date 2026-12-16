@@ -172,6 +172,31 @@ describe('service performance (10,000 products, 30 days)', () => {
     record(`stock detail report, 30 days (${summary.variants} variants)`, ms, 3000)
   })
 
+  it('loads and saves a stock count of the whole catalogue in reasonable time', () => {
+    const load = () => {
+      const limit = 5000
+      const items = []
+      for (let offset = 0; ; offset += limit) {
+        const page = bed.inventoryService.list(actor, { limit, offset })
+        items.push(...page.items)
+        if (items.length >= page.total || page.items.length === 0) return items
+      }
+    }
+    const { value: items, ms } = time(load)
+    record(`count sheet, all ${items.length} items`, ms, 6000)
+    const counted = items.slice(0, 5000)
+    const { ms: saveMs } = time(() =>
+      bed.inventoryService.reconcile(actor, {
+        notes: null,
+        items: counted.map((i) => ({
+          variantId: i.variantId,
+          countedMilli: Math.max(0, i.onHandMilli) + (i.variantId % 10 === 0 ? 1000 : 0)
+        }))
+      })
+    )
+    record('saving a count of 5,000 items', saveMs, 6000)
+  })
+
   it('exports the monthly sales report as CSV in under 3 s', async () => {
     const { value, ms } = await timeAsync(() =>
       bed.reportService.exportReport(actor, { report: 'sales', ...MONTH })

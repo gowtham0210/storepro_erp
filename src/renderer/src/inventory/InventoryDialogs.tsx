@@ -40,9 +40,18 @@ import { useStockSerialEntry } from '../electronics/StockSerialsSection'
 import { invoke } from '../ipc/client'
 import { useIpcQuery } from '../ipc/hooks'
 import { describeError } from '../lib/describeError'
+import { useSettled } from '../lib/useSettled'
+import { Pager } from '../reports/Pager'
 import { useStoreTimeZone } from '../store/storeContext'
+import { loadAllStock } from './loadAllStock'
 
+const COUNT_PAGE_SIZE = 100
 const HISTORY_PAGE_SIZE = 25
+
+/** A scanner ends a barcode with Enter, which must not save the form from a search box. */
+function ignoreEnter(event: React.KeyboardEvent): void {
+  if (event.key === 'Enter') event.preventDefault()
+}
 
 const OUTFLOW_REASONS = new Set<AdjustmentReasonCode>(['damage', 'expiry', 'theft_loss'])
 
@@ -116,16 +125,30 @@ export function StockAdjustmentDialog({
   onClose: () => void
 }): React.JSX.Element {
   const reasons = useIpcQuery('inventory:list-reasons')
-  const stockPage = useIpcQuery('inventory:list', { limit: 200 })
   const queryClient = useQueryClient()
   const toast = useToast()
   const confirm = useConfirm()
 
   const [reasonCode, setReasonCode] = useState<AdjustmentReasonCode>('opening_stock')
   const [notes, setNotes] = useState('')
+  const [itemSearch, setItemSearch] = useState('')
+  const settledSearch = useSettled(itemSearch.trim())
   const [pickVariantId, setPickVariantId] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  const stockFilter = useMemo(
+    () => ({
+      ...(settledSearch ? { search: settledSearch } : {}),
+      limit: 200
+    }),
+    [settledSearch]
+  )
+  const stockPage = useQuery({
+    queryKey: ['inventory:list', stockFilter],
+    queryFn: () => invoke('inventory:list', stockFilter),
+    placeholderData: keepPreviousData
+  })
   const [lines, setLines] = useState<DraftAdjustmentLine[]>(() =>
     initialItem
       ? [
@@ -157,6 +180,7 @@ export function StockAdjustmentDialog({
   )
 
   const allItems = stockPage.data?.items ?? []
+  const totalItems = stockPage.data?.total ?? 0
   const usedIds = new Set(lines.map((line) => line.variantId))
   const availableItems = allItems.filter((item) => !usedIds.has(item.variantId))
 
@@ -188,6 +212,7 @@ export function StockAdjustmentDialog({
       }
     ])
     setPickVariantId('')
+    setItemSearch('')
   }
 
   const updateLine = (
@@ -311,10 +336,19 @@ export function StockAdjustmentDialog({
             </Field>
           </div>
 
-          {availableItems.length > 0 && (
+          <div className="space-y-3">
+            <Field label="Find an item" hint="Name, SKU or barcode">
+              <TextInput
+                type="search"
+                value={itemSearch}
+                onKeyDown={ignoreEnter}
+                onChange={(event) => setItemSearch(event.target.value)}
+              />
+            </Field>
             <Field label={lines.length === 0 ? 'Item' : 'Add another item'}>
               <Select
                 value={pickVariantId}
+                disabled={availableItems.length === 0}
                 onChange={(event) => addPickedItem(event.target.value)}
                 placeholder="Choose an item to adjust…"
                 options={availableItems.map((item) => ({
@@ -323,7 +357,17 @@ export function StockAdjustmentDialog({
                 }))}
               />
             </Field>
-          )}
+            {allItems.length === 0 || (itemSearch.trim() !== '' && availableItems.length === 0) ? (
+              <p className="text-sm text-fg-muted">No items match.</p>
+            ) : (
+              totalItems > allItems.length && (
+                <p className="text-sm text-fg-muted">
+                  Showing {allItems.length} of {totalItems} items. Type part of the name to find
+                  others.
+                </p>
+              )
+            )}
+          </div>
 
           {lines.length > 0 && (
             <div className="space-y-3">
@@ -450,21 +494,28 @@ function compareByLocation(a: StockListItem, b: StockListItem): number {
  * approves the reconciliation in one step.
  */
 export function StockCountDialog({ onClose }: { onClose: () => void }): React.JSX.Element {
-  const stockPage = useIpcQuery('inventory:list', { limit: 200 })
+  const stockQuery = useQuery({
+    queryKey: ['inventory:list', 'count-sheet'],
+    queryFn: () => loadAllStock(),
+    staleTime: Infinity,
+    gcTime: 0,
+    refetchOnWindowFocus: false
+  })
   const queryClient = useQueryClient()
   const toast = useToast()
   const confirm = useConfirm()
 
   const [search, setSearch] = useState('')
   const [sortBy, setSortBy] = useState<CountSortBy>('name')
+  const [page, setPage] = useState(0)
   const [notes, setNotes] = useState('')
   const [counts, setCounts] = useState<Record<number, string>>({})
   const [rowErrors, setRowErrors] = useState<Record<number, string>>({})
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
-  const items = useMemo(() => stockPage.data?.items ?? [], [stockPage.data])
-  const visibleItems = useMemo(() => {
+  const items = useMemo(() => stockQuery.data ?? [], [stockQuery.data])
+  const sortedItems = useMemo(() => {
     const q = search.trim().toLowerCase()
     const filtered = q
       ? items.filter(
@@ -476,6 +527,13 @@ export function StockCountDialog({ onClose }: { onClose: () => void }): React.JS
       : items
     return [...filtered].sort(sortBy === 'location' ? compareByLocation : compareByName)
   }, [items, search, sortBy])
+
+  const totalPages = Math.ceil(sortedItems.length / COUNT_PAGE_SIZE)
+  const currentPage = totalPages === 0 ? 0 : Math.min(page, totalPages - 1)
+  const pageItems = useMemo(
+    () => sortedItems.slice(currentPage * COUNT_PAGE_SIZE, (currentPage + 1) * COUNT_PAGE_SIZE),
+    [sortedItems, currentPage]
+  )
 
   const summary = useMemo(() => {
     let counted = 0
@@ -540,6 +598,17 @@ export function StockCountDialog({ onClose }: { onClose: () => void }): React.JS
 
     if (Object.keys(nextRowErrors).length > 0) {
       setRowErrors(nextRowErrors)
+      const hasVisibleError = pageItems.some((item) => item.variantId in nextRowErrors)
+      if (!hasVisibleError) {
+        const allSorted = [...items].sort(sortBy === 'location' ? compareByLocation : compareByName)
+        const firstWrongIndex = allSorted.findIndex((item) => item.variantId in nextRowErrors)
+        const firstWrong = firstWrongIndex >= 0 ? allSorted[firstWrongIndex] : undefined
+        if (firstWrong) {
+          setSearch('')
+          setPage(Math.floor(firstWrongIndex / COUNT_PAGE_SIZE))
+          setError(`Check the counted quantity of ${firstWrong.name}.`)
+        }
+      }
       return
     }
     if (payloadItems.length === 0) {
@@ -651,9 +720,9 @@ export function StockCountDialog({ onClose }: { onClose: () => void }): React.JS
       description="Enter the physical quantity on the shelf for the items you counted. StorePro calculates the difference and records a stock count adjustment."
       closeOnBackdrop={false}
     >
-      {stockPage.error ? (
-        <Alert tone="danger">{describeError(stockPage.error).message}</Alert>
-      ) : !stockPage.data ? (
+      {stockQuery.error ? (
+        <Alert tone="danger">{describeError(stockQuery.error).message}</Alert>
+      ) : !stockQuery.data ? (
         <Spinner label="Loading" />
       ) : (
         <form noValidate onSubmit={(event) => void handleSubmit(event)} className="space-y-4">
@@ -663,13 +732,20 @@ export function StockCountDialog({ onClose }: { onClose: () => void }): React.JS
               <TextInput
                 type="search"
                 value={search}
-                onChange={(event) => setSearch(event.target.value)}
+                onKeyDown={ignoreEnter}
+                onChange={(event) => {
+                  setSearch(event.target.value)
+                  setPage(0)
+                }}
               />
             </Field>
             <Field label="Sort by">
               <Select
                 value={sortBy}
-                onChange={(event) => setSortBy(event.target.value as CountSortBy)}
+                onChange={(event) => {
+                  setSortBy(event.target.value as CountSortBy)
+                  setPage(0)
+                }}
                 options={[
                   { value: 'name', label: 'Name' },
                   { value: 'location', label: 'Location' }
@@ -686,12 +762,25 @@ export function StockCountDialog({ onClose }: { onClose: () => void }): React.JS
             </Field>
           </div>
 
+          {sortedItems.length > COUNT_PAGE_SIZE && (
+            <p className="text-sm text-fg-muted">
+              Counts you type are kept when you change page or search.
+            </p>
+          )}
+
           <DataTable
             caption="Stock count sheet"
             columns={columns}
-            rows={visibleItems}
+            rows={pageItems}
             getRowId={(item) => item.variantId}
             density="compact"
+          />
+
+          <Pager
+            page={currentPage}
+            pageSize={COUNT_PAGE_SIZE}
+            total={sortedItems.length}
+            onPage={setPage}
           />
 
           {serialEntry.section}

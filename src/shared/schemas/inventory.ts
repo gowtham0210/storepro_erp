@@ -89,7 +89,7 @@ export const stockCountSchema = z
     items: z
       .array(stockCountLineSchema)
       .min(1, 'Enter the counted quantity for at least one item')
-      .max(500, 'At most 500 items can be counted at once')
+      .max(5000, 'At most 5000 items can be counted at once')
   })
   .superRefine((value, ctx) => {
     const seen = new Set<number>()
@@ -110,7 +110,8 @@ export const stockListFilterSchema = z.object({
   categoryId: id.optional(),
   level: z.enum(STOCK_LEVEL_FILTERS).optional(),
   offset: z.number().int().min(0).optional(),
-  limit: z.number().int().min(1).max(200).optional()
+  // The count sheet reads the whole stock list, a few thousand items at a time.
+  limit: z.number().int().min(1).max(5000).optional()
 })
 
 export const movementListFilterSchema = z.object({
