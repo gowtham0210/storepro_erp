@@ -2,7 +2,8 @@
 
 How StorePro reports on sales, stock, purchases and expenses, and saves reports as files (PRD FR-090
 to FR-096 in section 6.9; modules M19 and M22-03). **Manage → Reports** opens on
-Overview (the dashboard) and has one tab for each report. Section 2 describes the main ones.
+Overview (the dashboard) and lists every other report on the left, under group headings
+(`src/renderer/src/reports/reportGroups.ts`); a narrow window shows a dropdown instead. A new report is added to one group there. Section 2 describes the main ones.
 
 ## 1. What the figures mean (M19-02)
 

@@ -15,6 +15,8 @@
 
 ### Changed
 
+- **Reports has a list of reports on the left**, under the headings Sales, Stock and purchases, Accounts, Money owed and Devices, in place of
+  the rows of buttons. In a narrow window, or with large text, it becomes a Report dropdown. Links to a report still work.
 - The quantity box on a bill line keeps a readable width in a small window.
 - A bill made from a delivery challan no longer warns that stock is short for goods that already left with the challan.
 

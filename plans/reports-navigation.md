@@ -1,6 +1,6 @@
 # Reports page: a grouped list of reports on the left
 
-Status: **approved 2026-12-16**.
+Status: **built 2026-12-16**.
 
 ## Goal
 
@@ -21,8 +21,8 @@ this layout after seeing Vyapar's. An earlier idea, two rows of grouped tabs, wa
 
 ## Rules
 
-- The list is about 200 pixels wide. It stays in view while the report scrolls, and scrolls by itself when the window is short.
-- In a window too narrow for both (below 1280 pixels), a "Report" dropdown with the same groups replaces the list, so wide tables
+- The list is 192 pixels wide. It stays in view while the report scrolls, and scrolls by itself when the window is short.
+- In a window too narrow for both (less than 928 pixels for the page itself, so about 1230 with the side menu open), a "Report" dropdown with the same groups replaces the list, so wide tables
   keep their space.
 - Report ids and the address (`/reports?tab=stockDetail`) stay the same. The chosen period is kept when the report changes.
 - A report a person may not see (Profit, GST, devices) stays hidden. A heading with no visible report is hidden.
