@@ -158,6 +158,9 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
       created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, archived_at INTEGER) STRICT`)
     old.exec(`CREATE TABLE product_field_values (
       product_id INTEGER NOT NULL, product_field_id INTEGER NOT NULL, value TEXT NOT NULL) STRICT`)
+    old.exec(`CREATE TABLE pack_links (
+      variant_id INTEGER PRIMARY KEY, stock_variant_id INTEGER NOT NULL, factor_milli INTEGER NOT NULL,
+      created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL) STRICT`)
     old.exec(`CREATE TABLE sale_customer_details (
       sale_id INTEGER PRIMARY KEY REFERENCES sales (sale_id), customer_name TEXT NOT NULL,
       phone TEXT, address TEXT, tax_registration_number TEXT) STRICT`)
@@ -280,6 +283,7 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
       canCombine: false
     })
 
+    old.exec('DROP TABLE pack_links')
     old.exec('DROP TABLE product_field_values')
     old.exec('DROP TABLE product_fields')
     old.exec('DROP TABLE sale_references')

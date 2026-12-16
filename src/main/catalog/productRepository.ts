@@ -272,6 +272,20 @@ export class ProductRepository extends Repository {
       productId
     ])
     if (!product) return null
+    const linksByVariant = new Map(
+      this.db
+        .all<{ variant_id: number; stock_variant_id: number; factor_milli: number }>(
+          `SELECT l.variant_id, l.stock_variant_id, l.factor_milli
+           FROM pack_links l
+           JOIN product_variants v ON v.variant_id = l.variant_id
+           WHERE v.product_id = ?`,
+          [productId]
+        )
+        .map((row) => [
+          row.variant_id,
+          { stockVariantId: row.stock_variant_id, factorMilli: row.factor_milli }
+        ])
+    )
     const variants = this.db
       .all<VariantRow>(
         `SELECT v.variant_id, v.variant_name, v.sku, v.unit_code, v.selling_price_minor, v.mrp_minor,
@@ -295,7 +309,8 @@ export class ProductRepository extends Repository {
         barcodes: splitList(row.barcodes),
         active: row.archived_at === null,
         onHandMilli: row.on_hand_milli,
-        hasHistory: row.has_history === 1
+        hasHistory: row.has_history === 1,
+        packLink: linksByVariant.get(row.variant_id) ?? null
       }))
     const customValues = this.db
       .all<CustomValueRow>(

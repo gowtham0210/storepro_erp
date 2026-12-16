@@ -120,6 +120,9 @@ describe('Clean install, version upgrade, and Windows packaging (M30-09, M01-09)
       created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, archived_at INTEGER) STRICT`)
     v6Db.exec(`CREATE TABLE product_field_values (
       product_id INTEGER NOT NULL, product_field_id INTEGER NOT NULL, value TEXT NOT NULL) STRICT`)
+    v6Db.exec(`CREATE TABLE pack_links (
+      variant_id INTEGER PRIMARY KEY, stock_variant_id INTEGER NOT NULL, factor_milli INTEGER NOT NULL,
+      created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL) STRICT`)
 
     const prod = v6Bed.productService.create(v6Actor, {
       name: 'Ponni Boiled Rice',
@@ -159,6 +162,7 @@ describe('Clean install, version upgrade, and Windows packaging (M30-09, M01-09)
       })
     }
     v6Db.exec('ALTER TABLE product_variants DROP COLUMN location')
+    v6Db.exec('DROP TABLE pack_links')
     v6Db.exec('DROP TABLE product_field_values')
     v6Db.exec('DROP TABLE product_fields')
     v6Db.close()

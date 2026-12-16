@@ -27,6 +27,7 @@ import { assertCan, type Actor } from '../auth/access'
 import type { Database } from '../db/database'
 import type { CatalogRepository } from './catalogRepository'
 import { conflict, invalid } from './catalogService'
+import type { PackLinkRepository } from './packLinkRepository'
 import { itemName, type ProductRepository } from './productRepository'
 import type { TaxClassRepository } from './taxClassRepository'
 
@@ -46,6 +47,8 @@ export interface ProductServiceDeps {
    * is one whole unit and stock must equal the devices in stock.
    */
   tracksSerials?: (productId: number) => boolean
+  /** Inventory Phase 3: pack link guards when archiving, restoring, or editing units/stock tracking. */
+  packLinks?: PackLinkRepository
 }
 
 const SEARCH_LIMIT = 20
@@ -173,6 +176,12 @@ export class ProductService {
           'This product tracks serial numbers, so its stock must stay tracked. Switch serial tracking off first.'
         )
       }
+      if (
+        !input.tracksInventory &&
+        (this.deps.packLinks?.forProduct(input.productId).length ?? 0) > 0
+      ) {
+        throw invalid('tracksInventory', 'Remove the pack links first.')
+      }
       const beforeCustom = new Map(
         (before.customValues ?? []).map((entry) => [entry.productFieldId, entry.value])
       )
@@ -249,6 +258,14 @@ export class ProductService {
           'unitCode',
           "The unit can't change once the item has been sold, bought or counted. Add a new pack size instead."
         )
+      }
+      if (
+        variant.unitCode !== before.unitCode &&
+        this.deps.packLinks &&
+        (this.deps.packLinks.find(variantId) !== null ||
+          this.deps.packLinks.packsOf(variantId).length > 0)
+      ) {
+        throw invalid('unitCode', 'Remove the pack link first.')
       }
       this.checkWholeUnit(productId, variant.unitCode)
       this.applyVariantUpdate(actor, {
@@ -494,8 +511,10 @@ export class ProductService {
         ]
         const activeVariantsByProduct = products.activeVariantIdsByProduct(productIds)
         const archivedProducts = new Set<number>()
+        // Archive linked larger packs before smaller packs so both can be archived together.
+        const orderedIds = this.orderByPackLink(variantIds, true)
         let changedItems = 0
-        for (const variantId of variantIds) {
+        for (const variantId of orderedIds) {
           const row = rowsById.get(variantId)
           if (!row || !row.active) continue
           changedItems++
@@ -524,8 +543,10 @@ export class ProductService {
       }
 
       const restoredProducts = new Set<number>()
+      // Restore smaller stock-holding packs before larger packs linked to them.
+      const orderedIds = this.orderByPackLink(variantIds, false)
       let changedItems = 0
-      for (const variantId of variantIds) {
+      for (const variantId of orderedIds) {
         const row = rowsById.get(variantId)
         if (!row || row.active) continue
         if (!row.productActive && !restoredProducts.has(row.productId)) {
@@ -569,6 +590,18 @@ export class ProductService {
     })
   }
 
+  private orderByPackLink(variantIds: readonly number[], linkedFirst: boolean): number[] {
+    const packLinks = this.deps.packLinks
+    if (!packLinks) return [...variantIds]
+    const linked: number[] = []
+    const unlinked: number[] = []
+    for (const id of variantIds) {
+      if (packLinks.find(id) !== null) linked.push(id)
+      else unlinked.push(id)
+    }
+    return linkedFirst ? [...linked, ...unlinked] : [...unlinked, ...linked]
+  }
+
   private applyVariantActive(
     actor: Actor,
     params: {
@@ -581,8 +614,32 @@ export class ProductService {
     }
   ): void {
     const { variant } = params
-    if (params.active && params.checkCodes !== false) {
-      this.assertCodesFree(variant.sku, variant.barcodes, variant.variantId, '')
+    if (params.active) {
+      const link = this.deps.packLinks?.find(variant.variantId)
+      if (link) {
+        const product = this.require(params.productId)
+        const smaller = product.variants.find((v) => v.variantId === link.stockVariantId)
+        if (smaller && !smaller.active) {
+          throw new AppError('CONFLICT', `Restore ${smaller.variantName ?? product.name} first.`)
+        }
+      }
+      if (params.checkCodes !== false) {
+        this.assertCodesFree(variant.sku, variant.barcodes, variant.variantId, '')
+      }
+    } else {
+      const dependents = this.deps.packLinks?.packsOf(variant.variantId) ?? []
+      if (dependents.length > 0) {
+        const product = this.require(params.productId)
+        const activeDependent = product.variants.find(
+          (v) => v.active && dependents.some((d) => d.variantId === v.variantId)
+        )
+        if (activeDependent) {
+          throw new AppError(
+            'CONFLICT',
+            `${activeDependent.variantName ?? product.name} is linked to this pack size. Remove the link first.`
+          )
+        }
+      }
     }
     this.deps.products.setVariantActive(variant.variantId, params.active)
     this.deps.audit.change({

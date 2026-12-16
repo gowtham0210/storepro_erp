@@ -67,6 +67,7 @@ export function createRealIpc(
     modules: bed.moduleService,
     catalog: bed.catalogService,
     products: bed.productService,
+    packLinks: bed.packLinkService,
     imports: bed.productImportService,
     customerImports: bed.customerImportService,
     backups: bed.backupService,

@@ -5,6 +5,8 @@ import { BackupRepository } from '../../backup/backupRepository'
 import { BackupService } from '../../backup/backupService'
 import { CatalogRepository } from '../../catalog/catalogRepository'
 import { CatalogService } from '../../catalog/catalogService'
+import { PackLinkRepository } from '../../catalog/packLinkRepository'
+import { PackLinkService } from '../../catalog/packLinkService'
 import { ProductImportService } from '../../catalog/productImportService'
 import { ProductRepository } from '../../catalog/productRepository'
 import { ProductService } from '../../catalog/productService'
@@ -103,8 +105,10 @@ export interface Testbed {
   taxClasses: TaxClassRepository
   catalog: CatalogRepository
   products: ProductRepository
+  packLinks: PackLinkRepository
   catalogService: CatalogService
   productService: ProductService
+  packLinkService: PackLinkService
   productImportService: ProductImportService
   customerImportService: CustomerImportService
   backupRepository: BackupRepository
@@ -186,6 +190,7 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
   const storeService = new StoreService({ db, store: stores, taxClasses, auth, audit })
   const catalog = new CatalogRepository(db, clock)
   const products = new ProductRepository(db, clock)
+  const packLinks = new PackLinkRepository(db, clock)
   const inventory = new InventoryRepository(db, clock)
   const payments = new PaymentRepository(db, clock)
   const sales = new SalesRepository(db, clock, payments)
@@ -199,7 +204,17 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
     modules: moduleService,
     audit,
     store: stores,
-    clock
+    clock,
+    hasPackLinks: (productId) => packLinks.forProduct(productId).length > 0
+  })
+  const packLinkService = new PackLinkService({
+    db,
+    links: packLinks,
+    products,
+    catalog,
+    inventory,
+    audit,
+    tracksSerials: (productId) => serialService.tracksSerials(productId)
   })
   const inventoryService = new InventoryService({
     db,
@@ -524,6 +539,7 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
     taxClasses,
     catalog,
     products,
+    packLinks,
     inventory,
     payments,
     sales,
@@ -549,11 +565,13 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
       audit,
       currency: () => stores.get()?.currency ?? DEFAULT_CURRENCY,
       tracksSerials: (productId) => serialService.tracksSerials(productId),
+      packLinks,
       weighBarcodeConfig: () =>
         moduleService.isEnabled('grocery')
           ? printers.getWeighBarcodeSettings()
           : { enabled: false, weightPrefix: '20', pricePrefix: '21' }
     }),
+    packLinkService,
     auth,
     userService,
     users,

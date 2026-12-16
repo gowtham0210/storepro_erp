@@ -2,6 +2,7 @@ import type { AuditLogService } from '../../audit/auditLogService'
 import type { AuthService } from '../../auth/authService'
 import type { BackupService } from '../../backup/backupService'
 import type { CatalogService } from '../../catalog/catalogService'
+import type { PackLinkService } from '../../catalog/packLinkService'
 import type { ProductImportService } from '../../catalog/productImportService'
 import type { ProductService } from '../../catalog/productService'
 import type { CustomerService } from '../../customers/customerService'
@@ -84,6 +85,7 @@ export interface HandlerDeps extends AppHandlerDeps {
   connectivity: ConnectivityMonitor
   catalog: CatalogService
   products: ProductService
+  packLinks: PackLinkService
   imports: ProductImportService
   customerImports: CustomerImportService
   backups: BackupService
@@ -128,7 +130,7 @@ export function createHandlers(deps: HandlerDeps): HandlerMap {
     ...createStoreHandlers(deps.store),
     ...createModuleHandlers(deps.modules),
     ...createConnectivityHandlers(deps.connectivity),
-    ...createCatalogHandlers(deps.catalog, deps.products),
+    ...createCatalogHandlers(deps.catalog, deps.products, deps.packLinks),
     ...createImportHandlers(deps.imports, deps.customerImports),
     ...createBackupHandlers(deps.backups),
     ...createPricingHandlers(deps.pricing),

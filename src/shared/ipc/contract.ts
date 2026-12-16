@@ -406,6 +406,17 @@ export interface BulkItemChange {
   categoryId?: number | null | undefined
 }
 
+export interface PackLinkInfo {
+  stockVariantId: number
+  factorMilli: number
+}
+
+export interface LinkPackInput {
+  variantId: number
+  stockVariantId: number
+  factorMilli: number
+}
+
 export interface VariantDetail {
   variantId: number
   variantName: string | null
@@ -421,6 +432,8 @@ export interface VariantDetail {
   onHandMilli: number | null
   /** Sold, bought, counted or adjusted: its unit can no longer change. */
   hasHistory: boolean
+  /** Larger pack linked to a smaller pack that holds its stock. */
+  packLink?: PackLinkInfo | null | undefined
 }
 
 export interface ProductDetail {
@@ -4477,6 +4490,8 @@ export interface IpcContract {
     input: { variantIds: number[]; active: boolean }
     output: { changedItems: number }
   }
+  'products:link-pack': { input: LinkPackInput; output: ProductDetail }
+  'products:unlink-pack': { input: { variantId: number }; output: ProductDetail }
   'products:find-by-barcode': { input: { barcode: string }; output: ItemLookup | null }
   'products:search': { input: { query: string; limit?: number | undefined }; output: ItemLookup[] }
   'inventory:list-reasons': { input: void; output: AdjustmentReason[] }
@@ -4928,6 +4943,8 @@ const channelRegistry: Record<IpcChannel, true> = {
   'products:set-active': true,
   'products:set-variant-active': true,
   'products:bulk-set-active': true,
+  'products:link-pack': true,
+  'products:unlink-pack': true,
   'products:find-by-barcode': true,
   'products:search': true,
   'inventory:list-reasons': true,
