@@ -39,6 +39,8 @@ export const hsnCode = z
 
 export const variantName = optionalText('the pack size', 40)
 
+export const variantLocation = optionalText('the location', 60)
+
 export const sku = z
   .string()
   .trim()
@@ -82,6 +84,7 @@ export function variantFields(minorUnits = 2) {
     mrpMinor: optionalMoney('the MRP', { minorUnits }),
     costPriceMinor: optionalMoney('the cost price', { minorUnits }),
     reorderLevelMilli: optionalQuantity('the low-stock level', { allowsFraction: true }),
+    location: variantLocation.optional(),
     barcodes: barcodeList
   }
 }
@@ -166,5 +169,6 @@ export const PRODUCT_FIELD_LABELS: Record<string, string> = {
   mrp: 'MRP',
   costPrice: 'cost price',
   reorderLevel: 'low-stock level',
+  location: 'location',
   barcodes: 'barcodes'
 }

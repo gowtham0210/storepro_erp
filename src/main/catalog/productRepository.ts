@@ -35,6 +35,7 @@ interface VariantRow {
   mrp_minor: number | null
   cost_price_minor: number | null
   reorder_level_milli: number | null
+  location: string | null
   archived_at: number | null
   barcodes: string | null
   on_hand_milli: number | null
@@ -137,7 +138,7 @@ export class ProductRepository extends Repository {
     const variants = this.db
       .all<VariantRow>(
         `SELECT v.variant_id, v.variant_name, v.sku, v.unit_code, v.selling_price_minor, v.mrp_minor,
-                v.cost_price_minor, v.reorder_level_milli, v.archived_at,
+                v.cost_price_minor, v.reorder_level_milli, v.location, v.archived_at,
                 ${BARCODES} AS barcodes, ${ON_HAND} AS on_hand_milli, ${HAS_HISTORY} AS has_history
          FROM product_variants v JOIN products p ON p.product_id = v.product_id
          WHERE v.product_id = ?
@@ -153,6 +154,7 @@ export class ProductRepository extends Repository {
         mrpMinor: row.mrp_minor,
         costPriceMinor: row.cost_price_minor,
         reorderLevelMilli: row.reorder_level_milli,
+        location: row.location,
         barcodes: splitList(row.barcodes),
         active: row.archived_at === null,
         onHandMilli: row.on_hand_milli,
@@ -473,6 +475,8 @@ function variantColumns(input: VariantInput & { sku: string }) {
     selling_price_minor: input.sellingPriceMinor,
     mrp_minor: input.mrpMinor,
     cost_price_minor: input.costPriceMinor,
-    reorder_level_milli: input.reorderLevelMilli
+    reorder_level_milli: input.reorderLevelMilli,
+    // Left out: a new pack size has none, an edit keeps what it had.
+    ...(input.location === undefined ? {} : { location: input.location })
   }
 }

@@ -355,6 +355,7 @@ export interface VariantDetail {
   mrpMinor: number | null
   costPriceMinor: number | null
   reorderLevelMilli: number | null
+  location?: string | null | undefined
   barcodes: string[]
   active: boolean
   onHandMilli: number | null
@@ -418,6 +419,11 @@ export interface VariantInput {
   costPriceMinor: number | null
   /** Low-stock threshold (M14-05); null for none. */
   reorderLevelMilli: number | null
+  /**
+   * Where it is kept in the shop, e.g. "Rack A3"; left out: a new pack size has none, an edit
+   * keeps what it had.
+   */
+  location?: string | null | undefined
   barcodes: string[]
 }
 
@@ -512,6 +518,7 @@ export interface StockListItem {
   /** Promised to customers on open sale orders and not yet invoiced. It is still on the shelf. */
   reservedMilli: number
   reorderLevelMilli: number | null
+  location?: string | null | undefined
   isLowStock: boolean
 }
 

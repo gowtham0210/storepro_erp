@@ -382,4 +382,37 @@ describe('InventoryService (M14)', () => {
     expect(bed.inventoryService.verifyLedgerConsistency()).toEqual({ ok: true, mismatches: [] })
     expect(checkIntegrity(db, 'quick').ok).toBe(true)
   })
+
+  it('returns the pack size location on the stock list without indexing it for search', () => {
+    const actor = bed.actor()
+    const gst5 =
+      bed.catalogService.listTaxClasses(actor).find((t) => t.rateBp === 500)?.taxClassId ?? 1
+    bed.productService.create(actor, {
+      name: 'Coriander Powder',
+      categoryId: null,
+      taxClassId: gst5,
+      hsnCode: null,
+      tracksInventory: true,
+      variants: [
+        {
+          variantName: '200 g',
+          sku: 'CORI-200',
+          unitCode: 'pcs',
+          sellingPriceMinor: 3500,
+          mrpMinor: null,
+          costPriceMinor: null,
+          reorderLevelMilli: null,
+          location: 'Rack A3',
+          barcodes: []
+        }
+      ]
+    })
+
+    const list = bed.inventoryService.list(actor, {})
+    const coriander = list.items.find((i) => i.sku === 'CORI-200')
+    const soap = list.items.find((i) => i.sku === 'SOAP-100')
+    expect(coriander?.location).toBe('Rack A3')
+    expect(soap?.location).toBeNull()
+    expect(bed.inventoryService.list(actor, { search: 'Rack' }).items).toEqual([])
+  })
 })

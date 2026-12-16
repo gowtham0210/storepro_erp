@@ -76,6 +76,7 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
       payment_terms_days: _terms,
       state_code: _state,
       shipping_address: _shipping,
+      location: _location,
       ...rest
     } = row as Record<string, unknown>
     return rest as T
@@ -146,6 +147,7 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
     old.exec('ALTER TABLE customers ADD COLUMN payment_terms_days INTEGER')
     old.exec('ALTER TABLE customers ADD COLUMN state_code TEXT')
     old.exec('ALTER TABLE customers ADD COLUMN shipping_address TEXT')
+    old.exec('ALTER TABLE product_variants ADD COLUMN location TEXT')
     old.exec(`CREATE TABLE sale_customer_details (
       sale_id INTEGER PRIMARY KEY REFERENCES sales (sale_id), customer_name TEXT NOT NULL,
       phone TEXT, address TEXT, tax_registration_number TEXT) STRICT`)
@@ -294,6 +296,7 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
     old.exec('ALTER TABLE sales DROP COLUMN place_of_supply_code')
     old.exec('ALTER TABLE customers DROP COLUMN state_code')
     old.exec('ALTER TABLE customers DROP COLUMN shipping_address')
+    old.exec('ALTER TABLE product_variants DROP COLUMN location')
     old.close()
 
     // 2. Release 1.2 opens it, the way the app does at start-up.
@@ -310,13 +313,13 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
       expect(migration.toVersion).toBe(migrations.at(-1)!.version)
       expect(migration.applied).toEqual(migrations.slice(RELEASE_11_SCHEMA).map((m) => m.version))
       expect(migration.applied).toEqual([
-        21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35
+        21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36
       ])
 
       // The safety backup was made first. It is the 1.1 database, unchanged, and could take the
       // shop back to 1.1.
       expect(migration.backupPath).toBeTruthy()
-      expect(migration.backupPath).toContain('pre-migration-v20-to-v35')
+      expect(migration.backupPath).toContain('pre-migration-v20-to-v36')
       expect(existsSync(migration.backupPath!)).toBe(true)
       const safety = Database.open(migration.backupPath!)
       try {
@@ -330,6 +333,9 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
 
       // No existing row or view changed.
       expect(everything(db, oldTables, oldViews)).toEqual(before)
+      expect(
+        db.get('SELECT location FROM product_variants WHERE variant_id = ?', [variantId])
+      ).toEqual({ location: null })
 
       // What 1.2 and 1.2.1 add is exactly the device tables, the sale's kept buyer details and the
       // administrators' recovery keys, and they start empty.

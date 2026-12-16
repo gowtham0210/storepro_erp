@@ -216,7 +216,10 @@ export class ProductService {
       )
       const other = changesBetween(
         this.readableVariant(toInput(before)),
-        this.readableVariant(resolved)
+        this.readableVariant({
+          ...resolved,
+          location: resolved.location === undefined ? before.location : resolved.location
+        })
       )
       if (!prices && !other) return
       products.updateVariant(variantId, resolved)
@@ -419,6 +422,7 @@ export class ProductService {
         variant.reorderLevelMilli === null
           ? null
           : `${formatQuantity(variant.reorderLevelMilli)} ${variant.unitCode}`,
+      location: variant.location ?? null,
       barcodes: variant.barcodes.length > 0 ? [...variant.barcodes].sort().join(', ') : null
     }
   }
@@ -445,6 +449,7 @@ function toInput(variant: VariantDetail): VariantInput {
     mrpMinor: variant.mrpMinor,
     costPriceMinor: variant.costPriceMinor,
     reorderLevelMilli: variant.reorderLevelMilli,
+    location: variant.location ?? null,
     barcodes: variant.barcodes
   }
 }

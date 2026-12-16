@@ -114,6 +114,7 @@ describe('Clean install, version upgrade, and Windows packaging (M30-09, M01-09)
     })
     const v6Actor = v6Bed.actor()
     const taxClassId = v6Bed.taxClasses.list()[0]!.taxClassId
+    v6Db.exec('ALTER TABLE product_variants ADD COLUMN location TEXT')
 
     const prod = v6Bed.productService.create(v6Actor, {
       name: 'Ponni Boiled Rice',
@@ -152,6 +153,7 @@ describe('Clean install, version upgrade, and Windows packaging (M30-09, M01-09)
         payments: [{ methodCode: 'cash', amountMinor: 1740_00 }]
       })
     }
+    v6Db.exec('ALTER TABLE product_variants DROP COLUMN location')
     v6Db.close()
 
     // 2. Launch new release (schema v7, appVersion 1.0.0) over the same userData folder
@@ -186,6 +188,10 @@ describe('Clean install, version upgrade, and Windows packaging (M30-09, M01-09)
       expect(v7Bed.stores.get()?.name).toBe(TEST_STORE.name)
       const stock = v7Bed.inventoryService.list(v7Actor, {})
       expect(stock.items[0]!.onHandMilli).toBe(12_000) // 15 - 3 sold in v6
+      expect(stock.items[0]!.location).toBeNull()
+      expect(
+        v7Bed.productService.get(v7Actor, { productId: prod.productId }).variants[0]!.location
+      ).toBeNull()
 
       const historicalSale = v7Bed.salesService.get(v7Actor, v6Sale.saleId)
       expect(historicalSale.invoiceNumber).toBe(v6Sale.invoiceNumber)
