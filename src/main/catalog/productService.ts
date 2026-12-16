@@ -28,6 +28,7 @@ import type { Database } from '../db/database'
 import type { CatalogRepository } from './catalogRepository'
 import { conflict, invalid } from './catalogService'
 import type { PackLinkRepository } from './packLinkRepository'
+import type { PackLinkService, SyncedPackCost } from './packLinkService'
 import { itemName, type ProductRepository } from './productRepository'
 import type { TaxClassRepository } from './taxClassRepository'
 
@@ -49,6 +50,8 @@ export interface ProductServiceDeps {
   tracksSerials?: (productId: number) => boolean
   /** Inventory Phase 3: pack link guards when archiving, restoring, or editing units/stock tracking. */
   packLinks?: PackLinkRepository
+  /** Inventory Phase 3: keeps linked packs' costs in step when a cost changes. */
+  packCosts?: Pick<PackLinkService, 'syncCosts'> | undefined
 }
 
 const SEARCH_LIMIT = 20
@@ -279,6 +282,13 @@ export class ProductService {
         touchBarcodes: true,
         bulk: false
       })
+      if (this.deps.packCosts && variant.costPriceMinor !== before.costPriceMinor) {
+        const followers = this.deps.packCosts.syncCosts(
+          new Map([[variantId, variant.costPriceMinor]])
+        )
+        const changedName = itemName(product.name, variant.variantName)
+        this.auditFollowerCosts(actor, followers, () => changedName, false)
+      }
     })
     return this.require(productId)
   }
@@ -293,6 +303,13 @@ export class ProductService {
       const chosenCategoryByProduct = new Map<number, number | null>()
       const changedProducts = new Set<number>()
       const changedVariants = new Set<number>()
+      const givenCosts: {
+        variantId: number
+        productId: number
+        name: string
+        costPriceMinor: number | null
+        changed: boolean
+      }[] = []
       const issues: ValidationIssue[] = []
 
       for (const [index, change] of items.entries()) {
@@ -370,6 +387,15 @@ export class ProductService {
             bulk: true
           })
           if (variantChanged) changedVariants.add(row.variantId)
+          if (change.costPriceMinor !== undefined) {
+            givenCosts.push({
+              variantId: row.variantId,
+              productId: row.productId,
+              name: row.name,
+              costPriceMinor: change.costPriceMinor,
+              changed: change.costPriceMinor !== row.costPriceMinor
+            })
+          }
         } catch (error) {
           if (error instanceof AppError) {
             if (isFieldIssues(error.details)) {
@@ -399,6 +425,31 @@ export class ProductService {
           `${n} ${n === 1 ? 'item has' : 'items have'} a problem. Nothing was saved.`,
           issues
         )
+      }
+
+      if (this.deps.packCosts && givenCosts.some((entry) => entry.changed)) {
+        const productsWithCostChange = new Set(
+          givenCosts.filter((entry) => entry.changed).map((entry) => entry.productId)
+        )
+        const given = new Map<number, number | null>()
+        const entriesByProduct = new Map<number, typeof givenCosts>()
+        for (const entry of givenCosts) {
+          if (!productsWithCostChange.has(entry.productId)) continue
+          given.delete(entry.variantId)
+          given.set(entry.variantId, entry.costPriceMinor)
+          const list = entriesByProduct.get(entry.productId)
+          if (list) list.push(entry)
+          else entriesByProduct.set(entry.productId, [entry])
+        }
+        const followers = this.deps.packCosts.syncCosts(given)
+        const sourceNameFor = (productId: number): string => {
+          const entries = entriesByProduct.get(productId) ?? []
+          const smaller = entries.find(
+            (entry) => (this.deps.packLinks?.packsOf(entry.variantId).length ?? 0) > 0
+          )
+          return (smaller ?? entries.at(-1))?.name ?? ''
+        }
+        this.auditFollowerCosts(actor, followers, sourceNameFor, true)
       }
 
       let updatedItems = 0
@@ -731,6 +782,33 @@ export class ProductService {
       })
     }
     return true
+  }
+
+  private auditFollowerCosts(
+    actor: Actor,
+    followers: readonly SyncedPackCost[],
+    changedPackName: (productId: number) => string,
+    bulk: boolean
+  ): void {
+    for (const follower of followers) {
+      this.deps.audit.change({
+        action: 'product.price_changed',
+        actor,
+        entity: { type: 'product', id: follower.productId },
+        details: {
+          item: follower.item,
+          variantId: follower.variantId,
+          changes: {
+            costPrice: {
+              from: this.money(follower.from),
+              to: this.money(follower.to)
+            }
+          },
+          because: `Linked to ${changedPackName(follower.productId)}`,
+          ...(bulk ? { bulk: true } : {})
+        }
+      })
+    }
   }
 
   // --- checks ---------------------------------------------------------------

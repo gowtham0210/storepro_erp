@@ -467,6 +467,17 @@ function createServices(
   })
   const productRepository = new ProductRepository(db, clock)
   const printerRepository = new PrinterRepository(db, clock)
+  const inventoryRepository = new InventoryRepository(db, clock)
+  const packLinks = new PackLinkService({
+    db,
+    links: packLinkRepository,
+    products: productRepository,
+    catalog: catalogRepository,
+    inventory: inventoryRepository,
+    audit,
+    currency: () => storeRepository.get()?.currency ?? DEFAULT_CURRENCY,
+    tracksSerials: (productId) => serials.tracksSerials(productId)
+  })
   const products = new ProductService({
     db,
     products: productRepository,
@@ -476,20 +487,11 @@ function createServices(
     currency: () => storeRepository.get()?.currency ?? DEFAULT_CURRENCY,
     tracksSerials: (productId) => serials.tracksSerials(productId),
     packLinks: packLinkRepository,
+    packCosts: packLinks,
     weighBarcodeConfig: () =>
       modules.isEnabled('grocery')
         ? printerRepository.getWeighBarcodeSettings()
         : { enabled: false, weightPrefix: '20', pricePrefix: '21' }
-  })
-  const inventoryRepository = new InventoryRepository(db, clock)
-  const packLinks = new PackLinkService({
-    db,
-    links: packLinkRepository,
-    products: productRepository,
-    catalog: catalogRepository,
-    inventory: inventoryRepository,
-    audit,
-    tracksSerials: (productId) => serials.tracksSerials(productId)
   })
   const imports = new ProductImportService({
     db,
@@ -605,7 +607,8 @@ function createServices(
     currency: () => storeRepository.get()?.currency ?? DEFAULT_CURRENCY,
     timeZone: () => storeRepository.get()?.timeZone ?? 'Asia/Kolkata',
     clock,
-    serials
+    serials,
+    packCosts: packLinks
   })
   const supplierAccounts = new SupplierAccountService({
     db,

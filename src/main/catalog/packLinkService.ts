@@ -1,14 +1,31 @@
-import type { LinkPackInput, ProductDetail } from '@shared/ipc/contract'
+import type {
+  LinkPackInput,
+  ProductDetail,
+  VariantDetail,
+  VariantInput
+} from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
+import { DEFAULT_CURRENCY, divideRounded, formatMoney, type CurrencyFormat } from '@shared/money'
 import { formatQuantity, QUANTITY_SCALE } from '@shared/quantity'
-import { summariseLines, type AuditLog } from '../audit/auditLog'
+import { MAX_LISTED_LINES, summariseLines, type AuditLog } from '../audit/auditLog'
 import { assertCan, type Actor } from '../auth/access'
 import type { Database } from '../db/database'
 import type { InventoryRepository } from '../inventory/inventoryRepository'
 import type { CatalogRepository } from './catalogRepository'
 import { conflict, invalid } from './catalogService'
-import type { PackLinkRepository } from './packLinkRepository'
+import type { PackLink, PackLinkRepository } from './packLinkRepository'
 import { itemName, type ProductRepository } from './productRepository'
+
+const MAX_COST_MINOR = 1_000_000_000
+const PACK_LINK_CHUNK_SIZE = 450
+
+export interface SyncedPackCost {
+  variantId: number
+  productId: number
+  item: string
+  from: number | null
+  to: number | null
+}
 
 export interface PackLinkServiceDeps {
   db: Database
@@ -17,6 +34,8 @@ export interface PackLinkServiceDeps {
   catalog: CatalogRepository
   inventory: InventoryRepository
   audit: AuditLog
+  /** The store's currency, for cost amounts in link audit entries. */
+  currency?: (() => CurrencyFormat) | undefined
   /** M25-03: products that track serial numbers cannot link pack sizes. */
   tracksSerials?: (productId: number) => boolean
 }
@@ -114,6 +133,12 @@ export class PackLinkService {
 
       if (existing) {
         links.setFactor(input.variantId, input.factorMilli)
+        const synced =
+          pack.costPriceMinor !== null
+            ? this.syncCosts(new Map([[pack.variantId, pack.costPriceMinor]]))
+            : stockPack.costPriceMinor !== null
+              ? this.syncCosts(new Map([[stockPack.variantId, stockPack.costPriceMinor]]))
+              : []
         audit.change({
           action: 'pack.rate_changed',
           actor,
@@ -128,7 +153,8 @@ export class PackLinkService {
                 from: formatRate(existing.factorMilli),
                 to: formatRate(input.factorMilli)
               }
-            }
+            },
+            ...this.costAuditDetails(synced)
           }
         })
         return pid
@@ -153,6 +179,16 @@ export class PackLinkService {
       }
 
       links.add(input.variantId, input.stockVariantId, input.factorMilli)
+      const synced =
+        (pack.costPriceMinor === null) !== (stockPack.costPriceMinor === null)
+          ? this.syncCosts(
+              new Map([
+                pack.costPriceMinor !== null
+                  ? [pack.variantId, pack.costPriceMinor]
+                  : [stockPack.variantId, stockPack.costPriceMinor]
+              ])
+            )
+          : []
       audit.change({
         action: 'pack.linked',
         actor,
@@ -162,7 +198,8 @@ export class PackLinkService {
           smallerPack: stockName,
           variantId: input.variantId,
           stockVariantId: input.stockVariantId,
-          rate: formatRate(input.factorMilli)
+          rate: formatRate(input.factorMilli),
+          ...this.costAuditDetails(synced)
         }
       })
       return pid
@@ -208,32 +245,13 @@ export class PackLinkService {
    * permission check because it is part of the action the user was allowed to do.
    */
   settle(actor: Actor, variantIds: readonly number[]): void {
-    const uniqueIds = [...new Set(variantIds)]
-    if (uniqueIds.length === 0) return
-
-    const linked: { variantId: number; stockVariantId: number; factorMilli: number }[] = []
-    for (let offset = 0; offset < uniqueIds.length; offset += 500) {
-      const chunk = uniqueIds.slice(offset, offset + 500)
-      const placeholders = chunk.map(() => '?').join(', ')
-      const rows = this.deps.db.all<{
-        variant_id: number
-        stock_variant_id: number
-        factor_milli: number
-      }>(
-        `SELECT variant_id, stock_variant_id, factor_milli
-         FROM pack_links
-         WHERE variant_id IN (${placeholders})
-         ORDER BY variant_id`,
-        chunk
-      )
-      for (const row of rows) {
-        linked.push({
-          variantId: row.variant_id,
-          stockVariantId: row.stock_variant_id,
-          factorMilli: row.factor_milli
-        })
-      }
-    }
+    const linked = this.queryLinkChunks(variantIds, (placeholders, chunk) => ({
+      sql: `SELECT variant_id, stock_variant_id, factor_milli
+            FROM pack_links
+            WHERE variant_id IN (${placeholders})
+            ORDER BY variant_id`,
+      params: chunk
+    }))
     if (linked.length === 0) return
 
     const { links, products } = this.deps
@@ -314,9 +332,203 @@ export class PackLinkService {
     })
   }
 
+  /**
+   * Keeps linked packs' cost prices in step with the costs in `given`.
+   * Runs in the caller's transaction; returns only the followers whose cost changed.
+   */
+  syncCosts(given: ReadonlyMap<number, number | null>): SyncedPackCost[] {
+    if (given.size === 0) return []
+
+    const touchedLinks = this.findLinksForVariants([...given.keys()])
+    if (touchedLinks.length === 0) return []
+
+    const stockIds = [...new Set(touchedLinks.map((link) => link.stockVariantId))]
+    const familyLinks = this.linksForStockVariants(stockIds)
+
+    const linksByStock = new Map<number, PackLink[]>()
+    const linkByVariant = new Map<number, PackLink>()
+    for (const link of familyLinks) {
+      linkByVariant.set(link.variantId, link)
+      const list = linksByStock.get(link.stockVariantId)
+      if (list) list.push(link)
+      else linksByStock.set(link.stockVariantId, [link])
+    }
+
+    const productsById = new Map<number, ProductDetail>()
+    const getProduct = (variantId: number): ProductDetail => {
+      const pid = this.deps.products.productIdOf(variantId)
+      if (pid === null) throw new AppError('NOT_FOUND', 'That pack size no longer exists.')
+      let product = productsById.get(pid)
+      if (!product) {
+        product = this.requireProduct(pid)
+        productsById.set(pid, product)
+      }
+      return product
+    }
+
+    const pending: {
+      variantId: number
+      productId: number
+      item: string
+      from: number | null
+      to: number | null
+      variant: VariantDetail
+    }[] = []
+
+    for (const [stockVariantId, links] of linksByStock) {
+      let sourceCost: number | null
+      let sourceFactor: number
+      if (given.has(stockVariantId)) {
+        sourceCost = given.get(stockVariantId) ?? null
+        sourceFactor = QUANTITY_SCALE
+      } else {
+        let lastGivenId: number | undefined
+        for (const id of given.keys()) {
+          if (linkByVariant.get(id)?.stockVariantId === stockVariantId) {
+            lastGivenId = id
+          }
+        }
+        if (lastGivenId === undefined) continue
+        const sourceLink = linkByVariant.get(lastGivenId)
+        if (!sourceLink) continue
+        sourceCost = given.get(lastGivenId) ?? null
+        sourceFactor = sourceLink.factorMilli
+      }
+
+      const product = getProduct(stockVariantId)
+      const variantsById = new Map(product.variants.map((v) => [v.variantId, v]))
+      const members: { variantId: number; factorMilli: number }[] = [
+        { variantId: stockVariantId, factorMilli: QUANTITY_SCALE },
+        ...links.map((link) => ({ variantId: link.variantId, factorMilli: link.factorMilli }))
+      ]
+
+      for (const member of members) {
+        if (given.has(member.variantId)) continue
+        const variant = variantsById.get(member.variantId)
+        if (!variant) throw new AppError('NOT_FOUND', 'That pack size no longer exists.')
+        const item = itemName(product.name, variant.variantName)
+        const nextCost = computeSyncedCost(sourceCost, sourceFactor, member.factorMilli, item)
+        if (nextCost === variant.costPriceMinor) continue
+        pending.push({
+          variantId: member.variantId,
+          productId: product.productId,
+          item,
+          from: variant.costPriceMinor,
+          to: nextCost,
+          variant
+        })
+      }
+    }
+
+    for (const change of pending) {
+      this.deps.products.updateVariant(
+        change.variantId,
+        { ...toVariantInput(change.variant), costPriceMinor: change.to },
+        { touchBarcodes: false }
+      )
+    }
+
+    return pending.map(({ variantId, productId, item, from, to }) => ({
+      variantId,
+      productId,
+      item,
+      from,
+      to
+    }))
+  }
+
+  private findLinksForVariants(variantIds: readonly number[]): PackLink[] {
+    return this.queryLinkChunks(variantIds, (placeholders, chunk) => ({
+      sql: `SELECT variant_id, stock_variant_id, factor_milli
+            FROM pack_links
+            WHERE variant_id IN (${placeholders})
+               OR stock_variant_id IN (${placeholders})`,
+      params: [...chunk, ...chunk]
+    }))
+  }
+
+  private linksForStockVariants(stockVariantIds: readonly number[]): PackLink[] {
+    return this.queryLinkChunks(stockVariantIds, (placeholders, chunk) => ({
+      sql: `SELECT variant_id, stock_variant_id, factor_milli
+            FROM pack_links
+            WHERE stock_variant_id IN (${placeholders})
+            ORDER BY variant_id`,
+      params: chunk
+    }))
+  }
+
+  private queryLinkChunks(
+    ids: readonly number[],
+    buildQuery: (placeholders: string, chunk: number[]) => { sql: string; params: number[] }
+  ): PackLink[] {
+    const uniqueIds = [...new Set(ids)]
+    if (uniqueIds.length === 0) return []
+    const result: PackLink[] = []
+    for (let offset = 0; offset < uniqueIds.length; offset += PACK_LINK_CHUNK_SIZE) {
+      const chunk = uniqueIds.slice(offset, offset + PACK_LINK_CHUNK_SIZE)
+      const { sql, params } = buildQuery(chunk.map(() => '?').join(', '), chunk)
+      const rows = this.deps.db.all<{
+        variant_id: number
+        stock_variant_id: number
+        factor_milli: number
+      }>(sql, params)
+      for (const row of rows) {
+        result.push({
+          variantId: row.variant_id,
+          stockVariantId: row.stock_variant_id,
+          factorMilli: row.factor_milli
+        })
+      }
+    }
+    return result
+  }
+
+  private costAuditDetails(synced: readonly SyncedPackCost[]): Record<string, unknown> {
+    if (synced.length === 0) return {}
+    const currency = this.deps.currency?.() ?? DEFAULT_CURRENCY
+    const money = (minor: number | null): string | null =>
+      minor === null ? null : formatMoney(minor, currency)
+    return {
+      costPricesUpdated: synced.slice(0, MAX_LISTED_LINES).map((change) => ({
+        item: change.item,
+        from: money(change.from),
+        to: money(change.to)
+      })),
+      ...(synced.length > MAX_LISTED_LINES ? { costPricesUpdatedCount: synced.length } : {})
+    }
+  }
+
   private requireProduct(productId: number): ProductDetail {
     const product = this.deps.products.get(productId)
     if (!product) throw new AppError('NOT_FOUND', 'That product no longer exists.')
     return product
+  }
+}
+
+function computeSyncedCost(
+  sourceCost: number | null,
+  sourceFactor: number,
+  targetFactor: number,
+  item: string
+): number | null {
+  if (sourceCost === null) return null
+  const scaled = divideRounded(BigInt(sourceCost) * BigInt(targetFactor), BigInt(sourceFactor))
+  if (scaled > BigInt(MAX_COST_MINOR)) {
+    throw invalid('costPriceMinor', `That cost is too large for ${item}.`)
+  }
+  return Number(scaled)
+}
+
+function toVariantInput(variant: VariantDetail): VariantInput & { sku: string } {
+  return {
+    variantName: variant.variantName,
+    sku: variant.sku,
+    unitCode: variant.unitCode,
+    sellingPriceMinor: variant.sellingPriceMinor,
+    mrpMinor: variant.mrpMinor,
+    costPriceMinor: variant.costPriceMinor,
+    reorderLevelMilli: variant.reorderLevelMilli,
+    location: variant.location ?? null,
+    barcodes: variant.barcodes
   }
 }

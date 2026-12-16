@@ -232,6 +232,8 @@ describe('PackLinkService', () => {
     expect(bed.audit().slice(auditBeforeChange)).toHaveLength(1)
     expect(bed.audit().at(-1)?.action).toBe('pack.rate_changed')
     expect(JSON.parse(bed.audit().at(-1)?.details ?? '{}')).toEqual({
+      // The box keeps its cost, so the piece follows the new rate (rule 10).
+      costPricesUpdated: [{ item: 'Biscuits Piece', from: '₹38.00', to: '₹3.80' }],
       item: 'Biscuits Box',
       smallerPack: 'Biscuits Piece',
       variantId: box.variantId,

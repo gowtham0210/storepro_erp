@@ -214,6 +214,7 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
     catalog,
     inventory,
     audit,
+    currency: () => stores.get()?.currency ?? DEFAULT_CURRENCY,
     tracksSerials: (productId) => serialService.tracksSerials(productId)
   })
   const inventoryService = new InventoryService({
@@ -538,7 +539,8 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
       currency: () => stores.get()?.currency ?? DEFAULT_CURRENCY,
       timeZone: () => stores.get()?.timeZone ?? 'Asia/Kolkata',
       clock,
-      serials: serialService
+      serials: serialService,
+      packCosts: packLinkService
     }),
     taxClasses,
     catalog,
@@ -570,6 +572,7 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
       currency: () => stores.get()?.currency ?? DEFAULT_CURRENCY,
       tracksSerials: (productId) => serialService.tracksSerials(productId),
       packLinks,
+      packCosts: packLinkService,
       weighBarcodeConfig: () =>
         moduleService.isEnabled('grocery')
           ? printers.getWeighBarcodeSettings()

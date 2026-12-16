@@ -21,6 +21,7 @@ import type { AuditLog } from '../audit/auditLog'
 import { changesBetween, MAX_LISTED_LINES, summariseLines } from '../audit/auditLog'
 import { assertCan, type Actor } from '../auth/access'
 import { conflict, invalid } from '../catalog/catalogService'
+import type { PackLinkService } from '../catalog/packLinkService'
 import type { Database } from '../db/database'
 import type { Clock } from '../lib/clock'
 import type { PurchaseRepository, PurchaseVariant } from './purchaseRepository'
@@ -47,6 +48,8 @@ export interface PurchaseServiceDeps {
       input: ReceiptSerialsInput | undefined
     ): { item: string; count: number; serials: string[] }[]
   }
+  /** Inventory Phase 3: keeps linked packs' costs in step when a receipt updates costs. */
+  packCosts?: Pick<PackLinkService, 'syncCosts'> | undefined
 }
 
 const DEFAULT_COST_HISTORY_LIMIT = 50
@@ -454,10 +457,13 @@ export class PurchaseService {
       this.checkAgainstOrder(receipt.purchaseOrderId, receipt.supplierId, lines, variants)
     }
 
-    const costUpdates: { item: string; from: string | null; to: string }[] = []
+    const costUpdates: { item: string; from: string | null; to: string | null }[] = []
     if (updateCosts) {
       assertCan(actor, 'product.manage')
+      const given = new Map<number, number | null>()
       for (const line of lines) {
+        given.delete(line.variantId)
+        given.set(line.variantId, line.unitCostMinor)
         const variant = variants.get(line.variantId)
         if (variant && variant.costPriceMinor !== line.unitCostMinor) {
           costUpdates.push({
@@ -466,6 +472,16 @@ export class PurchaseService {
             to: this.money(line.unitCostMinor)
           })
           purchases.setVariantCost(line.variantId, line.unitCostMinor)
+          variant.costPriceMinor = line.unitCostMinor
+        }
+      }
+      if (this.deps.packCosts) {
+        for (const follower of this.deps.packCosts.syncCosts(given)) {
+          costUpdates.push({
+            item: follower.item,
+            from: follower.from === null ? null : this.money(follower.from),
+            to: follower.to === null ? null : this.money(follower.to)
+          })
         }
       }
     }
