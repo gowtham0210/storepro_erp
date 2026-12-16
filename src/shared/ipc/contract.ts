@@ -4008,6 +4008,7 @@ export interface ProductCsvColumnMapping {
   taxClass?: string | undefined
   hsnCode?: string | undefined
   reorderLevel?: string | undefined
+  location?: string | undefined
   tracksInventory?: string | undefined
 }
 
@@ -4039,7 +4040,9 @@ export interface ProductImportRowPreview {
   taxClassName: string | null
   hsnCode: string | null
   reorderLevelMilli: number | null
+  location?: string | null | undefined
   tracksInventory: boolean
+  customValues?: { name: string; value: string }[] | undefined
   issues: ProductImportRowIssue[]
 }
 
@@ -4052,6 +4055,7 @@ export interface ProductImportPreview {
   categoriesToCreate: string[]
   detectedHeaders: string[]
   resolvedMapping: Required<ProductCsvColumnMapping>
+  customFields?: string[] | undefined
   rows: ProductImportRowPreview[]
 }
 

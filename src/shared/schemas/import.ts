@@ -16,6 +16,7 @@ export const productCsvColumnMappingSchema = z
     taxClass: z.string().trim().min(1).optional(),
     hsnCode: z.string().trim().min(1).optional(),
     reorderLevel: z.string().trim().min(1).optional(),
+    location: z.string().trim().min(1).optional(),
     tracksInventory: z.string().trim().min(1).optional()
   })
   .optional()
