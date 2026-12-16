@@ -6,6 +6,7 @@ import type {
   MovementType,
   PurchaseReceiptRow,
   PurchaseSupplierRow,
+  StockCategoryRow,
   StockDetailRow,
   StockDetailTotals,
   StockLevelFilter,
@@ -431,14 +432,15 @@ export class ReportRepository extends Repository {
     level?: StockLevelFilter | undefined
     offset: number
     limit: number
-  }): { items: StockReportRow[]; totals: StockReportTotals } {
+  }): { items: StockReportRow[]; totals: StockReportTotals; byCategory: StockCategoryRow[] } {
     const where = ['p.tracks_inventory = 1', 'v.archived_at IS NULL', 'p.archived_at IS NULL']
     const params: SQLInputValue[] = []
     const match = filter.search ? buildPrefixMatchQuery(filter.search) : null
     if (filter.search && match === null) {
       return {
         items: [],
-        totals: { itemCount: 0, lowCount: 0, outCount: 0, valueMinor: 0, itemsWithoutCost: 0 }
+        totals: { itemCount: 0, lowCount: 0, outCount: 0, valueMinor: 0, itemsWithoutCost: 0 },
+        byCategory: []
       }
     }
     if (match !== null) {
@@ -472,6 +474,37 @@ export class ReportRepository extends Repository {
        ${from}`,
       params
     )
+    const byCategory = this.db
+      .all<{
+        category_id: number | null
+        label: string
+        n: number
+        low: number
+        out: number
+        value: number
+        no_cost: number
+      }>(
+        `SELECT p.category_id AS category_id,
+                coalesce(c.name, 'No category') AS label,
+                count(*) AS n,
+                sum(CASE WHEN ${LOW_STOCK} THEN 1 ELSE 0 END) AS low,
+                sum(CASE WHEN s.on_hand_milli <= 0 THEN 1 ELSE 0 END) AS out,
+                coalesce(sum(${STOCK_VALUE}), 0) AS value,
+                sum(CASE WHEN s.on_hand_milli > 0 AND v.cost_price_minor IS NULL THEN 1 ELSE 0 END) AS no_cost
+         ${from}
+         GROUP BY p.category_id, label
+         ORDER BY value DESC, label COLLATE NOCASE`,
+        params
+      )
+      .map((row) => ({
+        categoryId: row.category_id,
+        label: row.label,
+        itemCount: row.n,
+        lowCount: row.low,
+        outCount: row.out,
+        valueMinor: row.value,
+        itemsWithoutCost: row.no_cost
+      }))
     const rows = this.db.all<{
       variant_id: number
       product_name: string
@@ -502,6 +535,7 @@ export class ReportRepository extends Repository {
         valueMinor: totals?.value ?? 0,
         itemsWithoutCost: totals?.no_cost ?? 0
       },
+      byCategory,
       items: rows.map((row) => ({
         variantId: row.variant_id,
         name: row.variant_name ? `${row.product_name} ${row.variant_name}` : row.product_name,

@@ -3268,6 +3268,17 @@ export interface StockReportTotals {
   itemsWithoutCost: number
 }
 
+export interface StockCategoryRow {
+  /** Null for items with no category ("No category"). */
+  categoryId: number | null
+  label: string
+  itemCount: number
+  lowCount: number
+  outCount: number
+  valueMinor: number
+  itemsWithoutCost: number
+}
+
 export interface StockReportFilter {
   search?: string | undefined
   categoryId?: number | undefined
@@ -3279,6 +3290,7 @@ export interface StockReportFilter {
 export interface StockReport {
   items: StockReportRow[]
   totals: StockReportTotals
+  byCategory: StockCategoryRow[]
 }
 
 export interface StockDetailRow {

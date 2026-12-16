@@ -391,6 +391,7 @@ describe('ReportService (M19)', () => {
       sku: string,
       opts: {
         unitCode?: string
+        categoryId?: number | null
         cost: number | null
         reorder?: number
         onHand: number
@@ -399,7 +400,7 @@ describe('ReportService (M19)', () => {
     ): number {
       const id = w.bed.productService.create(w.bed.actor(), {
         name: `Item ${sku}`,
-        categoryId: null,
+        categoryId: opts.categoryId ?? null,
         taxClassId: taxClassId(w.bed, 'GST 5%'),
         hsnCode: null,
         tracksInventory: opts.tracks ?? true,
@@ -487,6 +488,110 @@ describe('ReportService (M19)', () => {
       const rice = stock(w).items.find((i) => i.sku === 'RICE')!
       expect(rice.onHandMilli).toBe(-1000)
       expect(rice.valueMinor).toBeNull()
+    })
+
+    it('totals stock by category across the whole filter and matches totals', async () => {
+      const w = await world()
+      const actor = w.bed.actor()
+      const staples = w.bed.catalogService.createCategory(actor, { name: 'Staples' }).categoryId
+      const snacks = w.bed.catalogService.createCategory(actor, { name: 'Snacks' }).categoryId
+
+      addItem(w, 'DAL', { categoryId: staples, cost: 10_000, reorder: 10_000, onHand: 5000 })
+      addItem(w, 'ATTA', { categoryId: staples, cost: 4000, onHand: 20_000 })
+      addItem(w, 'CHIPS', { categoryId: snacks, cost: 1500, onHand: 0 })
+      addItem(w, 'NUTS', { categoryId: snacks, cost: null, reorder: 5000, onHand: 4000 })
+
+      const sumCols = (rows: ReturnType<typeof stock>['byCategory']) => ({
+        itemCount: rows.reduce((s, r) => s + r.itemCount, 0),
+        lowCount: rows.reduce((s, r) => s + r.lowCount, 0),
+        outCount: rows.reduce((s, r) => s + r.outCount, 0),
+        valueMinor: rows.reduce((s, r) => s + r.valueMinor, 0),
+        itemsWithoutCost: rows.reduce((s, r) => s + r.itemsWithoutCost, 0)
+      })
+
+      const all = stock(w)
+      expect(all.byCategory).toEqual([
+        {
+          categoryId: null,
+          label: 'No category',
+          itemCount: 2,
+          lowCount: 0,
+          outCount: 0,
+          valueMinor: 3_800_000,
+          itemsWithoutCost: 0
+        },
+        {
+          categoryId: staples,
+          label: 'Staples',
+          itemCount: 2,
+          lowCount: 1,
+          outCount: 0,
+          valueMinor: 130_000,
+          itemsWithoutCost: 0
+        },
+        {
+          categoryId: snacks,
+          label: 'Snacks',
+          itemCount: 2,
+          lowCount: 2,
+          outCount: 1,
+          valueMinor: 0,
+          itemsWithoutCost: 1
+        }
+      ])
+      expect(sumCols(all.byCategory)).toEqual(all.totals)
+
+      const low = stock(w, { level: 'low' })
+      expect(low.byCategory).toEqual([
+        {
+          categoryId: staples,
+          label: 'Staples',
+          itemCount: 1,
+          lowCount: 1,
+          outCount: 0,
+          valueMinor: 50_000,
+          itemsWithoutCost: 0
+        },
+        {
+          categoryId: snacks,
+          label: 'Snacks',
+          itemCount: 2,
+          lowCount: 2,
+          outCount: 1,
+          valueMinor: 0,
+          itemsWithoutCost: 1
+        }
+      ])
+      expect(sumCols(low.byCategory)).toEqual(low.totals)
+
+      const searched = stock(w, { search: 'Item' })
+      expect(searched.byCategory).toEqual([
+        {
+          categoryId: staples,
+          label: 'Staples',
+          itemCount: 2,
+          lowCount: 1,
+          outCount: 0,
+          valueMinor: 130_000,
+          itemsWithoutCost: 0
+        },
+        {
+          categoryId: snacks,
+          label: 'Snacks',
+          itemCount: 2,
+          lowCount: 2,
+          outCount: 1,
+          valueMinor: 0,
+          itemsWithoutCost: 1
+        }
+      ])
+      expect(sumCols(searched.byCategory)).toEqual(searched.totals)
+      expect(stock(w, { search: '***' }).byCategory).toEqual([])
+
+      const paged = stock(w, { limit: 1, offset: 1 })
+      expect(paged.items).toHaveLength(1)
+      expect(paged.byCategory).toEqual(all.byCategory)
+      expect(sumCols(paged.byCategory)).toEqual(paged.totals)
     })
   })
 
@@ -801,11 +906,88 @@ describe('ReportService (M19)', () => {
       const onScreen = w.bed.reportService.stock(actor, {})
       expect(onScreen.items).toHaveLength(100) // the screen shows a page
       const { rows, result } = await exportOf(w, { report: 'stock' })
-      expect(rows.length - 2).toBe(132) // header, every item, total line
+      const blank = rows.findIndex((r) => r.length === 1 && r[0] === '')
+      const itemTable = rows.slice(0, blank)
+      const categoryTable = rows.slice(blank + 1)
+      expect(itemTable.length - 2).toBe(132) // header, every item, total line
       expect(result).toMatchObject({ status: 'saved', rows: 132 })
-      expect(rows.at(-1)?.[7]).toBe(dec(onScreen.totals.valueMinor))
-      expect(rows.some((r) => r[0] === `'=HYPERLINK("http://bad","x")`)).toBe(true)
-      expect(rows.some((r) => r[0]?.startsWith('='))).toBe(false)
+      expect(itemTable.at(-1)?.[7]).toBe(dec(onScreen.totals.valueMinor))
+      expect(itemTable.some((r) => r[0] === `'=HYPERLINK("http://bad","x")`)).toBe(true)
+      expect(itemTable.some((r) => r[0]?.startsWith('='))).toBe(false)
+      expect(categoryTable).toEqual([
+        [
+          'Category',
+          'Items',
+          'Low or out of stock',
+          'Out of stock',
+          'Value at cost',
+          'No cost price'
+        ],
+        ...onScreen.byCategory.map((c) => [
+          c.label,
+          String(c.itemCount),
+          String(c.lowCount),
+          String(c.outCount),
+          dec(c.valueMinor),
+          String(c.itemsWithoutCost)
+        ])
+      ])
+    })
+
+    it('exports the stock by-category table with the same figures as the report', async () => {
+      const w = await world()
+      const actor = w.bed.actor()
+      const staples = w.bed.catalogService.createCategory(actor, { name: 'Staples' }).categoryId
+      const snacks = w.bed.catalogService.createCategory(actor, { name: 'Snacks' }).categoryId
+      const make = (
+        sku: string,
+        categoryId: number | null,
+        cost: number | null,
+        onHand: number,
+        reorder: number | null = null
+      ) => {
+        const id = w.bed.productService.create(actor, {
+          name: `Item ${sku}`,
+          categoryId,
+          taxClassId: taxClassId(w.bed, 'GST 5%'),
+          hsnCode: null,
+          tracksInventory: true,
+          variants: [variant({ sku, costPriceMinor: cost, reorderLevelMilli: reorder })]
+        }).variants[0]!.variantId
+        if (onHand !== 0) {
+          w.bed.inventoryService.adjust(actor, {
+            reasonCode: 'opening_stock',
+            notes: null,
+            items: [{ variantId: id, quantityDeltaMilli: onHand }]
+          })
+        }
+      }
+      make('DAL', staples, 10_000, 5000, 10_000)
+      make('CHIPS', snacks, 1500, 0)
+      make('NUTS', snacks, null, 4000, 5000)
+
+      const report = w.bed.reportService.stock(actor, {})
+      const { rows, result } = await exportOf(w, { report: 'stock' })
+      expect(result).toMatchObject({ status: 'saved', rows: report.items.length })
+      const blank = rows.findIndex((r) => r.length === 1 && r[0] === '')
+      expect(rows.slice(blank + 1)).toEqual([
+        [
+          'Category',
+          'Items',
+          'Low or out of stock',
+          'Out of stock',
+          'Value at cost',
+          'No cost price'
+        ],
+        ...report.byCategory.map((c) => [
+          c.label,
+          String(c.itemCount),
+          String(c.lowCount),
+          String(c.outCount),
+          dec(c.valueMinor),
+          String(c.itemsWithoutCost)
+        ])
+      ])
     })
 
     it('writes every item sold, not just the first few thousand', async () => {

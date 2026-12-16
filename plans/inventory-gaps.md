@@ -128,8 +128,8 @@ Files: the same shared, report, handler and access-test files as 1.1. New: `src/
 
 Steps:
 
-1. Add channel `reports:party-items` (`report.view`) with `side` (`sales` or `purchases`), `from`, `to`, `partyId?`, `search?`
-   (item), `offset?`, `limit?`.
+1. Add channel `reports:party-items` (`report.view`) with `side` (`sales` or `purchases`), `from`, `to`, `partySearch?`,
+   `itemSearch?`, `offset?`, `limit?`.
 2. Sales side: one row per customer and item, with quantity sold less returned and amount billed less refunded. Returns count on
    the day of the return and include returns without an invoice. Voided bills are left out. No customer shows as
    "Walk-in customers". Use the same amounts as `salesBreakdown` and `refundsBreakdown` by category.
@@ -148,10 +148,10 @@ Done when tests prove:
 Files: new `src/renderer/src/reports/PartyItemsTab.tsx`, new `src/renderer/src/reports/partyItemsTab.test.tsx`,
 `src/renderer/src/pages/ReportsPage.tsx`.
 
-Steps: add an **Items by party** tab with a Customers / Suppliers switch, a customer or supplier picker (reuse the existing
-pickers), item search, paging and export.
+Steps: add an **Items by party** tab with a Customers / Suppliers switch, a name search
+(the existing dropdown lists stop at 200 names), item search, paging and export.
 
-Done when tests show that the switch changes the request and column names and clears the chosen party, and that paging works.
+Done when tests show that the switch changes the request and column names and clears the name search, and that paging works.
 
 ### Task 1.6: Low-stock warning on the bill
 

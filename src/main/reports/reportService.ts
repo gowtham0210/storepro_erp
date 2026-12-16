@@ -1094,7 +1094,7 @@ export class ReportService {
         const today = businessDateOf(this.deps.clock.now(), ctx.timeZone)
         return {
           fileName: `stock_${today}.csv`,
-          rows: stockCsvRows(result.items, result.totals, ctx),
+          rows: stockCsvRows(result, ctx),
           dataRows: result.items.length,
           period: undefined
         }

@@ -30,8 +30,7 @@ import type {
   SalesReport,
   StockDetailReport,
   StockMovementsReport,
-  StockReportRow,
-  StockReportTotals,
+  StockReport,
   TopProductsReport
 } from './ipc/contract'
 import type { CsvCell } from './csv'
@@ -158,36 +157,52 @@ export function topProductsCsvRows(report: TopProductsReport, ctx: CsvContext): 
   ]
 }
 
-export function stockCsvRows(
-  items: readonly StockReportRow[],
-  totals: StockReportTotals,
-  ctx: CsvContext
-): Table {
-  return [
+export function stockCsvRows(report: StockReport, ctx: CsvContext): Table {
+  return sections(
     [
-      'Item',
-      'SKU',
-      'Category',
-      'Unit',
-      'In stock',
-      'Low-stock level',
-      'Cost each',
-      'Value at cost',
-      'Status'
+      [
+        'Item',
+        'SKU',
+        'Category',
+        'Unit',
+        'In stock',
+        'Low-stock level',
+        'Cost each',
+        'Value at cost',
+        'Status'
+      ],
+      ...report.items.map((r) => [
+        r.name,
+        r.sku,
+        r.categoryName,
+        r.unitCode,
+        formatQuantity(r.onHandMilli),
+        r.reorderLevelMilli === null ? '' : formatQuantity(r.reorderLevelMilli),
+        r.costPriceMinor === null ? '' : money(r.costPriceMinor, ctx),
+        r.valueMinor === null ? '' : money(r.valueMinor, ctx),
+        r.onHandMilli <= 0 ? 'Out of stock' : r.isLow ? 'Low stock' : 'OK'
+      ]),
+      ['Total', '', '', '', '', '', '', money(report.totals.valueMinor, ctx), '']
     ],
-    ...items.map((r) => [
-      r.name,
-      r.sku,
-      r.categoryName,
-      r.unitCode,
-      formatQuantity(r.onHandMilli),
-      r.reorderLevelMilli === null ? '' : formatQuantity(r.reorderLevelMilli),
-      r.costPriceMinor === null ? '' : money(r.costPriceMinor, ctx),
-      r.valueMinor === null ? '' : money(r.valueMinor, ctx),
-      r.onHandMilli <= 0 ? 'Out of stock' : r.isLow ? 'Low stock' : 'OK'
-    ]),
-    ['Total', '', '', '', '', '', '', money(totals.valueMinor, ctx), '']
-  ]
+    [
+      [
+        'Category',
+        'Items',
+        'Low or out of stock',
+        'Out of stock',
+        'Value at cost',
+        'No cost price'
+      ],
+      ...report.byCategory.map((c) => [
+        c.label,
+        c.itemCount,
+        c.lowCount,
+        c.outCount,
+        money(c.valueMinor, ctx),
+        c.itemsWithoutCost
+      ])
+    ]
+  )
 }
 
 export function stockDetailCsvRows(report: StockDetailReport, ctx: CsvContext): Table {

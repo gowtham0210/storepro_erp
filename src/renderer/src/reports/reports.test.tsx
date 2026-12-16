@@ -207,6 +207,26 @@ describe('Reports screen (M19)', () => {
         valueMinor: 1_900_000,
         itemsWithoutCost: 1
       },
+      byCategory: [
+        {
+          categoryId: 1,
+          label: 'Staples',
+          itemCount: 1,
+          lowCount: 1,
+          outCount: 0,
+          valueMinor: 14_400,
+          itemsWithoutCost: 0
+        },
+        {
+          categoryId: null,
+          label: 'No category',
+          itemCount: 1,
+          lowCount: 0,
+          outCount: 0,
+          valueMinor: 1_885_600,
+          itemsWithoutCost: 1
+        }
+      ],
       items: [
         {
           variantId: 1,
@@ -225,6 +245,20 @@ describe('Reports screen (M19)', () => {
     renderApp('/reports?tab=stock')
     expect((await screen.findAllByText('₹19,000.00')).length).toBeGreaterThan(0)
     expect(screen.getByText('In stock without a cost price')).toBeTruthy()
+    const byCategory = screen.getByRole('table', { name: 'Stock by category' })
+    expect(
+      within(byCategory)
+        .getAllByRole('row')
+        .map((r) =>
+          within(r)
+            .queryAllByRole('cell')
+            .map((c) => c.textContent)
+        )
+        .filter((cells) => cells.length > 0)
+    ).toEqual([
+      ['Staples', '1', '1', '0', '₹144.00', '0'],
+      ['No category', '1', '0', '0', '₹18,856.00', '1']
+    ])
     const table = screen.getByRole('table', { name: 'Stock on hand' })
     expect(within(table).getByText('Low stock')).toBeTruthy()
     expect(within(table).getByText('₹144.00')).toBeTruthy()
@@ -397,7 +431,8 @@ describe('Reports screen (M19)', () => {
       const user = userEvent.setup()
       fakeBackend.on('reports:stock', () => ({
         items: [],
-        totals: { itemCount: 0, lowCount: 0, outCount: 0, valueMinor: 0, itemsWithoutCost: 0 }
+        totals: { itemCount: 0, lowCount: 0, outCount: 0, valueMinor: 0, itemsWithoutCost: 0 },
+        byCategory: []
       }))
       fakeBackend.on('reports:export', () => ({ status: 'cancelled' }))
       renderApp('/reports?tab=stock')
