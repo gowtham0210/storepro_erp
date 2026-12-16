@@ -583,15 +583,24 @@ function VariantDialog({
   const toast = useToast()
   const { minorUnits } = useStore().currency
   const [error, setError] = useState<string | null>(null)
+  const stockVariant = variant?.packLink
+    ? product.variants.find((other) => other.variantId === variant.packLink?.stockVariantId)
+    : undefined
+  const linkedStockName = variant?.packLink ? (stockVariant?.variantName ?? 'Standard') : undefined
   const form = useForm({
     schema: variantFormSchema(minorUnits, units),
     initialValues: variant ? variantFormFrom(variant, minorUnits) : emptyVariantForm(),
     onSubmit: async (values) => {
       setError(null)
       try {
-        if (variant)
-          await invoke('products:update-variant', { variantId: variant.variantId, ...values })
-        else await invoke('products:add-variant', { productId: product.productId, ...values })
+        if (variant) {
+          const payload = variant.packLink
+            ? { ...values, reorderLevelMilli: variant.reorderLevelMilli }
+            : values
+          await invoke('products:update-variant', { variantId: variant.variantId, ...payload })
+        } else {
+          await invoke('products:add-variant', { productId: product.productId, ...values })
+        }
         toast.success(variant ? 'Pack size saved.' : 'Pack size added.')
         await refreshProducts(queryClient)
         onClose()
@@ -623,6 +632,7 @@ function VariantDialog({
           form={form as unknown as FormLike}
           units={units}
           unitLocked={variant?.hasHistory ?? false}
+          linkedStockName={linkedStockName}
         />
         <div className="flex justify-end gap-3 pt-2">
           <Button onClick={onClose}>Cancel</Button>

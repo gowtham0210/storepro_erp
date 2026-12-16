@@ -446,8 +446,12 @@ export class ReportRepository extends Repository {
       }
     }
     if (match !== null) {
-      where.push('v.variant_id IN (SELECT rowid FROM variant_search WHERE variant_search MATCH ?)')
-      params.push(match)
+      where.push(
+        '(v.variant_id IN (SELECT rowid FROM variant_search WHERE variant_search MATCH ?) OR ' +
+          'v.variant_id IN (SELECT k.stock_variant_id FROM pack_links k WHERE k.variant_id IN ' +
+          '(SELECT rowid FROM variant_search WHERE variant_search MATCH ?)))'
+      )
+      params.push(match, match)
     }
     if (filter.categoryId !== undefined) {
       where.push('p.category_id = ?')

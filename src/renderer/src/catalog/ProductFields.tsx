@@ -162,13 +162,16 @@ export function VariantFields({
   form,
   units,
   unitLocked,
-  showName = true
+  showName = true,
+  linkedStockName
 }: {
   form: FormLike
   units: readonly UnitInfo[]
   /** The item has history, so its unit can't change. */
   unitLocked?: boolean
   showName?: boolean
+  /** When set, this pack shares stock with a smaller pack and the low-stock level is set there. */
+  linkedStockName?: string | undefined
 }): React.JSX.Element {
   const { symbol, minorUnits: decimals } = useStore().currency
   const unit = units.find((u) => u.unitCode === form.values['unitCode'])
@@ -224,17 +227,23 @@ export function VariantFields({
       >
         <NumberInput {...numberField(form, 'costPriceMinor')} decimals={decimals} prefix={symbol} />
       </Field>
-      <Field
-        label="Low-stock level"
-        hint="Listed as low on stock at or below this."
-        error={form.errors['reorderLevelMilli']}
-      >
-        <NumberInput
-          {...numberField(form, 'reorderLevelMilli')}
-          decimals={unit?.allowsFraction ? 3 : 0}
-          {...(unit ? { suffix: unit.unitCode } : {})}
-        />
-      </Field>
+      {linkedStockName !== undefined ? (
+        <p className="flex items-center text-sm text-fg-muted">
+          The low-stock level is set on {linkedStockName}.
+        </p>
+      ) : (
+        <Field
+          label="Low-stock level"
+          hint="Listed as low on stock at or below this."
+          error={form.errors['reorderLevelMilli']}
+        >
+          <NumberInput
+            {...numberField(form, 'reorderLevelMilli')}
+            decimals={unit?.allowsFraction ? 3 : 0}
+            {...(unit ? { suffix: unit.unitCode } : {})}
+          />
+        </Field>
+      )}
       <Field
         label="Location"
         hint='Where it is kept, e.g. "Rack A3".'

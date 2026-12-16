@@ -8,14 +8,22 @@ import {
   SlidersHorizontal,
   Trash2
 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type {
   AdjustmentReasonCode,
   InventoryMovement,
   MovementType,
   StockAdjustmentDetail,
-  StockListItem
+  StockListItem,
+  StockListPack
 } from '@shared/ipc/contract'
+import {
+  findPackByCode,
+  largestPackText,
+  movementPackText,
+  packFoundCountText,
+  packSizesText
+} from '@shared/packs'
 import { formatQuantity, parseQuantity } from '@shared/quantity'
 import { formatStoreTime } from '@shared/storeTime'
 import { useCan } from '../auth/permissions'
@@ -88,6 +96,7 @@ interface DraftAdjustmentLine {
   unitCode: string
   allowsFraction: boolean
   onHandMilli: number
+  packs?: StockListPack[] | undefined
   direction: 'add' | 'remove'
   quantityText: string
   error?: string | undefined
@@ -159,6 +168,7 @@ export function StockAdjustmentDialog({
             unitCode: initialItem.unitCode,
             allowsFraction: initialItem.allowsFraction,
             onHandMilli: initialItem.onHandMilli,
+            packs: initialItem.packs,
             direction: 'add',
             quantityText: ''
           }
@@ -207,6 +217,7 @@ export function StockAdjustmentDialog({
         unitCode: found.unitCode,
         allowsFraction: found.allowsFraction,
         onHandMilli: found.onHandMilli,
+        packs: found.packs,
         direction: defaultDirectionFor(reasonCode),
         quantityText: ''
       }
@@ -380,6 +391,7 @@ export function StockAdjustmentDialog({
                       : parsed.milli
                     : null
                 const afterMilli = deltaMilli === null ? null : line.onHandMilli + deltaMilli
+                const packHelp = packSizesText(line.unitCode, line.packs)
                 return (
                   <div
                     key={line.variantId}
@@ -404,6 +416,7 @@ export function StockAdjustmentDialog({
                             </>
                           )}
                         </div>
+                        {packHelp && <div className="text-sm text-fg-muted">{packHelp}</div>}
                       </div>
                       {lines.length > 1 && (
                         <Button
@@ -513,8 +526,10 @@ export function StockCountDialog({ onClose }: { onClose: () => void }): React.JS
   const [rowErrors, setRowErrors] = useState<Record<number, string>>({})
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const countInputRefs = useRef<Map<number, HTMLInputElement>>(new Map())
 
   const items = useMemo(() => stockQuery.data ?? [], [stockQuery.data])
+  const matchedPack = useMemo(() => findPackByCode(items, search), [items, search])
   const sortedItems = useMemo(() => {
     const q = search.trim().toLowerCase()
     const filtered = q
@@ -522,7 +537,14 @@ export function StockCountDialog({ onClose }: { onClose: () => void }): React.JS
           (item) =>
             item.name.toLowerCase().includes(q) ||
             item.sku.toLowerCase().includes(q) ||
-            item.barcodes.some((code) => code.toLowerCase().includes(q))
+            item.barcodes.some((code) => code.toLowerCase().includes(q)) ||
+            (item.packs?.some(
+              (pack) =>
+                pack.name.toLowerCase().includes(q) ||
+                pack.sku.toLowerCase().includes(q) ||
+                pack.barcodes.some((code) => code.toLowerCase().includes(q))
+            ) ??
+              false)
         )
       : items
     return [...filtered].sort(sortBy === 'location' ? compareByLocation : compareByName)
@@ -669,7 +691,15 @@ export function StockCountDialog({ onClose }: { onClose: () => void }): React.JS
       id: 'recorded',
       header: 'Recorded',
       align: 'right',
-      cell: (item) => <Quantity milli={item.onHandMilli} unit={item.unitCode} />
+      cell: (item) => {
+        const packStockLine = largestPackText(item.onHandMilli, item.unitCode, item.packs)
+        return (
+          <div>
+            <Quantity milli={item.onHandMilli} unit={item.unitCode} />
+            {packStockLine && <div className="text-sm text-fg-muted">{packStockLine}</div>}
+          </div>
+        )
+      }
     },
     {
       id: 'counted',
@@ -677,6 +707,10 @@ export function StockCountDialog({ onClose }: { onClose: () => void }): React.JS
       cell: (item) => (
         <div className="max-w-40">
           <TextInput
+            ref={(el) => {
+              if (el) countInputRefs.current.set(item.variantId, el)
+              else countInputRefs.current.delete(item.variantId)
+            }}
             aria-label={`Counted quantity for ${item.name}`}
             inputMode={item.allowsFraction ? 'decimal' : 'numeric'}
             placeholder={formatQuantity(item.onHandMilli)}
@@ -732,7 +766,13 @@ export function StockCountDialog({ onClose }: { onClose: () => void }): React.JS
               <TextInput
                 type="search"
                 value={search}
-                onKeyDown={ignoreEnter}
+                onKeyDown={(event) => {
+                  if (event.key !== 'Enter') return
+                  event.preventDefault()
+                  if (matchedPack) {
+                    countInputRefs.current.get(matchedPack.item.variantId)?.focus()
+                  }
+                }}
                 onChange={(event) => {
                   setSearch(event.target.value)
                   setPage(0)
@@ -761,6 +801,12 @@ export function StockCountDialog({ onClose }: { onClose: () => void }): React.JS
               />
             </Field>
           </div>
+
+          {matchedPack && (
+            <Alert tone="info">
+              {packFoundCountText(matchedPack.item.unitCode, matchedPack.pack)}
+            </Alert>
+          )}
 
           {sortedItems.length > COUNT_PAGE_SIZE && (
             <p className="text-sm text-fg-muted">
@@ -812,10 +858,12 @@ export function StockCountDialog({ onClose }: { onClose: () => void }): React.JS
 /** M14-07: stock movement history for one item, newest first. */
 export function MovementHistoryDialog({
   variantId,
+  packs,
   onClose,
   onAdjust
 }: {
   variantId: number
+  packs?: StockListPack[] | undefined
   onClose: () => void
   onAdjust?: (() => void) | undefined
 }): React.JSX.Element {
@@ -844,6 +892,7 @@ export function MovementHistoryDialog({
   const total = data?.total ?? 0
   const first = total === 0 ? 0 : page * HISTORY_PAGE_SIZE + 1
   const last = Math.min(total, (page + 1) * HISTORY_PAGE_SIZE)
+  const packStockText = data ? largestPackText(data.onHandMilli, data.unitCode, packs) : null
 
   const columns: Column<InventoryMovement>[] = [
     {
@@ -881,12 +930,15 @@ export function MovementHistoryDialog({
       header: 'Change',
       align: 'right',
       cell: (m) => (
-        <span
-          className={`tabular font-medium ${m.quantityDeltaMilli > 0 ? 'text-success' : 'text-danger'}`}
-        >
-          {m.quantityDeltaMilli > 0 ? '+' : ''}
-          {formatQuantity(m.quantityDeltaMilli)} {data?.unitCode ?? ''}
-        </span>
+        <div>
+          <span
+            className={`tabular font-medium ${m.quantityDeltaMilli > 0 ? 'text-success' : 'text-danger'}`}
+          >
+            {m.quantityDeltaMilli > 0 ? '+' : ''}
+            {formatQuantity(m.quantityDeltaMilli)} {data?.unitCode ?? ''}
+          </span>
+          {m.pack && <div className="text-sm text-fg-muted">{movementPackText(m.pack)}</div>}
+        </div>
       )
     },
     {
@@ -906,6 +958,8 @@ export function MovementHistoryDialog({
       description={
         data
           ? `${data.sku} · In stock: ${formatQuantity(data.onHandMilli)} ${data.unitCode}${
+              packStockText ? ` · ${packStockText}` : ''
+            }${
               data.reorderLevelMilli !== null
                 ? ` · Low-stock level: ${formatQuantity(data.reorderLevelMilli)} ${data.unitCode}`
                 : ''

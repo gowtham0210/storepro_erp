@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { formatPackStock, itemStockText, packPiecesText, piecesForPacks } from './packs'
+import type { StockListItem } from './ipc/contract'
+import {
+  alsoSoldAsText,
+  findPackByCode,
+  formatPackStock,
+  itemStockText,
+  largestPackText,
+  movementPackText,
+  packFoundCountText,
+  packPiecesText,
+  packSizesText,
+  piecesForPacks
+} from './packs'
 
 describe('packs', () => {
   it('converts packs to pieces with BigInt integer arithmetic', () => {
@@ -100,5 +112,97 @@ describe('packs', () => {
     expect(packPiecesText(2000, { factorMilli: 2500, stockUnitCode: 'kg' })).toBe('= 5 kg')
     expect(packPiecesText(1500, { factorMilli: 5000, stockUnitCode: 'kg' })).toBe('= 7.5 kg')
     expect(packPiecesText(0, { factorMilli: 12_000, stockUnitCode: 'pcs' })).toBe('= 0 pcs')
+  })
+
+  it('formats largest pack text when at least one whole first pack can be made', () => {
+    expect(largestPackText(79_000, 'pcs', [{ unitCode: 'box', factorMilli: 12_000 }])).toBe(
+      '6 box + 7 pcs'
+    )
+    expect(largestPackText(72_000, 'pcs', [{ unitCode: 'box', factorMilli: 12_000 }])).toBe('6 box')
+    expect(largestPackText(12_000, 'pcs', [{ unitCode: 'box', factorMilli: 12_000 }])).toBe('1 box')
+    expect(largestPackText(11_000, 'pcs', [{ unitCode: 'box', factorMilli: 12_000 }])).toBeNull()
+    expect(largestPackText(0, 'pcs', [{ unitCode: 'box', factorMilli: 12_000 }])).toBeNull()
+    expect(largestPackText(-12_000, 'pcs', [{ unitCode: 'box', factorMilli: 12_000 }])).toBeNull()
+    expect(largestPackText(79_000, 'pcs', [])).toBeNull()
+    expect(largestPackText(79_000, 'pcs', undefined)).toBeNull()
+    expect(largestPackText(79_000, 'pcs', null)).toBeNull()
+
+    // Always checks the first pack in the sorted list, even if a smaller pack fits.
+    const sorted = [
+      { unitCode: 'case', factorMilli: 144_000 },
+      { unitCode: 'box', factorMilli: 12_000 }
+    ]
+    expect(largestPackText(79_000, 'pcs', sorted)).toBeNull()
+    expect(largestPackText(150_000, 'pcs', sorted)).toBe('1 case + 6 pcs')
+
+    // Fractional factors work with exact integer math.
+    expect(largestPackText(5500, 'kg', [{ unitCode: 'bag', factorMilli: 2500 }])).toBe(
+      '2 bag + 0.5 kg'
+    )
+    expect(largestPackText(2000, 'kg', [{ unitCode: 'bag', factorMilli: 2500 }])).toBeNull()
+
+    expect(() => largestPackText(1.5, 'pcs', [{ unitCode: 'box', factorMilli: 12_000 }])).toThrow(
+      RangeError
+    )
+  })
+
+  it('formats "Also sold as" and pack conversion summaries', () => {
+    expect(alsoSoldAsText('pcs', undefined)).toBeNull()
+    expect(alsoSoldAsText('pcs', [])).toBeNull()
+    expect(alsoSoldAsText('pcs', [{ name: 'Box', factorMilli: 12_000 }])).toBe(
+      'Also sold as Box (12 pcs)'
+    )
+    expect(
+      alsoSoldAsText('pcs', [
+        { name: 'Carton', factorMilli: 144_000 },
+        { name: 'Box', factorMilli: 12_000 }
+      ])
+    ).toBe('Also sold as Carton (144 pcs), Box (12 pcs)')
+
+    expect(packSizesText('pcs', undefined)).toBeNull()
+    expect(packSizesText('pcs', [])).toBeNull()
+    expect(packSizesText('pcs', [{ name: 'Box', factorMilli: 12_000 }])).toBe('1 Box = 12 pcs')
+    expect(
+      packSizesText('pcs', [
+        { name: 'Carton', factorMilli: 144_000 },
+        { name: 'Box', factorMilli: 12_000 }
+      ])
+    ).toBe('1 Carton = 144 pcs, 1 Box = 12 pcs')
+
+    expect(packFoundCountText('pcs', { name: 'Box', factorMilli: 12_000 })).toBe(
+      'Box found. Count in pcs: 1 Box = 12 pcs.'
+    )
+  })
+
+  it('finds a stock row by linked pack barcode or case-insensitive SKU', () => {
+    const piece = {
+      variantId: 1,
+      packs: [
+        {
+          variantId: 2,
+          name: 'Box',
+          sku: 'BISC-BOX',
+          barcodes: ['8901000000099'],
+          unitCode: 'box',
+          factorMilli: 12_000
+        }
+      ]
+    }
+    const plain: Pick<StockListItem, 'variantId' | 'packs'> = { variantId: 3 }
+
+    expect(findPackByCode([piece, plain], '')).toBeNull()
+    expect(findPackByCode([piece, plain], '   ')).toBeNull()
+    expect(findPackByCode([piece, plain], '8901000000099')?.pack.variantId).toBe(2)
+    expect(findPackByCode([piece, plain], 'bisc-box')?.item.variantId).toBe(1)
+    expect(findPackByCode([piece, plain], 'BISC-BOX')?.pack.name).toBe('Box')
+    expect(findPackByCode([piece, plain], 'OTHER')).toBeNull()
+  })
+
+  it('formats movement pack text without sign and includes name only when it differs', () => {
+    expect(movementPackText({ name: 'Box', unitCode: 'box', quantityMilli: -1000 })).toBe('1 box')
+    expect(movementPackText({ name: 'BOX', unitCode: 'box', quantityMilli: 2000 })).toBe('2 box')
+    expect(movementPackText({ name: 'Family Pack', unitCode: 'box', quantityMilli: -3000 })).toBe(
+      'Family Pack · 3 box'
+    )
   })
 })

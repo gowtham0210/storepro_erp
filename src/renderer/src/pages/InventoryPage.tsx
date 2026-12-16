@@ -11,6 +11,7 @@ import {
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import type { StockLevelFilter, StockListFilter, StockListItem } from '@shared/ipc/contract'
+import { alsoSoldAsText, largestPackText } from '@shared/packs'
 import { STOCK_LEVEL_FILTERS } from '@shared/schemas/inventory'
 import { useCan } from '../auth/permissions'
 import { SerialImportDialog } from '../electronics/SerialImportDialog'
@@ -124,16 +125,20 @@ export default function InventoryPage(): React.JSX.Element {
     {
       id: 'item',
       header: 'Item',
-      cell: (item) => (
-        <div>
-          <span className="font-medium">{item.productName}</span>
-          {item.variantName && <span> · {item.variantName}</span>}
-          <div className="text-sm text-fg-muted">
-            {item.sku}
-            {item.location && ` · ${item.location}`}
+      cell: (item) => {
+        const alsoSoldAs = alsoSoldAsText(item.unitCode, item.packs)
+        return (
+          <div>
+            <span className="font-medium">{item.productName}</span>
+            {item.variantName && <span> · {item.variantName}</span>}
+            <div className="text-sm text-fg-muted">
+              {item.sku}
+              {item.location && ` · ${item.location}`}
+            </div>
+            {alsoSoldAs && <div className="text-sm text-fg-muted">{alsoSoldAs}</div>}
           </div>
-        </div>
-      )
+        )
+      }
     },
     {
       id: 'category',
@@ -155,34 +160,38 @@ export default function InventoryPage(): React.JSX.Element {
       id: 'stock',
       header: 'In stock',
       align: 'right',
-      cell: (item) => (
-        <div>
-          <span className="inline-flex items-center justify-end gap-2">
-            {item.onHandMilli <= 0 ? (
-              <Badge tone="danger">Out of stock</Badge>
-            ) : item.isLowStock ? (
-              <Badge tone="warning">Low stock</Badge>
-            ) : null}
-            <Quantity
-              milli={item.onHandMilli}
-              unit={item.unitCode}
-              className={item.onHandMilli <= 0 ? 'font-medium text-danger' : 'font-medium'}
-            />
-          </span>
-          {item.reservedMilli > 0 && (
-            <div
-              className={
-                item.reservedMilli > item.onHandMilli
-                  ? 'text-sm text-danger'
-                  : 'text-sm text-fg-muted'
-              }
-            >
-              <Quantity milli={item.reservedMilli} unit={item.unitCode} /> promised on orders
-              {item.reservedMilli > item.onHandMilli ? ' (more than you have)' : ''}
-            </div>
-          )}
-        </div>
-      )
+      cell: (item) => {
+        const packStockLine = largestPackText(item.onHandMilli, item.unitCode, item.packs)
+        return (
+          <div>
+            <span className="inline-flex items-center justify-end gap-2">
+              {item.onHandMilli <= 0 ? (
+                <Badge tone="danger">Out of stock</Badge>
+              ) : item.isLowStock ? (
+                <Badge tone="warning">Low stock</Badge>
+              ) : null}
+              <Quantity
+                milli={item.onHandMilli}
+                unit={item.unitCode}
+                className={item.onHandMilli <= 0 ? 'font-medium text-danger' : 'font-medium'}
+              />
+            </span>
+            {packStockLine && <div className="text-sm text-fg-muted">{packStockLine}</div>}
+            {item.reservedMilli > 0 && (
+              <div
+                className={
+                  item.reservedMilli > item.onHandMilli
+                    ? 'text-sm text-danger'
+                    : 'text-sm text-fg-muted'
+                }
+              >
+                <Quantity milli={item.reservedMilli} unit={item.unitCode} /> promised on orders
+                {item.reservedMilli > item.onHandMilli ? ' (more than you have)' : ''}
+              </div>
+            )}
+          </div>
+        )
+      }
     },
     {
       id: 'actions',
@@ -380,6 +389,7 @@ export default function InventoryPage(): React.JSX.Element {
       {dialog?.kind === 'movements' && (
         <MovementHistoryDialog
           variantId={dialog.variantId}
+          packs={dialog.item?.packs}
           onClose={() => setDialog(null)}
           onAdjust={
             dialog.item ? () => setDialog({ kind: 'adjust', item: dialog.item }) : undefined

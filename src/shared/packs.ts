@@ -1,4 +1,4 @@
-import type { ItemLookup } from './ipc/contract'
+import type { ItemLookup, MovementPack, StockListItem, StockListPack } from './ipc/contract'
 import { formatQuantity, QUANTITY_SCALE } from './quantity'
 
 /**
@@ -76,4 +76,90 @@ export function itemStockText(
     })
   }
   return `${formatQuantity(item.onHandMilli)} ${item.unitCode}`
+}
+
+/**
+ * Format `stockMilli` using the first (largest) pack in `packs` when at least one
+ * whole pack can be made ("6 box + 7 pcs"), otherwise null.
+ */
+export function largestPackText(
+  stockMilli: number,
+  stockUnit: string,
+  packs: readonly Pick<StockListPack, 'unitCode' | 'factorMilli'>[] | null | undefined
+): string | null {
+  const first = packs?.[0]
+  if (!first) return null
+  if (
+    !Number.isSafeInteger(stockMilli) ||
+    !Number.isSafeInteger(first.factorMilli) ||
+    first.factorMilli <= 0
+  ) {
+    throw new RangeError('stockMilli must be an integer and factorMilli must be a positive integer')
+  }
+  if (stockMilli < first.factorMilli) return null
+  return formatPackStock({
+    stockMilli,
+    factorMilli: first.factorMilli,
+    packUnit: first.unitCode,
+    stockUnit
+  })
+}
+
+/**
+ * Format linked larger packs for the inventory list, e.g.
+ * "Also sold as Carton (144 pcs), Box (12 pcs)".
+ */
+export function alsoSoldAsText(
+  stockUnit: string,
+  packs: readonly Pick<StockListPack, 'name' | 'factorMilli'>[] | null | undefined
+): string | null {
+  if (!packs || packs.length === 0) return null
+  const list = packs.map((p) => `${p.name} (${formatQuantity(p.factorMilli)} ${stockUnit})`)
+  return `Also sold as ${list.join(', ')}`
+}
+
+/** Format linked pack conversion rates, e.g. "1 Box = 12 pcs". */
+export function packSizesText(
+  stockUnit: string,
+  packs: readonly Pick<StockListPack, 'name' | 'factorMilli'>[] | null | undefined
+): string | null {
+  if (!packs || packs.length === 0) return null
+  return packs.map((p) => `1 ${p.name} = ${formatQuantity(p.factorMilli)} ${stockUnit}`).join(', ')
+}
+
+/** Hint shown on the count sheet when a linked pack's barcode or SKU is entered. */
+export function packFoundCountText(
+  stockUnit: string,
+  pack: Pick<StockListPack, 'name' | 'factorMilli'>
+): string {
+  const rate = `1 ${pack.name} = ${formatQuantity(pack.factorMilli)} ${stockUnit}`
+  return `${pack.name} found. Count in ${stockUnit}: ${rate}.`
+}
+
+/** Find a stock-holding row and its linked pack matching a barcode or case-insensitive SKU. */
+export function findPackByCode<T extends Pick<StockListItem, 'packs'>>(
+  items: readonly T[],
+  code: string
+): { item: T; pack: StockListPack } | null {
+  const trimmed = code.trim()
+  if (trimmed === '') return null
+  const lower = trimmed.toLowerCase()
+  for (const item of items) {
+    const pack = item.packs?.find(
+      (p) => p.sku.toLowerCase() === lower || p.barcodes.includes(trimmed)
+    )
+    if (pack) return { item, pack }
+  }
+  return null
+}
+
+/**
+ * Format a movement's linked pack change without sign: "Box · 1 box" when the
+ * pack name differs from the unit code (case-insensitive), otherwise "1 box".
+ */
+export function movementPackText(
+  pack: Pick<MovementPack, 'name' | 'unitCode' | 'quantityMilli'>
+): string {
+  const qty = `${formatQuantity(Math.abs(pack.quantityMilli))} ${pack.unitCode}`
+  return pack.name.toLowerCase() === pack.unitCode.toLowerCase() ? qty : `${pack.name} · ${qty}`
 }

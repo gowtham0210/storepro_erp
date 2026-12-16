@@ -592,6 +592,17 @@ export interface StockListFilter {
   limit?: number | undefined
 }
 
+/** An active larger pack linked to a stock-holding item (Task 3.8). */
+export interface StockListPack {
+  variantId: number
+  /** Pack's variant name, or its product name when it has none. */
+  name: string
+  sku: string
+  barcodes: string[]
+  unitCode: string
+  factorMilli: number
+}
+
 /** An inventory-tracked item and its current stock (M14-02, M14-05). */
 export interface StockListItem {
   variantId: number
@@ -613,6 +624,8 @@ export interface StockListItem {
   reorderLevelMilli: number | null
   location?: string | null | undefined
   isLowStock: boolean
+  /** Active larger packs that draw their stock from this item, largest factor first. */
+  packs?: StockListPack[] | undefined
 }
 
 export interface StockListPage {
@@ -642,6 +655,14 @@ export interface MovementListFilter {
   limit?: number | undefined
 }
 
+/** Larger pack moved on a line saved with a pack link (Task 3.8). */
+export interface MovementPack {
+  /** Pack's variant name, or its product name when it has none. */
+  name: string
+  unitCode: string
+  quantityMilli: number
+}
+
 /** One entry in an item's stock ledger (M14-07). */
 export interface InventoryMovement {
   movementType: MovementType
@@ -656,6 +677,8 @@ export interface InventoryMovement {
   reasonName: string | null
   actorName: string | null
   notes: string | null
+  /** Present when the movement came from a line saved with a pack link. */
+  pack?: MovementPack | undefined
 }
 
 export interface MovementListPage {
