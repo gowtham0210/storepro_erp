@@ -220,6 +220,16 @@ export const REPORT_METRICS = {
     label: 'Closing stock value',
     definition:
       'Positive closing stock multiplied by today’s cost price, not the cost on that date. Items with no cost price are left out.'
+  },
+  partyItemsSold: {
+    label: 'Sold, less returned',
+    definition:
+      'Quantities and line amounts sold to each customer, less returns counted on the day of the return. Voided bills are left out; tax is included in the sales amount when charged; round-off is not included.'
+  },
+  partyItemsBought: {
+    label: 'Bought from suppliers',
+    definition:
+      'Quantities and line amounts from posted goods receipts, at the cost on the receipt. Drafts are left out, and goods sent back to the supplier are not taken off.'
   }
 } as const
 

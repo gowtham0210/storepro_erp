@@ -11,6 +11,8 @@ import type {
   ProfitAndLossReport,
   DiscountRow,
   OpenDocumentsReport,
+  PartyItemsFilter,
+  PartyItemsReport,
   PayablesReport,
   ProfitFigures,
   SaleProfit,
@@ -52,6 +54,7 @@ import {
   discountsCsvRows,
   profitAndLossCsvRows,
   openDocumentsCsvRows,
+  partyItemsCsvRows,
   payablesCsvRows,
   profitCsvRows,
   purchasesCsvRows,
@@ -136,6 +139,7 @@ const EXPORT_LABELS: Record<ReportExportRequest['report'], string> = {
   'top-products': 'Top items',
   stock: 'Stock',
   'stock-detail': 'Stock detail',
+  'party-items': 'Items by party',
   'stock-movements': 'Stock movements',
   purchases: 'Purchases',
   expenses: 'Expenses',
@@ -281,6 +285,19 @@ export class ReportService {
       limit: filter.limit ?? DEFAULT_PAGE_SIZE
     })
     return { from: filter.from, to: filter.to, ...result }
+  }
+
+  /** Items sold to each customer (net of returns) or bought from each supplier in the period. */
+  partyItems(actor: Actor, filter: PartyItemsFilter): PartyItemsReport {
+    assertCan(actor, 'report.view')
+    const { from, to } = businessDayRange(filter.from, filter.to, this.timeZone())
+    const result = this.deps.reports.partyItems(filter.side, from, to, {
+      partySearch: filter.partySearch,
+      itemSearch: filter.itemSearch,
+      offset: filter.offset ?? 0,
+      limit: filter.limit ?? DEFAULT_PAGE_SIZE
+    })
+    return { side: filter.side, from: filter.from, to: filter.to, ...result }
   }
 
   /** M19-06: every stock movement in the period, across all items. */
@@ -1113,6 +1130,29 @@ export class ReportService {
         return {
           fileName: `stock-detail_${span(request.from, request.to)}.csv`,
           rows: stockDetailCsvRows(report, ctx),
+          dataRows: result.items.length,
+          period: `${request.from} to ${request.to}`
+        }
+      }
+      case 'party-items': {
+        const range = businessDayRange(request.from, request.to, ctx.timeZone)
+        const result = reports.partyItems(request.side, range.from, range.to, {
+          partySearch: request.partySearch,
+          itemSearch: request.itemSearch,
+          offset: 0,
+          limit: MAX_EXPORT_ROWS
+        })
+        if (result.total > MAX_EXPORT_ROWS) tooMany('rows')
+        const report: PartyItemsReport = {
+          side: request.side,
+          from: request.from,
+          to: request.to,
+          ...result
+        }
+        const prefix = request.side === 'sales' ? 'items-by-customer' : 'items-by-supplier'
+        return {
+          fileName: `${prefix}_${span(request.from, request.to)}.csv`,
+          rows: partyItemsCsvRows(report, ctx),
           dataRows: result.items.length,
           period: `${request.from} to ${request.to}`
         }

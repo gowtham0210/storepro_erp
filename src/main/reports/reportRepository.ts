@@ -4,6 +4,8 @@ import type {
   ExpenseCategoryTotal,
   ExpenseMethodTotal,
   MovementType,
+  PartyItemRow,
+  PartyItemSide,
   PurchaseReceiptRow,
   PurchaseSupplierRow,
   StockCategoryRow,
@@ -19,7 +21,7 @@ import type {
 import type { PaymentKind } from '@shared/payments'
 import { Repository } from '../db/repository'
 import { collectGstData, type GstData } from './gst/gstReport'
-import { buildPrefixMatchQuery } from '../db/search'
+import { buildPrefixMatchQuery, likePattern } from '../db/search'
 import type { SQLInputValue } from 'node:sqlite'
 
 /** Quantity × cost per receipt line, rounded half up exactly as `multiplyByQuantity` does. */
@@ -721,6 +723,142 @@ export class ReportRepository extends Repository {
         unitCode: row.unit_code,
         quantityDeltaMilli: row.quantity_delta_milli,
         documentNumber: row.document_number
+      }))
+    }
+  }
+
+  /**
+   * Items sold to each customer (net of returns) or bought from each supplier in `[from, to)`.
+   * Voided bills and draft receipts are left out; rows where both quantity and amount are 0 are omitted.
+   */
+  partyItems(
+    side: PartyItemSide,
+    from: number,
+    to: number,
+    filter: {
+      partySearch?: string | undefined
+      itemSearch?: string | undefined
+      offset: number
+      limit: number
+    }
+  ): { items: PartyItemRow[]; total: number; totalAmountMinor: number } {
+    const itemTerm = filter.itemSearch?.trim()
+    const match = itemTerm ? buildPrefixMatchQuery(itemTerm) : null
+    if (itemTerm && match === null) {
+      return { items: [], total: 0, totalAmountMinor: 0 }
+    }
+    const itemNameSql = `CASE WHEN trim(coalesce(v.variant_name, '')) = '' THEN p.name ELSE p.name || ' ' || v.variant_name END`
+    const cte =
+      side === 'sales'
+        ? `WITH grouped AS (
+            SELECT raw.party_id,
+                   coalesce(c.name, 'Walk-in customers') AS party_name,
+                   raw.variant_id,
+                   ${itemNameSql} AS item_name,
+                   v.sku,
+                   v.unit_code,
+                   sum(raw.quantity_milli) AS quantity_milli,
+                   sum(raw.amount_minor) AS amount_minor
+            FROM (
+              SELECT s.customer_id AS party_id, si.variant_id, si.quantity_milli, a.total_minor AS amount_minor
+              FROM sale_items si
+              JOIN sales s ON s.sale_id = si.sale_id
+              JOIN v_sale_item_amounts a ON a.sale_item_id = si.sale_item_id
+              WHERE s.completed_at >= ? AND s.completed_at < ?
+                AND NOT EXISTS (SELECT 1 FROM sale_voids x WHERE x.sale_id = s.sale_id)
+              UNION ALL
+              SELECT s.customer_id, a.variant_id, -a.quantity_milli,
+                     -(CASE WHEN a.prices_include_tax = 1 THEN a.credit_amount_minor
+                            ELSE a.credit_amount_minor + a.tax_minor END)
+              FROM v_sale_return_item_amounts a
+              JOIN sale_returns r ON r.sale_return_id = a.sale_return_id
+              JOIN sales s ON s.sale_id = r.sale_id
+              WHERE r.returned_at >= ? AND r.returned_at < ?
+              UNION ALL
+              SELECT r.customer_id, i.variant_id, -i.quantity_milli, -i.credit_amount_minor
+              FROM no_invoice_return_items i
+              JOIN no_invoice_returns r ON r.no_invoice_return_id = i.no_invoice_return_id
+              WHERE r.returned_at >= ? AND r.returned_at < ?
+            ) raw
+            JOIN product_variants v ON v.variant_id = raw.variant_id
+            JOIN products p ON p.product_id = v.product_id
+            LEFT JOIN customers c ON c.customer_id = raw.party_id
+            GROUP BY raw.party_id, raw.variant_id
+            HAVING sum(raw.quantity_milli) <> 0 OR sum(raw.amount_minor) <> 0
+          )`
+        : `WITH grouped AS (
+            SELECT g.supplier_id AS party_id,
+                   sup.name AS party_name,
+                   l.variant_id,
+                   ${itemNameSql} AS item_name,
+                   v.sku,
+                   v.unit_code,
+                   sum(l.quantity_milli) AS quantity_milli,
+                   sum(${RECEIPT_LINE_TOTAL}) AS amount_minor
+            FROM goods_receipts g
+            JOIN suppliers sup ON sup.supplier_id = g.supplier_id
+            JOIN goods_receipt_items l ON l.goods_receipt_id = g.goods_receipt_id
+            JOIN product_variants v ON v.variant_id = l.variant_id
+            JOIN products p ON p.product_id = v.product_id
+            WHERE g.posted_at >= ? AND g.posted_at < ?
+            GROUP BY g.supplier_id, l.variant_id
+            HAVING sum(l.quantity_milli) <> 0 OR sum(${RECEIPT_LINE_TOTAL}) <> 0
+          )`
+
+    const where: string[] = []
+    const filterParams: SQLInputValue[] = []
+    const partyTerm = filter.partySearch?.trim()
+    if (partyTerm) {
+      where.push(`party_name LIKE ? ESCAPE '\\'`)
+      filterParams.push(likePattern(partyTerm))
+    }
+    if (match !== null) {
+      where.push('variant_id IN (SELECT rowid FROM variant_search WHERE variant_search MATCH ?)')
+      filterParams.push(match)
+    }
+    const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : ''
+    const baseParams: SQLInputValue[] =
+      side === 'sales' ? [from, to, from, to, from, to] : [from, to]
+    const params = [...baseParams, ...filterParams]
+
+    const totals = this.db.get<{ n: number; total_amount: number }>(
+      `${cte}
+       SELECT count(*) AS n, coalesce(sum(amount_minor), 0) AS total_amount
+       FROM grouped
+       ${whereSql}`,
+      params
+    )
+    const rows = this.db.all<{
+      party_id: number | null
+      party_name: string
+      variant_id: number
+      item_name: string
+      sku: string
+      unit_code: string
+      quantity_milli: number
+      amount_minor: number
+    }>(
+      `${cte}
+       SELECT party_id, party_name, variant_id, item_name, sku, unit_code,
+              quantity_milli, amount_minor
+       FROM grouped
+       ${whereSql}
+       ORDER BY amount_minor DESC, party_name COLLATE NOCASE, item_name COLLATE NOCASE, variant_id
+       LIMIT ? OFFSET ?`,
+      [...params, filter.limit, filter.offset]
+    )
+    return {
+      total: totals?.n ?? 0,
+      totalAmountMinor: totals?.total_amount ?? 0,
+      items: rows.map((row) => ({
+        partyId: row.party_id,
+        partyName: row.party_name,
+        variantId: row.variant_id,
+        itemName: row.item_name,
+        sku: row.sku,
+        unitCode: row.unit_code,
+        quantityMilli: row.quantity_milli,
+        amountMinor: row.amount_minor
       }))
     }
   }

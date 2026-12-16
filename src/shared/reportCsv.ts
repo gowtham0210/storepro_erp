@@ -21,6 +21,7 @@ import type {
   WarrantyClaimStatus,
   WarrantyReport,
   ExpensesReport,
+  PartyItemsReport,
   PayablesReport,
   ProfitReport,
   PurchasesReport,
@@ -232,6 +233,28 @@ export function stockDetailCsvRows(report: StockDetailReport, ctx: CsvContext): 
       r.closingValueMinor === null ? '' : money(r.closingValueMinor, ctx)
     ]),
     ['Total', '', '', '', '', '', '', '', '', money(report.totals.closingValueMinor, ctx)]
+  ]
+}
+
+export function partyItemsCsvRows(report: PartyItemsReport, ctx: CsvContext): Table {
+  return [
+    [
+      report.side === 'sales' ? 'Customer' : 'Supplier',
+      'Item',
+      'SKU',
+      'Unit',
+      'Quantity',
+      'Amount'
+    ],
+    ...report.items.map((r) => [
+      r.partyName,
+      r.itemName,
+      r.sku,
+      r.unitCode,
+      formatQuantity(r.quantityMilli),
+      money(r.amountMinor, ctx)
+    ]),
+    ['Total', '', '', '', '', money(report.totalAmountMinor, ctx)]
   ]
 }
 

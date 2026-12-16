@@ -3334,6 +3334,41 @@ export interface StockDetailReport {
   totals: StockDetailTotals
 }
 
+export type PartyItemSide = 'sales' | 'purchases'
+
+export interface PartyItemRow {
+  /** Null for walk-in customers. */
+  partyId: number | null
+  partyName: string
+  variantId: number
+  itemName: string
+  sku: string
+  unitCode: string
+  quantityMilli: number
+  amountMinor: number
+}
+
+export interface PartyItemsFilter {
+  side: PartyItemSide
+  from: string
+  to: string
+  partySearch?: string | undefined
+  itemSearch?: string | undefined
+  offset?: number | undefined
+  limit?: number | undefined
+}
+
+export interface PartyItemsReport {
+  side: PartyItemSide
+  from: string
+  to: string
+  items: PartyItemRow[]
+  /** Rows matching on all pages. */
+  total: number
+  /** Sum of amounts across the whole filter. */
+  totalAmountMinor: number
+}
+
 export interface StockMovementRow {
   occurredAt: number
   movementType: MovementType
@@ -3765,6 +3800,14 @@ export type ReportExportRequest =
       search?: string | undefined
       categoryId?: number | undefined
       movedOnly?: boolean | undefined
+    }
+  | {
+      report: 'party-items'
+      side: PartyItemSide
+      from: string
+      to: string
+      partySearch?: string | undefined
+      itemSearch?: string | undefined
     }
   | { report: 'stock-movements'; from: string; to: string; movementType?: MovementType | undefined }
   | { report: 'purchases'; from: string; to: string; supplierId?: number | undefined }
@@ -4637,6 +4680,7 @@ export interface IpcContract {
   'reports:collections': { input: { from: string; to: string }; output: CollectionsReport }
   'reports:discounts': { input: { from: string; to: string }; output: DiscountReport }
   'reports:stock-detail': { input: StockDetailFilter; output: StockDetailReport }
+  'reports:party-items': { input: PartyItemsFilter; output: PartyItemsReport }
   'reports:profit': { input: { from: string; to: string }; output: ProfitReport }
   'reports:day-book': { input: { from: string; to: string }; output: DayBookReport }
   'reports:profit-and-loss': { input: { from: string; to: string }; output: ProfitAndLossReport }
@@ -4948,6 +4992,7 @@ const channelRegistry: Record<IpcChannel, true> = {
   'reports:collections': true,
   'reports:discounts': true,
   'reports:stock-detail': true,
+  'reports:party-items': true,
   'reports:profit': true,
   'reports:day-book': true,
   'reports:profit-and-loss': true,
