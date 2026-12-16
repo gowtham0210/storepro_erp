@@ -35,6 +35,7 @@ import paymentTerms from './0034_payment_terms.sql?raw'
 import invoiceSeries from './0035_invoice_series.sql?raw'
 import itemLocation from './0036_item_location.sql?raw'
 import customFields from './0037_custom_fields.sql?raw'
+import packLinks from './0038_pack_links.sql?raw'
 import warrantyClaimsAndSupplierDevices from './0025_warranty_claims_and_supplier_devices.sql?raw'
 
 /**
@@ -100,5 +101,7 @@ export const migrations: readonly Migration[] = [
   // Shelf or rack location on each pack size.
   { version: 36, name: 'item_location', sql: itemLocation },
   // Custom product fields and values, included in item search.
-  { version: 37, name: 'custom_fields', sql: customFields }
+  { version: 37, name: 'custom_fields', sql: customFields },
+  // Linked pack sizes sharing stock with a smaller pack size of the same product.
+  { version: 38, name: 'pack_links', sql: packLinks }
 ]

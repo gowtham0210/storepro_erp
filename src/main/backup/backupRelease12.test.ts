@@ -433,6 +433,9 @@ describe('Backup and restore with the Electronics data (M20-09)', () => {
               state_code: _state,
               shipping_address: _shipping,
               location: _location,
+              // The linked pack of a line (0038), empty on old rows.
+              stock_variant_id: _stockVariant,
+              pack_factor_milli: _packFactor,
               ...rest
             } = row as Record<string, unknown>
             return rest

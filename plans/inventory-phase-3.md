@@ -44,7 +44,8 @@ still show boxes and pieces as separate rows, because their prices differ.
 - Two empty columns, `stock_variant_id` and `pack_factor_milli`, on the five line tables that move stock: `sale_items`,
   `goods_receipt_items`, `stock_adjustment_items`, `sales_document_items`, `no_invoice_return_items`. Each gets a small index that
   covers linked lines only. Sale returns and purchase returns read them from the original line.
-- `v_inventory_movements` is split: normal lines work as today, linked lines count on the smaller pack. `v_reserved_stock` too.
+- `v_inventory_movements` is split: normal lines work as today, linked lines count on the smaller pack. `v_reserved_stock` uses the
+  link as it is now, because an open order has not moved stock yet.
 - `v_stock_on_hand` leaves linked packs out.
 - A new startup check: a linked pack must have no stock of its own.
 
