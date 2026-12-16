@@ -24,6 +24,16 @@
 - The database moves to version 37 (migrations 0036 and 0037). A backup is made first, as with every upgrade. An older StorePro version
   cannot open it afterwards.
 
+### Added (inventory Phase 2, Part B)
+
+- **Bulk update.** **Products → Bulk update** changes the selling price, MRP, cost price, low-stock level, location and category of many items
+  on one page, up to 500 at a time. Changed cells are marked and show the old value. Everything is saved or nothing is, and a wrong item says
+  what is wrong. Each changed item has its own audit entry, marked "(bulk change)". There is no undo.
+- **Archive or restore many items.** Tick items on the Products page and archive or restore them together. The question before it says how many
+  still have stock.
+- **Items not sold in 90 days.** **Show: Not sold in 90 days** on the Products page, with the date each item was last sold. New items are left
+  out until they are 90 days old, and voided bills do not count.
+
 ### Fixed
 
 - **Counting and adjusting stock in a shop with more than 200 items.** The count sheet and the item list in Adjust stock held only the first

@@ -159,10 +159,8 @@ export default function BulkUpdatePage(): React.JSX.Element {
     [changedRows, edits, categoryEdits, minorUnits]
   )
 
-  const changedItemCount = Math.max(
-    changes.items.length,
-    Object.keys(changes.errors).length > 0 ? changedRows.length : 0
-  )
+  // Every pack size that changes, so a category change counts all pack sizes of its product.
+  const changedItemCount = changedRows.length
   const activeErrors = useMemo(
     () => (showClientErrors ? mergeRowErrors(changes.errors, serverErrors) : serverErrors),
     [showClientErrors, changes.errors, serverErrors]
@@ -310,8 +308,8 @@ export default function BulkUpdatePage(): React.JSX.Element {
       return
     }
 
-    const n = result.items.length
-    if (n === 0) return
+    const n = snapshotChanged.length
+    if (result.items.length === 0) return
 
     const summary = formatChangeSummary(result.counts)
     const ok = await confirm({
@@ -327,8 +325,8 @@ export default function BulkUpdatePage(): React.JSX.Element {
     setSaveError(null)
     setServerErrors({})
     try {
-      const { updatedItems } = await invoke('products:bulk-update', { items: result.items })
-      toast.success(`${updatedItems} ${updatedItems === 1 ? 'item was' : 'items were'} changed.`)
+      await invoke('products:bulk-update', { items: result.items })
+      toast.success(`${n} ${n === 1 ? 'item was' : 'items were'} changed.`)
       resetAllEdits()
       await Promise.all([
         refreshProducts(queryClient),
@@ -431,7 +429,7 @@ export default function BulkUpdatePage(): React.JSX.Element {
           onBlur={() => handleFieldBlur(row, field)}
           onValueChange={(next) => handleFieldChange(row, field, next)}
           onKeyDown={(event) => handleCellKeyDown(event, rowIndex, field)}
-          className={cx(changed && !error && 'border-2 border-accent bg-accent-soft')}
+          className={cx(changed && !error && 'border-accent! bg-accent-soft! ring-1 ring-accent')}
         />
         {changed && <p className="mt-1 text-xs text-fg-muted">{options.oldLabel}</p>}
         {error && <p className="mt-1 text-xs text-danger">{error}</p>}
@@ -486,7 +484,9 @@ export default function BulkUpdatePage(): React.JSX.Element {
               data-bulk-col="categoryId"
               onChange={(event) => handleCategoryChange(row, event.target.value)}
               onKeyDown={(event) => handleCellKeyDown(event, rowIndex, 'categoryId', false)}
-              className={cx(changed && !error && 'border-2 border-accent bg-accent-soft')}
+              className={cx(
+                changed && !error && 'border-accent! bg-accent-soft! ring-1 ring-accent'
+              )}
             />
             {changed && (
               <p className="mt-1 text-xs text-fg-muted">
@@ -576,7 +576,9 @@ export default function BulkUpdatePage(): React.JSX.Element {
               onBlur={() => handleFieldBlur(row, 'location')}
               onChange={(event) => handleFieldChange(row, 'location', event.target.value)}
               onKeyDown={(event) => handleCellKeyDown(event, rowIndex, 'location')}
-              className={cx(changed && !error && 'border-2 border-accent bg-accent-soft')}
+              className={cx(
+                changed && !error && 'border-accent! bg-accent-soft! ring-1 ring-accent'
+              )}
             />
             {changed && (
               <p className="mt-1 text-xs text-fg-muted">
@@ -671,6 +673,7 @@ export default function BulkUpdatePage(): React.JSX.Element {
               getRowId={(row) => row.variantId}
               loading={!onlyChanged && list.isPending}
               density="compact"
+              stickyFirstColumn
               empty={
                 <EmptyState
                   icon={<Package />}
@@ -706,7 +709,7 @@ export default function BulkUpdatePage(): React.JSX.Element {
 
       <div
         className={cx(
-          'sticky bottom-0 z-10 mt-4 flex flex-wrap items-center justify-between gap-3',
+          'sticky -bottom-6 z-10 mt-4 flex flex-wrap items-center justify-between gap-3',
           'rounded-lg border border-divider bg-surface px-4 py-3 shadow-sm'
         )}
       >

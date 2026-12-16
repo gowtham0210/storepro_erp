@@ -32,6 +32,8 @@ interface DataTableProps<T> {
   skeletonRows?: number
   empty?: ReactNode
   density?: 'compact' | 'comfortable'
+  /** Keeps the first column in view while a wide table scrolls sideways, so each row still has its name. */
+  stickyFirstColumn?: boolean
   className?: string
 }
 
@@ -54,6 +56,7 @@ export function DataTable<T>({
   skeletonRows = 5,
   empty,
   density = 'comfortable',
+  stickyFirstColumn = false,
   className
 }: DataTableProps<T>): React.JSX.Element {
   const bodyRef = useRef<HTMLTableSectionElement>(null)
@@ -95,7 +98,7 @@ export function DataTable<T>({
         <caption className="sr-only">{caption}</caption>
         <thead className="sticky top-0 z-10 bg-surface-muted">
           <tr>
-            {columns.map((column) => {
+            {columns.map((column, columnIndex) => {
               const sorted = sort?.columnId === column.id ? sort.direction : undefined
               return (
                 <th
@@ -106,7 +109,8 @@ export function DataTable<T>({
                   className={cx(
                     'border-b border-divider text-sm font-semibold text-fg-muted',
                     cellPadding,
-                    ALIGN[column.align ?? 'left']
+                    ALIGN[column.align ?? 'left'],
+                    stickyFirstColumn && columnIndex === 0 && 'sticky left-0 z-10 bg-surface-muted'
                   )}
                 >
                   {column.sortable && onSortChange ? (
@@ -170,11 +174,14 @@ export function DataTable<T>({
                     onRowActivate && 'cursor-pointer hover:bg-canvas focus-visible:bg-accent-soft'
                   )}
                 >
-                  {columns.map((column) => (
+                  {columns.map((column, columnIndex) => (
                     <td
                       key={column.id}
                       className={cx(
                         cellPadding,
+                        stickyFirstColumn &&
+                          columnIndex === 0 &&
+                          'sticky left-0 z-[5] border-r border-divider bg-surface',
                         ALIGN[column.align ?? 'left'],
                         column.align === 'right' && 'tabular'
                       )}

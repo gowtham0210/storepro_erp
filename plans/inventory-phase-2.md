@@ -1,6 +1,6 @@
 # Inventory Phase 2: item details, bulk changes and labels
 
-Status: **approved 2026-12-16**, Part A built 2026-12-16. Parts B and C are not started.
+Status: **approved 2026-12-16**, Part A built 2026-12-16. Part B built 2026-12-16. Part C is not started.
 
 Change during the build: the shop's own fields are managed from **Products → Fields**, beside Categories and Units, and need
 `product.manage` like those. The plan had put them in Settings.

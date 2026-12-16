@@ -37,12 +37,19 @@ Products and pack sizes are **archived, never deleted** (M09-08). Archived items
 barcode or search for billing, but their sales, purchases and stock history stay, and they can be
 restored. Restoring checks that their SKU and barcodes are still free.
 
+`products:bulk-set-active` does this for up to 500 pack sizes, all or nothing. When every active pack size of a product is listed, the product is
+archived; otherwise only those pack sizes are. Restoring a pack size of an archived product restores the product too.
+
 ## 3. Prices (M09-09)
 
 Prices change by editing a pack size (`product.manage`: administrators, managers, inventory
 operators). A change applies to the next bill; bills already made keep the price they were sold at
 (`sale_items.unit_price_minor` is a snapshot). Each change is audited as `product.price_changed`
 with the amounts before and after, separately from other edits (`product.updated`).
+
+**Many at once** (`products:bulk-update`, up to 500 pack sizes): selling price, MRP, cost price, low-stock level, location and category. It uses
+the same rules as a single edit, in one transaction: every wrong item is reported and nothing is saved. A category belongs to the product, so it
+changes every pack size. The audit entries are the same as for single edits, with `bulk: true`.
 
 ## 4. Finding items (M09-07)
 
@@ -71,6 +78,10 @@ first in the address (`?q=…&category=…&status=…&page=…`) so Back works.
   pack size**, **History** (the audit log for the product) and **Archive product**. Without
   `product.manage` it is read-only.
 - **Fields** adds, renames and switches the shop's own fields on or off (`product.manage`, audited as `product_field.*`).
+- **Bulk update** (`/products/bulk`, `product.manage`) is a grid of 50 items a page. Typed values are kept across pages and searches until they
+  are saved, and leaving the page asks first. Enter and the arrow keys move up and down a column.
+- **Show: Not sold in 90 days** (`?status=unsold`, `notSoldDays`) lists active items with no sale in that time that were also created before it.
+  With `product.manage`, items can be ticked and archived or restored together.
 - **Categories** and **Units** manage the reference lists. Unit codes and their fraction rule are
   fixed once created; only the name changes.
 

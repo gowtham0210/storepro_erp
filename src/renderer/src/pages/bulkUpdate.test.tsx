@@ -248,7 +248,7 @@ describe('BulkUpdatePage', () => {
     const dialog = await screen.findByRole('dialog')
     await user.click(within(dialog).getByRole('button', { name: 'Save changes' }))
 
-    await screen.findByText('1 item was changed.')
+    await screen.findByText('2 items were changed.')
     expect(fakeBackend.callsTo('products:bulk-update')).toEqual([
       { items: [{ variantId: 1, categoryId: 2 }] }
     ])

@@ -18,7 +18,7 @@ does more or stricter.
 - **Negative stock: StorePro stricter.** Blocks sale _and_ downward adjustment by default; Vyapar
   allows by default and only optionally blocks sale.
 - **Biggest gaps:** batch / expiry tracking, multiple godowns + stock transfer, unit conversion
-  (base + secondary unit), manufacturing / BOM, FIFO or average valuation, bulk item update.
+  (base + secondary unit), manufacturing / BOM, FIFO or average valuation.
 - **StorePro-only:** physical stock count with variance approval, pack-size variants with
   multiple barcodes, variable-weight scale barcodes, ledger integrity checks, serial lifecycle with
   quarantine and warranty.
@@ -42,10 +42,10 @@ does more or stricter.
 | Location / shelf      | Free-text location                                                                                         | Free text per pack size; count sheet sorted by it                                            | Have                                                               |
 | Min stock             | Min stock to maintain                                                                                      | `reorder_level_milli` per variant                                                            | Have                                                               |
 | Opening stock         | On item form (qty, at price, as-of date)                                                                   | Adjustment reason `opening_stock`; CSV import                                                | Have (not on item form)                                            |
-| Active / inactive     | Bulk mark inactive (with "sold last 90 days")                                                              | Archive / restore (single)                                                                   | Partial (no bulk)                                                  |
+| Active / inactive     | Bulk mark inactive (with "sold last 90 days")                                                              | Archive / restore one or many; "not sold in 90 days" filter                                  | Have                                                               |
 | Delete                | Blocked if used                                                                                            | Never deleted, archived                                                                      | Have                                                               |
 | Excel import          | Items + batch sheet, aliases, error grids                                                                  | CSV import with mapping, preview, error report                                               | Have (CSV only, no batch sheet)                                    |
-| Bulk update           | Grid tabs Pricing / Stock / Info + Excel round-trip                                                        | None                                                                                         | **Gap**                                                            |
+| Bulk update           | Grid tabs Pricing / Stock / Info + Excel round-trip                                                        | Grid for prices, cost, low-stock level, location, category; all or nothing, audited          | Have (no Excel round-trip)                                         |
 | Item library          | Online catalogue import (Firestore)                                                                        | None                                                                                         | Gap (needs online)                                                 |
 | Barcode labels        | CODE128; header + 4 configurable lines; many sheet/label sizes; from purchase bill; batch/serial on label  | Code-128B, 50×30 mm, name, price, MRP, packed date, 1–50 copies (grocery module)             | Partial (one size, fixed fields, not from GRN)                     |
 | Unit change after use | Blocked                                                                                                    | Blocked                                                                                      | Have                                                               |
@@ -109,7 +109,7 @@ does more or stricter.
 | 2   | Unit conversion (buy in box, sell in pcs)                | Common in grocery/wholesale; today needs separate pack sizes + manual adjustments | M            |
 | 3   | ~~Stock detail report and as-of-date stock~~             | **Done 2026-12-16**                                                               | S            |
 | 4   | FIFO or weighted-average valuation                       | Stock value and profit use current standard cost only                             | M            |
-| 5   | Bulk item update (prices, reorder level, category)       | Large catalogues; CSV import exists to build on                                   | M            |
+| 5   | ~~Bulk item update (prices, reorder level, category)~~   | **Done 2026-12-16**                                                               | M            |
 | 6   | ~~Item-wise / category-wise P&L, item-by-party reports~~ | **Done 2026-12-16** (P&L was already there)                                       | S–M          |
 | 7   | ~~Custom item fields, item location~~                    | **Done 2026-12-16**                                                               | S            |
 | 8   | Barcode label layouts (sizes, fields, print from GRN)    | Partial today                                                                     | S–M          |

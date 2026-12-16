@@ -128,18 +128,14 @@ export function BulkArchiveBar({
   return (
     <div
       className={cx(
-        'sticky bottom-0 z-10 mt-4 flex flex-wrap items-center justify-between gap-3',
+        // The actions are on the left: messages appear at the bottom right and would cover them.
+        'sticky -bottom-6 z-10 mt-4 flex flex-wrap items-center gap-4',
         'rounded-lg border border-divider bg-surface px-4 py-3 shadow-sm'
       )}
     >
-      <span className="flex flex-wrap items-center gap-3">
-        <p className="text-sm font-medium text-fg" role="status">
-          {selected.size} selected
-        </p>
-        <Button size="sm" variant="ghost" disabled={pending !== null} onClick={onClear}>
-          Clear selection
-        </Button>
-      </span>
+      <p className="text-sm font-medium text-fg" role="status">
+        {selected.size} selected
+      </p>
       {tooMany ? (
         <p className="text-sm font-medium text-danger" role="status">
           Select at most {BULK_UPDATE_MAX_ITEMS} items.
@@ -170,6 +166,9 @@ export function BulkArchiveBar({
           )}
         </span>
       )}
+      <Button size="sm" variant="ghost" disabled={pending !== null} onClick={onClear}>
+        Clear selection
+      </Button>
     </div>
   )
 }
