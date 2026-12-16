@@ -17,6 +17,16 @@ export function piecesForPacks(packMilli: number, factorMilli: number): number {
   return Number(pieces)
 }
 
+export interface PackConversion {
+  factorMilli: number
+  stockUnitCode: string
+}
+
+/** Format a pack quantity in pieces of the smaller stock-holding pack, e.g. 5 box at 12 -> "= 60 pcs". */
+export function packPiecesText(quantityMilli: number, pack: PackConversion): string {
+  return `= ${formatQuantity(piecesForPacks(quantityMilli, pack.factorMilli))} ${pack.stockUnitCode}`
+}
+
 export interface FormatPackStockInput {
   stockMilli: number
   factorMilli: number

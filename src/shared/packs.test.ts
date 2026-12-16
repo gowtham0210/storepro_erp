@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatPackStock, itemStockText, piecesForPacks } from './packs'
+import { formatPackStock, itemStockText, packPiecesText, piecesForPacks } from './packs'
 
 describe('packs', () => {
   it('converts packs to pieces with BigInt integer arithmetic', () => {
@@ -93,5 +93,12 @@ describe('packs', () => {
     expect(itemStockText({ onHandMilli: 20_000, unitCode: 'pcs' })).toBe('20 pcs')
     expect(itemStockText({ onHandMilli: 2500, unitCode: 'kg' })).toBe('2.5 kg')
     expect(itemStockText({ onHandMilli: null, unitCode: 'pcs' })).toBeNull()
+  })
+
+  it('formats pack quantity in pieces of the smaller pack', () => {
+    expect(packPiecesText(5000, { factorMilli: 12_000, stockUnitCode: 'pcs' })).toBe('= 60 pcs')
+    expect(packPiecesText(2000, { factorMilli: 2500, stockUnitCode: 'kg' })).toBe('= 5 kg')
+    expect(packPiecesText(1500, { factorMilli: 5000, stockUnitCode: 'kg' })).toBe('= 7.5 kg')
+    expect(packPiecesText(0, { factorMilli: 12_000, stockUnitCode: 'pcs' })).toBe('= 0 pcs')
   })
 })

@@ -970,4 +970,134 @@ describe('Pack stock (Task 3.3)', () => {
     expect(resumed.items[2]?.item.onHandMilli).toBeNull()
     expect(resumed.items[2]?.item.packStock).toBeUndefined()
   })
+
+  it('reads pack conversion on draft receipts, posted receipts, purchase orders and returnables (Task 3.7)', () => {
+    const product = createPackProduct({ name: 'Cookies' })
+    const [piece, box] = product.variants
+    if (!piece || !box) throw new Error('missing variants')
+    const supplier = createSupplier()
+
+    // Pre-link posted receipt and draft receipt before linking: neither has pack yet.
+    const preLinkPosted = bed.purchaseService.saveReceipt(bed.actor(), {
+      supplierId: supplier.supplierId,
+      purchaseOrderId: null,
+      supplierInvoiceNumber: null,
+      supplierInvoiceDate: null,
+      post: true,
+      lines: [{ variantId: box.variantId, quantityMilli: 2000, unitCostMinor: 9600 }]
+    })
+    expect(preLinkPosted.lines[0]?.pack).toBeUndefined()
+
+    const draft = bed.purchaseService.saveReceipt(bed.actor(), {
+      supplierId: supplier.supplierId,
+      purchaseOrderId: null,
+      supplierInvoiceNumber: null,
+      supplierInvoiceDate: null,
+      post: false,
+      lines: [
+        { variantId: box.variantId, quantityMilli: 5000, unitCostMinor: 9600 },
+        { variantId: piece.variantId, quantityMilli: 4000, unitCostMinor: 800 }
+      ]
+    })
+    expect(draft.lines[0]?.pack).toBeUndefined()
+    expect(draft.lines[1]?.pack).toBeUndefined()
+
+    // Link box -> piece at 12: draft follows present link; pre-link posted stays unlinked.
+    bed.packLinkService.link(bed.actor(), {
+      variantId: box.variantId,
+      stockVariantId: piece.variantId,
+      factorMilli: 12_000
+    })
+    expect(
+      bed.purchaseService.getReceipt(bed.actor(), { goodsReceiptId: draft.goodsReceiptId }).lines
+    ).toMatchObject([
+      { variantId: box.variantId, pack: { factorMilli: 12_000, stockUnitCode: 'pcs' } },
+      { variantId: piece.variantId }
+    ])
+    expect(
+      bed.purchaseService.getReceipt(bed.actor(), { goodsReceiptId: draft.goodsReceiptId }).lines[1]
+        ?.pack
+    ).toBeUndefined()
+    expect(
+      bed.purchaseService.getReceipt(bed.actor(), { goodsReceiptId: preLinkPosted.goodsReceiptId })
+        .lines[0]?.pack
+    ).toBeUndefined()
+
+    // Order lines follow the present link.
+    const order = bed.purchaseService.saveOrder(bed.actor(), {
+      supplierId: supplier.supplierId,
+      notes: null,
+      lines: [
+        { variantId: box.variantId, quantityMilli: 3000, unitCostMinor: 9600 },
+        { variantId: piece.variantId, quantityMilli: 5000, unitCostMinor: 800 }
+      ]
+    })
+    expect(order.lines[0]?.pack).toEqual({ factorMilli: 12_000, stockUnitCode: 'pcs' })
+    expect(order.lines[1]?.pack).toBeUndefined()
+
+    // Post a receipt while rate is 12.
+    const posted = bed.purchaseService.saveReceipt(bed.actor(), {
+      supplierId: supplier.supplierId,
+      purchaseOrderId: null,
+      supplierInvoiceNumber: null,
+      supplierInvoiceDate: null,
+      post: true,
+      lines: [
+        { variantId: box.variantId, quantityMilli: 5000, unitCostMinor: 9600 },
+        { variantId: piece.variantId, quantityMilli: 4000, unitCostMinor: 800 }
+      ]
+    })
+    expect(posted.lines[0]?.pack).toEqual({ factorMilli: 12_000, stockUnitCode: 'pcs' })
+    expect(posted.lines[1]?.pack).toBeUndefined()
+
+    // Change rate from 12 to 10: draft and order follow 10, posted receipt and returnable keep 12.
+    bed.packLinkService.link(bed.actor(), {
+      variantId: box.variantId,
+      stockVariantId: piece.variantId,
+      factorMilli: 10_000
+    })
+    expect(
+      bed.purchaseService.getReceipt(bed.actor(), { goodsReceiptId: draft.goodsReceiptId }).lines[0]
+        ?.pack
+    ).toEqual({ factorMilli: 10_000, stockUnitCode: 'pcs' })
+    expect(
+      bed.purchaseService.getOrder(bed.actor(), { purchaseOrderId: order.purchaseOrderId }).lines[0]
+        ?.pack
+    ).toEqual({ factorMilli: 10_000, stockUnitCode: 'pcs' })
+    expect(
+      bed.purchaseService.getReceipt(bed.actor(), { goodsReceiptId: posted.goodsReceiptId })
+        .lines[0]?.pack
+    ).toEqual({ factorMilli: 12_000, stockUnitCode: 'pcs' })
+
+    // Remove the link: draft and order lose pack, posted receipt and returnable keep 12.
+    bed.packLinkService.unlink(bed.actor(), { variantId: box.variantId })
+    expect(
+      bed.purchaseService.getReceipt(bed.actor(), { goodsReceiptId: draft.goodsReceiptId }).lines[0]
+        ?.pack
+    ).toBeUndefined()
+    expect(
+      bed.purchaseService.getOrder(bed.actor(), { purchaseOrderId: order.purchaseOrderId }).lines[0]
+        ?.pack
+    ).toBeUndefined()
+    expect(
+      bed.purchaseService.getReceipt(bed.actor(), { goodsReceiptId: posted.goodsReceiptId })
+        .lines[0]?.pack
+    ).toEqual({ factorMilli: 12_000, stockUnitCode: 'pcs' })
+
+    const postedReturnables = bed.supplierReturnService.listReturnable(bed.actor(), {
+      supplierId: supplier.supplierId,
+      goodsReceiptId: posted.goodsReceiptId
+    })
+    expect(postedReturnables.find((l) => l.variantId === box.variantId)?.pack).toEqual({
+      factorMilli: 12_000,
+      stockUnitCode: 'pcs'
+    })
+    expect(postedReturnables.find((l) => l.variantId === piece.variantId)?.pack).toBeUndefined()
+
+    const preLinkReturnables = bed.supplierReturnService.listReturnable(bed.actor(), {
+      supplierId: supplier.supplierId,
+      goodsReceiptId: preLinkPosted.goodsReceiptId
+    })
+    expect(preLinkReturnables[0]?.pack).toBeUndefined()
+  })
 })

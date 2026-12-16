@@ -87,6 +87,8 @@ export class SupplierReturnRepository extends Repository {
       returnedMilli: number
       tracksInventory: number
       onHandMilli: number | null
+      packFactorMilli: number | null
+      stockUnitCode: string | null
     }>(
       `SELECT gi.goods_receipt_item_id AS goodsReceiptItemId, g.goods_receipt_id AS goodsReceiptId,
               g.receipt_number AS receiptNumber, g.supplier_invoice_number AS supplierInvoiceNumber,
@@ -96,12 +98,15 @@ export class SupplierReturnRepository extends Repository {
               ${RETURNED_MILLI} AS returnedMilli,
               p.tracks_inventory AS tracksInventory,
               (SELECT h.on_hand_milli FROM v_stock_on_hand h
-               WHERE h.variant_id = gi.variant_id) AS onHandMilli
+               WHERE h.variant_id = gi.variant_id) AS onHandMilli,
+              gi.pack_factor_milli AS packFactorMilli,
+              sv.unit_code AS stockUnitCode
        FROM goods_receipt_items gi
        JOIN goods_receipts g ON g.goods_receipt_id = gi.goods_receipt_id
        JOIN product_variants v ON v.variant_id = gi.variant_id
        JOIN products p ON p.product_id = v.product_id
        JOIN units u ON u.unit_code = v.unit_code
+       LEFT JOIN product_variants sv ON sv.variant_id = gi.stock_variant_id
        WHERE g.supplier_id = ? AND g.posted_at IS NOT NULL
          ${goodsReceiptId === null ? '' : 'AND g.goods_receipt_id = ?'}
        ORDER BY g.posted_at DESC, g.goods_receipt_id DESC, gi.line_number`,
@@ -140,6 +145,9 @@ export class SupplierReturnRepository extends Repository {
           0,
           row.onHandMilli === null ? left : Math.min(left, row.onHandMilli)
         ),
+        ...(row.packFactorMilli !== null && row.stockUnitCode !== null
+          ? { pack: { factorMilli: row.packFactorMilli, stockUnitCode: row.stockUnitCode } }
+          : {}),
         // Filled in by the service when Electronics is on and the item tracks serial numbers.
         devices: null
       }

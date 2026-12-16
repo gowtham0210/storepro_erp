@@ -1700,6 +1700,8 @@ export interface SupplierReturnableLine {
   onHandMilli: number | null
   /** The most that can go back now: what is left of the bill line, and no more than is on the shelf. */
   returnableMilli: number
+  /** Linked pack conversion saved on the receipt line, if linked when posted. */
+  pack?: { factorMilli: number; stockUnitCode: string } | undefined
   /**
    * M15-20: for an item that tracks serial numbers (Electronics on), the devices of this bill line
    * that can go back: in stock or faulty. `returnableMilli` is then one unit for each. Null for
@@ -1933,6 +1935,8 @@ export interface PurchaseLineDetail {
    * rate, offered as the starting point when the goods arrive.
    */
   gstRateBp?: number | null | undefined
+  /** Linked pack conversion to the smaller stock-holding pack, if linked. */
+  pack?: { factorMilli: number; stockUnitCode: string } | undefined
 }
 
 /** An order line with how much of it has arrived (FR-062). */

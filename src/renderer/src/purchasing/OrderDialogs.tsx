@@ -12,7 +12,6 @@ import {
   Dialog,
   Field,
   Money,
-  Quantity,
   Spinner,
   TextInput,
   useConfirm,
@@ -30,6 +29,7 @@ import {
   LineEditor,
   newDraftLine,
   parseLines,
+  QuantityWithPack,
   withServerLineErrors,
   type DraftLine
 } from './LineEditor'
@@ -309,7 +309,7 @@ export function PurchaseOrderDetailDialog({
       id: 'ordered',
       header: 'Ordered',
       align: 'right',
-      cell: (l) => <Quantity milli={l.quantityMilli} unit={l.unitCode} />
+      cell: (l) => <QuantityWithPack milli={l.quantityMilli} unit={l.unitCode} pack={l.pack} />
     },
     ...(showReceived
       ? [
@@ -318,7 +318,7 @@ export function PurchaseOrderDetailDialog({
             header: 'Received',
             align: 'right' as const,
             cell: (l: PurchaseOrderLineDetail) => (
-              <Quantity milli={l.receivedMilli} unit={l.unitCode} />
+              <QuantityWithPack milli={l.receivedMilli} unit={l.unitCode} pack={l.pack} />
             )
           },
           {
@@ -329,7 +329,12 @@ export function PurchaseOrderDetailDialog({
               l.outstandingMilli === 0 ? (
                 <span className="text-fg-muted">–</span>
               ) : (
-                <Quantity milli={l.outstandingMilli} unit={l.unitCode} className="font-medium" />
+                <QuantityWithPack
+                  milli={l.outstandingMilli}
+                  unit={l.unitCode}
+                  pack={l.pack}
+                  className="font-medium"
+                />
               )
           }
         ]
