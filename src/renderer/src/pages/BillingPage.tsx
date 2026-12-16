@@ -581,11 +581,11 @@ export default function BillingPage(): React.JSX.Element {
                   <thead className="border-b border-border bg-surface-subtle text-sm font-medium text-fg-muted">
                     <tr>
                       <th className="px-4 py-3">Item</th>
-                      <th className="px-3 py-3">Quantity</th>
-                      <th className="px-3 py-3 text-right">Unit price</th>
-                      <th className="px-3 py-3 text-right">Discount</th>
-                      <th className="px-3 py-3 text-right">Total</th>
-                      <th className="px-3 py-3 text-right">Actions</th>
+                      <th className="px-2 py-3">Quantity</th>
+                      <th className="px-2 py-3 text-right">Unit price</th>
+                      <th className="px-2 py-3 text-right">Discount</th>
+                      <th className="px-2 py-3 text-right">Total</th>
+                      <th className="px-2 py-3 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
@@ -941,9 +941,7 @@ function CartLineRow({
                 {`Stock: ${formatQuantity(line.item.onHandMilli)} ${line.item.unitCode}`}
               </Badge>
               {afterBill.low && (
-                <Badge tone="warning">
-                  {`Low after this bill: ${formatQuantity(afterBill.leftMilli)} ${line.item.unitCode} left`}
-                </Badge>
+                <Badge tone="warning">{`Low: ${formatQuantity(afterBill.leftMilli)} left`}</Badge>
               )}
             </>
           )}
@@ -952,7 +950,7 @@ function CartLineRow({
         {tracked && <CartLineSerials line={line} onAdd={onAddSerial} onRemove={onRemoveSerial} />}
       </td>
 
-      <td className="px-3 py-3">
+      <td className="px-2 py-3">
         <div className="inline-flex items-center gap-1.5">
           <Button
             size="sm"
@@ -971,7 +969,7 @@ function CartLineRow({
                 commitQty(qtyText)
               }
             }}
-            className="w-20 text-center"
+            className="w-20 min-w-14 text-center"
             inputMode="decimal"
           />
           <Button
@@ -983,7 +981,7 @@ function CartLineRow({
         </div>
       </td>
 
-      <td className="px-3 py-3 text-right">
+      <td className="px-2 py-3 text-right">
         <div className="font-medium text-fg">
           <Money minor={line.unitPriceMinor} />
         </div>
@@ -994,7 +992,7 @@ function CartLineRow({
         )}
       </td>
 
-      <td className="px-3 py-3 text-right">
+      <td className="px-2 py-3 text-right">
         {lineDiscountMinor > 0 ? (
           <span className="font-medium text-fg">
             -<Money minor={lineDiscountMinor} />
@@ -1004,11 +1002,11 @@ function CartLineRow({
         )}
       </td>
 
-      <td className="px-3 py-3 text-right font-semibold text-fg">
+      <td className="px-2 py-3 text-right font-semibold text-fg">
         <Money minor={totalMinor} />
       </td>
 
-      <td className="px-3 py-3 text-right">
+      <td className="px-2 py-3 text-right">
         <div className="inline-flex items-center gap-1">
           <Button
             size="sm"

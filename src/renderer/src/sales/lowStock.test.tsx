@@ -150,13 +150,13 @@ describe('Low-stock warning on the billing page', () => {
 
     const table = screen.getByRole('table', { name: 'Current bill items' })
     expect(within(table).getByText('Stock: 10 pcs')).toBeTruthy()
-    expect(within(table).queryByText(/Low after this bill/)).toBeNull()
+    expect(within(table).queryByText(/^Low: /)).toBeNull()
 
     const qtyInput = within(table).getByLabelText(`Quantity of ${SOAP_ITEM.name}`)
     await user.clear(qtyInput)
     await user.type(qtyInput, '5{Enter}')
 
-    expect(await within(table).findByText('Low after this bill: 5 pcs left')).toBeTruthy()
+    expect(await within(table).findByText('Low: 5 left')).toBeTruthy()
     expect(within(table).getByText('Stock: 10 pcs')).toBeTruthy()
     const payButton = screen.getByRole('button', { name: /Take payment/ }) as HTMLButtonElement
     await waitFor(() => expect(payButton.disabled).toBe(false))
@@ -164,7 +164,7 @@ describe('Low-stock warning on the billing page', () => {
     await user.clear(qtyInput)
     await user.type(qtyInput, '11{Enter}')
 
-    await waitFor(() => expect(within(table).queryByText(/Low after this bill/)).toBeNull())
+    await waitFor(() => expect(within(table).queryByText(/^Low: /)).toBeNull())
     expect(within(table).getByText('Stock: 10 pcs')).toBeTruthy()
   })
 })

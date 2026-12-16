@@ -10,11 +10,12 @@
 - **Stock totals by category.** The Stock tab and its export now also show items, low and out-of-stock counts and value for each category.
 - **Items by customer and by supplier.** A new **Items by party** tab shows what each customer bought, less returns, or what was bought from
   each supplier, item by item. CSV, Excel and PDF export.
-- **Low-stock warning on the bill.** A bill line shows "Low after this bill: 5 pcs left" when the sale would leave the item at or below its
+- **Low-stock warning on the bill.** A bill line shows "Low: 5 left" when the sale would leave the item at or below its
   low-stock level. It does not stop the sale.
 
 ### Changed
 
+- The quantity box on a bill line keeps a readable width in a small window.
 - A bill made from a delivery challan no longer warns that stock is short for goods that already left with the challan.
 
 ## 1.3.0
