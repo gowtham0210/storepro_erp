@@ -1,8 +1,8 @@
 # Reports, dashboard and CSV export
 
 How StorePro reports on sales, stock, purchases and expenses, and saves reports as files (PRD FR-090
-to FR-096 in section 6.9; modules M19 and M22-03). **Manage → Reports** has seven tabs: Overview (the
-dashboard), Sales, Top items, Stock, Stock movements, Purchases, Expenses and Returns.
+to FR-096 in section 6.9; modules M19 and M22-03). **Manage → Reports** opens on
+Overview (the dashboard) and has one tab for each report. Section 2 describes the main ones.
 
 ## 1. What the figures mean (M19-02)
 

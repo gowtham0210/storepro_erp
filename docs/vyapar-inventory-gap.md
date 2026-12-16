@@ -1,7 +1,7 @@
 # Vyapar vs StorePro — inventory management gap
 
 Vyapar side: `vyapar-inventory.md` (static string read, app not run). StorePro side: current code on
-`main` (migrations 0001–0026, `src/main/catalog`, `src/main/inventory`, `src/main/electronics`,
+`main` (first compared at migrations 0001–0026, gap rows rechecked on 2026-12-16 at 0001–0035; `src/main/catalog`, `src/main/inventory`, `src/main/electronics`,
 `src/main/reports`) and docs `catalogue.md`, `inventory.md`, `electronics.md`, `purchasing.md`,
 `reports.md`, `printing-and-hardware.md`.
 

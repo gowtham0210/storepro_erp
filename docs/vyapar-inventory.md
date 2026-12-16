@@ -8,7 +8,7 @@ Tags: **OBS** = observed literal (bundle cited) · **INF** = inferred (confidenc
 
 | Item | Detail |
 |---|---|
-| Target | `C:\Users\GowthamS\AppData\Local\Programs\Vyaparapp\resources\app.asar` (same build as sales doc, sha256 `ef7a8ede…4266`) |
+| Target | `%LOCALAPPDATA%\Programs\Vyaparapp\resources\app.asar` (same build as sales doc, sha256 `ef7a8ede…4266`) |
 | Corpus | Reused the statically decoded bundles from the sales/txn research (asar parsed in Python; obfuscator string arrays decoded and inlined; no bundle JS executed; app not run). |
 | Work split | Four parallel passes: A item master, B stock qty and movements, C batch/serial/expiry, D inventory reports. Each part keeps its own bundle short-name legend. |
 | Limits | Labels and SQL/logic strings show features and rules exist. Runtime order and edge cases not verified. Some parts cite earlier scratch extracts (`D.md`, `D_*.txt`, `errmap.txt`): settings and error-map dumps from the KMP/constants bundles, not kept in repo. |
