@@ -404,17 +404,11 @@ export class ProductService {
     { productId, active }: { productId: number; active: boolean }
   ): ProductDetail {
     assertCan(actor, 'product.manage')
-    const { db, products, audit } = this.deps
+    const { db } = this.deps
     db.transaction(() => {
       const before = this.require(productId)
       if (before.active === active) return
-      products.setProductActive(productId, active)
-      audit.change({
-        action: active ? 'product.restored' : 'product.archived',
-        actor,
-        entity: { type: 'product', id: productId },
-        details: { name: before.name }
-      })
+      this.applyProductActive(actor, { productId, name: before.name, active, bulk: false })
     })
     return this.require(productId)
   }
@@ -424,7 +418,7 @@ export class ProductService {
     { variantId, active }: { variantId: number; active: boolean }
   ): ProductDetail {
     assertCan(actor, 'product.manage')
-    const { db, products, audit } = this.deps
+    const { db } = this.deps
     const productId = this.requireProductOf(variantId)
     db.transaction(() => {
       const product = this.require(productId)
@@ -436,16 +430,171 @@ export class ProductService {
           'This is the only pack size still on sale. Archive the whole product instead.'
         )
       }
-      if (active) this.assertCodesFree(variant.sku, variant.barcodes, variantId, '')
-      products.setVariantActive(variantId, active)
-      audit.change({
-        action: active ? 'variant.restored' : 'variant.archived',
-        actor,
-        entity: { type: 'product', id: productId },
-        details: { item: itemName(product.name, variant.variantName), variantId }
+      this.applyVariantActive(actor, {
+        productId,
+        productName: product.name,
+        variant,
+        active,
+        bulk: false
       })
     })
     return this.require(productId)
+  }
+
+  /**
+   * Archives or restores many items at once, archiving whole products when every
+   * active pack size is included.
+   */
+  bulkSetActive(
+    actor: Actor,
+    { variantIds, active }: { variantIds: number[]; active: boolean }
+  ): { changedItems: number } {
+    assertCan(actor, 'product.manage')
+    if (variantIds.length === 0) return { changedItems: 0 }
+    const { db, products } = this.deps
+    return db.transaction(() => {
+      const rowsById = products.bulkActiveRows(variantIds)
+      const issues: ValidationIssue[] = []
+
+      for (const [index, variantId] of variantIds.entries()) {
+        const row = rowsById.get(variantId)
+        if (!row) {
+          issues.push({ path: `variantIds.${index}`, message: 'That pack size no longer exists.' })
+          continue
+        }
+        if (active && !row.active && !row.variantActive) {
+          try {
+            this.assertCodesFree(row.sku, row.barcodes, row.variantId, '')
+          } catch (error) {
+            if (error instanceof AppError && error.code === 'CONFLICT') {
+              issues.push({
+                path: `variantIds.${index}`,
+                message: `${itemName(row.productName, row.variantName)}: ${error.message}`
+              })
+              continue
+            }
+            throw error
+          }
+        }
+      }
+
+      if (issues.length > 0) {
+        const n = issues.length
+        throw new AppError(
+          'VALIDATION_FAILED',
+          `${n} ${n === 1 ? 'item has' : 'items have'} a problem. Nothing was changed.`,
+          issues
+        )
+      }
+
+      if (!active) {
+        const listedSet = new Set(variantIds)
+        const productIds = [
+          ...new Set([...rowsById.values()].filter((r) => r.active).map((r) => r.productId))
+        ]
+        const activeVariantsByProduct = products.activeVariantIdsByProduct(productIds)
+        const archivedProducts = new Set<number>()
+        let changedItems = 0
+        for (const variantId of variantIds) {
+          const row = rowsById.get(variantId)
+          if (!row || !row.active) continue
+          changedItems++
+          if (archivedProducts.has(row.productId)) continue
+          const activeIds = activeVariantsByProduct.get(row.productId) ?? []
+          if (activeIds.every((id) => listedSet.has(id))) {
+            this.applyProductActive(actor, {
+              productId: row.productId,
+              name: row.productName,
+              active: false,
+              bulk: true
+            })
+            archivedProducts.add(row.productId)
+          } else {
+            this.applyVariantActive(actor, {
+              productId: row.productId,
+              productName: row.productName,
+              variant: row,
+              active: false,
+              bulk: true,
+              checkCodes: false
+            })
+          }
+        }
+        return { changedItems }
+      }
+
+      const restoredProducts = new Set<number>()
+      let changedItems = 0
+      for (const variantId of variantIds) {
+        const row = rowsById.get(variantId)
+        if (!row || row.active) continue
+        if (!row.productActive && !restoredProducts.has(row.productId)) {
+          this.applyProductActive(actor, {
+            productId: row.productId,
+            name: row.productName,
+            active: true,
+            bulk: true
+          })
+          restoredProducts.add(row.productId)
+        }
+        if (!row.variantActive) {
+          this.applyVariantActive(actor, {
+            productId: row.productId,
+            productName: row.productName,
+            variant: row,
+            active: true,
+            bulk: true,
+            checkCodes: false
+          })
+        }
+        changedItems++
+      }
+      return { changedItems }
+    })
+  }
+
+  private applyProductActive(
+    actor: Actor,
+    params: { productId: number; name: string; active: boolean; bulk: boolean }
+  ): void {
+    this.deps.products.setProductActive(params.productId, params.active)
+    this.deps.audit.change({
+      action: params.active ? 'product.restored' : 'product.archived',
+      actor,
+      entity: { type: 'product', id: params.productId },
+      details: {
+        name: params.name,
+        ...(params.bulk ? { bulk: true } : {})
+      }
+    })
+  }
+
+  private applyVariantActive(
+    actor: Actor,
+    params: {
+      productId: number
+      productName: string
+      variant: Pick<VariantDetail, 'variantId' | 'variantName' | 'sku' | 'barcodes'>
+      active: boolean
+      bulk: boolean
+      checkCodes?: boolean
+    }
+  ): void {
+    const { variant } = params
+    if (params.active && params.checkCodes !== false) {
+      this.assertCodesFree(variant.sku, variant.barcodes, variant.variantId, '')
+    }
+    this.deps.products.setVariantActive(variant.variantId, params.active)
+    this.deps.audit.change({
+      action: params.active ? 'variant.restored' : 'variant.archived',
+      actor,
+      entity: { type: 'product', id: params.productId },
+      details: {
+        item: itemName(params.productName, variant.variantName),
+        variantId: variant.variantId,
+        ...(params.bulk ? { bulk: true } : {})
+      }
+    })
   }
 
   private applyProductChanges(

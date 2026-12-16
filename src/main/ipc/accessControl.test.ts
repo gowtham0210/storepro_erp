@@ -125,6 +125,7 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
   'products:update-variant': [{ variantId: 1, ...SAMPLE_VARIANT, sellingPriceMinor: 1 }],
   'products:set-active': [{ productId: 1, active: false }],
   'products:set-variant-active': [{ variantId: 1, active: false }],
+  'products:bulk-set-active': [{ variantIds: [1], active: false }],
   'products:find-by-barcode': [{ barcode: '8901234567890' }],
   'products:search': [{ query: 'rice' }],
   'inventory:list-reasons': [],

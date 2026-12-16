@@ -17,10 +17,24 @@ import { buildPrefixMatchQuery } from '../db/search'
 
 export const DEFAULT_PAGE_SIZE = 50
 const BULK_ROW_CHUNK_SIZE = 500
+const MS_PER_DAY = 86_400_000
 
 export interface BulkVariantRow extends BulkItemRow {
   variantName: string | null
   productName: string
+  /** The pack size and its product are both active. */
+  active: boolean
+}
+
+export interface BulkActiveRow {
+  variantId: number
+  productId: number
+  productName: string
+  variantName: string | null
+  sku: string
+  barcodes: string[]
+  productActive: boolean
+  variantActive: boolean
   /** The pack size and its product are both active. */
   active: boolean
 }
@@ -68,6 +82,9 @@ interface ListRow {
   tracks_inventory: number
   on_hand_milli: number | null
   active: number
+  product_active: number
+  variant_active: number
+  last_sold_at?: number | null
 }
 
 interface BulkSqlRow {
@@ -129,6 +146,11 @@ const ON_HAND = `CASE WHEN p.tracks_inventory = 1
 const BARCODES = `(SELECT group_concat(b.barcode, char(31)) FROM
   (SELECT barcode FROM barcodes WHERE variant_id = v.variant_id ORDER BY created_at, barcode) b)`
 
+const LAST_SOLD_AT = `(SELECT max(s.completed_at) FROM sale_items si
+  JOIN sales s ON s.sale_id = si.sale_id
+  WHERE si.variant_id = v.variant_id
+    AND NOT EXISTS (SELECT 1 FROM sale_voids sv WHERE sv.sale_id = s.sale_id))`
+
 const LIST_ORDER =
   'ORDER BY p.name COLLATE NOCASE, p.product_id, v.variant_name IS NOT NULL, v.variant_name, v.variant_id'
 
@@ -169,6 +191,7 @@ function buildProductListWhere(filter: {
   search?: string | undefined
   categoryId?: number | undefined
   status: ProductStatusFilter
+  notSoldCutoff?: number | undefined
 }): { whereSql: string; params: SQLInputValue[] } | null {
   const where: string[] = []
   const params: SQLInputValue[] = []
@@ -185,6 +208,20 @@ function buildProductListWhere(filter: {
   if (filter.status === 'active') where.push('v.archived_at IS NULL AND p.archived_at IS NULL')
   if (filter.status === 'archived')
     where.push('(v.archived_at IS NOT NULL OR p.archived_at IS NOT NULL)')
+  if (filter.notSoldCutoff !== undefined) {
+    where.push('v.created_at < ?')
+    params.push(filter.notSoldCutoff)
+    where.push(
+      `NOT EXISTS (
+         SELECT 1 FROM sale_items si
+         JOIN sales s ON s.sale_id = si.sale_id
+         WHERE si.variant_id = v.variant_id
+           AND s.completed_at >= ?
+           AND NOT EXISTS (SELECT 1 FROM sale_voids sv WHERE sv.sale_id = s.sale_id)
+       )`
+    )
+    params.push(filter.notSoldCutoff)
+  }
   return {
     whereSql: where.length > 0 ? `WHERE ${where.join(' AND ')}` : '',
     params
@@ -301,22 +338,29 @@ export class ProductRepository extends Repository {
 
   /** Items (variants) matching the filter, by product name (M09-05). */
   list(filter: ProductListFilter): ProductListPage {
+    const notSoldCutoff =
+      filter.notSoldDays === undefined ? undefined : this.now() - filter.notSoldDays * MS_PER_DAY
     const built = buildProductListWhere({
       search: filter.search,
       categoryId: filter.categoryId,
-      status: filter.status ?? 'active'
+      status: filter.status ?? 'active',
+      notSoldCutoff
     })
     if (!built) return { items: [], total: 0 }
     const { whereSql, params } = built
     const from = 'FROM product_variants v JOIN products p ON p.product_id = v.product_id'
 
     const total = this.db.get<{ n: number }>(`SELECT count(*) AS n ${from} ${whereSql}`, params)?.n
+    const lastSoldSelect = notSoldCutoff !== undefined ? `, ${LAST_SOLD_AT} AS last_sold_at` : ''
     const rows = this.db.all<ListRow>(
       `SELECT v.variant_id, p.product_id, p.name AS product_name, v.variant_name, v.sku,
               ${BARCODES} AS barcodes, v.unit_code, c.name AS category_name,
               v.selling_price_minor, v.mrp_minor, p.tracks_inventory,
               ${ON_HAND} AS on_hand_milli,
-              (v.archived_at IS NULL AND p.archived_at IS NULL) AS active
+              (v.archived_at IS NULL AND p.archived_at IS NULL) AS active,
+              (p.archived_at IS NULL) AS product_active,
+              (v.archived_at IS NULL) AS variant_active
+              ${lastSoldSelect}
        ${from}
        LEFT JOIN categories c ON c.category_id = p.category_id
        ${whereSql}
@@ -339,7 +383,10 @@ export class ProductRepository extends Repository {
         mrpMinor: row.mrp_minor,
         tracksInventory: row.tracks_inventory === 1,
         onHandMilli: row.on_hand_milli,
-        active: row.active === 1
+        active: row.active === 1,
+        productActive: row.product_active === 1,
+        variantActive: row.variant_active === 1,
+        ...(notSoldCutoff !== undefined ? { lastSoldAt: row.last_sold_at ?? null } : {})
       }))
     }
   }
@@ -372,11 +419,7 @@ export class ProductRepository extends Repository {
   /** Bulk fields for the given pack sizes, in one query per 500 ids, without computing stock. */
   bulkRows(variantIds: readonly number[]): Map<number, BulkVariantRow> {
     const result = new Map<number, BulkVariantRow>()
-    if (variantIds.length === 0) return result
-    const uniqueIds = [...new Set(variantIds)]
-    for (let offset = 0; offset < uniqueIds.length; offset += BULK_ROW_CHUNK_SIZE) {
-      const chunk = uniqueIds.slice(offset, offset + BULK_ROW_CHUNK_SIZE)
-      const placeholders = chunk.map(() => '?').join(', ')
+    forEachIdChunk(variantIds, (chunk, placeholders) => {
       const rows = this.db.all<BulkSqlRow>(
         `${BULK_SELECT}
          WHERE v.variant_id IN (${placeholders})`,
@@ -390,7 +433,68 @@ export class ProductRepository extends Repository {
           active: row.active === 1
         })
       }
-    }
+    })
+    return result
+  }
+
+  /** Active state, SKU and barcodes for the given pack sizes, in one query per 500 ids. */
+  bulkActiveRows(variantIds: readonly number[]): Map<number, BulkActiveRow> {
+    const result = new Map<number, BulkActiveRow>()
+    forEachIdChunk(variantIds, (chunk, placeholders) => {
+      const rows = this.db.all<{
+        variant_id: number
+        product_id: number
+        product_name: string
+        variant_name: string | null
+        sku: string
+        barcodes: string | null
+        product_active: number
+        variant_active: number
+      }>(
+        `SELECT v.variant_id, p.product_id, p.name AS product_name, v.variant_name, v.sku,
+                ${BARCODES} AS barcodes,
+                (p.archived_at IS NULL) AS product_active,
+                (v.archived_at IS NULL) AS variant_active
+         FROM product_variants v
+         JOIN products p ON p.product_id = v.product_id
+         WHERE v.variant_id IN (${placeholders})`,
+        chunk
+      )
+      for (const row of rows) {
+        const productActive = row.product_active === 1
+        const variantActive = row.variant_active === 1
+        result.set(row.variant_id, {
+          variantId: row.variant_id,
+          productId: row.product_id,
+          productName: row.product_name,
+          variantName: row.variant_name,
+          sku: row.sku,
+          barcodes: splitList(row.barcodes),
+          productActive,
+          variantActive,
+          active: productActive && variantActive
+        })
+      }
+    })
+    return result
+  }
+
+  /** Active variant IDs (own archived_at IS NULL) grouped by product ID. */
+  activeVariantIdsByProduct(productIds: readonly number[]): Map<number, number[]> {
+    const result = new Map<number, number[]>()
+    forEachIdChunk(productIds, (chunk, placeholders) => {
+      const rows = this.db.all<{ product_id: number; variant_id: number }>(
+        `SELECT product_id, variant_id
+         FROM product_variants
+         WHERE product_id IN (${placeholders}) AND archived_at IS NULL`,
+        chunk
+      )
+      for (const row of rows) {
+        const list = result.get(row.product_id)
+        if (list) list.push(row.variant_id)
+        else result.set(row.product_id, [row.variant_id])
+      }
+    })
     return result
   }
 
@@ -676,6 +780,18 @@ export class ProductRepository extends Repository {
         this.insert('barcodes', { barcode: code, variant_id: variantId, created_at: this.now() })
       }
     }
+  }
+}
+
+function forEachIdChunk(
+  ids: readonly number[],
+  visit: (chunk: number[], placeholders: string) => void
+): void {
+  if (ids.length === 0) return
+  const uniqueIds = [...new Set(ids)]
+  for (let offset = 0; offset < uniqueIds.length; offset += BULK_ROW_CHUNK_SIZE) {
+    const chunk = uniqueIds.slice(offset, offset + BULK_ROW_CHUNK_SIZE)
+    visit(chunk, chunk.map(() => '?').join(', '))
   }
 }
 

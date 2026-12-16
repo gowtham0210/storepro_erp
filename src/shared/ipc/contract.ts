@@ -323,6 +323,8 @@ export interface ProductListFilter {
   search?: string | undefined
   categoryId?: number | undefined
   status?: ProductStatusFilter | undefined
+  /** Items with no non-voided sale in this many days (created before the cutoff). */
+  notSoldDays?: number | undefined
   offset?: number | undefined
   limit?: number | undefined
 }
@@ -345,6 +347,10 @@ export interface ProductListItem {
   onHandMilli: number | null
   /** The item and its product are both active. */
   active: boolean
+  productActive?: boolean | undefined
+  variantActive?: boolean | undefined
+  /** Newest non-voided sale timestamp, filled only when `notSoldDays` is given (null: never sold). */
+  lastSoldAt?: number | null | undefined
 }
 
 export interface ProductListPage {
@@ -4458,6 +4464,10 @@ export interface IpcContract {
     input: { variantId: number; active: boolean }
     output: ProductDetail
   }
+  'products:bulk-set-active': {
+    input: { variantIds: number[]; active: boolean }
+    output: { changedItems: number }
+  }
   'products:find-by-barcode': { input: { barcode: string }; output: ItemLookup | null }
   'products:search': { input: { query: string; limit?: number | undefined }; output: ItemLookup[] }
   'inventory:list-reasons': { input: void; output: AdjustmentReason[] }
@@ -4906,6 +4916,7 @@ const channelRegistry: Record<IpcChannel, true> = {
   'products:update-variant': true,
   'products:set-active': true,
   'products:set-variant-active': true,
+  'products:bulk-set-active': true,
   'products:find-by-barcode': true,
   'products:search': true,
   'inventory:list-reasons': true,

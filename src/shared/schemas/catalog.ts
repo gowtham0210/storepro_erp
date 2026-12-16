@@ -155,6 +155,7 @@ export const productListFilterSchema = z.object({
   search: z.string().max(200).optional(),
   categoryId: id.optional(),
   status: z.enum(['active', 'archived', 'all']).optional(),
+  notSoldDays: z.number().int().min(1).max(3650).optional(),
   offset: z.number().int().min(0).optional(),
   limit: z.number().int().min(1).max(200).optional()
 })
@@ -203,6 +204,15 @@ export const bulkUpdateSchema = z.object({
       (items) => new Set(items.map((item) => item.variantId)).size === items.length,
       'An item is listed twice'
     )
+})
+
+export const bulkSetActiveSchema = z.object({
+  variantIds: z
+    .array(id)
+    .min(1, 'Choose at least one item')
+    .max(BULK_UPDATE_MAX_ITEMS, `At most ${BULK_UPDATE_MAX_ITEMS} items can be updated at once`)
+    .refine((ids) => new Set(ids).size === ids.length, 'An item is listed twice'),
+  active: z.boolean()
 })
 
 export const productSearchSchema = z.object({

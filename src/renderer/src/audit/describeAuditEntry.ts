@@ -250,6 +250,7 @@ export function describeAuditEntry(entry: AuditLogEntry): string {
       return `${text(d['item'] ?? d['name'] ?? subject)}: ${changes(d['changes'], PRODUCT_FIELD_LABELS)}${d['bulk'] === true ? ' (bulk change)' : ''}`
     case 'product.archived':
     case 'product.restored':
+      return `${text(d['name'] ?? subject)}${d['bulk'] === true ? ' (bulk change)' : ''}`
     case 'category.created':
     case 'category.archived':
     case 'category.restored':
@@ -261,9 +262,10 @@ export function describeAuditEntry(entry: AuditLogEntry): string {
     case 'product_field.updated':
       return changes(d['changes'], { name: 'name' })
     case 'variant.created':
+      return text(d['item'])
     case 'variant.archived':
     case 'variant.restored':
-      return text(d['item'])
+      return `${text(d['item'])}${d['bulk'] === true ? ' (bulk change)' : ''}`
     case 'unit.created':
       return `${text(d['name'])} (${text(d['code'])})${d['fractions'] === 'yes' ? ', sold in fractions' : ''}`
     case 'unit.updated':

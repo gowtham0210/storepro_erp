@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Actor } from './auth/access'
 import { createTestbed, type Testbed } from './auth/test/testbed'
 import { Database } from './db/database'
+import { BASE_TIME } from './db/dev/builders'
 import { seedPerfData, type SeedSummary } from './db/dev/seedPerfData'
 import { migrate } from './db/migrator'
 import { migrations } from './db/migrations'
@@ -203,6 +204,20 @@ describe('service performance (10,000 products, 30 days)', () => {
     )
     expect(value.status).toBe('saved')
     record('sales CSV export, 30 days', ms, 3000)
+  })
+
+  it('lists items not sold in 90 days across 10,000 products in under 2 s', () => {
+    const previousTime = bed.clock.time
+    bed.clock.time = BASE_TIME + 125 * 86_400_000
+    try {
+      const { value, ms } = time(() =>
+        bed.productService.list(actor, { notSoldDays: 90, limit: 50 })
+      )
+      expect(value.items).toHaveLength(50)
+      record('products list, not sold in 90 days (limit 50)', ms, 2000)
+    } finally {
+      bed.clock.time = previousTime
+    }
   })
 
   it('bulk-updates 500 pack sizes in under 2 s', () => {

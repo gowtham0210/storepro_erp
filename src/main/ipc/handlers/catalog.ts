@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import {
   bulkItemListFilterSchema,
+  bulkSetActiveSchema,
   bulkUpdateSchema,
   categoryName,
   fieldName,
@@ -41,6 +42,7 @@ type Channel =
   | 'products:update-variant'
   | 'products:set-active'
   | 'products:set-variant-active'
+  | 'products:bulk-set-active'
   | 'products:find-by-barcode'
   | 'products:search'
 
@@ -159,6 +161,11 @@ export function createCatalogHandlers(
       access: 'product.manage',
       input: idSchemas.variantActive,
       handle: (input, { actor }) => products.setVariantActive(actor, input)
+    },
+    'products:bulk-set-active': {
+      access: 'product.manage',
+      input: bulkSetActiveSchema,
+      handle: (input, { actor }) => products.bulkSetActive(actor, input)
     },
     // Billing looks items up with these (M11), so cashiers can use them.
     'products:find-by-barcode': {
