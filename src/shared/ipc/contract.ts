@@ -519,6 +519,17 @@ export interface VariantUpdate extends VariantInput {
   variantId: number
 }
 
+/** Stock held on the smaller pack for a linked larger pack (Task 3.6). */
+export interface ItemPackStock {
+  stockVariantId: number
+  /** Smaller pack's variant name, or its product name when it has none. */
+  stockName: string
+  stockUnitCode: string
+  factorMilli: number
+  stockOnHandMilli: number
+  stockReorderLevelMilli: number | null
+}
+
 /** An item found by barcode or search, with what billing needs (M09-07). */
 export interface ItemLookup {
   variantId: number
@@ -537,6 +548,8 @@ export interface ItemLookup {
   reorderLevelMilli?: number | null | undefined
   /** Present when resolved from a variable-weight or embedded-price scale barcode (M24-02). */
   scannedQuantityMilli?: number | undefined
+  /** Present for a linked pack of a product that tracks stock: the smaller pack holding its stock. */
+  packStock?: ItemPackStock | undefined
 }
 
 /** Store-wide pricing rules an administrator sets (M10-04, M10-05). */

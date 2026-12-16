@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Plus, Search } from 'lucide-react'
 import { useState, type InputHTMLAttributes, type RefObject } from 'react'
 import type { ItemLookup } from '@shared/ipc/contract'
-import { formatQuantity } from '@shared/quantity'
+import { itemStockText } from '@shared/packs'
 import { Badge, Button, Field, Money, Spinner, TextInput } from '../components/ui'
 import { invoke } from '../ipc/client'
 import { describeError } from '../lib/describeError'
@@ -100,39 +100,40 @@ export function FindItemsBar({
             <p className="px-4 py-3 text-fg-muted">{`Nothing matched “${trimmed}”.`}</p>
           ) : (
             <ul className="divide-y divide-border">
-              {items.map((item) => (
-                <li
-                  key={item.variantId}
-                  className="flex items-center gap-3 px-4 py-2.5 hover:bg-surface-subtle"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate font-medium text-fg">{item.name}</div>
-                    <div className="font-mono text-sm text-fg-muted">{item.sku}</div>
-                  </div>
-                  {item.tracksInventory && item.onHandMilli !== null ? (
-                    <Badge tone={item.onHandMilli <= 0 ? 'danger' : 'neutral'}>
-                      {`${formatQuantity(item.onHandMilli)} ${item.unitCode}`}
-                    </Badge>
-                  ) : (
-                    <span className="text-sm text-fg-subtle">Not tracked</span>
-                  )}
-                  <span className="w-24 text-right font-medium">
-                    <Money minor={item.sellingPriceMinor} />
-                  </span>
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    icon={<Plus />}
-                    aria-label={`Add ${item.name} to bill`}
-                    onClick={() => {
-                      onAdd(item)
-                      clear()
-                    }}
+              {items.map((item) => {
+                const stockText = item.tracksInventory ? itemStockText(item) : null
+                return (
+                  <li
+                    key={item.variantId}
+                    className="flex items-center gap-3 px-4 py-2.5 hover:bg-surface-subtle"
                   >
-                    Add
-                  </Button>
-                </li>
-              ))}
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-medium text-fg">{item.name}</div>
+                      <div className="font-mono text-sm text-fg-muted">{item.sku}</div>
+                    </div>
+                    {stockText !== null && item.onHandMilli !== null ? (
+                      <Badge tone={item.onHandMilli <= 0 ? 'danger' : 'neutral'}>{stockText}</Badge>
+                    ) : (
+                      <span className="text-sm text-fg-subtle">Not tracked</span>
+                    )}
+                    <span className="w-24 text-right font-medium">
+                      <Money minor={item.sellingPriceMinor} />
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      icon={<Plus />}
+                      aria-label={`Add ${item.name} to bill`}
+                      onClick={() => {
+                        onAdd(item)
+                        clear()
+                      }}
+                    >
+                      Add
+                    </Button>
+                  </li>
+                )
+              })}
             </ul>
           )}
         </div>

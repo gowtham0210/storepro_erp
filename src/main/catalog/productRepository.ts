@@ -3,6 +3,7 @@ import type {
   BulkItemListPage,
   BulkItemRow,
   ItemLookup,
+  ItemPackStock,
   ProductDetail,
   ProductInput,
   ProductListFilter,
@@ -14,7 +15,7 @@ import type {
 import type { SQLInputValue } from 'node:sqlite'
 import { Repository } from '../db/repository'
 import { buildPrefixMatchQuery } from '../db/search'
-import { onHandMilli, withPackStock } from './packStock'
+import { lookupPackStock, withPackStock } from './packStock'
 
 export const DEFAULT_PAGE_SIZE = 50
 const BULK_ROW_CHUNK_SIZE = 500
@@ -237,7 +238,11 @@ const LOOKUP = `
   JOIN products p ON p.product_id = v.product_id
   JOIN units u ON u.unit_code = v.unit_code`
 
-function toLookup(row: LookupRow, onHandMilli: number | null): ItemLookup {
+function toLookup(
+  row: LookupRow,
+  onHandMilli: number | null,
+  packStock?: ItemPackStock | undefined
+): ItemLookup {
   return {
     variantId: row.variant_id,
     productId: row.product_id,
@@ -250,7 +255,8 @@ function toLookup(row: LookupRow, onHandMilli: number | null): ItemLookup {
     taxClassId: row.tax_class_id,
     tracksInventory: row.tracks_inventory === 1,
     onHandMilli,
-    reorderLevelMilli: row.reorder_level_milli
+    reorderLevelMilli: row.reorder_level_milli,
+    ...(packStock === undefined ? {} : { packStock })
   }
 }
 
@@ -539,8 +545,9 @@ export class ProductRepository extends Repository {
    * of trading, growing with the history (found by the M30-08 performance tests).
    */
   private toLookup(row: LookupRow): ItemLookup {
-    const onHand = row.tracks_inventory === 1 ? onHandMilli(this.db, row.variant_id) : null
-    return toLookup(row, onHand)
+    if (row.tracks_inventory !== 1) return toLookup(row, null)
+    const { onHandMilli: onHand, packStock } = lookupPackStock(this.db, row.variant_id)
+    return toLookup(row, onHand, packStock)
   }
 
   /**

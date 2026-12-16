@@ -1,14 +1,37 @@
-import type { PackLinkInfo } from '@shared/ipc/contract'
+import type { ItemLookup, ItemPackStock, PackLinkInfo } from '@shared/ipc/contract'
 import { QUANTITY_SCALE } from '@shared/quantity'
 import type { Database } from '../db/database'
 import type { Row } from '../db/repository'
 
 const PACK_LINK_CHUNK_SIZE = 500
 
-interface PackLinkRow {
+interface PackStockRow {
   variant_id: number
   stock_variant_id: number
   factor_milli: number
+  stock_variant_name: string | null
+  stock_product_name: string
+  stock_unit_code: string
+  stock_reorder_level_milli: number | null
+}
+
+const PACK_STOCK_SELECT = `
+  SELECT l.variant_id, l.stock_variant_id, l.factor_milli,
+         sv.variant_name AS stock_variant_name, sp.name AS stock_product_name,
+         sv.unit_code AS stock_unit_code, sv.reorder_level_milli AS stock_reorder_level_milli
+  FROM pack_links l
+  JOIN product_variants sv ON sv.variant_id = l.stock_variant_id
+  JOIN products sp ON sp.product_id = sv.product_id`
+
+function toPackStock(row: PackStockRow, stockOnHandMilli: number): ItemPackStock {
+  return {
+    stockVariantId: row.stock_variant_id,
+    stockName: row.stock_variant_name || row.stock_product_name,
+    stockUnitCode: row.stock_unit_code,
+    factorMilli: row.factor_milli,
+    stockOnHandMilli,
+    stockReorderLevelMilli: row.stock_reorder_level_milli
+  }
 }
 
 /**
@@ -67,15 +90,27 @@ export function onHandMilli(db: Database, variantId: number): number {
 }
 
 /**
- * Replaces on-hand stock on linked rows in `rows` with `onHandMilli()`, reading
- * `pack_links` in chunks of at most 500 ids. Rows whose on-hand is `null`
- * (untracked products) stay `null`.
+ * Stock on hand and smaller-pack stock details for a tracked lookup item: one query for
+ * the link and smaller pack, and one `ownStockMilli` read (never reads stock twice).
  */
-export function withPackStock<T>(
+export function lookupPackStock(
+  db: Database,
+  variantId: number
+): { onHandMilli: number; packStock?: ItemPackStock | undefined } {
+  const row = db.get<PackStockRow>(`${PACK_STOCK_SELECT} WHERE l.variant_id = ?`, [variantId])
+  if (!row) return { onHandMilli: ownStockMilli(db, variantId) }
+  const stockOnHandMilli = ownStockMilli(db, row.stock_variant_id)
+  return {
+    onHandMilli: packsFromStockMilli(stockOnHandMilli, row.factor_milli),
+    packStock: toPackStock(row, stockOnHandMilli)
+  }
+}
+
+function applyPackStock<T>(
   db: Database,
   rows: readonly T[],
   get: (row: T) => { variantId: number; onHandMilli: number | null },
-  set: (row: T, onHandMilli: number) => void
+  apply: (row: T, onHandMilli: number, packStock: ItemPackStock) => void
 ): void {
   if (rows.length === 0) return
 
@@ -86,22 +121,18 @@ export function withPackStock<T>(
   }
   if (trackedIds.length === 0) return
 
-  const links = new Map<number, PackLinkInfo>()
+  const links = new Map<number, PackStockRow>()
   const uniqueIds = [...new Set(trackedIds)]
   for (let offset = 0; offset < uniqueIds.length; offset += PACK_LINK_CHUNK_SIZE) {
     const chunk = uniqueIds.slice(offset, offset + PACK_LINK_CHUNK_SIZE)
     const placeholders = chunk.map(() => '?').join(', ')
-    const found = db.all<PackLinkRow>(
-      `SELECT variant_id, stock_variant_id, factor_milli
-       FROM pack_links
-       WHERE variant_id IN (${placeholders})`,
+    const found = db.all<PackStockRow>(
+      `${PACK_STOCK_SELECT}
+       WHERE l.variant_id IN (${placeholders})`,
       chunk
     )
     for (const row of found) {
-      links.set(row.variant_id, {
-        stockVariantId: row.stock_variant_id,
-        factorMilli: row.factor_milli
-      })
+      links.set(row.variant_id, row)
     }
   }
   if (links.size === 0) return
@@ -112,11 +143,41 @@ export function withPackStock<T>(
     if (info.onHandMilli === null) continue
     const link = links.get(info.variantId)
     if (!link) continue
-    let stock = stockCache.get(link.stockVariantId)
+    let stock = stockCache.get(link.stock_variant_id)
     if (stock === undefined) {
-      stock = ownStockMilli(db, link.stockVariantId)
-      stockCache.set(link.stockVariantId, stock)
+      stock = ownStockMilli(db, link.stock_variant_id)
+      stockCache.set(link.stock_variant_id, stock)
     }
-    set(row, packsFromStockMilli(stock, link.factorMilli))
+    apply(row, packsFromStockMilli(stock, link.factor_milli), toPackStock(link, stock))
   }
+}
+
+/**
+ * Replaces on-hand stock on linked rows in `rows` with `onHandMilli()`, reading
+ * `pack_links` in chunks of at most 500 ids. Rows whose on-hand is `null`
+ * (untracked products) stay `null`.
+ */
+export function withPackStock<T>(
+  db: Database,
+  rows: readonly T[],
+  get: (row: T) => { variantId: number; onHandMilli: number | null },
+  set: (row: T, onHandMilli: number) => void
+): void {
+  applyPackStock(db, rows, get, (row, onHand) => set(row, onHand))
+}
+
+/**
+ * Replaces `onHandMilli` and fills `packStock` on linked tracked `ItemLookup` rows,
+ * skipping untracked items (`onHandMilli === null`).
+ */
+export function withItemPackStock(db: Database, items: readonly ItemLookup[]): void {
+  applyPackStock(
+    db,
+    items,
+    (item) => ({ variantId: item.variantId, onHandMilli: item.onHandMilli }),
+    (item, onHand, packStock) => {
+      item.onHandMilli = onHand
+      item.packStock = packStock
+    }
+  )
 }

@@ -19,7 +19,7 @@ import { businessDateOf } from '@shared/storeTime'
 import type { CalculatedPayment } from '@shared/payments'
 import type { TaxAmount, TaxComponentCode, TaxSummaryRow } from '@shared/pricing'
 import type { SQLInputValue } from 'node:sqlite'
-import { packColumns, withPackStock } from '../catalog/packStock'
+import { packColumns, withItemPackStock } from '../catalog/packStock'
 import { itemName } from '../catalog/productRepository'
 import type { Database } from '../db/database'
 import { Repository } from '../db/repository'
@@ -1059,13 +1059,9 @@ export class SalesRepository extends Repository {
         }
       })
 
-    withPackStock(
+    withItemPackStock(
       this.db,
-      items,
-      (line) => ({ variantId: line.item.variantId, onHandMilli: line.item.onHandMilli }),
-      (line, onHand) => {
-        line.item.onHandMilli = onHand
-      }
+      items.map((line) => line.item)
     )
 
     const customerAllowsCredit =

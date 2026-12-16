@@ -818,4 +818,156 @@ describe('Pack stock (Task 3.3)', () => {
 
     assertLinkedClean(box.variantId)
   })
+
+  it('fills packStock on barcode, SKU, search and held bill, and leaves it off normal and untracked items', () => {
+    const tracked = bed.productService.create(bed.actor(), {
+      name: 'Wafers',
+      categoryId: null,
+      taxClassId: gst5,
+      hsnCode: null,
+      tracksInventory: true,
+      variants: [
+        variant({
+          variantName: 'Piece',
+          sku: 'WAF-P',
+          unitCode: 'pcs',
+          sellingPriceMinor: 1000,
+          mrpMinor: 1000,
+          costPriceMinor: 800,
+          reorderLevelMilli: 10_000,
+          barcodes: ['WAF-P-BC']
+        }),
+        variant({
+          variantName: 'Box',
+          sku: 'WAF-B',
+          unitCode: 'box',
+          sellingPriceMinor: 11_000,
+          mrpMinor: 12_000,
+          costPriceMinor: 9600,
+          barcodes: ['WAF-B-BC']
+        })
+      ]
+    })
+    const [piece, box] = tracked.variants
+    if (!piece || !box) throw new Error('missing tracked variants')
+
+    const fallback = bed.productService.create(bed.actor(), {
+      name: 'Loose Sugar',
+      categoryId: null,
+      taxClassId: gst5,
+      hsnCode: null,
+      tracksInventory: true,
+      variants: [
+        variant({
+          variantName: null,
+          sku: 'SUG-KG',
+          unitCode: 'kg',
+          sellingPriceMinor: 5000,
+          mrpMinor: 5000,
+          costPriceMinor: 4000
+        }),
+        variant({
+          variantName: 'Bag',
+          sku: 'SUG-BAG',
+          unitCode: 'box',
+          sellingPriceMinor: 25_000,
+          mrpMinor: 25_000,
+          costPriceMinor: 20_000,
+          barcodes: ['SUG-BAG-BC']
+        })
+      ]
+    })
+    const [sugarKg, sugarBag] = fallback.variants
+    if (!sugarKg || !sugarBag) throw new Error('missing sugar variants')
+
+    const untracked = createPackProduct({
+      name: 'Carry Bag',
+      tracksInventory: false,
+      pieceBarcode: 'UBAG-P',
+      boxBarcode: 'UBAG-B'
+    })
+    const [uPiece, uBox] = untracked.variants
+    if (!uPiece || !uBox) throw new Error('missing untracked variants')
+
+    bed.packLinkService.link(bed.actor(), {
+      variantId: box.variantId,
+      stockVariantId: piece.variantId,
+      factorMilli: 12_000
+    })
+    bed.packLinkService.link(bed.actor(), {
+      variantId: sugarBag.variantId,
+      stockVariantId: sugarKg.variantId,
+      factorMilli: 5000
+    })
+    addStock([
+      { variantId: piece.variantId, quantityDeltaMilli: 45_000 },
+      { variantId: sugarKg.variantId, quantityDeltaMilli: 12_000 }
+    ])
+
+    const expectedPackStock = {
+      stockVariantId: piece.variantId,
+      stockName: 'Piece',
+      stockUnitCode: 'pcs',
+      factorMilli: 12_000,
+      stockOnHandMilli: 45_000,
+      stockReorderLevelMilli: 10_000
+    }
+
+    // Barcode, SKU and search for linked pack
+    const byBarcode = bed.productService.findByBarcode(bed.actor(), { barcode: 'WAF-B-BC' })
+    expect(byBarcode?.onHandMilli).toBe(3000)
+    expect(byBarcode?.packStock).toEqual(expectedPackStock)
+
+    const bySku = bed.productService.findByBarcode(bed.actor(), { barcode: 'WAF-B' })
+    expect(bySku?.onHandMilli).toBe(3000)
+    expect(bySku?.packStock).toEqual(expectedPackStock)
+
+    const bySearch = bed.productService.search(bed.actor(), { query: 'WAF-B' })
+    expect(bySearch.find((i) => i.variantId === box.variantId)?.packStock).toEqual(
+      expectedPackStock
+    )
+
+    // Falls back to product name when smaller pack has no variantName
+    const sugarLookup = bed.productService.findByBarcode(bed.actor(), { barcode: 'SUG-BAG-BC' })
+    expect(sugarLookup?.packStock).toEqual({
+      stockVariantId: sugarKg.variantId,
+      stockName: 'Loose Sugar',
+      stockUnitCode: 'kg',
+      factorMilli: 5000,
+      stockOnHandMilli: 12_000,
+      stockReorderLevelMilli: null
+    })
+
+    // Normal unlinked item (including the smaller pack itself) has no packStock
+    const pieceByBarcode = bed.productService.findByBarcode(bed.actor(), { barcode: 'WAF-P-BC' })
+    expect(pieceByBarcode?.onHandMilli).toBe(45_000)
+    expect(pieceByBarcode?.packStock).toBeUndefined()
+    const pieceBySearch = bed.productService.search(bed.actor(), { query: 'WAF-P' })
+    expect(pieceBySearch.find((i) => i.variantId === piece.variantId)?.packStock).toBeUndefined()
+
+    // Untracked product has no packStock
+    expect(
+      bed.productService.findByBarcode(bed.actor(), { barcode: 'UBAG-B' })?.packStock
+    ).toBeUndefined()
+    expect(
+      bed.productService.search(bed.actor(), { query: 'UBAG-B' })[0]?.packStock
+    ).toBeUndefined()
+
+    // Held bill items get packStock on linked pack, not on normal or untracked items
+    const held = bed.salesService.holdBill(bed.actor(), {
+      label: 'Pack hold',
+      items: [
+        { variantId: box.variantId, quantityMilli: 1000 },
+        { variantId: piece.variantId, quantityMilli: 2000 },
+        { variantId: uBox.variantId, quantityMilli: 1000 }
+      ]
+    })
+    const resumed = bed.salesService.resumeHeldBill(bed.actor(), held.heldBillId)
+    expect(resumed.items[0]?.item.onHandMilli).toBe(3000)
+    expect(resumed.items[0]?.item.packStock).toEqual(expectedPackStock)
+    expect(resumed.items[1]?.item.onHandMilli).toBe(45_000)
+    expect(resumed.items[1]?.item.packStock).toBeUndefined()
+    expect(resumed.items[2]?.item.onHandMilli).toBeNull()
+    expect(resumed.items[2]?.item.packStock).toBeUndefined()
+  })
 })

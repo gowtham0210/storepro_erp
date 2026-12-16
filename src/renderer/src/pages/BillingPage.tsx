@@ -16,6 +16,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import type { HeldBillDetail, ItemLookup, SaleDetail } from '@shared/ipc/contract'
 import { discountExceedsLimit, type PricingRules } from '@shared/pricing'
+import { itemStockText } from '@shared/packs'
 import { formatQuantity, parseQuantity, QUANTITY_SCALE } from '@shared/quantity'
 import { ScannerBurstDetector } from '@shared/scanner'
 import {
@@ -598,6 +599,7 @@ export default function BillingPage(): React.JSX.Element {
                         <CartLineRow
                           key={line.variantId}
                           line={line}
+                          lines={cart.lines}
                           lineDiscountMinor={calc?.lineDiscountMinor ?? 0}
                           totalMinor={calc?.totalMinor ?? 0}
                           priceOverridden={priceOverridden}
@@ -889,6 +891,7 @@ function BillingCounterShortcuts({
 
 function CartLineRow({
   line,
+  lines,
   lineDiscountMinor,
   totalMinor,
   priceOverridden,
@@ -901,6 +904,7 @@ function CartLineRow({
   onRemove
 }: {
   line: CartLine
+  lines: readonly CartLine[]
   lineDiscountMinor: number
   totalMinor: number
   priceOverridden: boolean
@@ -915,7 +919,11 @@ function CartLineRow({
   const [draftQty, setDraftQty] = useState<string | null>(null)
   const qtyText = draftQty ?? formatQuantity(line.quantityMilli)
   const priceNote = describePriceSource(line.price)
-  const afterBill = stockAfterBill(line)
+  const afterBill = stockAfterBill(line, lines)
+  const stockText = line.item.tracksInventory ? itemStockText(line.item) : null
+  const isPackFamily =
+    line.item.packStock !== undefined ||
+    lines.some((other) => other.item.packStock?.stockVariantId === line.variantId)
 
   const commitQty = (raw: string): void => {
     setDraftQty(null)
@@ -935,13 +943,15 @@ function CartLineRow({
         <div className="font-medium text-fg">{line.item.name}</div>
         <div className="flex flex-wrap items-center gap-2 text-sm text-fg-muted">
           <span className="font-mono">{line.item.sku}</span>
-          {afterBill !== null && line.item.onHandMilli !== null && (
+          {afterBill !== null && stockText !== null && (
             <>
-              <Badge tone={afterBill.short ? 'warning' : 'neutral'}>
-                {`Stock: ${formatQuantity(line.item.onHandMilli)} ${line.item.unitCode}`}
-              </Badge>
+              <Badge tone={afterBill.short ? 'warning' : 'neutral'}>{`Stock: ${stockText}`}</Badge>
               {afterBill.low && (
-                <Badge tone="warning">{`Low: ${formatQuantity(afterBill.leftMilli)} left`}</Badge>
+                <Badge tone="warning">
+                  {isPackFamily
+                    ? `Low: ${formatQuantity(afterBill.leftMilli)} ${afterBill.unitCode} left`
+                    : `Low: ${formatQuantity(afterBill.leftMilli)} left`}
+                </Badge>
               )}
             </>
           )}

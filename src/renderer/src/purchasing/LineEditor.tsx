@@ -6,6 +6,7 @@ import { useCan } from '../auth/permissions'
 import { NewProductDialog } from '../catalog/ProductDialog'
 import { fieldErrorsFrom } from '../lib/describeError'
 import { multiplyByQuantity, parseMoney, toDecimalString } from '@shared/money'
+import { itemStockText } from '@shared/packs'
 import { formatQuantity, parseQuantity } from '@shared/quantity'
 import {
   Button,
@@ -237,26 +238,27 @@ export function ItemPicker({
                 : 'No stock-tracked items match.'}
             </li>
           ) : (
-            available.map((item) => (
-              <li key={item.variantId}>
-                <button
-                  type="button"
-                  onClick={() => pick(item)}
-                  className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-surface-muted"
-                >
-                  <span>
-                    <Search aria-hidden className="mr-2 inline size-4 text-fg-subtle" />
-                    {item.name}
-                    <span className="ml-2 text-sm text-fg-muted">{item.sku}</span>
-                  </span>
-                  <span className="text-sm text-fg-muted">
-                    {item.onHandMilli === null
-                      ? ''
-                      : `${formatQuantity(item.onHandMilli)} ${item.unitCode} in stock`}
-                  </span>
-                </button>
-              </li>
-            ))
+            available.map((item) => {
+              const stockText = itemStockText(item)
+              return (
+                <li key={item.variantId}>
+                  <button
+                    type="button"
+                    onClick={() => pick(item)}
+                    className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-surface-muted"
+                  >
+                    <span>
+                      <Search aria-hidden className="mr-2 inline size-4 text-fg-subtle" />
+                      {item.name}
+                      <span className="ml-2 text-sm text-fg-muted">{item.sku}</span>
+                    </span>
+                    <span className="text-sm text-fg-muted">
+                      {stockText === null ? '' : `${stockText} in stock`}
+                    </span>
+                  </button>
+                </li>
+              )
+            })
           )}
         </ul>
       )}

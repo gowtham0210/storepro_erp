@@ -16,6 +16,7 @@ import {
   type Discount,
   type PricingRules
 } from '@shared/pricing'
+import { piecesForPacks } from '@shared/packs'
 import { formatQuantity, QUANTITY_SCALE } from '@shared/quantity'
 
 /** M25-06: one device on a bill line, picked by its serial or IMEI. */
@@ -540,23 +541,38 @@ export function documentAllocation(
   }))
 }
 
-/** Stock left after this bill line, taking out goods already delivered on challans. */
+/** Stock left after this bill, counting every line that takes stock from the same stock-holding pack. */
 export function stockAfterBill(
-  line: CartLine
-): { leftMilli: number; short: boolean; low: boolean } | null {
+  line: CartLine,
+  lines: readonly CartLine[] = [line]
+): { leftMilli: number; unitCode: string; short: boolean; low: boolean } | null {
   if (!line.item.tracksInventory || line.item.onHandMilli === null) return null
-  let alreadyOutMilli = 0
-  for (const part of splitDocumentItems(line)) {
-    if (part.goodsOut) alreadyOutMilli += part.quantityMilli
+  const stockVariantId = line.item.packStock ? line.item.packStock.stockVariantId : line.variantId
+  let linked = line.item.packStock
+  let leavingMilli = 0
+  for (const other of lines) {
+    if (!other.item.tracksInventory || other.item.onHandMilli === null) continue
+    const otherStockId = other.item.packStock
+      ? other.item.packStock.stockVariantId
+      : other.variantId
+    if (otherStockId !== stockVariantId) continue
+    if (!linked && other.item.packStock) linked = other.item.packStock
+    let alreadyOutMilli = 0
+    for (const part of splitDocumentItems(other)) {
+      if (part.goodsOut) alreadyOutMilli += part.quantityMilli
+    }
+    const netMilli = other.quantityMilli - alreadyOutMilli
+    leavingMilli += other.item.packStock
+      ? piecesForPacks(netMilli, other.item.packStock.factorMilli)
+      : netMilli
   }
-  const leavingMilli = line.quantityMilli - alreadyOutMilli
-  const leftMilli = line.item.onHandMilli - leavingMilli
+  const onHandMilli = linked ? linked.stockOnHandMilli : line.item.onHandMilli
+  const unitCode = linked ? linked.stockUnitCode : line.item.unitCode
+  const reorderLevelMilli = linked ? linked.stockReorderLevelMilli : line.item.reorderLevelMilli
+  const leftMilli = onHandMilli - leavingMilli
   const short = leftMilli < 0
-  const low =
-    !short &&
-    typeof line.item.reorderLevelMilli === 'number' &&
-    leftMilli <= line.item.reorderLevelMilli
-  return { leftMilli, short, low }
+  const low = !short && typeof reorderLevelMilli === 'number' && leftMilli <= reorderLevelMilli
+  return { leftMilli, unitCode, short, low }
 }
 
 export function priceCart(
