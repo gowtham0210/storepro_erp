@@ -7,10 +7,11 @@ import {
   Package,
   Plus,
   Ruler,
+  TableProperties,
   Upload
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import type { ProductListFilter, ProductListItem, ProductStatusFilter } from '@shared/ipc/contract'
 import { useCan } from '../auth/permissions'
 import { NewProductDialog, ProductDialog } from '../catalog/ProductDialog'
@@ -135,6 +136,7 @@ const columns: Column<ProductListItem>[] = [
 
 /** M09-05: every item the store sells, searchable by name, SKU and barcode. */
 export default function ProductsPage(): React.JSX.Element {
+  const navigate = useNavigate()
   const can = useCan()
   const canManage = can('product.manage')
   const canImport = can('data.import')
@@ -210,6 +212,11 @@ export default function ProductsPage(): React.JSX.Element {
             {canImport && (
               <Button icon={<Upload />} onClick={() => setDialog({ kind: 'import' })}>
                 Import CSV
+              </Button>
+            )}
+            {canManage && (
+              <Button icon={<TableProperties />} onClick={() => void navigate('/products/bulk')}>
+                Bulk update
               </Button>
             )}
             {canManage && (
