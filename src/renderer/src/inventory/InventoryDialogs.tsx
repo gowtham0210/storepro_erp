@@ -932,7 +932,7 @@ export function MovementHistoryDialog({
       cell: (m) => (
         <div>
           <span
-            className={`tabular font-medium ${m.quantityDeltaMilli > 0 ? 'text-success' : 'text-danger'}`}
+            className={`tabular font-medium whitespace-nowrap ${m.quantityDeltaMilli > 0 ? 'text-success' : 'text-danger'}`}
           >
             {m.quantityDeltaMilli > 0 ? '+' : ''}
             {formatQuantity(m.quantityDeltaMilli)} {data?.unitCode ?? ''}

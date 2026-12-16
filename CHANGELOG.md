@@ -42,6 +42,15 @@
 - The number in a box can be changed later. Bills and purchases already made keep the number they were made with.
 - Cost prices of linked packs follow each other: a box bought at ₹1,200 makes the piece ₹100.
 - Billing, item search and purchases show the stock of a box as boxes and pieces, such as "6 box + 7 pcs".
+- The database moves to version 38 (migration 0038). A backup is made first. An older StorePro version cannot open it afterwards.
+
+### Added (inventory Phase 3, Part B)
+
+- **Purchases** show how many pieces the boxes on a line are ("= 60 pcs"), on orders, receipts and returns to a supplier.
+- **Inventory** has one row for a linked family, with the stock also in boxes and "Also sold as Box (12 pcs)". Searching or scanning the box finds
+  it, also on the count sheet and when adjusting stock. The stock history says which pack moved, such as "-12 pcs, 1 box".
+- The low-stock level of a linked family is set on the smaller pack.
+- **Not sold in 90 days** counts a piece as sold when its box was sold. Stock reports count shared stock once.
 
 ### Added (inventory Phase 2, Part C)
 

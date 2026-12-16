@@ -72,3 +72,19 @@ recorded stock:
 - Clicking any row or **Movements** opens the item's movement history (`inventory:movements`),
   newest first, with the running balance (`SUM(...) OVER (...)`) after each movement, the source
   document number (`INV…`, `CN…`, `GRN…`, `ADJ…`), the reason or note, and who recorded it.
+
+## Linked pack sizes (inventory Phase 3)
+
+A larger pack size can be linked to a smaller one of the same product (`pack_links`: 1 Box = 12 pcs). The smaller pack holds the stock for both.
+
+- **Lines keep their own rate.** Every line that moves stock saves `stock_variant_id` and `pack_factor_milli` when it is written; a goods receipt
+  saves them when it is posted. `v_inventory_movements` counts such a line on the smaller pack. A changed or removed link never changes past stock.
+  The columns are not read through `coalesce()`: that stops SQLite from using the indexes.
+- **A linked pack has no stock of its own.** `v_stock_on_hand` leaves it out, and the startup check `linked_pack_has_own_stock` reports any. When a
+  line from before the link comes back (a void, a return, a changed or cancelled challan, a purchase return), `PackLinkService.settle` moves it to the
+  smaller pack in the same transaction, with a stock adjustment.
+- **Reading stock.** Use `src/main/catalog/packStock.ts`. `onHandMilli` is the number of whole packs that can be made; `packStock` has the stock of the
+  smaller pack. Open orders (`v_reserved_stock`) follow the link as it is now.
+- **Stock check.** `InventoryService.assertOutflowAllowed` adds up boxes and pieces of one bill. Adjusting or counting the larger pack is refused.
+- **Rules:** one level only; no items with serial numbers; the larger pack is sold in whole numbers; the smaller pack cannot be archived alone.
+- **Costs** follow each other (`PackLinkService.syncCosts`), except those given in the same action.
