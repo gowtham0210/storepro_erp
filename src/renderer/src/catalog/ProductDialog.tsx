@@ -3,6 +3,7 @@ import {
   Archive,
   ArchiveRestore,
   History,
+  Link2,
   PackagePlus,
   Pencil,
   Plus,
@@ -13,6 +14,8 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { z } from 'zod'
 import type { ProductDetail, VariantDetail } from '@shared/ipc/contract'
+import { formatPackStock } from '@shared/packs'
+import { formatQuantity } from '@shared/quantity'
 import { useCan } from '../auth/permissions'
 import {
   Alert,
@@ -34,6 +37,7 @@ import { useIpcQuery } from '../ipc/hooks'
 import { describeError } from '../lib/describeError'
 import { PrintLabelDialog } from '../printing/PrintLabelDialog'
 import { useStore } from '../store/storeContext'
+import { PackLinkDialog } from './PackLinkDialog'
 import { ProductFields, VariantFields, type FormLike } from './ProductFields'
 import {
   customValuesPayload,
@@ -248,6 +252,7 @@ function ProductEditor({
   const navigate = useNavigate()
   const [error, setError] = useState<string | null>(null)
   const [variantDialog, setVariantDialog] = useState<VariantDialogState>(null)
+  const [linkVariant, setLinkVariant] = useState<VariantDetail | null>(null)
   const [labelVariant, setLabelVariant] = useState<VariantDetail | null>(null)
   const initial = productFormFrom(product, fields)
   const form = useForm({
@@ -312,26 +317,47 @@ function ProductEditor({
     )
 
   const unitName = (code: string) => units.find((u) => u.unitCode === code)?.unitCode ?? code
+  const linkedTargetOf = (v: VariantDetail): VariantDetail | undefined =>
+    v.packLink
+      ? product.variants.find((other) => other.variantId === v.packLink?.stockVariantId)
+      : undefined
+  const canLinkVariant = (v: VariantDetail): boolean =>
+    product.active &&
+    product.tracksInventory &&
+    v.active &&
+    !product.variants.some((other) => other.packLink?.stockVariantId === v.variantId) &&
+    product.variants.some(
+      (other) => other.variantId !== v.variantId && other.active && !other.packLink
+    )
   const columns: Column<VariantDetail>[] = [
     {
       id: 'size',
       header: 'Pack size',
-      cell: (v) => (
-        <div>
-          <span className="font-medium">{v.variantName ?? 'Standard'}</span>
-          {!v.active && (
-            <>
-              {' '}
-              <Badge>Archived</Badge>
-            </>
-          )}
-          <div className="text-sm text-fg-muted">
-            {v.sku}
-            {v.location && ` · ${v.location}`}
-            {v.barcodes.length > 0 && ` · ${v.barcodes.join(', ')}`}
+      cell: (v) => {
+        const stockVariant = linkedTargetOf(v)
+        return (
+          <div>
+            <span className="font-medium">{v.variantName ?? 'Standard'}</span>
+            {!v.active && (
+              <>
+                {' '}
+                <Badge>Archived</Badge>
+              </>
+            )}
+            <div className="text-sm text-fg-muted">
+              {v.sku}
+              {v.location && ` · ${v.location}`}
+              {v.barcodes.length > 0 && ` · ${v.barcodes.join(', ')}`}
+            </div>
+            {v.packLink && stockVariant && (
+              <div className="text-sm text-fg-muted">
+                1 {v.unitCode} = {formatQuantity(v.packLink.factorMilli)} {stockVariant.unitCode}
+                {` · shares stock with ${stockVariant.variantName ?? 'Standard'}`}
+              </div>
+            )}
           </div>
-        </div>
-      )
+        )
+      }
     },
     {
       id: 'price',
@@ -353,12 +379,26 @@ function ProductEditor({
       id: 'stock',
       header: 'In stock',
       align: 'right',
-      cell: (v) =>
-        v.onHandMilli === null ? (
+      cell: (v) => {
+        const stockVariant = linkedTargetOf(v)
+        if (v.packLink && stockVariant && stockVariant.onHandMilli !== null) {
+          return (
+            <span className="tabular whitespace-nowrap">
+              {formatPackStock({
+                stockMilli: stockVariant.onHandMilli,
+                factorMilli: v.packLink.factorMilli,
+                packUnit: v.unitCode,
+                stockUnit: stockVariant.unitCode
+              })}
+            </span>
+          )
+        }
+        return v.onHandMilli === null ? (
           <span className="text-fg-muted">Not tracked</span>
         ) : (
           <Quantity milli={v.onHandMilli} unit={v.unitCode} />
         )
+      }
     },
     {
       id: 'actions',
@@ -377,6 +417,17 @@ function ProductEditor({
           </Button>
           {canManage && (
             <>
+              {(v.packLink || canLinkVariant(v)) && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon={<Link2 />}
+                  aria-label={`${v.packLink ? 'Change link of' : 'Link'} ${v.variantName ?? 'Standard'}`}
+                  onClick={() => setLinkVariant(v)}
+                >
+                  {v.packLink ? 'Change link' : 'Link'}
+                </Button>
+              )}
               <Button
                 size="sm"
                 variant="ghost"
@@ -491,6 +542,14 @@ function ProductEditor({
           variant={variantDialog.kind === 'edit' ? variantDialog.variant : null}
           units={units}
           onClose={() => setVariantDialog(null)}
+        />
+      )}
+      {linkVariant && (
+        <PackLinkDialog
+          product={product}
+          variant={linkVariant}
+          units={units}
+          onClose={() => setLinkVariant(null)}
         />
       )}
       {labelVariant && (

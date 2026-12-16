@@ -25,7 +25,7 @@ export interface FormLike {
   setValue: (name: string, value: unknown) => void
 }
 
-function numberField(form: FormLike, name: string) {
+export function numberField(form: FormLike, name: string) {
   const { value, onChange, ...rest } = form.field(name)
   return { ...rest, value, onValueChange: (next: string) => onChange({ target: { value: next } }) }
 }
