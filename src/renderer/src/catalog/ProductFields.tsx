@@ -182,6 +182,13 @@ export function VariantFields({
         />
       </Field>
       <Field
+        label="Location"
+        hint='Where it is kept, e.g. "Rack A3".'
+        error={form.errors['location']}
+      >
+        <TextInput {...form.field('location')} maxLength={60} />
+      </Field>
+      <Field
         label="Barcodes"
         hint="Scan or type each one; separate several with commas."
         error={form.errors['barcodes']}

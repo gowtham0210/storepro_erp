@@ -282,4 +282,117 @@ describe('Inventory screen (M14)', () => {
     expect(screen.queryByRole('button', { name: 'Adjust Neem Soap' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Movements for Neem Soap' })).toBeTruthy()
   })
+
+  it('shows a pack size location after the SKU when set', async () => {
+    serveInventory([
+      { ...RICE, location: 'Rack A3' },
+      { ...SOAP, location: null }
+    ])
+    renderApp('/inventory')
+
+    const rice = (await screen.findByText('Sona Masoori Rice')).closest('tr')!
+    expect(within(rice).getByText('RICE-1KG · Rack A3')).toBeTruthy()
+
+    const soap = screen.getByText('Neem Soap').closest('tr')!
+    expect(within(soap).getByText('SOAP-100')).toBeTruthy()
+  })
+
+  it('sorts the count sheet by location (A2, A10, then blank) without losing typed counts', async () => {
+    const user = userEvent.setup()
+    const itemA10: StockListItem = {
+      ...RICE,
+      variantId: 10,
+      productName: 'Basmati Rice',
+      variantName: '1 kg',
+      name: 'Basmati Rice 1 kg',
+      sku: 'RICE-10',
+      location: 'A10'
+    }
+    const itemNoLoc: StockListItem = {
+      ...SOAP,
+      variantId: 11,
+      productName: 'Almond Soap',
+      variantName: null,
+      name: 'Almond Soap',
+      sku: 'SOAP-1',
+      location: null
+    }
+    const itemA2: StockListItem = {
+      ...RICE,
+      variantId: 12,
+      productId: 3,
+      productName: 'Toor Dal',
+      variantName: '500 g',
+      name: 'Toor Dal 500 g',
+      sku: 'DAL-500',
+      allowsFraction: false,
+      onHandMilli: 4000,
+      location: 'A2'
+    }
+    serveInventory([itemA10, itemNoLoc, itemA2])
+    fakeBackend.on('inventory:reconcile', (input) => ({
+      stockAdjustmentId: 3,
+      adjustmentNumber: 'ADJ000003',
+      reasonCode: 'count_correction',
+      reasonName: 'Stock count correction',
+      adjustedAt: Date.UTC(2026, 9, 19, 8, 0),
+      adjustedByName: 'Ravi Kumar',
+      notes: input.notes,
+      items: []
+    }))
+
+    renderApp('/inventory')
+    await screen.findByText('Basmati Rice')
+
+    await user.click(screen.getByRole('button', { name: 'Count stock' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Count stock' })
+
+    expect(within(dialog).getByText('RICE-10 · A10')).toBeTruthy()
+    expect(within(dialog).getByText('DAL-500 · A2')).toBeTruthy()
+    expect(within(dialog).getByText('SOAP-1')).toBeTruthy()
+
+    await user.type(within(dialog).getByLabelText('Counted quantity for Toor Dal 500 g'), '7')
+    await user.type(within(dialog).getByLabelText('Counted quantity for Basmati Rice 1 kg'), '9.5')
+
+    await user.selectOptions(within(dialog).getByLabelText('Sort by'), 'location')
+
+    const table = within(dialog).getByRole('table', { name: 'Stock count sheet' })
+    const bodyRows = Array.from(table.querySelectorAll('tbody tr'))
+    expect(bodyRows.map((row) => row.querySelector('td')?.textContent)).toEqual([
+      'Toor Dal 500 gDAL-500 · A2',
+      'Basmati Rice 1 kgRICE-10 · A10',
+      'Almond SoapSOAP-1'
+    ])
+
+    expect(
+      (within(dialog).getByLabelText('Counted quantity for Toor Dal 500 g') as HTMLInputElement)
+        .value
+    ).toBe('7')
+    expect(
+      (within(dialog).getByLabelText('Counted quantity for Basmati Rice 1 kg') as HTMLInputElement)
+        .value
+    ).toBe('9.5')
+
+    await user.type(within(dialog).getByLabelText(/^Find on sheet/), 'o')
+    const filteredRows = Array.from(table.querySelectorAll('tbody tr'))
+    expect(filteredRows.map((row) => row.querySelector('td')?.textContent)).toEqual([
+      'Toor Dal 500 gDAL-500 · A2',
+      'Almond SoapSOAP-1'
+    ])
+    await user.clear(within(dialog).getByLabelText(/^Find on sheet/))
+
+    await user.click(within(dialog).getByRole('button', { name: 'Approve count' }))
+
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('inventory:reconcile')).toEqual([
+        {
+          notes: null,
+          items: [
+            { variantId: itemA10.variantId, countedMilli: 9500 },
+            { variantId: itemA2.variantId, countedMilli: 7000 }
+          ]
+        }
+      ])
+    )
+  })
 })

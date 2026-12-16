@@ -296,6 +296,7 @@ function ProductEditor({
           )}
           <div className="text-sm text-fg-muted">
             {v.sku}
+            {v.location && ` · ${v.location}`}
             {v.barcodes.length > 0 && ` · ${v.barcodes.join(', ')}`}
           </div>
         </div>

@@ -9,6 +9,7 @@ import {
   productName,
   sku,
   splitBarcodes,
+  variantLocation,
   variantName
 } from '@shared/schemas/catalog'
 import { money, optionalMoney, optionalQuantity } from '@shared/validation'
@@ -36,6 +37,7 @@ export interface VariantFormValues {
   mrpMinor: string
   costPriceMinor: string
   reorderLevelMilli: string
+  location: string
   barcodes: string
 }
 
@@ -58,6 +60,7 @@ export function variantFormSchema(minorUnits: number, units: readonly UnitInfo[]
       mrpMinor: optionalMoney('the MRP', { minorUnits }),
       costPriceMinor: optionalMoney('the cost price', { minorUnits }),
       reorderLevelMilli: optionalQuantity('the low-stock level', { allowsFraction: true }),
+      location: variantLocation,
       barcodes: z.string().transform(splitBarcodes).pipe(barcodeList)
     })
     .superRefine((value, ctx) => {
@@ -104,6 +107,7 @@ export function emptyVariantForm(): VariantFormValues {
     mrpMinor: '',
     costPriceMinor: '',
     reorderLevelMilli: '',
+    location: '',
     barcodes: ''
   }
 }
@@ -131,6 +135,7 @@ export function variantFormFrom(variant: VariantDetail, minorUnits: number): Var
     costPriceMinor: amount(variant.costPriceMinor),
     reorderLevelMilli:
       variant.reorderLevelMilli === null ? '' : formatQuantity(variant.reorderLevelMilli),
+    location: variant.location ?? '',
     barcodes: variant.barcodes.join(', ')
   }
 }

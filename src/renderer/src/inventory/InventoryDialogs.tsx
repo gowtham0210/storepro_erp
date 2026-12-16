@@ -428,6 +428,22 @@ export function StockAdjustmentDialog({
   )
 }
 
+type CountSortBy = 'name' | 'location'
+
+function compareByName(a: StockListItem, b: StockListItem): number {
+  return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
+}
+
+function compareByLocation(a: StockListItem, b: StockListItem): number {
+  const locA = a.location?.trim() || null
+  const locB = b.location?.trim() || null
+  if (locA === null && locB === null) return compareByName(a, b)
+  if (locA === null) return 1
+  if (locB === null) return -1
+  const byLocation = locA.localeCompare(locB, undefined, { numeric: true, sensitivity: 'base' })
+  return byLocation !== 0 ? byLocation : compareByName(a, b)
+}
+
 /**
  * M14-06: physical stock count sheet. The user enters counted quantities for
  * any items they checked, sees the live variance against recorded stock, and
@@ -440,6 +456,7 @@ export function StockCountDialog({ onClose }: { onClose: () => void }): React.JS
   const confirm = useConfirm()
 
   const [search, setSearch] = useState('')
+  const [sortBy, setSortBy] = useState<CountSortBy>('name')
   const [notes, setNotes] = useState('')
   const [counts, setCounts] = useState<Record<number, string>>({})
   const [rowErrors, setRowErrors] = useState<Record<number, string>>({})
@@ -447,16 +464,18 @@ export function StockCountDialog({ onClose }: { onClose: () => void }): React.JS
   const [submitting, setSubmitting] = useState(false)
 
   const items = useMemo(() => stockPage.data?.items ?? [], [stockPage.data])
-  const filteredItems = useMemo(() => {
+  const visibleItems = useMemo(() => {
     const q = search.trim().toLowerCase()
-    if (!q) return items
-    return items.filter(
-      (item) =>
-        item.name.toLowerCase().includes(q) ||
-        item.sku.toLowerCase().includes(q) ||
-        item.barcodes.some((code) => code.toLowerCase().includes(q))
-    )
-  }, [items, search])
+    const filtered = q
+      ? items.filter(
+          (item) =>
+            item.name.toLowerCase().includes(q) ||
+            item.sku.toLowerCase().includes(q) ||
+            item.barcodes.some((code) => code.toLowerCase().includes(q))
+        )
+      : items
+    return [...filtered].sort(sortBy === 'location' ? compareByLocation : compareByName)
+  }, [items, search, sortBy])
 
   const summary = useMemo(() => {
     let counted = 0
@@ -570,7 +589,10 @@ export function StockCountDialog({ onClose }: { onClose: () => void }): React.JS
       cell: (item) => (
         <div>
           <span className="font-medium">{item.name}</span>
-          <div className="text-sm text-fg-muted">{item.sku}</div>
+          <div className="text-sm text-fg-muted">
+            {item.sku}
+            {item.location && ` · ${item.location}`}
+          </div>
         </div>
       )
     },
@@ -636,12 +658,22 @@ export function StockCountDialog({ onClose }: { onClose: () => void }): React.JS
       ) : (
         <form noValidate onSubmit={(event) => void handleSubmit(event)} className="space-y-4">
           {error && <Alert tone="danger">{error}</Alert>}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[2fr_1fr_2fr]">
             <Field label="Find on sheet" hint="Filter by name, SKU or barcode">
               <TextInput
                 type="search"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
+              />
+            </Field>
+            <Field label="Sort by">
+              <Select
+                value={sortBy}
+                onChange={(event) => setSortBy(event.target.value as CountSortBy)}
+                options={[
+                  { value: 'name', label: 'Name' },
+                  { value: 'location', label: 'Location' }
+                ]}
               />
             </Field>
             <Field label="Note" hint="Optional">
@@ -657,7 +689,7 @@ export function StockCountDialog({ onClose }: { onClose: () => void }): React.JS
           <DataTable
             caption="Stock count sheet"
             columns={columns}
-            rows={filteredItems}
+            rows={visibleItems}
             getRowId={(item) => item.variantId}
             density="compact"
           />
