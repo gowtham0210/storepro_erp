@@ -58,6 +58,10 @@ recorded stock:
   of stock** when `on_hand_milli <= 0` and **Low stock** when `on_hand_milli <= reorder_level_milli`.
 - **Stock → Inventory** shows a summary banner when any items are low or out of stock and filters by
   search (`variant_search` FTS5), category, and stock level (`all`, `low`, `out`).
+- **On a bill**, a line shows "Low after this bill: N left" when the sale would leave the item at or below its low-stock level
+  (`stockAfterBill` in `src/renderer/src/sales/cart.ts`). It only informs. Goods that already left on a delivery challan are not
+  counted again. When the quantity is more than the stock, the "Stock" badge turns to a warning instead.
+- **Reports → Stock detail** gives opening, in, out and closing stock for any period (`docs/reports.md` §2).
 - Clicking any row or **Movements** opens the item's movement history (`inventory:movements`),
   newest first, with the running balance (`SUM(...) OVER (...)`) after each movement, the source
   document number (`INV…`, `CN…`, `GRN…`, `ADJ…`), the reason or note, and who recorded it.
