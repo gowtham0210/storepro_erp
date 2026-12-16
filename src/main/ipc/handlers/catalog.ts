@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import {
+  bulkItemListFilterSchema,
   categoryName,
   fieldName,
   idSchemas,
@@ -30,6 +31,7 @@ type Channel =
   | 'catalog:set-field-active'
   | 'tax:list-classes'
   | 'products:list'
+  | 'products:bulk-list'
   | 'products:get'
   | 'products:create'
   | 'products:update'
@@ -110,6 +112,11 @@ export function createCatalogHandlers(
       access: 'product.view',
       input: productListFilterSchema,
       handle: (input, { actor }) => products.list(actor, input)
+    },
+    'products:bulk-list': {
+      access: 'product.manage',
+      input: bulkItemListFilterSchema,
+      handle: (input, { actor }) => products.listBulk(actor, input)
     },
     'products:get': {
       access: 'product.view',

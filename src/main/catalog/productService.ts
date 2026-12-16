@@ -1,4 +1,6 @@
 import type {
+  BulkItemListFilter,
+  BulkItemListPage,
   ItemLookup,
   NewProduct,
   ProductDetail,
@@ -58,6 +60,11 @@ export class ProductService {
   list(actor: Actor, filter: ProductListFilter): ProductListPage {
     assertCan(actor, 'product.view')
     return this.deps.products.list(filter)
+  }
+
+  listBulk(actor: Actor, filter: BulkItemListFilter): BulkItemListPage {
+    assertCan(actor, 'product.manage')
+    return this.deps.products.listBulk(filter)
   }
 
   get(actor: Actor, { productId }: { productId: number }): ProductDetail {

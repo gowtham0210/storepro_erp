@@ -1,9 +1,13 @@
 import type {
+  BulkItemListFilter,
+  BulkItemListPage,
+  BulkItemRow,
   ItemLookup,
   ProductDetail,
   ProductInput,
   ProductListFilter,
   ProductListPage,
+  ProductStatusFilter,
   VariantDetail,
   VariantInput
 } from '@shared/ipc/contract'
@@ -12,6 +16,14 @@ import { Repository } from '../db/repository'
 import { buildPrefixMatchQuery } from '../db/search'
 
 export const DEFAULT_PAGE_SIZE = 50
+const BULK_ROW_CHUNK_SIZE = 500
+
+export interface BulkVariantRow extends BulkItemRow {
+  variantName: string | null
+  productName: string
+  /** The pack size and its product are both active. */
+  active: boolean
+}
 
 interface ProductRow {
   product_id: number
@@ -58,6 +70,26 @@ interface ListRow {
   active: number
 }
 
+interface BulkSqlRow {
+  variant_id: number
+  product_id: number
+  product_name: string
+  variant_name: string | null
+  sku: string
+  unit_code: string
+  allows_fraction: number
+  category_id: number | null
+  category_name: string | null
+  pack_size_count: number
+  selling_price_minor: number
+  mrp_minor: number | null
+  cost_price_minor: number | null
+  reorder_level_milli: number | null
+  location: string | null
+  tracks_inventory: number
+  active: number
+}
+
 interface LookupRow {
   variant_id: number
   product_id: number
@@ -96,6 +128,68 @@ const ON_HAND = `CASE WHEN p.tracks_inventory = 1
 
 const BARCODES = `(SELECT group_concat(b.barcode, char(31)) FROM
   (SELECT barcode FROM barcodes WHERE variant_id = v.variant_id ORDER BY created_at, barcode) b)`
+
+const LIST_ORDER =
+  'ORDER BY p.name COLLATE NOCASE, p.product_id, v.variant_name IS NOT NULL, v.variant_name, v.variant_id'
+
+const BULK_SELECT = `
+  SELECT v.variant_id, p.product_id, p.name AS product_name, v.variant_name, v.sku,
+         v.unit_code, u.allows_fraction, p.category_id, c.name AS category_name,
+         (SELECT count(*) FROM product_variants av
+          WHERE av.product_id = p.product_id AND av.archived_at IS NULL) AS pack_size_count,
+         v.selling_price_minor, v.mrp_minor, v.cost_price_minor, v.reorder_level_milli,
+         v.location, p.tracks_inventory,
+         (v.archived_at IS NULL AND p.archived_at IS NULL) AS active
+  FROM product_variants v
+  JOIN products p ON p.product_id = v.product_id
+  JOIN units u ON u.unit_code = v.unit_code
+  LEFT JOIN categories c ON c.category_id = p.category_id`
+
+function toBulkItemRow(row: BulkSqlRow): BulkItemRow {
+  return {
+    variantId: row.variant_id,
+    productId: row.product_id,
+    name: itemName(row.product_name, row.variant_name),
+    sku: row.sku,
+    unitCode: row.unit_code,
+    allowsFraction: row.allows_fraction === 1,
+    categoryId: row.category_id,
+    categoryName: row.category_name,
+    packSizeCount: row.pack_size_count,
+    sellingPriceMinor: row.selling_price_minor,
+    mrpMinor: row.mrp_minor,
+    costPriceMinor: row.cost_price_minor,
+    reorderLevelMilli: row.reorder_level_milli,
+    location: row.location,
+    tracksInventory: row.tracks_inventory === 1
+  }
+}
+
+function buildProductListWhere(filter: {
+  search?: string | undefined
+  categoryId?: number | undefined
+  status: ProductStatusFilter
+}): { whereSql: string; params: SQLInputValue[] } | null {
+  const where: string[] = []
+  const params: SQLInputValue[] = []
+  const match = filter.search ? buildPrefixMatchQuery(filter.search) : null
+  if (filter.search && match === null) return null
+  if (match !== null) {
+    where.push('v.variant_id IN (SELECT rowid FROM variant_search WHERE variant_search MATCH ?)')
+    params.push(match)
+  }
+  if (filter.categoryId !== undefined) {
+    where.push('p.category_id = ?')
+    params.push(filter.categoryId)
+  }
+  if (filter.status === 'active') where.push('v.archived_at IS NULL AND p.archived_at IS NULL')
+  if (filter.status === 'archived')
+    where.push('(v.archived_at IS NOT NULL OR p.archived_at IS NOT NULL)')
+  return {
+    whereSql: where.length > 0 ? `WHERE ${where.join(' AND ')}` : '',
+    params
+  }
+}
 
 const LOOKUP = `
   SELECT v.variant_id, p.product_id, p.name AS product_name, v.variant_name, v.sku, v.unit_code,
@@ -207,23 +301,13 @@ export class ProductRepository extends Repository {
 
   /** Items (variants) matching the filter, by product name (M09-05). */
   list(filter: ProductListFilter): ProductListPage {
-    const where: string[] = []
-    const params: SQLInputValue[] = []
-    const match = filter.search ? buildPrefixMatchQuery(filter.search) : null
-    if (filter.search && match === null) return { items: [], total: 0 }
-    if (match !== null) {
-      where.push('v.variant_id IN (SELECT rowid FROM variant_search WHERE variant_search MATCH ?)')
-      params.push(match)
-    }
-    if (filter.categoryId !== undefined) {
-      where.push('p.category_id = ?')
-      params.push(filter.categoryId)
-    }
-    const status = filter.status ?? 'active'
-    if (status === 'active') where.push('v.archived_at IS NULL AND p.archived_at IS NULL')
-    if (status === 'archived')
-      where.push('(v.archived_at IS NOT NULL OR p.archived_at IS NOT NULL)')
-    const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : ''
+    const built = buildProductListWhere({
+      search: filter.search,
+      categoryId: filter.categoryId,
+      status: filter.status ?? 'active'
+    })
+    if (!built) return { items: [], total: 0 }
+    const { whereSql, params } = built
     const from = 'FROM product_variants v JOIN products p ON p.product_id = v.product_id'
 
     const total = this.db.get<{ n: number }>(`SELECT count(*) AS n ${from} ${whereSql}`, params)?.n
@@ -236,7 +320,7 @@ export class ProductRepository extends Repository {
        ${from}
        LEFT JOIN categories c ON c.category_id = p.category_id
        ${whereSql}
-       ORDER BY p.name COLLATE NOCASE, p.product_id, v.variant_name IS NOT NULL, v.variant_name, v.variant_id
+       ${LIST_ORDER}
        LIMIT ? OFFSET ?`,
       [...params, filter.limit ?? DEFAULT_PAGE_SIZE, filter.offset ?? 0]
     )
@@ -258,6 +342,56 @@ export class ProductRepository extends Repository {
         active: row.active === 1
       }))
     }
+  }
+
+  /** Active items matching the filter for bulk editing, without computing stock. */
+  listBulk(filter: BulkItemListFilter): BulkItemListPage {
+    const built = buildProductListWhere({
+      search: filter.search,
+      categoryId: filter.categoryId,
+      status: 'active'
+    })
+    if (!built) return { items: [], total: 0 }
+    const { whereSql, params } = built
+    const from = 'FROM product_variants v JOIN products p ON p.product_id = v.product_id'
+
+    const total = this.db.get<{ n: number }>(`SELECT count(*) AS n ${from} ${whereSql}`, params)?.n
+    const rows = this.db.all<BulkSqlRow>(
+      `${BULK_SELECT}
+       ${whereSql}
+       ${LIST_ORDER}
+       LIMIT ? OFFSET ?`,
+      [...params, filter.limit ?? DEFAULT_PAGE_SIZE, filter.offset ?? 0]
+    )
+    return {
+      total: total ?? 0,
+      items: rows.map(toBulkItemRow)
+    }
+  }
+
+  /** Bulk fields for the given pack sizes, in one query per 500 ids, without computing stock. */
+  bulkRows(variantIds: readonly number[]): Map<number, BulkVariantRow> {
+    const result = new Map<number, BulkVariantRow>()
+    if (variantIds.length === 0) return result
+    const uniqueIds = [...new Set(variantIds)]
+    for (let offset = 0; offset < uniqueIds.length; offset += BULK_ROW_CHUNK_SIZE) {
+      const chunk = uniqueIds.slice(offset, offset + BULK_ROW_CHUNK_SIZE)
+      const placeholders = chunk.map(() => '?').join(', ')
+      const rows = this.db.all<BulkSqlRow>(
+        `${BULK_SELECT}
+         WHERE v.variant_id IN (${placeholders})`,
+        chunk
+      )
+      for (const row of rows) {
+        result.set(row.variant_id, {
+          ...toBulkItemRow(row),
+          variantName: row.variant_name,
+          productName: row.product_name,
+          active: row.active === 1
+        })
+      }
+    }
+    return result
   }
 
   /**

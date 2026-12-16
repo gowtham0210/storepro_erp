@@ -353,6 +353,41 @@ export interface ProductListPage {
   total: number
 }
 
+export interface BulkItemListFilter {
+  /** Name, SKU or barcode; words match as prefixes. */
+  search?: string | undefined
+  categoryId?: number | undefined
+  offset?: number | undefined
+  limit?: number | undefined
+}
+
+/** One active sellable item in the bulk-edit list, without stock. */
+export interface BulkItemRow {
+  variantId: number
+  productId: number
+  /** Product and pack size together: "Toor Dal 1 kg". */
+  name: string
+  sku: string
+  unitCode: string
+  allowsFraction: boolean
+  categoryId: number | null
+  categoryName: string | null
+  /** Active pack sizes of this product. */
+  packSizeCount: number
+  sellingPriceMinor: number
+  mrpMinor: number | null
+  costPriceMinor: number | null
+  reorderLevelMilli: number | null
+  location: string | null
+  tracksInventory: boolean
+}
+
+export interface BulkItemListPage {
+  items: BulkItemRow[]
+  /** Active items matching the filter, on every page. */
+  total: number
+}
+
 export interface VariantDetail {
   variantId: number
   variantName: string | null
@@ -4397,6 +4432,7 @@ export interface IpcContract {
   'pricing:get-settings': { input: void; output: PricingSettings }
   'pricing:update-policy': { input: PricingPolicy; output: PricingSettings }
   'products:list': { input: ProductListFilter; output: ProductListPage }
+  'products:bulk-list': { input: BulkItemListFilter; output: BulkItemListPage }
   'products:get': { input: { productId: number }; output: ProductDetail }
   'products:create': { input: NewProduct; output: ProductDetail }
   'products:update': { input: ProductUpdate; output: ProductDetail }
@@ -4846,6 +4882,7 @@ const channelRegistry: Record<IpcChannel, true> = {
   'pricing:get-settings': true,
   'pricing:update-policy': true,
   'products:list': true,
+  'products:bulk-list': true,
   'products:get': true,
   'products:create': true,
   'products:update': true,

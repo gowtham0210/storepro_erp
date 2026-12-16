@@ -159,6 +159,13 @@ export const productListFilterSchema = z.object({
   limit: z.number().int().min(1).max(200).optional()
 })
 
+export const bulkItemListFilterSchema = z.object({
+  search: z.string().max(200).optional(),
+  categoryId: id.optional(),
+  offset: z.number().int().min(0).optional(),
+  limit: z.number().int().min(1).max(200).optional()
+})
+
 export const productSearchSchema = z.object({
   query: z.string().max(200),
   limit: z.number().int().min(1).max(50).optional()
