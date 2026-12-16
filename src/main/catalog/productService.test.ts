@@ -351,6 +351,38 @@ describe('products (M09-02)', () => {
     expect(bed.productService.search(bed.actor(), { query: 'ric lo' })).toMatchObject([expected])
   })
 
+  it('returns the low-stock level in barcode lookup and search, or null when none is set', async () => {
+    const { bed, gst5 } = await store()
+    bed.productService.create(bed.actor(), {
+      name: 'Jaggery',
+      categoryId: null,
+      taxClassId: gst5,
+      hsnCode: null,
+      tracksInventory: true,
+      variants: [variant({ sku: 'JAG-1', reorderLevelMilli: 5000, barcodes: ['8901000000099'] })]
+    })
+    bed.productService.create(bed.actor(), {
+      name: 'Salt',
+      categoryId: null,
+      taxClassId: gst5,
+      hsnCode: null,
+      tracksInventory: true,
+      variants: [variant({ sku: 'SALT-1', reorderLevelMilli: null, barcodes: ['8901000000105'] })]
+    })
+
+    const byBarcode = bed.productService.findByBarcode(bed.actor(), { barcode: '8901000000099' })
+    expect(byBarcode?.reorderLevelMilli).toBe(5000)
+    expect(bed.productService.search(bed.actor(), { query: 'Jaggery' })[0]?.reorderLevelMilli).toBe(
+      5000
+    )
+
+    const noLevel = bed.productService.findByBarcode(bed.actor(), { barcode: '8901000000105' })
+    expect(noLevel?.reorderLevelMilli).toBeNull()
+    expect(
+      bed.productService.search(bed.actor(), { query: 'Salt' })[0]?.reorderLevelMilli
+    ).toBeNull()
+  })
+
   it('lets cashiers look products up but not change them', async () => {
     const { bed, gst5 } = await store()
     await bed.signInAs('cashier')

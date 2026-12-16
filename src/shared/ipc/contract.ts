@@ -447,6 +447,8 @@ export interface ItemLookup {
   taxClassId: number
   tracksInventory: boolean
   onHandMilli: number | null
+  /** Low-stock level; null: none set. */
+  reorderLevelMilli?: number | null | undefined
   /** Present when resolved from a variable-weight or embedded-price scale barcode (M24-02). */
   scannedQuantityMilli?: number | undefined
 }

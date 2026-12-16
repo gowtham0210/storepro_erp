@@ -72,6 +72,7 @@ import {
   serialOnBill,
   setBillDiscount,
   setCartCustomer,
+  stockAfterBill,
   updateLineNote,
   updateLinePriceAndDiscount,
   updateLineQuantity,
@@ -914,6 +915,7 @@ function CartLineRow({
   const [draftQty, setDraftQty] = useState<string | null>(null)
   const qtyText = draftQty ?? formatQuantity(line.quantityMilli)
   const priceNote = describePriceSource(line.price)
+  const afterBill = stockAfterBill(line)
 
   const commitQty = (raw: string): void => {
     setDraftQty(null)
@@ -933,10 +935,17 @@ function CartLineRow({
         <div className="font-medium text-fg">{line.item.name}</div>
         <div className="flex flex-wrap items-center gap-2 text-sm text-fg-muted">
           <span className="font-mono">{line.item.sku}</span>
-          {line.item.tracksInventory && line.item.onHandMilli !== null && (
-            <Badge tone={line.item.onHandMilli < line.quantityMilli ? 'warning' : 'neutral'}>
-              {`Stock: ${formatQuantity(line.item.onHandMilli)} ${line.item.unitCode}`}
-            </Badge>
+          {afterBill !== null && line.item.onHandMilli !== null && (
+            <>
+              <Badge tone={afterBill.short ? 'warning' : 'neutral'}>
+                {`Stock: ${formatQuantity(line.item.onHandMilli)} ${line.item.unitCode}`}
+              </Badge>
+              {afterBill.low && (
+                <Badge tone="warning">
+                  {`Low after this bill: ${formatQuantity(afterBill.leftMilli)} ${line.item.unitCode} left`}
+                </Badge>
+              )}
+            </>
           )}
         </div>
         {line.note && <div className="text-sm text-fg-muted">Note: {line.note}</div>}

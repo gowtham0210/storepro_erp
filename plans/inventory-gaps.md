@@ -165,12 +165,12 @@ Files: `src/shared/ipc/contract.ts` (`ItemLookup`), `src/main/catalog/productRep
 Steps:
 
 1. Add optional `reorderLevelMilli` to `ItemLookup`, filled by item search, barcode lookup and held bills.
-2. Add a pure function in `cart.ts` that adds up every line of the same item and returns what would be left, and whether that is
-   at or below the level.
+2. Add a pure function in `cart.ts` that returns what would be left after the bill, and whether that is at or below the level. The
+   cart has one line per item. Goods already out on a delivery challan are not taken off again.
 3. Show a "Low after this bill: 3 pcs left" badge on the line. The existing "more than in stock" warning wins over it.
 4. It only informs. It must not stop the sale, open a dialog or move the keyboard focus.
 
-Done when tests cover: exactly at the level (warns), one above (does not), the same item on two lines, no level set, an item that
+Done when tests cover: exactly at the level (warns), one above (does not), a line made from a delivery challan, no level set, an item that
 does not track stock, and a held bill that is opened again.
 
 ### Task 1.7: Documents (Claude)

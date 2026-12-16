@@ -189,4 +189,23 @@ describe('A bill from several documents (M31-06)', () => {
     expect(cart.documentNotes.length).toBeGreaterThan(0)
     expect(setCartCustomer(cart, { customerId: 9, name: 'Other' }).documentNotes).toEqual([])
   })
+
+  it('marks delivery challan parts with goodsOut, leaving quotation and order parts without it', () => {
+    const cart = documentsToCart(
+      [
+        doc(1, 'EST1', [{ itemId: 101, variantId: 11, qty: 1_000 }], { kind: 'estimate' }),
+        doc(2, 'SO1', [{ itemId: 201, variantId: 11, qty: 2_000 }], { kind: 'sale_order' }),
+        doc(3, 'DC1', [{ itemId: 301, variantId: 11, qty: 3_000 }], { kind: 'delivery_challan' })
+      ],
+      ITEMS
+    )
+    const parts = cart.lines[0]!.documentItems!
+    expect(parts).toEqual([
+      { documentItemId: 101, leftMilli: 1_000, unitPriceMinor: 5_000 },
+      { documentItemId: 201, leftMilli: 2_000, unitPriceMinor: 5_000 },
+      { documentItemId: 301, leftMilli: 3_000, unitPriceMinor: 5_000, goodsOut: true }
+    ])
+    expect('goodsOut' in parts[0]!).toBe(false)
+    expect('goodsOut' in parts[1]!).toBe(false)
+  })
 })

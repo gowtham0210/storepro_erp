@@ -69,6 +69,7 @@ interface LookupRow {
   mrp_minor: number | null
   tax_class_id: number
   tracks_inventory: number
+  reorder_level_milli: number | null
 }
 
 /** A variant's name with its product, as printed on bills: "Toor Dal 1 kg". */
@@ -91,7 +92,8 @@ const BARCODES = `(SELECT group_concat(b.barcode, char(31)) FROM
 
 const LOOKUP = `
   SELECT v.variant_id, p.product_id, p.name AS product_name, v.variant_name, v.sku, v.unit_code,
-         u.allows_fraction, v.selling_price_minor, v.mrp_minor, p.tax_class_id, p.tracks_inventory
+         u.allows_fraction, v.selling_price_minor, v.mrp_minor, p.tax_class_id, p.tracks_inventory,
+         v.reorder_level_milli
   FROM product_variants v
   JOIN products p ON p.product_id = v.product_id
   JOIN units u ON u.unit_code = v.unit_code`
@@ -108,7 +110,8 @@ function toLookup(row: LookupRow, onHandMilli: number | null): ItemLookup {
     mrpMinor: row.mrp_minor,
     taxClassId: row.tax_class_id,
     tracksInventory: row.tracks_inventory === 1,
-    onHandMilli
+    onHandMilli,
+    reorderLevelMilli: row.reorder_level_milli
   }
 }
 
