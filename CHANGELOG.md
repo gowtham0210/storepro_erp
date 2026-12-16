@@ -75,6 +75,7 @@
 
 ### Changed
 
+- **New app icon**: the basket S on a brighter blue, with clear corners instead of white ones.
 - Barcodes on labels use fewer bars for numbers, so a 13-digit barcode is easier to scan on a small label.
 - **Reports has a list of reports on the left**, under the headings Sales, Stock and purchases, Accounts, Money owed and Devices, in place of
   the rows of buttons. In a narrow window, or with large text, it becomes a Report dropdown. Links to a report still work.
