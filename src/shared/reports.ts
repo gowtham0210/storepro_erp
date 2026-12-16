@@ -196,6 +196,30 @@ export const REPORT_METRICS = {
     label: 'Paid ahead',
     definition:
       'Money on accounts that are in credit: customers who paid more than they owed, or suppliers who were paid before a bill. Shown apart; it is never taken off what is owed.'
+  },
+  openingStock: {
+    label: 'Opening stock',
+    definition:
+      'Stock on hand at the start of the period, from all movements before the start date.'
+  },
+  stockIn: {
+    label: 'Stock in',
+    definition:
+      'Quantities added to stock in the period, such as receipts, restocked returns and positive adjustments. A voided bill counts as stock in on the day it was voided.'
+  },
+  stockOut: {
+    label: 'Stock out',
+    definition:
+      'Quantities removed from stock in the period, shown positive: sales, supplier returns, negative adjustments and challans. A voided bill stays as stock out on its sale day and counts as stock in on the day it was voided.'
+  },
+  closingStock: {
+    label: 'Closing stock',
+    definition: 'Opening stock plus stock in minus stock out, at the end of the period.'
+  },
+  closingStockValue: {
+    label: 'Closing stock value',
+    definition:
+      'Positive closing stock multiplied by today’s cost price, not the cost on that date. Items with no cost price are left out.'
   }
 } as const
 

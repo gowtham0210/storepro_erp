@@ -80,6 +80,17 @@ export const stockMovementsReportSchema = z
   })
   .superRefine(checkRange)
 
+export const stockDetailReportSchema = z
+  .object({
+    from: businessDate,
+    to: businessDate,
+    search: z.string().max(200).optional(),
+    categoryId: id.optional(),
+    movedOnly: z.boolean().optional(),
+    ...page
+  })
+  .superRefine(checkRange)
+
 export const returnsReportSchema = z
   .object({ from: businessDate, to: businessDate, ...page })
   .superRefine(checkRange)
@@ -135,6 +146,16 @@ export const reportExportSchema = z.discriminatedUnion('report', [
     })
     .superRefine(checkRange),
   z.object({ report: z.literal('stock'), ...exportFilters }),
+  z
+    .object({
+      report: z.literal('stock-detail'),
+      from: businessDate,
+      to: businessDate,
+      search: z.string().max(200).optional(),
+      categoryId: id.optional(),
+      movedOnly: z.boolean().optional()
+    })
+    .superRefine(checkRange),
   z
     .object({
       report: z.literal('stock-movements'),

@@ -28,6 +28,7 @@ import type {
   ReturnsReport,
   SalesBreakdownReport,
   SalesReport,
+  StockDetailReport,
   StockMovementsReport,
   StockReportRow,
   StockReportTotals,
@@ -186,6 +187,36 @@ export function stockCsvRows(
       r.onHandMilli <= 0 ? 'Out of stock' : r.isLow ? 'Low stock' : 'OK'
     ]),
     ['Total', '', '', '', '', '', '', money(totals.valueMinor, ctx), '']
+  ]
+}
+
+export function stockDetailCsvRows(report: StockDetailReport, ctx: CsvContext): Table {
+  return [
+    [
+      'Item',
+      'SKU',
+      'Category',
+      'Unit',
+      'Opening',
+      'In',
+      'Out',
+      'Closing',
+      'Cost each',
+      'Closing value'
+    ],
+    ...report.items.map((r) => [
+      r.name,
+      r.sku,
+      r.categoryName,
+      r.unitCode,
+      formatQuantity(r.openingMilli),
+      formatQuantity(r.inMilli),
+      formatQuantity(r.outMilli),
+      formatQuantity(r.closingMilli),
+      r.costPriceMinor === null ? '' : money(r.costPriceMinor, ctx),
+      r.closingValueMinor === null ? '' : money(r.closingValueMinor, ctx)
+    ]),
+    ['Total', '', '', '', '', '', '', '', '', money(report.totals.closingValueMinor, ctx)]
   ]
 }
 

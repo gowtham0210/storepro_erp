@@ -3281,6 +3281,47 @@ export interface StockReport {
   totals: StockReportTotals
 }
 
+export interface StockDetailRow {
+  variantId: number
+  name: string
+  sku: string
+  unitCode: string
+  categoryName: string | null
+  openingMilli: number
+  inMilli: number
+  outMilli: number
+  closingMilli: number
+  costPriceMinor: number | null
+  /** Closing stock × current cost, if positive with cost; else null. */
+  closingValueMinor: number | null
+}
+
+export interface StockDetailTotals {
+  /** Items matching the filter, across all pages. */
+  itemCount: number
+  /** Value at current cost of matching items with positive stock and cost. */
+  closingValueMinor: number
+  /** Matching items with positive closing stock and no cost price. */
+  itemsWithoutCost: number
+}
+
+export interface StockDetailFilter {
+  from: string
+  to: string
+  search?: string | undefined
+  categoryId?: number | undefined
+  movedOnly?: boolean | undefined
+  offset?: number | undefined
+  limit?: number | undefined
+}
+
+export interface StockDetailReport {
+  from: string
+  to: string
+  items: StockDetailRow[]
+  totals: StockDetailTotals
+}
+
 export interface StockMovementRow {
   occurredAt: number
   movementType: MovementType
@@ -3704,6 +3745,14 @@ export type ReportExportRequest =
       search?: string | undefined
       categoryId?: number | undefined
       level?: StockLevelFilter | undefined
+    }
+  | {
+      report: 'stock-detail'
+      from: string
+      to: string
+      search?: string | undefined
+      categoryId?: number | undefined
+      movedOnly?: boolean | undefined
     }
   | { report: 'stock-movements'; from: string; to: string; movementType?: MovementType | undefined }
   | { report: 'purchases'; from: string; to: string; supplierId?: number | undefined }
@@ -4575,6 +4624,7 @@ export interface IpcContract {
   }
   'reports:collections': { input: { from: string; to: string }; output: CollectionsReport }
   'reports:discounts': { input: { from: string; to: string }; output: DiscountReport }
+  'reports:stock-detail': { input: StockDetailFilter; output: StockDetailReport }
   'reports:profit': { input: { from: string; to: string }; output: ProfitReport }
   'reports:day-book': { input: { from: string; to: string }; output: DayBookReport }
   'reports:profit-and-loss': { input: { from: string; to: string }; output: ProfitAndLossReport }
@@ -4885,6 +4935,7 @@ const channelRegistry: Record<IpcChannel, true> = {
   'reports:sales-by': true,
   'reports:collections': true,
   'reports:discounts': true,
+  'reports:stock-detail': true,
   'reports:profit': true,
   'reports:day-book': true,
   'reports:profit-and-loss': true,

@@ -166,6 +166,12 @@ describe('service performance (10,000 products, 30 days)', () => {
     record(`stock report (${summary.variants} variants)`, ms, 3000)
   })
 
+  it('builds the stock detail report for the month in under 3 s', () => {
+    const { value, ms } = time(() => bed.reportService.stockDetail(actor, MONTH))
+    expect(value.items.length).toBeGreaterThan(0)
+    record(`stock detail report, 30 days (${summary.variants} variants)`, ms, 3000)
+  })
+
   it('exports the monthly sales report as CSV in under 3 s', async () => {
     const { value, ms } = await timeAsync(() =>
       bed.reportService.exportReport(actor, { report: 'sales', ...MONTH })

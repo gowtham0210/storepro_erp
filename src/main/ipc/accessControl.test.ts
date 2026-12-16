@@ -559,6 +559,7 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
   'reports:sales-by': [{ by: 'cashier', from: '2026-10-01', to: '2026-10-31' }],
   'reports:collections': [{ from: '2026-10-01', to: '2026-10-31' }],
   'reports:discounts': [{ from: '2026-10-01', to: '2026-10-31' }],
+  'reports:stock-detail': [{ from: '2026-10-01', to: '2026-10-31' }],
   'reports:profit': [{ from: '2026-10-01', to: '2026-10-31' }],
   'reports:day-book': [{ from: '2026-10-01', to: '2026-10-31' }],
   'reports:profit-and-loss': [{ from: '2026-10-01', to: '2026-10-31' }],
