@@ -325,4 +325,84 @@ describe('bulk archive from products screen', () => {
     expect(screen.queryByRole('checkbox')).toBeNull()
     expect(screen.queryByText(/selected$/)).toBeNull()
   })
+
+  it('shows combined pack stock in product list and marks it red when no whole pack left', async () => {
+    setupCatalog(2, (items) => {
+      if (items[0]) {
+        items[0].productName = 'Biscuits'
+        items[0].variantName = 'Box'
+        items[0].unitCode = 'box'
+        items[0].onHandMilli = 6000
+        items[0].packStock = {
+          stockVariantId: 10,
+          stockName: 'Piece',
+          stockUnitCode: 'pcs',
+          factorMilli: 12_000,
+          stockOnHandMilli: 79_000,
+          stockReorderLevelMilli: null
+        }
+      }
+      if (items[1]) {
+        items[1].productName = 'Cookies'
+        items[1].variantName = 'Box'
+        items[1].unitCode = 'box'
+        items[1].onHandMilli = 0
+        items[1].packStock = {
+          stockVariantId: 11,
+          stockName: 'Piece',
+          stockUnitCode: 'pcs',
+          factorMilli: 12_000,
+          stockOnHandMilli: 9000,
+          stockReorderLevelMilli: null
+        }
+      }
+    })
+    renderApp('/products')
+
+    const biscuits = await screen.findByText('Biscuits')
+    const biscuitsRow = biscuits.closest('tr')!
+    expect(biscuitsRow.textContent).toContain('6 box + 7 pcs')
+    expect(within(biscuitsRow).getByText('6 box + 7 pcs').className).not.toContain('text-danger')
+
+    const cookiesRow = screen.getByText('Cookies').closest('tr')!
+    expect(cookiesRow.textContent).toContain('9 pcs')
+    expect(within(cookiesRow).getByText('9 pcs').className).toContain('text-danger')
+  })
+
+  it('does not count linked packs in the bulk archive stock warning', async () => {
+    const user = userEvent.setup()
+    setupCatalog(3, (items) => {
+      if (items[0]) items[0].onHandMilli = 5000
+      if (items[1]) {
+        items[1].unitCode = 'box'
+        items[1].onHandMilli = 6000
+        items[1].packStock = {
+          stockVariantId: 1,
+          stockName: 'Item 01',
+          stockUnitCode: 'pcs',
+          factorMilli: 12_000,
+          stockOnHandMilli: 79_000,
+          stockReorderLevelMilli: null
+        }
+      }
+      if (items[2]) items[2].onHandMilli = 0
+    })
+    renderApp('/products')
+
+    await screen.findByText('Item 01')
+    await user.click(screen.getByLabelText('Select Item 01'))
+    await user.click(screen.getByLabelText('Select Item 02'))
+    await user.click(screen.getByRole('button', { name: 'Archive' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Archive 2 items?' })
+    expect(within(dialog).getByText(/1 of them still has stock\./)).not.toBeNull()
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    await user.click(screen.getByLabelText('Select Item 01'))
+    await user.click(screen.getByRole('button', { name: 'Archive' }))
+
+    const packOnlyDialog = await screen.findByRole('dialog', { name: 'Archive 1 item?' })
+    expect(within(packOnlyDialog).queryByText(/still has stock|still have stock/)).toBeNull()
+  })
 })

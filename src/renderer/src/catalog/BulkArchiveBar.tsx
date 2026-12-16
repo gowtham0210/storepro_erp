@@ -14,6 +14,7 @@ export interface SelectedProductItem {
   active: boolean
   onHandMilli: number | null
   productId: number
+  sharesStock?: boolean | undefined
 }
 
 export interface BulkArchiveError {
@@ -81,7 +82,7 @@ export function BulkArchiveBar({
 
     if (!active) {
       const withStockCount = targets.filter(
-        ([, item]) => item.onHandMilli !== null && item.onHandMilli > 0
+        ([, item]) => !item.sharesStock && item.onHandMilli !== null && item.onHandMilli > 0
       ).length
       const stockNote =
         withStockCount > 0

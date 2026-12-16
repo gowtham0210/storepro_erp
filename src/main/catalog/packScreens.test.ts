@@ -210,14 +210,14 @@ describe('Pack stock screens data (Task 3.8)', () => {
       expect(report.items.map((i) => i.variantId)).toEqual([piece.variantId])
     }
 
-    // Stock detail keeps separate rows for boxes and does NOT map box searches to Piece.
+    // In the stock detail a linked box has a row only when it moved itself; the search leads to Piece.
     const today = businessDateOf(bed.clock.now(), TEST_STORE.timeZone)
     const detailByBoxBarcode = bed.reportService.stockDetail(bed.actor(), {
       from: today,
       to: today,
       search: '8901002-B'
     })
-    expect(detailByBoxBarcode.items.map((i) => i.variantId)).toEqual([box.variantId])
+    expect(detailByBoxBarcode.items.map((i) => i.variantId)).toEqual([piece.variantId])
 
     expect(checkIntegrity(getDb(), 'full')).toMatchObject({ ok: true, consistencyViolations: [] })
   })

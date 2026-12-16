@@ -346,6 +346,8 @@ export interface ProductListItem {
   tracksInventory: boolean
   /** Null when the product doesn't track stock. */
   onHandMilli: number | null
+  /** Present for a linked pack of a product that tracks stock: the smaller pack holding its stock. */
+  packStock?: ItemPackStock | undefined
   /** The item and its product are both active. */
   active: boolean
   productActive?: boolean | undefined

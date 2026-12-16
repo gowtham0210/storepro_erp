@@ -7,6 +7,7 @@ import type {
   ProductDetail,
   ProductInput,
   ProductListFilter,
+  ProductListItem,
   ProductListPage,
   ProductStatusFilter,
   VariantDetail,
@@ -15,7 +16,7 @@ import type {
 import type { SQLInputValue } from 'node:sqlite'
 import { Repository } from '../db/repository'
 import { buildPrefixMatchQuery } from '../db/search'
-import { lookupPackStock, withPackStock } from './packStock'
+import { lookupPackStock, withItemPackStock, withPackStock } from './packStock'
 
 export const DEFAULT_PAGE_SIZE = 50
 const BULK_ROW_CHUNK_SIZE = 500
@@ -148,10 +149,21 @@ const ON_HAND = `CASE WHEN p.tracks_inventory = 1
 const BARCODES = `(SELECT group_concat(b.barcode, char(31)) FROM
   (SELECT barcode FROM barcodes WHERE variant_id = v.variant_id ORDER BY created_at, barcode) b)`
 
-const LAST_SOLD_AT = `(SELECT max(s.completed_at) FROM sale_items si
-  JOIN sales s ON s.sale_id = si.sale_id
-  WHERE si.variant_id = v.variant_id
-    AND NOT EXISTS (SELECT 1 FROM sale_voids sv WHERE sv.sale_id = s.sale_id))`
+const LAST_SOLD_AT = `nullif(max(
+  coalesce((SELECT max(s.completed_at) FROM sale_items si
+    JOIN sales s ON s.sale_id = si.sale_id
+    WHERE si.variant_id = v.variant_id
+      AND NOT EXISTS (SELECT 1 FROM sale_voids sv WHERE sv.sale_id = s.sale_id)), 0),
+  coalesce((SELECT max(s.completed_at) FROM sale_items si
+    JOIN sales s ON s.sale_id = si.sale_id
+    WHERE si.stock_variant_id = v.variant_id
+      AND si.stock_variant_id IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM sale_voids sv WHERE sv.sale_id = s.sale_id)), 0),
+  coalesce((SELECT max(s.completed_at) FROM sale_items si
+    JOIN sales s ON s.sale_id = si.sale_id
+    WHERE si.variant_id IN (SELECT k.variant_id FROM pack_links k WHERE k.stock_variant_id = v.variant_id)
+      AND NOT EXISTS (SELECT 1 FROM sale_voids sv WHERE sv.sale_id = s.sale_id)), 0)
+), 0)`
 
 const LIST_ORDER =
   'ORDER BY p.name COLLATE NOCASE, p.product_id, v.variant_name IS NOT NULL, v.variant_name, v.variant_id'
@@ -218,6 +230,27 @@ function buildProductListWhere(filter: {
          SELECT 1 FROM sale_items si
          JOIN sales s ON s.sale_id = si.sale_id
          WHERE si.variant_id = v.variant_id
+           AND s.completed_at >= ?
+           AND NOT EXISTS (SELECT 1 FROM sale_voids sv WHERE sv.sale_id = s.sale_id)
+       )`
+    )
+    params.push(filter.notSoldCutoff)
+    where.push(
+      `NOT EXISTS (
+         SELECT 1 FROM sale_items si
+         JOIN sales s ON s.sale_id = si.sale_id
+         WHERE si.stock_variant_id = v.variant_id
+           AND si.stock_variant_id IS NOT NULL
+           AND s.completed_at >= ?
+           AND NOT EXISTS (SELECT 1 FROM sale_voids sv WHERE sv.sale_id = s.sale_id)
+       )`
+    )
+    params.push(filter.notSoldCutoff)
+    where.push(
+      `NOT EXISTS (
+         SELECT 1 FROM sale_items si
+         JOIN sales s ON s.sale_id = si.sale_id
+         WHERE si.variant_id IN (SELECT k.variant_id FROM pack_links k WHERE k.stock_variant_id = v.variant_id)
            AND s.completed_at >= ?
            AND NOT EXISTS (SELECT 1 FROM sale_voids sv WHERE sv.sale_id = s.sale_id)
        )`
@@ -398,7 +431,7 @@ export class ProductRepository extends Repository {
        LIMIT ? OFFSET ?`,
       [...params, filter.limit ?? DEFAULT_PAGE_SIZE, filter.offset ?? 0]
     )
-    const items = rows.map((row) => ({
+    const items: ProductListItem[] = rows.map((row) => ({
       variantId: row.variant_id,
       productId: row.product_id,
       productName: row.product_name,
@@ -416,14 +449,7 @@ export class ProductRepository extends Repository {
       variantActive: row.variant_active === 1,
       ...(notSoldCutoff !== undefined ? { lastSoldAt: row.last_sold_at ?? null } : {})
     }))
-    withPackStock(
-      this.db,
-      items,
-      (item) => ({ variantId: item.variantId, onHandMilli: item.onHandMilli }),
-      (item, onHand) => {
-        item.onHandMilli = onHand
-      }
-    )
+    withItemPackStock(this.db, items)
     return {
       total: total ?? 0,
       items

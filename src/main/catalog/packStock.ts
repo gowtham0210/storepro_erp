@@ -1,4 +1,4 @@
-import type { ItemLookup, ItemPackStock, PackLinkInfo } from '@shared/ipc/contract'
+import type { ItemPackStock, PackLinkInfo } from '@shared/ipc/contract'
 import { QUANTITY_SCALE } from '@shared/quantity'
 import type { Database } from '../db/database'
 import type { Row } from '../db/repository'
@@ -167,10 +167,12 @@ export function withPackStock<T>(
 }
 
 /**
- * Replaces `onHandMilli` and fills `packStock` on linked tracked `ItemLookup` rows,
+ * Replaces `onHandMilli` and fills `packStock` on linked tracked items,
  * skipping untracked items (`onHandMilli === null`).
  */
-export function withItemPackStock(db: Database, items: readonly ItemLookup[]): void {
+export function withItemPackStock<
+  T extends { variantId: number; onHandMilli: number | null; packStock?: ItemPackStock | undefined }
+>(db: Database, items: readonly T[]): void {
   applyPackStock(
     db,
     items,
