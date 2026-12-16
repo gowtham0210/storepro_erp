@@ -51,6 +51,7 @@ test.describe('accessibility (WCAG 2.2 AA)', () => {
     '/billing',
     '/sales',
     '/products',
+    '/products/bulk',
     '/inventory',
     '/reports',
     '/settings',
