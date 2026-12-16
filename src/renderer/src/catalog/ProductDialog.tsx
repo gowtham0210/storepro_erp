@@ -430,7 +430,7 @@ function ProductEditor({
           />
         </fieldset>
         {canManage && (
-          <div className="flex items-center justify-end gap-3">
+          <div className="mt-4 flex items-center justify-end gap-3">
             {changed && <span className="text-sm text-fg-muted">Unsaved changes</span>}
             <Button
               type="submit"

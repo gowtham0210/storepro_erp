@@ -13,6 +13,17 @@
 - **Low-stock warning on the bill.** A bill line shows "Low: 5 left" when the sale would leave the item at or below its
   low-stock level. It does not stop the sale.
 
+### Added (inventory Phase 2, Part A; plan: `plans/inventory-phase-2.md`)
+
+- **Location of an item.** Each pack size has a **Location** box, for example "Rack A3". It shows under the item in Inventory and on the
+  count sheet, which can be sorted by location so the shop can be counted in walking order.
+- **Your own fields on products.** **Products → Fields** lets a shop add up to 6 details of its own, such as Brand or Colour. They are on the
+  product form and work in every item search, including the bill screen. A field can be renamed or switched off; switching it off
+  hides its values and keeps them.
+- **CSV import** takes a `location` column and a column for each of the shop's own fields. Files without them work as before.
+- The database moves to version 37 (migrations 0036 and 0037). A backup is made first, as with every upgrade. An older StorePro version
+  cannot open it afterwards.
+
 ### Changed
 
 - **Reports has a list of reports on the left**, under the headings Sales, Stock and purchases, Accounts, Money owed and Devices, in place of

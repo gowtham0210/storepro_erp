@@ -1,6 +1,9 @@
 # Inventory Phase 2: item details, bulk changes and labels
 
-Status: **approved 2026-12-16**, Part A in progress.
+Status: **approved 2026-12-16**, Part A built 2026-12-16. Parts B and C are not started.
+
+Change during the build: the shop's own fields are managed from **Products → Fields**, beside Categories and Units, and need
+`product.manage` like those. The plan had put them in Settings.
 Parent plan: `plans/inventory-gaps.md`. Closes gaps #5 (bulk update), #7 (location, custom fields) and #8 (labels).
 
 Claude plans and reviews. agy writes the code, one task at a time.
