@@ -88,5 +88,5 @@ first in the address (`?q=…&category=…&status=…&page=…`) so Back works.
 ## 6. Not done yet
 
 - CSV import (FR-026) comes with M22.
-- Variable-weight barcodes and price labels come with the grocery module (M24).
+- Variable-weight barcodes come with the grocery module (M24). Price labels work in every shop (`printing-and-hardware.md` §4).
 - Product images and supplier item codes are not stored.

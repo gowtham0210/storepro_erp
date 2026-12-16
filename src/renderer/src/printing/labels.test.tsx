@@ -421,8 +421,9 @@ describe('Receipt Print labels flow and PrintLabelsDialog', () => {
     serveReceiptList([makeReceiptListItem()])
     fakeBackend.on('purchases:get-receipt', () => makeReceiptDetail())
     fakeBackend.on('printers:get-label-config', () => DEFAULT_CONFIG)
-    fakeBackend.on('labels:preview', () =>
+    fakeBackend.on('labels:preview', (input) =>
       makePreview({
+        sizeId: input.sizeId ?? 'roll-50x30',
         labelCount: 13,
         pageCount: 2,
         warnings: ['The code of Neem Soap 100 g is too long to scan well on this label size.']
@@ -456,7 +457,10 @@ describe('Receipt Print labels flow and PrintLabelsDialog', () => {
         'The code of Neem Soap 100 g is too long to scan well on this label size.'
       )
     ).toBeTruthy()
-    expect(within(labelsDialog).getByText('13 labels on 2 pages')).toBeTruthy()
+    // A roll has one label on each page, so only a sheet says how many pages it takes.
+    expect(within(labelsDialog).queryByText(/on 2 pages/)).toBeNull()
+    await user.selectOptions(within(labelsDialog).getByLabelText('Label size'), 'a4-24')
+    expect(await within(labelsDialog).findByText('13 labels on 2 pages')).toBeTruthy()
 
     await user.click(within(labelsDialog).getByRole('button', { name: 'Print 13 labels' }))
     expect(

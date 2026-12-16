@@ -47,7 +47,7 @@ does more or stricter.
 | Excel import          | Items + batch sheet, aliases, error grids                                                                  | CSV import with mapping, preview, error report                                               | Have (CSV only, no batch sheet)                                    |
 | Bulk update           | Grid tabs Pricing / Stock / Info + Excel round-trip                                                        | Grid for prices, cost, low-stock level, location, category; all or nothing, audited          | Have (no Excel round-trip)                                         |
 | Item library          | Online catalogue import (Firestore)                                                                        | None                                                                                         | Gap (needs online)                                                 |
-| Barcode labels        | CODE128; header + 4 configurable lines; many sheet/label sizes; from purchase bill; batch/serial on label  | Code-128B, 50×30 mm, name, price, MRP, packed date, 1–50 copies (grocery module)             | Partial (one size, fixed fields, not from GRN)                     |
+| Barcode labels        | CODE128; header + 4 configurable lines; many sheet/label sizes; from purchase bill; batch/serial on label  | CODE128; four roll sizes and two A4 sheets; six fields on or off; from a goods receipt       | Have (no batch or serial on the label)                             |
 | Unit change after use | Blocked                                                                                                    | Blocked                                                                                      | Have                                                               |
 
 ## 3. Stock quantity and movements
@@ -103,20 +103,20 @@ does more or stricter.
 
 ## 6. Gaps ranked for StorePro's retail target
 
-| #   | Gap                                                      | Why it matters                                                                    | Size (rough) |
-| --- | -------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------ |
-| 1   | Batch + expiry tracking (+ expiring-stock view)          | Grocery, pharmacy, FMCG need it; Vyapar's headline stock feature                  | L            |
-| 2   | Unit conversion (buy in box, sell in pcs)                | Common in grocery/wholesale; today needs separate pack sizes + manual adjustments | M            |
-| 3   | ~~Stock detail report and as-of-date stock~~             | **Done 2026-12-16**                                                               | S            |
-| 4   | FIFO or weighted-average valuation                       | Stock value and profit use current standard cost only                             | M            |
-| 5   | ~~Bulk item update (prices, reorder level, category)~~   | **Done 2026-12-16**                                                               | M            |
-| 6   | ~~Item-wise / category-wise P&L, item-by-party reports~~ | **Done 2026-12-16** (P&L was already there)                                       | S–M          |
-| 7   | ~~Custom item fields, item location~~                    | **Done 2026-12-16**                                                               | S            |
-| 8   | Barcode label layouts (sizes, fields, print from GRN)    | Partial today                                                                     | S–M          |
-| 9   | ~~Low-stock warning at billing~~                         | **Done 2026-12-16**                                                               | S            |
-| 10  | Multi-godown + stock transfer                            | Architecture change (one store per DB; M28)                                       | XL           |
-| 11  | Manufacturing / BOM, job work                            | Not core to retail POS                                                            | L            |
-| 12  | ~~Reserved stock~~                                       | **Already there** since migration 0030                                            | M            |
+| #   | Gap                                                       | Why it matters                                                                    | Size (rough) |
+| --- | --------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------ |
+| 1   | Batch + expiry tracking (+ expiring-stock view)           | Grocery, pharmacy, FMCG need it; Vyapar's headline stock feature                  | L            |
+| 2   | Unit conversion (buy in box, sell in pcs)                 | Common in grocery/wholesale; today needs separate pack sizes + manual adjustments | M            |
+| 3   | ~~Stock detail report and as-of-date stock~~              | **Done 2026-12-16**                                                               | S            |
+| 4   | FIFO or weighted-average valuation                        | Stock value and profit use current standard cost only                             | M            |
+| 5   | ~~Bulk item update (prices, reorder level, category)~~    | **Done 2026-12-16**                                                               | M            |
+| 6   | ~~Item-wise / category-wise P&L, item-by-party reports~~  | **Done 2026-12-16** (P&L was already there)                                       | S–M          |
+| 7   | ~~Custom item fields, item location~~                     | **Done 2026-12-16**                                                               | S            |
+| 8   | ~~Barcode label layouts (sizes, fields, print from GRN)~~ | **Done 2026-12-16**                                                               | S–M          |
+| 9   | ~~Low-stock warning at billing~~                          | **Done 2026-12-16**                                                               | S            |
+| 10  | Multi-godown + stock transfer                             | Architecture change (one store per DB; M28)                                       | XL           |
+| 11  | Manufacturing / BOM, job work                             | Not core to retail POS                                                            | L            |
+| 12  | ~~Reserved stock~~                                        | **Already there** since migration 0030                                            | M            |
 
 ## 7. Unresolved questions
 

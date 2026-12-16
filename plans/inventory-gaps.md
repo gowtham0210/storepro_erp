@@ -1,6 +1,6 @@
 # Inventory gaps: implementation plan
 
-Status: **Phase 1 built 2026-12-16** on branch `feat/inventory-phase-1`. Phases 2 to 5 are not approved yet.
+Status: **Phase 1 built 2026-12-16** on branch `feat/inventory-phase-1`. **Phase 2 built 2026-12-16** on `feat/inventory-phase-2` (`plans/inventory-phase-2.md`). Phases 3 to 5 are not approved yet.
 Source: `docs/vyapar-inventory-gap.md`, checked against the code on `main` at `34ece48` (2026-12-16).
 
 Claude plans and reviews. agy writes the code. Phase 1 is ready to build. Phases 2 to 5 are outlines: each gets its own

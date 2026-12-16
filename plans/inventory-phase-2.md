@@ -1,6 +1,8 @@
 # Inventory Phase 2: item details, bulk changes and labels
 
-Status: **approved 2026-12-16**, Part A built 2026-12-16. Part B built 2026-12-16. Part C is not started.
+Status: **approved 2026-12-16**, Part A built 2026-12-16. Part B built 2026-12-16. Part C built 2026-12-16.
+
+Change during the build: the 50 × 30 mm label keeps its size and content, but its layout and barcode are the new ones, so all sizes look alike.
 
 Change during the build: the shop's own fields are managed from **Products → Fields**, beside Categories and Units, and need
 `product.manage` like those. The plan had put them in Settings.

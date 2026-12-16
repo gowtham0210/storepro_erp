@@ -164,6 +164,10 @@ function PrintLabelsForm({
   const preview = previewQuery.data
   const previewSize =
     LABEL_SIZES.find((entry) => entry.id === (preview?.sizeId ?? sizeId)) ?? selectedSize
+  // About the share of the label the barcode really takes, on a preview 20rem wide.
+  const barcodeHeight = previewSize
+    ? `${((20 * previewSize.heightMm) / previewSize.widthMm) * 0.28}rem`
+    : '3.4rem'
   const aspectRatio = previewSize ? `${previewSize.widthMm} / ${previewSize.heightMm}` : '50 / 30'
 
   const updateRowCopies = (variantId: number, nextText: string): void => {
@@ -496,8 +500,12 @@ function PrintLabelsForm({
                 </div>
                 <div className="shrink-0 pt-1">
                   <div
-                    className="flex justify-center [&>svg]:w-full"
-                    dangerouslySetInnerHTML={{ __html: preview.first.barcodeSvg }}
+                    className="flex justify-center [&>svg]:h-full! [&>svg]:w-full"
+                    style={{ height: barcodeHeight }}
+                    // The app's content policy blocks style attributes; the classes above size it instead.
+                    dangerouslySetInnerHTML={{
+                      __html: preview.first.barcodeSvg.replace(/ style="[^"]*"/, '')
+                    }}
                   />
                   <div className="truncate font-mono text-[11px] tracking-widest">
                     {preview.first.codeText}
@@ -506,8 +514,10 @@ function PrintLabelsForm({
               </div>
 
               <p className="text-center text-sm text-fg-muted">
-                {preview.labelCount} {preview.labelCount === 1 ? 'label' : 'labels'} on{' '}
-                {preview.pageCount} {preview.pageCount === 1 ? 'page' : 'pages'}
+                {preview.labelCount} {preview.labelCount === 1 ? 'label' : 'labels'}
+                {previewSize?.sheet
+                  ? ` on ${preview.pageCount} ${preview.pageCount === 1 ? 'page' : 'pages'}`
+                  : ''}
               </p>
 
               {preview.warnings.map((warning) => (
