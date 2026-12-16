@@ -577,6 +577,7 @@ export class ProductRepository extends Repository {
     unitCode: string
     sellingPriceMinor: number
     mrpMinor: number | null
+    location: string | null
   } | null {
     const row = this.db.get<{
       variant_id: number
@@ -587,9 +588,11 @@ export class ProductRepository extends Repository {
       unit_code: string
       selling_price_minor: number
       mrp_minor: number | null
+      location: string | null
     }>(
       `SELECT v.variant_id, p.name AS product_name, v.variant_name, v.sku,
-              ${BARCODES} AS barcodes, v.unit_code, v.selling_price_minor, v.mrp_minor
+              ${BARCODES} AS barcodes, v.unit_code, v.selling_price_minor, v.mrp_minor,
+              v.location
        FROM product_variants v
        JOIN products p ON p.product_id = v.product_id
        WHERE v.variant_id = ?`,
@@ -605,7 +608,8 @@ export class ProductRepository extends Repository {
       barcode: barcodes[0] ?? null,
       unitCode: row.unit_code,
       sellingPriceMinor: row.selling_price_minor,
-      mrpMinor: row.mrp_minor
+      mrpMinor: row.mrp_minor,
+      location: row.location
     }
   }
 

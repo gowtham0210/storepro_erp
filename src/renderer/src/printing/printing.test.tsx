@@ -4,13 +4,15 @@ import { describe, expect, it } from 'vitest'
 import type {
   CheckoutInput,
   ItemLookup,
+  LabelPrinterConfig,
   ProductDetail,
   SaleDetail,
   SaleListItem
 } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
+import { DEFAULT_LABEL_FIELDS } from '@shared/labelSheet'
 import { buildWeighBarcode } from '@shared/scanner'
-import { fakeBackend, userWithRole } from '../test/fakeBackend'
+import { fakeBackend, STORE, userWithRole } from '../test/fakeBackend'
 import { renderApp } from '../test/renderApp'
 import { scanField } from '../test/billingEntry'
 
@@ -369,6 +371,29 @@ describe('Printing, hardware & grocery UI workflows (M13, M21, M24)', () => {
       total: 1
     }))
     fakeBackend.on('products:get', () => product)
+    const labelConfig: LabelPrinterConfig = {
+      printerName: null,
+      sizeId: 'roll-50x30',
+      fields: { ...DEFAULT_LABEL_FIELDS }
+    }
+    fakeBackend.on('printers:get-label-config', () => labelConfig)
+    fakeBackend.on('labels:preview', (input) => ({
+      sizeId: input.sizeId ?? labelConfig.sizeId,
+      labelCount: input.items.reduce((sum, item) => sum + item.copies, 0),
+      pageCount: input.items.reduce((sum, item) => sum + item.copies, 0),
+      warnings: [],
+      first: {
+        storeText: STORE.name,
+        title: 'Ponni Rice · 5 kg',
+        priceText: '₹350.00',
+        unitText: null,
+        mrpText: 'MRP ₹380.00',
+        mrpStruck: true,
+        metaText: null,
+        codeText: '8901234000078',
+        barcodeSvg: '<svg role="img" aria-label="Barcode 8901234000078"></svg>'
+      }
+    }))
 
     renderApp('/products')
     const row = await screen.findByText('Ponni Rice')
@@ -382,7 +407,7 @@ describe('Printing, hardware & grocery UI workflows (M13, M21, M24)', () => {
     })
     expect(await within(labelDialog).findByLabelText('Price label preview')).toBeTruthy()
 
-    const copiesInput = within(labelDialog).getByLabelText('Number of copies (1–50)')
+    const copiesInput = within(labelDialog).getByLabelText('Number of copies (1–500)')
     await userEvent.clear(copiesInput)
     await userEvent.type(copiesInput, '3')
 
@@ -390,8 +415,9 @@ describe('Printing, hardware & grocery UI workflows (M13, M21, M24)', () => {
 
     await waitFor(() =>
       expect(fakeBackend.callsTo('labels:print').at(-1)).toEqual({
-        variantId: 7,
-        copies: 3,
+        items: [{ variantId: 7, copies: 3 }],
+        sizeId: labelConfig.sizeId,
+        fields: labelConfig.fields,
         packedDate: null
       })
     )

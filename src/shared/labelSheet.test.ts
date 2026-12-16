@@ -336,13 +336,13 @@ describe('labelContent and field toggles', () => {
       unitText: null,
       mrpText: 'MRP ₹50.00',
       mrpStruck: true,
-      metaText: 'SKU TEA-250 · Aisle 2 · Packed: 2026-12-16',
+      metaText: 'Packed: 2026-12-16 · Aisle 2 · SKU TEA-250',
       codeText: '8900077000243'
     })
     expect(full.html).toContain('<div class="store">Fresh Mart</div>')
     expect(full.html).toContain('<span class="mrp">MRP ₹50.00</span>')
     expect(full.html).toContain(
-      '<div class="meta">SKU TEA-250 · Aisle 2 · Packed: 2026-12-16</div>'
+      '<div class="meta">Packed: 2026-12-16 · Aisle 2 · SKU TEA-250</div>'
     )
 
     const minimal = labelContent(makeItem(), {
@@ -387,7 +387,7 @@ describe('labelContent and field toggles', () => {
       packedDate: '2026-12-16'
     })
     expect(noBarcode.codeText).toBe('TEA-250')
-    expect(noBarcode.metaText).toBe('Aisle 2 · Packed: 2026-12-16')
+    expect(noBarcode.metaText).toBe('Packed: 2026-12-16 · Aisle 2')
 
     const matchingBarcode = labelContent(makeItem({ barcode: 'TEA-250' }), {
       fields: { ...allOff, sku: true, location: true, packedDate: true },
@@ -395,7 +395,7 @@ describe('labelContent and field toggles', () => {
       currency: DEFAULT_CURRENCY,
       packedDate: '2026-12-16'
     })
-    expect(matchingBarcode.metaText).toBe('Aisle 2 · Packed: 2026-12-16')
+    expect(matchingBarcode.metaText).toBe('Packed: 2026-12-16 · Aisle 2')
   })
 
   it('escapes HTML special characters and never emits script tags', () => {

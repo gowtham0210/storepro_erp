@@ -101,6 +101,16 @@ export const DEFAULT_LABEL_FIELDS: LabelFields = {
   location: false
 }
 
+/** What can be printed on a label, in the order the screens list it. */
+export const LABEL_FIELD_OPTIONS: readonly { key: keyof LabelFields; label: string }[] = [
+  { key: 'shopName', label: 'Shop name' },
+  { key: 'price', label: 'Price' },
+  { key: 'mrp', label: 'MRP' },
+  { key: 'sku', label: 'SKU' },
+  { key: 'packedDate', label: 'Packed date' },
+  { key: 'location', label: 'Location' }
+]
+
 export interface LabelItem {
   productName: string
   variantName: string | null
@@ -217,17 +227,18 @@ export function labelContent(item: LabelItem, options: LabelContentOptions): Lab
   }
 
   const metaParts: string[] = []
-  const trimmedSku = item.sku.trim()
-  if (fields.sku && trimmedSku && codeText !== trimmedSku) {
-    metaParts.push(`SKU ${trimmedSku}`)
+  const cleanPackedDate = packedDate?.trim() || null
+  // The date first: a line that is too long is cut at the end.
+  if (fields.packedDate && cleanPackedDate) {
+    metaParts.push(`Packed: ${cleanPackedDate}`)
   }
   const trimmedLocation = item.location?.trim()
   if (fields.location && trimmedLocation) {
     metaParts.push(trimmedLocation)
   }
-  const cleanPackedDate = packedDate?.trim() || null
-  if (fields.packedDate && cleanPackedDate) {
-    metaParts.push(`Packed: ${cleanPackedDate}`)
+  const trimmedSku = item.sku.trim()
+  if (fields.sku && trimmedSku && codeText !== trimmedSku) {
+    metaParts.push(`SKU ${trimmedSku}`)
   }
   const metaText = metaParts.length > 0 ? metaParts.join(' · ') : null
 

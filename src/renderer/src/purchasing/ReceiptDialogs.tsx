@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Pencil, PackageCheck, Trash2 } from 'lucide-react'
+import { Pencil, PackageCheck, Tag, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import type {
   GoodsReceiptDetail,
@@ -32,6 +32,7 @@ import {
   serialErrorsByLine
 } from '../electronics/serialEntry'
 import { invoke } from '../ipc/client'
+import { PrintLabelsDialog } from '../printing/PrintLabelsDialog'
 import { SupplierPicker } from './SupplierPicker'
 import { describeError, fieldErrorsFrom } from '../lib/describeError'
 import { useEnabledModules, useStore, useStoreTimeZone } from '../store/storeContext'
@@ -45,6 +46,7 @@ import {
   withServerLineErrors,
   type DraftLine
 } from './LineEditor'
+import { labelsForReceipt } from './receiptLabels'
 import { refreshPurchases } from './refresh'
 import { RECEIPT_STATUS } from './status'
 
@@ -414,6 +416,7 @@ export function GoodsReceiptDetailDialog({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [updateCosts, setUpdateCosts] = useState(false)
+  const [printLabelsOpen, setPrintLabelsOpen] = useState(false)
   const detail = useQuery({
     queryKey: ['purchases:get-receipt', { goodsReceiptId }],
     queryFn: () => invoke('purchases:get-receipt', { goodsReceiptId })
@@ -511,117 +514,133 @@ export function GoodsReceiptDetailDialog({
   ]
 
   return (
-    <Dialog
-      open
-      onClose={onClose}
-      size="lg"
-      title={receipt ? `Receipt ${receipt.receiptNumber}` : 'Goods receipt'}
-      footer={
-        receipt && receipt.status === 'draft' && can('purchase.manage') ? (
-          <>
-            <Button onClick={onClose}>Close window</Button>
-            <Button
-              variant="danger"
-              icon={<Trash2 />}
-              disabled={busy}
-              onClick={() => void remove(receipt)}
-            >
-              Delete draft
-            </Button>
-            <Button icon={<Pencil />} disabled={busy} onClick={() => onEdit(receipt)}>
-              Edit
-            </Button>
-            <Button
-              variant="primary"
-              icon={<PackageCheck />}
-              loading={busy}
-              onClick={() => void post(receipt)}
-            >
-              {needsSerials ? 'Enter serial numbers and post' : 'Post and add to stock'}
-            </Button>
-          </>
-        ) : undefined
-      }
-    >
-      {detail.error ? (
-        <Alert tone="danger">{describeError(detail.error).message}</Alert>
-      ) : !receipt ? (
-        <Spinner label="Loading" />
-      ) : (
-        <div className="space-y-5">
-          {error && <Alert tone="danger">{error}</Alert>}
-          <dl className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2">
-            <div>
-              <dt className="text-sm text-fg-muted">Supplier</dt>
-              <dd className="font-medium">{receipt.supplierName}</dd>
-            </div>
-            <div>
-              <dt className="text-sm text-fg-muted">Status</dt>
-              <dd>
-                <Badge tone={RECEIPT_STATUS[receipt.status].tone}>
-                  {RECEIPT_STATUS[receipt.status].label}
-                </Badge>
-              </dd>
-            </div>
-            <div>
-              <dt className="text-sm text-fg-muted">Order</dt>
-              <dd>
-                {receipt.purchaseOrderId !== null && receipt.orderNumber ? (
-                  <button
-                    type="button"
-                    className="font-mono font-semibold text-accent-fg underline"
-                    onClick={() => onOpenOrder(receipt.purchaseOrderId as number)}
-                  >
-                    {receipt.orderNumber}
-                  </button>
-                ) : (
-                  <span className="text-fg-muted">Direct purchase</span>
-                )}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-sm text-fg-muted">Supplier bill</dt>
-              <dd>
-                {receipt.supplierInvoiceNumber ?? <span className="text-fg-muted">–</span>}
-                {receipt.supplierInvoiceDate && ` · ${receipt.supplierInvoiceDate}`}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-sm text-fg-muted">Entered by</dt>
-              <dd>
-                {receipt.createdByName} · {formatStoreTime(receipt.createdAt, timeZone)}
-              </dd>
-            </div>
-            {receipt.postedAt !== null && (
+    <>
+      <Dialog
+        open
+        onClose={onClose}
+        size="lg"
+        title={receipt ? `Receipt ${receipt.receiptNumber}` : 'Goods receipt'}
+        footer={
+          receipt && receipt.status === 'draft' && can('purchase.manage') ? (
+            <>
+              <Button onClick={onClose}>Close window</Button>
+              <Button
+                variant="danger"
+                icon={<Trash2 />}
+                disabled={busy}
+                onClick={() => void remove(receipt)}
+              >
+                Delete draft
+              </Button>
+              <Button icon={<Pencil />} disabled={busy} onClick={() => onEdit(receipt)}>
+                Edit
+              </Button>
+              <Button
+                variant="primary"
+                icon={<PackageCheck />}
+                loading={busy}
+                onClick={() => void post(receipt)}
+              >
+                {needsSerials ? 'Enter serial numbers and post' : 'Post and add to stock'}
+              </Button>
+            </>
+          ) : receipt && receipt.status === 'posted' && can('product.view') ? (
+            <>
+              <Button onClick={onClose}>Close window</Button>
+              <Button icon={<Tag />} onClick={() => setPrintLabelsOpen(true)}>
+                Print labels
+              </Button>
+            </>
+          ) : undefined
+        }
+      >
+        {detail.error ? (
+          <Alert tone="danger">{describeError(detail.error).message}</Alert>
+        ) : !receipt ? (
+          <Spinner label="Loading" />
+        ) : (
+          <div className="space-y-5">
+            {error && <Alert tone="danger">{error}</Alert>}
+            <dl className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2">
               <div>
-                <dt className="text-sm text-fg-muted">Posted</dt>
+                <dt className="text-sm text-fg-muted">Supplier</dt>
+                <dd className="font-medium">{receipt.supplierName}</dd>
+              </div>
+              <div>
+                <dt className="text-sm text-fg-muted">Status</dt>
                 <dd>
-                  {receipt.postedByName} · {formatStoreTime(receipt.postedAt, timeZone)}
+                  <Badge tone={RECEIPT_STATUS[receipt.status].tone}>
+                    {RECEIPT_STATUS[receipt.status].label}
+                  </Badge>
                 </dd>
               </div>
-            )}
-            {receipt.paymentDueDate !== null && (
               <div>
-                <dt className="text-sm text-fg-muted">Payment due</dt>
-                <dd className="tabular">{receipt.paymentDueDate}</dd>
+                <dt className="text-sm text-fg-muted">Order</dt>
+                <dd>
+                  {receipt.purchaseOrderId !== null && receipt.orderNumber ? (
+                    <button
+                      type="button"
+                      className="font-mono font-semibold text-accent-fg underline"
+                      onClick={() => onOpenOrder(receipt.purchaseOrderId as number)}
+                    >
+                      {receipt.orderNumber}
+                    </button>
+                  ) : (
+                    <span className="text-fg-muted">Direct purchase</span>
+                  )}
+                </dd>
               </div>
+              <div>
+                <dt className="text-sm text-fg-muted">Supplier bill</dt>
+                <dd>
+                  {receipt.supplierInvoiceNumber ?? <span className="text-fg-muted">–</span>}
+                  {receipt.supplierInvoiceDate && ` · ${receipt.supplierInvoiceDate}`}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-sm text-fg-muted">Entered by</dt>
+                <dd>
+                  {receipt.createdByName} · {formatStoreTime(receipt.createdAt, timeZone)}
+                </dd>
+              </div>
+              {receipt.postedAt !== null && (
+                <div>
+                  <dt className="text-sm text-fg-muted">Posted</dt>
+                  <dd>
+                    {receipt.postedByName} · {formatStoreTime(receipt.postedAt, timeZone)}
+                  </dd>
+                </div>
+              )}
+              {receipt.paymentDueDate !== null && (
+                <div>
+                  <dt className="text-sm text-fg-muted">Payment due</dt>
+                  <dd className="tabular">{receipt.paymentDueDate}</dd>
+                </div>
+              )}
+            </dl>
+            <DataTable
+              caption={`Items on receipt ${receipt.receiptNumber}`}
+              columns={columns}
+              rows={receipt.lines}
+              getRowId={(l) => l.variantId}
+              density="compact"
+            />
+            <p className="text-right text-lg">
+              Receipt total <Money minor={receipt.totalMinor} className="font-semibold" />
+            </p>
+            {receipt.status === 'draft' && can('purchase.manage') && can('product.manage') && (
+              <CostUpdateOption checked={updateCosts} onChange={setUpdateCosts} />
             )}
-          </dl>
-          <DataTable
-            caption={`Items on receipt ${receipt.receiptNumber}`}
-            columns={columns}
-            rows={receipt.lines}
-            getRowId={(l) => l.variantId}
-            density="compact"
-          />
-          <p className="text-right text-lg">
-            Receipt total <Money minor={receipt.totalMinor} className="font-semibold" />
-          </p>
-          {receipt.status === 'draft' && can('purchase.manage') && can('product.manage') && (
-            <CostUpdateOption checked={updateCosts} onChange={setUpdateCosts} />
-          )}
-        </div>
+          </div>
+        )}
+      </Dialog>
+      {receipt && printLabelsOpen && (
+        <PrintLabelsDialog
+          title={`Print labels · ${receipt.receiptNumber}`}
+          items={labelsForReceipt(receipt.lines)}
+          onClose={() => setPrintLabelsOpen(false)}
+        />
       )}
-    </Dialog>
+    </>
   )
 }

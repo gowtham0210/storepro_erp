@@ -241,9 +241,7 @@ function ProductEditor({
 }): React.JSX.Element {
   const can = useCan()
   const canManage = can('product.manage')
-  const store = useStore()
-  const groceryEnabled = store.enabledModules.includes('grocery')
-  const electronicsEnabled = store.enabledModules.includes('electronics')
+  const electronicsEnabled = useStore().enabledModules.includes('electronics')
   const queryClient = useQueryClient()
   const toast = useToast()
   const confirm = useConfirm()
@@ -362,52 +360,46 @@ function ProductEditor({
           <Quantity milli={v.onHandMilli} unit={v.unitCode} />
         )
     },
-    ...(canManage || groceryEnabled
-      ? [
-          {
-            id: 'actions',
-            header: 'Actions',
-            align: 'right' as const,
-            cell: (v: VariantDetail) => (
-              <span className="inline-flex flex-wrap justify-end gap-1">
-                {groceryEnabled && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    icon={<Tag />}
-                    aria-label={`Print label for ${v.variantName ?? product.name}`}
-                    onClick={() => setLabelVariant(v)}
-                  >
-                    Print label
-                  </Button>
-                )}
-                {canManage && (
-                  <>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      icon={<Pencil />}
-                      aria-label={`Edit ${v.variantName ?? 'pack size'}`}
-                      onClick={() => setVariantDialog({ kind: 'edit', variant: v })}
-                    >
-                      Edit
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      icon={v.active ? <Archive /> : <ArchiveRestore />}
-                      aria-label={`${v.active ? 'Archive' : 'Restore'} ${v.variantName ?? 'pack size'}`}
-                      onClick={() => void toggleVariant(v)}
-                    >
-                      {v.active ? 'Archive' : 'Restore'}
-                    </Button>
-                  </>
-                )}
-              </span>
-            )
-          }
-        ]
-      : [])
+    {
+      id: 'actions',
+      header: 'Actions',
+      align: 'right',
+      cell: (v) => (
+        <span className="inline-flex flex-wrap justify-end gap-1">
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<Tag />}
+            aria-label={`Print label for ${v.variantName ?? product.name}`}
+            onClick={() => setLabelVariant(v)}
+          >
+            Print label
+          </Button>
+          {canManage && (
+            <>
+              <Button
+                size="sm"
+                variant="ghost"
+                icon={<Pencil />}
+                aria-label={`Edit ${v.variantName ?? 'pack size'}`}
+                onClick={() => setVariantDialog({ kind: 'edit', variant: v })}
+              >
+                Edit
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                icon={v.active ? <Archive /> : <ArchiveRestore />}
+                aria-label={`${v.active ? 'Archive' : 'Restore'} ${v.variantName ?? 'pack size'}`}
+                onClick={() => void toggleVariant(v)}
+              >
+                {v.active ? 'Archive' : 'Restore'}
+              </Button>
+            </>
+          )}
+        </span>
+      )
+    }
   ]
 
   return (

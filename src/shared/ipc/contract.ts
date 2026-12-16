@@ -17,6 +17,7 @@ import type { CreditNoteA4Document } from '../creditNoteA4'
 import type { InvoiceA4Document } from '../invoiceA4'
 import type { InvoiceSeries, InvoiceSeriesInput } from '../invoiceSeries'
 import type { LicenceStatus } from '../licence'
+import type { LabelContent, LabelFields, LabelSizeId } from '../labelSheet'
 import type { UpdateStatus } from '../updates'
 import type { ModuleCode } from '../modules'
 import type { AppliedOffer, OfferKind } from '../offers'
@@ -1345,6 +1346,13 @@ export interface InvoicePrinterConfig {
   autoPrintAfterCheckout: InvoiceAutoPrint
 }
 
+export interface LabelPrinterConfig {
+  /** Selected OS printer name; null uses the receipt printer's name. */
+  printerName: string | null
+  sizeId: LabelSizeId
+  fields: LabelFields
+}
+
 /** A4-16: the shop's logo for A4 documents, a PNG or JPEG data URL under 150 KB; null when none. */
 export interface StoreLogo {
   dataUrl: string | null
@@ -1416,24 +1424,25 @@ export interface InvoicePreview {
   html: string
 }
 
-export interface PrintLabelInput {
+export interface PrintLabelItemInput {
   variantId: number
-  copies?: number | undefined
+  copies: number
+}
+
+export interface PrintLabelsInput {
+  items: PrintLabelItemInput[]
   packedDate?: string | null | undefined
+  sizeId?: LabelSizeId | undefined
+  fields?: LabelFields | undefined
+  startAt?: number | undefined
 }
 
 export interface LabelPreview {
-  variantId: number
-  title: string
-  storeName: string
-  codeText: string
-  priceText: string
-  mrpText: string | null
-  unitCode: string
-  packedDate: string | null
-  copies: number
-  svgBarcode: string
-  html: string
+  sizeId: LabelSizeId
+  labelCount: number
+  pageCount: number
+  warnings: string[]
+  first: LabelContent
 }
 
 export interface PrintJobResult {
@@ -4526,6 +4535,8 @@ export interface IpcContract {
   'printers:get-invoice-config': { input: void; output: InvoicePrinterConfig }
   'printers:set-invoice-config': { input: InvoicePrinterConfig; output: InvoicePrinterConfig }
   'printers:test-invoice-print': { input: void; output: InvoicePrintJobResult }
+  'printers:get-label-config': { input: void; output: LabelPrinterConfig }
+  'printers:set-label-config': { input: LabelPrinterConfig; output: LabelPrinterConfig }
   'printers:get-a4-extras': { input: void; output: A4ExtrasSettings }
   'printers:set-a4-extras': { input: A4ExtrasSettings; output: A4ExtrasSettings }
   'invoices:get-logo': { input: void; output: StoreLogo }
@@ -4534,8 +4545,8 @@ export interface IpcContract {
   'invoices:print': { input: PrintInvoiceInput; output: InvoicePrintJobResult }
   'receipts:preview': { input: PreviewReceiptInput; output: ReceiptPreview }
   'receipts:print': { input: PrintReceiptInput; output: PrintJobResult }
-  'labels:preview': { input: PrintLabelInput; output: LabelPreview }
-  'labels:print': { input: PrintLabelInput; output: PrintJobResult }
+  'labels:preview': { input: PrintLabelsInput; output: LabelPreview }
+  'labels:print': { input: PrintLabelsInput; output: PrintJobResult & { labelCount: number } }
   'grocery:get-weigh-barcode': { input: void; output: WeighBarcodeSettings }
   'grocery:set-weigh-barcode': { input: WeighBarcodeSettings; output: WeighBarcodeSettings }
   'suppliers:list': { input: SupplierListFilter; output: SupplierListPage }
@@ -4963,6 +4974,8 @@ const channelRegistry: Record<IpcChannel, true> = {
   'printers:get-invoice-config': true,
   'printers:set-invoice-config': true,
   'printers:test-invoice-print': true,
+  'printers:get-label-config': true,
+  'printers:set-label-config': true,
   'printers:get-a4-extras': true,
   'printers:set-a4-extras': true,
   'invoices:get-logo': true,

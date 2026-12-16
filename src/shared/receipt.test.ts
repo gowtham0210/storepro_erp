@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { encodeEscPosReceipt } from './escpos'
 import type { SaleDetail, StoreProfile } from './ipc/contract'
-import { buildPriceLabel, renderCode128Svg } from './label'
 import { buildReceiptDocument, RECEIPT_WIDTH_COLS, renderReceiptHtml } from './receipt'
 
 const STORE: StoreProfile = {
@@ -213,35 +212,6 @@ describe('ESC/POS raw byte-stream encoder (M21-04)', () => {
     const withoutDrawer = encodeEscPosReceipt(doc, { openCashDrawer: false })
     expect(Array.from(withoutDrawer.slice(0, 2))).toEqual([0x1b, 0x40])
     expect(Array.from(withoutDrawer.slice(2, 5))).toEqual([0x1b, 0x61, 0x00])
-  })
-})
-
-describe('Price & barcode label generator (M24-03)', () => {
-  it('builds a printable label with Code-128B SVG barcode, MRP, and copies', () => {
-    const svg = renderCode128Svg('8901052001012')
-    expect(svg).toContain('<svg')
-    expect(svg).toContain('aria-label="Barcode 8901052001012"')
-
-    const label = buildPriceLabel({
-      storeName: STORE.name,
-      productName: 'Turmeric Powder',
-      variantName: '200 g',
-      sku: 'ITEM-00005',
-      barcode: '8901052001012',
-      unitCode: 'pcs',
-      sellingPriceMinor: 6500,
-      mrpMinor: 7200,
-      currency: STORE.currency,
-      packedDate: '2026-10-20',
-      copies: 3
-    })
-
-    expect(label.title).toBe('Turmeric Powder · 200 g')
-    expect(label.priceText).toBe('₹65.00')
-    expect(label.mrpText).toBe('₹72.00')
-    expect(label.copies).toBe(3)
-    expect(label.html.match(/class="label"/g)?.length).toBe(3)
-    expect(label.html).toContain('Packed: 2026-10-20')
   })
 })
 

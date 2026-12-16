@@ -1,9 +1,10 @@
 import { z } from 'zod'
 import {
   invoicePrinterConfigSchema,
+  labelPrinterConfigSchema,
   previewReceiptSchema,
   printerConfigSchema,
-  printLabelSchema,
+  printLabelsSchema,
   printInvoiceSchema,
   printReceiptSchema,
   a4ExtrasSchema,
@@ -21,6 +22,8 @@ type Channel =
   | 'printers:get-invoice-config'
   | 'printers:set-invoice-config'
   | 'printers:test-invoice-print'
+  | 'printers:get-label-config'
+  | 'printers:set-label-config'
   | 'printers:get-a4-extras'
   | 'printers:set-a4-extras'
   | 'invoices:get-logo'
@@ -73,6 +76,16 @@ export function createPrintingHandlers(printing: PrintingService): {
       input: z.void(),
       handle: (_, { actor }) => printing.testInvoicePrint(actor)
     },
+    'printers:get-label-config': {
+      access: 'product.view',
+      input: z.void(),
+      handle: (_, { actor }) => printing.getLabelPrinterConfig(actor)
+    },
+    'printers:set-label-config': {
+      access: 'settings.edit',
+      input: labelPrinterConfigSchema,
+      handle: (input, { actor }) => printing.setLabelPrinterConfig(actor, input)
+    },
     'printers:get-a4-extras': {
       access: 'signed-in',
       input: z.void(),
@@ -117,15 +130,13 @@ export function createPrintingHandlers(printing: PrintingService): {
     },
     'labels:preview': {
       access: 'product.view',
-      module: 'grocery',
-      input: printLabelSchema,
-      handle: (input, { actor }) => printing.previewLabel(actor, input)
+      input: printLabelsSchema,
+      handle: (input, { actor }) => printing.previewLabels(actor, input)
     },
     'labels:print': {
       access: 'product.view',
-      module: 'grocery',
-      input: printLabelSchema,
-      handle: (input, { actor }) => printing.printLabel(actor, input)
+      input: printLabelsSchema,
+      handle: (input, { actor }) => printing.printLabels(actor, input)
     },
     'grocery:get-weigh-barcode': {
       access: 'product.view',

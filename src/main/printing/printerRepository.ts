@@ -1,14 +1,17 @@
 import type {
   InvoicePrinterConfig,
+  LabelPrinterConfig,
   PrinterConfig,
   WeighBarcodeSettings
 } from '@shared/ipc/contract'
 import { EMPTY_A4_EXTRAS, type A4Extras } from '@shared/a4Extras'
 import { isStoreLogoDataUrl } from '@shared/a4Page'
+import { DEFAULT_LABEL_FIELDS } from '@shared/labelSheet'
 import { DEFAULT_WEIGH_BARCODE_CONFIG } from '@shared/scanner'
 import {
   a4ExtrasSchema,
   invoicePrinterConfigSchema,
+  labelPrinterConfigSchema,
   printerConfigSchema,
   weighBarcodeSettingsSchema
 } from '@shared/schemas/printing'
@@ -16,6 +19,7 @@ import { Repository } from '../db/repository'
 
 const PRINTER_CONFIG_KEY = 'printerconfig'
 const INVOICE_PRINTER_KEY = 'invoiceprinterconfig'
+const LABEL_PRINTER_KEY = 'labelprinterconfig'
 const STORE_LOGO_KEY = 'storelogo'
 const WEIGH_BARCODE_KEY = 'weighbarcodeconfig'
 const A4_EXTRAS_KEY = 'a4extras'
@@ -35,6 +39,12 @@ export const DEFAULT_INVOICE_PRINTER_CONFIG: InvoicePrinterConfig = {
   paperSize: 'A4',
   onlyPrinter: false,
   autoPrintAfterCheckout: 'none'
+}
+
+export const DEFAULT_LABEL_PRINTER_CONFIG: LabelPrinterConfig = {
+  printerName: null,
+  sizeId: 'roll-50x30',
+  fields: { ...DEFAULT_LABEL_FIELDS }
 }
 
 /**
@@ -94,6 +104,34 @@ export class PrinterRepository extends Repository {
          setting_value = excluded.setting_value,
          updated_at = excluded.updated_at`,
       [INVOICE_PRINTER_KEY, JSON.stringify(clean), now]
+    )
+    return clean
+  }
+
+  getLabelPrinterConfig(): LabelPrinterConfig {
+    const row = this.db.get<{ setting_value: string }>(
+      'SELECT setting_value FROM app_settings WHERE setting_key = ?',
+      [LABEL_PRINTER_KEY]
+    )
+    if (!row) return structuredClone(DEFAULT_LABEL_PRINTER_CONFIG)
+    try {
+      const parsed = labelPrinterConfigSchema.safeParse(JSON.parse(row.setting_value))
+      return parsed.success ? parsed.data : structuredClone(DEFAULT_LABEL_PRINTER_CONFIG)
+    } catch {
+      return structuredClone(DEFAULT_LABEL_PRINTER_CONFIG)
+    }
+  }
+
+  setLabelPrinterConfig(config: LabelPrinterConfig): LabelPrinterConfig {
+    const clean = labelPrinterConfigSchema.parse(config)
+    const now = this.now()
+    this.db.run(
+      `INSERT INTO app_settings (setting_key, setting_value, updated_at)
+       VALUES (?, ?, ?)
+       ON CONFLICT (setting_key) DO UPDATE SET
+         setting_value = excluded.setting_value,
+         updated_at = excluded.updated_at`,
+      [LABEL_PRINTER_KEY, JSON.stringify(clean), now]
     )
     return clean
   }

@@ -240,14 +240,29 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
     }
   ],
   'printers:test-invoice-print': [],
+  'printers:get-label-config': [],
+  'printers:set-label-config': [
+    {
+      printerName: null,
+      sizeId: 'roll-50x30',
+      fields: {
+        shopName: true,
+        price: true,
+        mrp: true,
+        sku: false,
+        packedDate: true,
+        location: false
+      }
+    }
+  ],
   'invoices:get-logo': [],
   'invoices:set-logo': [{ dataUrl: null }],
   'invoices:preview': [{ saleId: 1 }],
   'invoices:print': [{ saleId: 1 }],
   'receipts:preview': [{ saleId: 1 }],
   'receipts:print': [{ saleId: 1 }],
-  'labels:preview': [{ variantId: 1 }],
-  'labels:print': [{ variantId: 1 }],
+  'labels:preview': [{ items: [{ variantId: 1, copies: 1 }] }],
+  'labels:print': [{ items: [{ variantId: 1, copies: 1 }] }],
   'grocery:get-weigh-barcode': [],
   'grocery:set-weigh-barcode': [{ enabled: true, weightPrefix: '20', pricePrefix: '21' }],
   'suppliers:list': [{}],

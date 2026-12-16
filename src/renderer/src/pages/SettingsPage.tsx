@@ -37,6 +37,7 @@ import {
   type StoreFormValues
 } from '../setup/storeForm'
 import { PricingPolicySection, TaxRatesSection } from '../pricing/PricingSettings'
+import { LabelPrinterSection } from '../printing/LabelPrinterSection'
 import {
   InvoicePrinterSection,
   ReceiptPrinterSection,
@@ -119,6 +120,7 @@ export default function SettingsPage(): React.JSX.Element {
         </Section>
         <ReceiptPrinterSection canEdit={canEdit} />
         <InvoicePrinterSection canEdit={canEdit} />
+        <LabelPrinterSection canEdit={canEdit} />
         <InvoiceSeriesSection canEdit={canEdit} />
         <MessageTemplatesSection canEdit={canEdit} />
         <WeighBarcodeSection canEdit={canEdit} />

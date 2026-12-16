@@ -275,34 +275,46 @@ describe('PrintingService, variable-weight barcodes & label printing (M13, M21, 
     expect(lookedUpCustom?.scannedQuantityMilli).toBe(650)
   })
 
-  it('generates and prints shelf/pack price labels with Code-128 SVG barcode when grocery module is enabled (M24-03)', async () => {
+  it('generates and prints shelf/pack price labels with Code-128 SVG barcode for any store (M24-03)', async () => {
     const { ipc, variant } = await setupStore()
 
+    await ipc.invoke('printers:set-config', {
+      printerName: 'System Default Printer',
+      paperWidthMm: 80,
+      printMode: 'driver',
+      autoPrintReceipt: false,
+      openCashDrawer: false
+    })
+
     const preview = await ipc.invoke('labels:preview', {
-      variantId: variant.variantId,
-      copies: 2,
+      items: [{ variantId: variant.variantId, copies: 2 }],
       packedDate: '20 Oct 2026'
     })
-    expect(preview.variantId).toBe(variant.variantId)
-    expect(preview.title).toContain('Ponni Rice Loose')
-    expect(preview.codeText).toBe('8901234000078')
-    expect(preview.priceText).toBe('₹80.00')
-    expect(preview.mrpText).toBe('₹90.00')
-    expect(preview.svgBarcode).toContain('<svg')
-    expect(preview.copies).toBe(2)
+    expect(preview.first.title).toContain('Ponni Rice Loose')
+    expect(preview.first.codeText).toBe('8901234000078')
+    expect(preview.first.priceText).toBe('₹80.00')
+    expect(preview.first.mrpText).toBe('MRP ₹90.00')
+    expect(preview.first.barcodeSvg).toContain('<svg')
+    expect(preview.labelCount).toBe(2)
 
     const printed = await ipc.invoke('labels:print', {
-      variantId: variant.variantId,
-      copies: 2
+      items: [{ variantId: variant.variantId, copies: 2 }],
+      packedDate: '20 Oct 2026'
     })
     expect(printed.printed).toBe(true)
+    expect(printed.labelCount).toBe(2)
 
-    // Disabling the grocery module row blocks label printing with MODULE_DISABLED
+    // Labels work for every shop, even when the grocery module is switched off.
     getDb().run("DELETE FROM enabled_modules WHERE module_code = 'grocery'")
-    const blocked = await ipc.send('labels:print', { variantId: variant.variantId })
-    expect(blocked).toMatchObject({
-      ok: false,
-      error: { code: 'MODULE_DISABLED' }
+    const previewWithoutGrocery = await ipc.invoke('labels:preview', {
+      items: [{ variantId: variant.variantId, copies: 1 }]
     })
+    expect(previewWithoutGrocery.labelCount).toBe(1)
+
+    const printWithoutGrocery = await ipc.invoke('labels:print', {
+      items: [{ variantId: variant.variantId, copies: 1 }]
+    })
+    expect(printWithoutGrocery.printed).toBe(true)
+    expect(printWithoutGrocery.labelCount).toBe(1)
   })
 })
