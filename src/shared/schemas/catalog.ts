@@ -11,7 +11,26 @@ const id = z.number().int().positive()
 
 export const BARCODE_MAX_LENGTH = 64
 
+export const MAX_PRODUCT_FIELDS = 6
+
 export const categoryName = requiredText('a category name', 60)
+
+export const fieldName = requiredText('the field name', 30)
+
+export const fieldValue = optionalText('the field value', 80)
+
+export const customValues = z
+  .array(
+    z.object({
+      productFieldId: id,
+      value: fieldValue
+    })
+  )
+  .max(MAX_PRODUCT_FIELDS, `At most ${MAX_PRODUCT_FIELDS} fields per product`)
+  .refine(
+    (items) => new Set(items.map((item) => item.productFieldId)).size === items.length,
+    'A field is listed twice'
+  )
 
 export const unitCode = z
   .string()
@@ -110,7 +129,8 @@ export const productFields = {
   taxClassId: id,
   hsnCode,
   tracksInventory: z.boolean(),
-  returnable: z.boolean().optional()
+  returnable: z.boolean().optional(),
+  customValues: customValues.optional()
 }
 
 export const newProductSchema = z.object({
@@ -149,7 +169,9 @@ export const idSchemas = {
   productActive: z.object({ productId: id, active: z.boolean() }),
   variantActive: z.object({ variantId: id, active: z.boolean() }),
   category: z.object({ categoryId: id, name: categoryName }),
-  categoryActive: z.object({ categoryId: id, active: z.boolean() })
+  categoryActive: z.object({ categoryId: id, active: z.boolean() }),
+  field: z.object({ productFieldId: id, name: fieldName }),
+  fieldActive: z.object({ productFieldId: id, active: z.boolean() })
 }
 
 /** Field names as people read them: audit log changes. */

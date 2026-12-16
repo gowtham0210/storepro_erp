@@ -115,6 +115,11 @@ describe('Clean install, version upgrade, and Windows packaging (M30-09, M01-09)
     const v6Actor = v6Bed.actor()
     const taxClassId = v6Bed.taxClasses.list()[0]!.taxClassId
     v6Db.exec('ALTER TABLE product_variants ADD COLUMN location TEXT')
+    v6Db.exec(`CREATE TABLE product_fields (
+      product_field_id INTEGER PRIMARY KEY, name TEXT NOT NULL, position INTEGER NOT NULL,
+      created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, archived_at INTEGER) STRICT`)
+    v6Db.exec(`CREATE TABLE product_field_values (
+      product_id INTEGER NOT NULL, product_field_id INTEGER NOT NULL, value TEXT NOT NULL) STRICT`)
 
     const prod = v6Bed.productService.create(v6Actor, {
       name: 'Ponni Boiled Rice',
@@ -154,6 +159,8 @@ describe('Clean install, version upgrade, and Windows packaging (M30-09, M01-09)
       })
     }
     v6Db.exec('ALTER TABLE product_variants DROP COLUMN location')
+    v6Db.exec('DROP TABLE product_field_values')
+    v6Db.exec('DROP TABLE product_fields')
     v6Db.close()
 
     // 2. Launch new release (schema v7, appVersion 1.0.0) over the same userData folder

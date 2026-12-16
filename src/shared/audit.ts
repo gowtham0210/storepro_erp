@@ -118,6 +118,10 @@ export const AUDIT_CATEGORIES = [
       { code: 'category.updated', label: 'Renamed a category' },
       { code: 'category.archived', label: 'Archived a category' },
       { code: 'category.restored', label: 'Restored a category' },
+      { code: 'product_field.created', label: 'Added a product field' },
+      { code: 'product_field.updated', label: 'Renamed a product field' },
+      { code: 'product_field.archived', label: 'Switched off a product field' },
+      { code: 'product_field.restored', label: 'Switched on a product field' },
       { code: 'unit.created', label: 'Added a unit' },
       { code: 'unit.updated', label: 'Renamed a unit' }
     ]

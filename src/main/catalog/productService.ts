@@ -115,19 +115,35 @@ export class ProductService {
     const { db, products, audit } = this.deps
     const productId = db.transaction(() => {
       this.checkProduct(input, null)
+      const customFields = this.resolveCustomValues(input.customValues)
       this.checkVariantSet(input.variants)
       const id = products.createProduct(input)
+      if (customFields.length > 0) {
+        products.setCustomValues(
+          id,
+          customFields.map(({ productFieldId, value }) => ({ productFieldId, value }))
+        )
+      }
       input.variants.forEach((variant, index) => {
         const resolved = this.checkVariant(variant, null, `variants.${index}.`)
         products.createVariant(id, resolved)
       })
+      const fields = Object.fromEntries(
+        customFields
+          .filter(
+            (field): field is { productFieldId: number; name: string; value: string } =>
+              field.value !== null
+          )
+          .map((field) => [field.name, field.value])
+      )
       audit.change({
         action: 'product.created',
         actor,
         entity: { type: 'product', id },
         details: {
           name: input.name,
-          items: input.variants.map((variant) => this.describeVariant(input.name, variant))
+          items: input.variants.map((variant) => this.describeVariant(input.name, variant)),
+          ...(Object.keys(fields).length > 0 ? { fields } : {})
         }
       })
       return id
@@ -141,18 +157,38 @@ export class ProductService {
     db.transaction(() => {
       const before = this.require(input.productId)
       this.checkProduct(input, before)
+      const customFields = this.resolveCustomValues(input.customValues)
       if (!input.tracksInventory && this.deps.tracksSerials?.(input.productId)) {
         throw invalid(
           'tracksInventory',
           'This product tracks serial numbers, so its stock must stay tracked. Switch serial tracking off first.'
         )
       }
+      const beforeCustom = new Map(
+        (before.customValues ?? []).map((entry) => [entry.productFieldId, entry.value])
+      )
+      const beforeCustomSnapshot: Record<string, string | null> = {}
+      const afterCustomSnapshot: Record<string, string | null> = {}
+      for (const field of customFields) {
+        const key = `field “${field.name}”`
+        beforeCustomSnapshot[key] = beforeCustom.get(field.productFieldId) ?? null
+        afterCustomSnapshot[key] = field.value
+      }
       const changes = changesBetween(
-        this.readableProduct(before),
-        this.readableProduct({ ...input, returnable: input.returnable ?? before.returnable })
+        { ...this.readableProduct(before), ...beforeCustomSnapshot },
+        {
+          ...this.readableProduct({ ...input, returnable: input.returnable ?? before.returnable }),
+          ...afterCustomSnapshot
+        }
       )
       if (!changes) return
       products.updateProduct(input.productId, input)
+      if (customFields.length > 0) {
+        products.setCustomValues(
+          input.productId,
+          customFields.map(({ productFieldId, value }) => ({ productFieldId, value }))
+        )
+      }
       audit.change({
         action: 'product.updated',
         actor,
@@ -310,6 +346,26 @@ export class ProductService {
     if (!taxClass.active && input.taxClassId !== before?.taxClassId) {
       throw invalid('taxClassId', `The tax rate “${taxClass.name}” is archived`)
     }
+  }
+
+  private resolveCustomValues(
+    customValues: ProductInput['customValues']
+  ): { productFieldId: number; name: string; value: string | null }[] {
+    if (!customValues || customValues.length === 0) return []
+    const byId = new Map(this.deps.catalog.listFields().map((f) => [f.productFieldId, f]))
+    const seen = new Set<number>()
+    return customValues.map(({ productFieldId, value }) => {
+      if (seen.has(productFieldId)) {
+        throw invalid('customValues', 'A field is listed twice')
+      }
+      seen.add(productFieldId)
+      const field = byId.get(productFieldId)
+      if (!field || !field.active) {
+        throw invalid('customValues', 'Choose one of the shop’s fields')
+      }
+      const trimmed = value === null ? null : value.trim()
+      return { productFieldId, name: field.name, value: trimmed === '' ? null : trimmed }
+    })
   }
 
   /** A product that tracks serial numbers is counted in whole units only (M25-03). */

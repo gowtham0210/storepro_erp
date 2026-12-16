@@ -1,4 +1,4 @@
-import type { CategorySummary, UnitInfo } from '@shared/ipc/contract'
+import type { CategorySummary, ProductFieldInfo, UnitInfo } from '@shared/ipc/contract'
 import { Repository } from '../db/repository'
 
 interface CategoryRow {
@@ -15,6 +15,12 @@ interface UnitRow {
   in_use: number
 }
 
+interface ProductFieldRow {
+  product_field_id: number
+  name: string
+  archived_at: number | null
+}
+
 const SELECT_CATEGORY = `
   SELECT c.category_id, c.name, c.archived_at,
          (SELECT count(*) FROM products p WHERE p.category_id = c.category_id) AS product_count
@@ -24,6 +30,10 @@ const SELECT_UNIT = `
   SELECT u.unit_code, u.name, u.allows_fraction,
          EXISTS (SELECT 1 FROM product_variants v WHERE v.unit_code = u.unit_code) AS in_use
   FROM units u`
+
+const SELECT_PRODUCT_FIELD = `
+  SELECT f.product_field_id, f.name, f.archived_at
+  FROM product_fields f`
 
 function toCategory(row: CategoryRow): CategorySummary {
   return {
@@ -40,6 +50,14 @@ function toUnit(row: UnitRow): UnitInfo {
     name: row.name,
     allowsFraction: row.allows_fraction === 1,
     inUse: row.in_use === 1
+  }
+}
+
+function toProductField(row: ProductFieldRow): ProductFieldInfo {
+  return {
+    productFieldId: row.product_field_id,
+    name: row.name,
+    active: row.archived_at === null
   }
 }
 
@@ -102,5 +120,55 @@ export class CatalogRepository extends Repository {
 
   renameUnit(unitCode: string, name: string): void {
     this.db.run('UPDATE units SET name = ? WHERE unit_code = ?', [name, unitCode])
+  }
+
+  listFields(): ProductFieldInfo[] {
+    return this.db
+      .all<ProductFieldRow>(
+        `${SELECT_PRODUCT_FIELD} ORDER BY f.archived_at IS NOT NULL, f.position, f.product_field_id`
+      )
+      .map(toProductField)
+  }
+
+  findField(productFieldId: number): ProductFieldInfo | null {
+    const row = this.db.get<ProductFieldRow>(
+      `${SELECT_PRODUCT_FIELD} WHERE f.product_field_id = ?`,
+      [productFieldId]
+    )
+    return row ? toProductField(row) : null
+  }
+
+  /** Case-insensitive, like the UNIQUE constraint. */
+  findFieldByName(name: string): ProductFieldInfo | null {
+    const row = this.db.get<ProductFieldRow>(
+      `${SELECT_PRODUCT_FIELD} WHERE f.name = ? COLLATE NOCASE`,
+      [name]
+    )
+    return row ? toProductField(row) : null
+  }
+
+  countActiveFields(): number {
+    return (
+      this.db.get<{ n: number }>(
+        'SELECT count(*) AS n FROM product_fields WHERE archived_at IS NULL'
+      )?.n ?? 0
+    )
+  }
+
+  createField(name: string): number {
+    const row = this.db.get<{ m: number | null }>('SELECT max(position) AS m FROM product_fields')
+    return this.insertWithTimestamps('product_fields', { name, position: (row?.m ?? 0) + 1 })
+  }
+
+  renameField(productFieldId: number, name: string): void {
+    this.update('product_fields', 'product_field_id', productFieldId, { name })
+  }
+
+  setFieldActive(productFieldId: number, active: boolean): void {
+    if (active) {
+      this.update('product_fields', 'product_field_id', productFieldId, { archived_at: null })
+    } else {
+      this.archive('product_fields', 'product_field_id', productFieldId)
+    }
   }
 }

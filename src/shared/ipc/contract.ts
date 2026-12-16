@@ -299,6 +299,13 @@ export interface UnitInfo {
   inUse: boolean
 }
 
+/** A shop's own product field (such as Brand, Material or Author). */
+export interface ProductFieldInfo {
+  productFieldId: number
+  name: string
+  active: boolean
+}
+
 /** A tax class: the rate products are taxed at (M09, M10). */
 export interface TaxClassSummary {
   taxClassId: number
@@ -376,6 +383,8 @@ export interface ProductDetail {
   createdAt: number
   updatedAt: number
   variants: VariantDetail[]
+  /** Active custom fields that have a value, in field order. */
+  customValues?: { productFieldId: number; name: string; value: string }[] | undefined
 }
 
 /** What applies to every pack size of a product. */
@@ -388,6 +397,11 @@ export interface ProductInput {
   tracksInventory: boolean
   /** M16-08: false for a product that can't be returned. Left out: a new product is returnable, an edit keeps what it had. */
   returnable?: boolean | undefined
+  /**
+   * The shop's own fields; left out, an edit keeps them; a listed field with null or '' is cleared;
+   * a field not listed is kept.
+   */
+  customValues?: { productFieldId: number; value: string | null }[] | undefined
 }
 
 /** M25-03: what a product says about serial numbers (Electronics module). */
@@ -4359,6 +4373,16 @@ export interface IpcContract {
     output: UnitInfo
   }
   'catalog:rename-unit': { input: { unitCode: string; name: string }; output: UnitInfo }
+  'catalog:list-fields': { input: void; output: ProductFieldInfo[] }
+  'catalog:create-field': { input: { name: string }; output: ProductFieldInfo }
+  'catalog:rename-field': {
+    input: { productFieldId: number; name: string }
+    output: ProductFieldInfo
+  }
+  'catalog:set-field-active': {
+    input: { productFieldId: number; active: boolean }
+    output: ProductFieldInfo
+  }
   'tax:list-classes': { input: void; output: TaxClassSummary[] }
   'tax:create-class': { input: TaxClassInput; output: TaxClassSummary }
   'tax:update-class': { input: TaxClassInput & { taxClassId: number }; output: TaxClassSummary }
@@ -4807,6 +4831,10 @@ const channelRegistry: Record<IpcChannel, true> = {
   'catalog:list-units': true,
   'catalog:create-unit': true,
   'catalog:rename-unit': true,
+  'catalog:list-fields': true,
+  'catalog:create-field': true,
+  'catalog:rename-field': true,
+  'catalog:set-field-active': true,
   'tax:list-classes': true,
   'tax:create-class': true,
   'tax:update-class': true,

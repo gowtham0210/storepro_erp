@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import {
   categoryName,
+  fieldName,
   idSchemas,
   newProductSchema,
   newVariantSchema,
@@ -23,6 +24,10 @@ type Channel =
   | 'catalog:list-units'
   | 'catalog:create-unit'
   | 'catalog:rename-unit'
+  | 'catalog:list-fields'
+  | 'catalog:create-field'
+  | 'catalog:rename-field'
+  | 'catalog:set-field-active'
   | 'tax:list-classes'
   | 'products:list'
   | 'products:get'
@@ -74,6 +79,26 @@ export function createCatalogHandlers(
       access: 'product.manage',
       input: z.object({ unitCode: z.string().min(1).max(12), name: unitName }),
       handle: (input, { actor }) => catalog.renameUnit(actor, input)
+    },
+    'catalog:list-fields': {
+      access: 'product.view',
+      input: z.void(),
+      handle: (_, { actor }) => catalog.listFields(actor)
+    },
+    'catalog:create-field': {
+      access: 'product.manage',
+      input: z.object({ name: fieldName }),
+      handle: (input, { actor }) => catalog.createField(actor, input)
+    },
+    'catalog:rename-field': {
+      access: 'product.manage',
+      input: idSchemas.field,
+      handle: (input, { actor }) => catalog.renameField(actor, input)
+    },
+    'catalog:set-field-active': {
+      access: 'product.manage',
+      input: idSchemas.fieldActive,
+      handle: (input, { actor }) => catalog.setFieldActive(actor, input)
     },
     // The product form offers the tax rates, so viewing products is enough.
     'tax:list-classes': {

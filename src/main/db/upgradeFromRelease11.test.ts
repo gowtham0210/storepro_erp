@@ -150,6 +150,11 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
     old.exec('ALTER TABLE customers ADD COLUMN state_code TEXT')
     old.exec('ALTER TABLE customers ADD COLUMN shipping_address TEXT')
     old.exec('ALTER TABLE product_variants ADD COLUMN location TEXT')
+    old.exec(`CREATE TABLE product_fields (
+      product_field_id INTEGER PRIMARY KEY, name TEXT NOT NULL, position INTEGER NOT NULL,
+      created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, archived_at INTEGER) STRICT`)
+    old.exec(`CREATE TABLE product_field_values (
+      product_id INTEGER NOT NULL, product_field_id INTEGER NOT NULL, value TEXT NOT NULL) STRICT`)
     old.exec(`CREATE TABLE sale_customer_details (
       sale_id INTEGER PRIMARY KEY REFERENCES sales (sale_id), customer_name TEXT NOT NULL,
       phone TEXT, address TEXT, tax_registration_number TEXT) STRICT`)
@@ -272,6 +277,8 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
       canCombine: false
     })
 
+    old.exec('DROP TABLE product_field_values')
+    old.exec('DROP TABLE product_fields')
     old.exec('DROP TABLE sale_references')
     old.exec('DROP TABLE sale_customer_details')
     old.exec('DROP TABLE document_links')

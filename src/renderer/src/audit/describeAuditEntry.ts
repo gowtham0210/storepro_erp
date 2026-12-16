@@ -253,8 +253,12 @@ export function describeAuditEntry(entry: AuditLogEntry): string {
     case 'category.created':
     case 'category.archived':
     case 'category.restored':
+    case 'product_field.created':
+    case 'product_field.archived':
+    case 'product_field.restored':
       return text(d['name'] ?? subject)
     case 'category.updated':
+    case 'product_field.updated':
       return changes(d['changes'], { name: 'name' })
     case 'variant.created':
     case 'variant.archived':

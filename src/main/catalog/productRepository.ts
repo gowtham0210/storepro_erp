@@ -73,6 +73,12 @@ interface LookupRow {
   reorder_level_milli: number | null
 }
 
+interface CustomValueRow {
+  product_field_id: number
+  name: string
+  value: string
+}
+
 /** A variant's name with its product, as printed on bills: "Toor Dal 1 kg". */
 export function itemName(productName: string, variantName: string | null): string {
   return variantName ? `${productName} ${variantName}` : productName
@@ -160,6 +166,20 @@ export class ProductRepository extends Repository {
         onHandMilli: row.on_hand_milli,
         hasHistory: row.has_history === 1
       }))
+    const customValues = this.db
+      .all<CustomValueRow>(
+        `SELECT f.product_field_id, f.name, fv.value
+         FROM product_field_values fv
+         JOIN product_fields f ON f.product_field_id = fv.product_field_id
+         WHERE fv.product_id = ? AND f.archived_at IS NULL
+         ORDER BY f.position, f.product_field_id`,
+        [productId]
+      )
+      .map((row) => ({
+        productFieldId: row.product_field_id,
+        name: row.name,
+        value: row.value
+      }))
     return {
       productId: product.product_id,
       name: product.name,
@@ -171,7 +191,8 @@ export class ProductRepository extends Repository {
       active: product.archived_at === null,
       createdAt: product.created_at,
       updatedAt: product.updated_at,
-      variants
+      variants,
+      customValues
     }
   }
 
@@ -422,6 +443,44 @@ export class ProductRepository extends Repository {
       // Left out, an edit keeps what the product had.
       ...(input.returnable === undefined ? {} : { returnable: input.returnable ? 1 : 0 })
     })
+  }
+
+  /** Inserts, updates or deletes only the listed fields whose value differs from what is stored. */
+  setCustomValues(
+    productId: number,
+    changes: readonly { productFieldId: number; value: string | null }[]
+  ): void {
+    if (changes.length === 0) return
+    const current = new Map(
+      this.db
+        .all<{ product_field_id: number; value: string }>(
+          'SELECT product_field_id, value FROM product_field_values WHERE product_id = ?',
+          [productId]
+        )
+        .map((row) => [row.product_field_id, row.value])
+    )
+    for (const { productFieldId, value } of changes) {
+      const existing = current.get(productFieldId)
+      if (value === null || value === '') {
+        if (existing !== undefined) {
+          this.db.run(
+            'DELETE FROM product_field_values WHERE product_id = ? AND product_field_id = ?',
+            [productId, productFieldId]
+          )
+        }
+      } else if (existing === undefined) {
+        this.insert('product_field_values', {
+          product_id: productId,
+          product_field_id: productFieldId,
+          value
+        })
+      } else if (existing !== value) {
+        this.db.run(
+          'UPDATE product_field_values SET value = ? WHERE product_id = ? AND product_field_id = ?',
+          [value, productId, productFieldId]
+        )
+      }
+    }
   }
 
   setProductActive(productId: number, active: boolean): void {
