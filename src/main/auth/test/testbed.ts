@@ -274,7 +274,8 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
     store: stores,
     audit,
     creditLimits,
-    serials: serialService
+    serials: serialService,
+    packs: packLinkService
   })
   const printingService = new PrintingService({
     db,
@@ -301,7 +302,8 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
     customers: customerRepository,
     store: stores,
     audit,
-    clock
+    clock,
+    packs: packLinkService
   })
   salesService.bindDocuments(documentService)
   const warrantyClaimService = new WarrantyClaimService({
@@ -330,7 +332,8 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
     audit,
     printing: printingService,
     clock,
-    serials: serialService
+    serials: serialService,
+    packs: packLinkService
   })
   const exchangeService = new ExchangeService({
     db,
@@ -523,7 +526,8 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
       store: stores,
       audit,
       clock,
-      serials: serialService
+      serials: serialService,
+      packs: packLinkService
     }),
     purchaseRepository,
     purchaseService: new PurchaseService({

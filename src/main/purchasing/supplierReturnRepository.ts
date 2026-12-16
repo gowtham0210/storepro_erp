@@ -5,6 +5,7 @@ import type {
   SupplierCreditNoteReversal,
   SupplierReturnableLine
 } from '@shared/ipc/contract'
+import { onHandMilli, withPackStock } from '../catalog/packStock'
 import { itemName } from '../catalog/productRepository'
 import { Repository } from '../db/repository'
 
@@ -84,6 +85,7 @@ export class SupplierReturnRepository extends Repository {
       unitCostMinor: number
       receivedMilli: number
       returnedMilli: number
+      tracksInventory: number
       onHandMilli: number | null
     }>(
       `SELECT gi.goods_receipt_item_id AS goodsReceiptItemId, g.goods_receipt_id AS goodsReceiptId,
@@ -92,6 +94,7 @@ export class SupplierReturnRepository extends Repository {
               v.sku, v.unit_code AS unitCode, u.allows_fraction AS allowsFraction,
               gi.unit_cost_minor AS unitCostMinor, gi.quantity_milli AS receivedMilli,
               ${RETURNED_MILLI} AS returnedMilli,
+              p.tracks_inventory AS tracksInventory,
               (SELECT h.on_hand_milli FROM v_stock_on_hand h
                WHERE h.variant_id = gi.variant_id) AS onHandMilli
        FROM goods_receipt_items gi
@@ -104,7 +107,20 @@ export class SupplierReturnRepository extends Repository {
        ORDER BY g.posted_at DESC, g.goods_receipt_id DESC, gi.line_number`,
       goodsReceiptId === null ? [supplierId] : [supplierId, goodsReceiptId]
     )
-    return rows.map((row) => {
+    const resolved = rows.map((row) => ({
+      ...row,
+      // v_stock_on_hand omits linked packs; seed tracked rows with 0 so withPackStock updates them.
+      onHandMilli: row.tracksInventory === 1 ? (row.onHandMilli ?? 0) : null
+    }))
+    withPackStock(
+      this.db,
+      resolved,
+      (row) => ({ variantId: row.variantId, onHandMilli: row.onHandMilli }),
+      (row, onHand) => {
+        row.onHandMilli = onHand
+      }
+    )
+    return resolved.map((row) => {
       const left = row.receivedMilli - row.returnedMilli
       return {
         goodsReceiptItemId: row.goodsReceiptItemId,
@@ -156,9 +172,14 @@ export class SupplierReturnRepository extends Repository {
     )
     if (!row) return null
     const { tracks, fraction, productName, variantName, ...rest } = row
+    const tracksInventory = tracks === 1
     return {
       ...rest,
-      tracksInventory: tracks === 1,
+      onHandMilli:
+        tracksInventory && rest.onHandMilli === null
+          ? onHandMilli(this.db, rest.variantId)
+          : rest.onHandMilli,
+      tracksInventory,
       allowsFraction: fraction === 1,
       name: itemName(productName, variantName)
     }
@@ -166,12 +187,19 @@ export class SupplierReturnRepository extends Repository {
 
   /** What is on the shelf now for an item whose stock is tracked; null when it is not tracked. */
   onHand(variantId: number): number | null {
-    return (
-      this.db.get<{ n: number }>(
-        'SELECT on_hand_milli AS n FROM v_stock_on_hand WHERE variant_id = ?',
-        [variantId]
-      )?.n ?? null
+    const row = this.db.get<{ n: number }>(
+      'SELECT on_hand_milli AS n FROM v_stock_on_hand WHERE variant_id = ?',
+      [variantId]
     )
+    if (row !== undefined) return row.n
+    const tracked = this.db.get<{ tracks_inventory: number }>(
+      `SELECT p.tracks_inventory
+       FROM product_variants v
+       JOIN products p ON p.product_id = v.product_id
+       WHERE v.variant_id = ?`,
+      [variantId]
+    )
+    return tracked?.tracks_inventory === 1 ? onHandMilli(this.db, variantId) : null
   }
 
   // ---- Notes ----------------------------------------------------------------

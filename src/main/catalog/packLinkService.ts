@@ -42,7 +42,7 @@ export class PackLinkService {
       throw invalid('factorMilli', 'Enter a conversion rate between 0.001 and 100000')
     }
 
-    const { db, links, products, catalog, inventory, audit } = this.deps
+    const { db, links, products, catalog, audit } = this.deps
     const productId = db.transaction(() => {
       const pid = products.productIdOf(input.variantId)
       if (pid === null) throw new AppError('NOT_FOUND', 'That pack size no longer exists.')
@@ -139,43 +139,16 @@ export class PackLinkService {
       const own = links.ownStockMilli(input.variantId)
       if (own !== 0) {
         assertCan(actor, 'stock.adjust')
-        const scaled = BigInt(own) * BigInt(input.factorMilli)
-        if (scaled % BigInt(QUANTITY_SCALE) !== 0n) {
-          throw conflict(
-            'factorMilli',
-            'Existing stock cannot be converted to an exact quantity in the smaller pack.'
-          )
-        }
-        const piecesMilli = Number(scaled / BigInt(QUANTITY_SCALE))
-        if (!Number.isSafeInteger(piecesMilli)) {
-          throw invalid('factorMilli', 'Converted quantity is too large')
-        }
-        const notes = `Linked: ${formatQuantity(own)} ${pack.unitCode} (${packName}) is now ${formatQuantity(piecesMilli)} ${stockPack.unitCode} (${stockName})`
-        const created = inventory.createAdjustment({
-          reasonCode: 'other',
-          adjustedByUserId: actor.userId,
-          notes,
-          items: [
-            { variantId: input.variantId, quantityDeltaMilli: -own },
-            { variantId: input.stockVariantId, quantityDeltaMilli: piecesMilli }
-          ]
-        })
-        audit.change({
-          action: 'stock.adjusted',
-          actor,
-          entity: { type: 'stock_adjustment', id: created.stockAdjustmentId },
-          details: {
-            adjustmentNumber: created.adjustmentNumber,
-            reason: created.reasonName,
-            ...(created.notes ? { notes: created.notes } : {}),
-            ...summariseLines(
-              created.items.map((item) => ({
-                item: item.name,
-                change: `${formatSignedQuantity(item.quantityDeltaMilli)} ${item.unitCode}`,
-                onHandAfter: `${formatQuantity(item.onHandAfterMilli)} ${item.unitCode}`
-              }))
-            )
-          }
+        this.moveOwnStock(actor, {
+          variantId: input.variantId,
+          stockVariantId: input.stockVariantId,
+          factorMilli: input.factorMilli,
+          ownMilli: own,
+          packUnitCode: pack.unitCode,
+          packName,
+          stockUnitCode: stockPack.unitCode,
+          stockName,
+          notePrefix: 'Linked'
         })
       }
 
@@ -226,6 +199,119 @@ export class PackLinkService {
       return pid
     })
     return this.requireProduct(productId)
+  }
+
+  /**
+   * Moves any own stock on linked packs in `variantIds` to their smaller packs.
+   * Runs in the caller's transaction after an operation on a pre-link line
+   * (void, return, challan cancel, purchase return or its reversal); skips the
+   * permission check because it is part of the action the user was allowed to do.
+   */
+  settle(actor: Actor, variantIds: readonly number[]): void {
+    const uniqueIds = [...new Set(variantIds)]
+    if (uniqueIds.length === 0) return
+
+    const linked: { variantId: number; stockVariantId: number; factorMilli: number }[] = []
+    for (let offset = 0; offset < uniqueIds.length; offset += 500) {
+      const chunk = uniqueIds.slice(offset, offset + 500)
+      const placeholders = chunk.map(() => '?').join(', ')
+      const rows = this.deps.db.all<{
+        variant_id: number
+        stock_variant_id: number
+        factor_milli: number
+      }>(
+        `SELECT variant_id, stock_variant_id, factor_milli
+         FROM pack_links
+         WHERE variant_id IN (${placeholders})
+         ORDER BY variant_id`,
+        chunk
+      )
+      for (const row of rows) {
+        linked.push({
+          variantId: row.variant_id,
+          stockVariantId: row.stock_variant_id,
+          factorMilli: row.factor_milli
+        })
+      }
+    }
+    if (linked.length === 0) return
+
+    const { links, products } = this.deps
+    for (const link of linked) {
+      const ownMilli = links.ownStockMilli(link.variantId)
+      if (ownMilli === 0) continue
+      const pid = products.productIdOf(link.variantId)
+      if (pid === null) throw new AppError('NOT_FOUND', 'That pack size no longer exists.')
+      const product = this.requireProduct(pid)
+      const pack = product.variants.find((v) => v.variantId === link.variantId)
+      const stockPack = product.variants.find((v) => v.variantId === link.stockVariantId)
+      if (!pack || !stockPack) throw new AppError('NOT_FOUND', 'That pack size no longer exists.')
+      this.moveOwnStock(actor, {
+        variantId: link.variantId,
+        stockVariantId: link.stockVariantId,
+        factorMilli: link.factorMilli,
+        ownMilli,
+        packUnitCode: pack.unitCode,
+        packName: itemName(product.name, pack.variantName),
+        stockUnitCode: stockPack.unitCode,
+        stockName: itemName(product.name, stockPack.variantName),
+        notePrefix: 'Moved to the smaller pack'
+      })
+    }
+  }
+
+  private moveOwnStock(
+    actor: Actor,
+    input: {
+      variantId: number
+      stockVariantId: number
+      factorMilli: number
+      ownMilli: number
+      packUnitCode: string
+      packName: string
+      stockUnitCode: string
+      stockName: string
+      notePrefix: string
+    }
+  ): void {
+    const scaled = BigInt(input.ownMilli) * BigInt(input.factorMilli)
+    if (scaled % BigInt(QUANTITY_SCALE) !== 0n) {
+      throw conflict(
+        'factorMilli',
+        'Existing stock cannot be converted to an exact quantity in the smaller pack.'
+      )
+    }
+    const piecesMilli = Number(scaled / BigInt(QUANTITY_SCALE))
+    if (!Number.isSafeInteger(piecesMilli)) {
+      throw invalid('factorMilli', 'Converted quantity is too large')
+    }
+    const notes = `${input.notePrefix}: ${formatQuantity(input.ownMilli)} ${input.packUnitCode} (${input.packName}) is now ${formatQuantity(piecesMilli)} ${input.stockUnitCode} (${input.stockName})`
+    const created = this.deps.inventory.createAdjustment({
+      reasonCode: 'other',
+      adjustedByUserId: actor.userId,
+      notes,
+      items: [
+        { variantId: input.variantId, quantityDeltaMilli: -input.ownMilli },
+        { variantId: input.stockVariantId, quantityDeltaMilli: piecesMilli }
+      ]
+    })
+    this.deps.audit.change({
+      action: 'stock.adjusted',
+      actor,
+      entity: { type: 'stock_adjustment', id: created.stockAdjustmentId },
+      details: {
+        adjustmentNumber: created.adjustmentNumber,
+        reason: created.reasonName,
+        ...(created.notes ? { notes: created.notes } : {}),
+        ...summariseLines(
+          created.items.map((item) => ({
+            item: item.name,
+            change: `${formatSignedQuantity(item.quantityDeltaMilli)} ${item.unitCode}`,
+            onHandAfter: `${formatQuantity(item.onHandAfterMilli)} ${item.unitCode}`
+          }))
+        )
+      }
+    })
   }
 
   private requireProduct(productId: number): ProductDetail {

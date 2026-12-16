@@ -11,6 +11,7 @@ import { catalogueReturnCredit, type ReturnDisposition } from '@shared/returns'
 import type { SQLInputValue } from 'node:sqlite'
 import { Repository } from '../db/repository'
 import { likePattern } from '../db/search'
+import { packColumns } from '../catalog/packStock'
 import { itemName } from '../catalog/productRepository'
 import { DEFAULT_RETURN_PAGE_SIZE } from './returnRepository'
 
@@ -111,7 +112,8 @@ export class NoInvoiceReturnRepository extends Repository {
         quantity_milli: line.quantityMilli,
         catalogue_unit_price_minor: line.catalogueUnitPriceMinor,
         credit_amount_minor: line.creditMinor,
-        return_reason_code: line.returnReasonCode
+        return_reason_code: line.returnReasonCode,
+        ...packColumns(this.db, line.variantId)
       })
     }
     for (const refund of input.refunds) {

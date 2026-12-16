@@ -68,6 +68,8 @@ export interface ReturnServiceDeps {
   clock: Clock
   /** M25-13: devices with serial numbers come back by name. */
   serials?: ReturnSerialHooks
+  /** Settles own stock on linked packs after a return against a pre-link sale. */
+  packs?: { settle(actor: Actor, variantIds: readonly number[]): void }
 }
 
 /** What the Electronics module does for returns. */
@@ -225,6 +227,7 @@ export class ReturnService {
     return {
       sale,
       window,
+      facts,
       quote: {
         ...quote,
         lines: quote.lines.map((line) => ({
@@ -279,7 +282,7 @@ export class ReturnService {
     assertCan(actor, 'return.create')
     const { db, returns, payments, audit } = this.deps
     const saleReturnId = db.transaction(() => {
-      const { sale, window, quote } = this.prepare(input)
+      const { sale, window, facts, quote } = this.prepare(input)
       const devicePlan = this.deps.serials?.planReturn(actor, input.saleId, input.lines) ?? null
 
       // M17-12: on a credit sale, the refund goes back on the customer's account
@@ -343,6 +346,13 @@ export class ReturnService {
         refunds
       })
       const devices = devicePlan?.record(created) ?? []
+      this.deps.packs?.settle(
+        actor,
+        quote.lines
+          .filter((line) => line.disposition === 'restock')
+          .map((line) => facts.find((f) => f.saleItemId === line.saleItemId)?.line.variantId)
+          .filter((id): id is number => id !== undefined)
+      )
       const saved = this.require(created)
       audit.change({
         action: 'return.created',

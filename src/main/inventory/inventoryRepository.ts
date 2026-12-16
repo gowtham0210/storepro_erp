@@ -6,6 +6,7 @@ import type {
   InventoryMovement,
   MovementListFilter,
   MovementType,
+  PackLinkInfo,
   StockAdjustmentDetail,
   StockAdjustmentLineDetail,
   StockListFilter,
@@ -13,6 +14,7 @@ import type {
   StockListPage
 } from '@shared/ipc/contract'
 import type { SQLInputValue } from 'node:sqlite'
+import { findPackLink, ownStockMilli, packsFromStockMilli } from '../catalog/packStock'
 import { itemName } from '../catalog/productRepository'
 import { Repository } from '../db/repository'
 import { buildPrefixMatchQuery } from '../db/search'
@@ -32,6 +34,7 @@ export interface VariantStockInfo {
   active: boolean
   onHandMilli: number
   reorderLevelMilli: number | null
+  packLink: PackLinkInfo | null
 }
 
 interface StockRow {
@@ -168,6 +171,10 @@ export class InventoryRepository extends Repository {
       [variantId, variantId]
     )
     if (!row) return null
+    const packLink = findPackLink(this.db, row.variant_id)
+    const onHandMilli = packLink
+      ? packsFromStockMilli(ownStockMilli(this.db, packLink.stockVariantId), packLink.factorMilli)
+      : row.on_hand_milli
     return {
       variantId: row.variant_id,
       productId: row.product_id,
@@ -179,8 +186,9 @@ export class InventoryRepository extends Repository {
       allowsFraction: row.allows_fraction === 1,
       tracksInventory: row.tracks_inventory === 1,
       active: row.active === 1,
-      onHandMilli: row.on_hand_milli,
-      reorderLevelMilli: row.reorder_level_milli
+      onHandMilli,
+      reorderLevelMilli: row.reorder_level_milli,
+      packLink
     }
   }
 

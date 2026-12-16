@@ -14,6 +14,7 @@ import type {
 import type { SQLInputValue } from 'node:sqlite'
 import { Repository } from '../db/repository'
 import { buildPrefixMatchQuery } from '../db/search'
+import { onHandMilli, withPackStock } from './packStock'
 
 export const DEFAULT_PAGE_SIZE = 50
 const BULK_ROW_CHUNK_SIZE = 500
@@ -312,6 +313,14 @@ export class ProductRepository extends Repository {
         hasHistory: row.has_history === 1,
         packLink: linksByVariant.get(row.variant_id) ?? null
       }))
+    withPackStock(
+      this.db,
+      variants,
+      (v) => ({ variantId: v.variantId, onHandMilli: v.onHandMilli }),
+      (v, onHand) => {
+        v.onHandMilli = onHand
+      }
+    )
     const customValues = this.db
       .all<CustomValueRow>(
         `SELECT f.product_field_id, f.name, fv.value
@@ -383,26 +392,35 @@ export class ProductRepository extends Repository {
        LIMIT ? OFFSET ?`,
       [...params, filter.limit ?? DEFAULT_PAGE_SIZE, filter.offset ?? 0]
     )
+    const items = rows.map((row) => ({
+      variantId: row.variant_id,
+      productId: row.product_id,
+      productName: row.product_name,
+      variantName: row.variant_name,
+      sku: row.sku,
+      barcodes: splitList(row.barcodes),
+      unitCode: row.unit_code,
+      categoryName: row.category_name,
+      sellingPriceMinor: row.selling_price_minor,
+      mrpMinor: row.mrp_minor,
+      tracksInventory: row.tracks_inventory === 1,
+      onHandMilli: row.on_hand_milli,
+      active: row.active === 1,
+      productActive: row.product_active === 1,
+      variantActive: row.variant_active === 1,
+      ...(notSoldCutoff !== undefined ? { lastSoldAt: row.last_sold_at ?? null } : {})
+    }))
+    withPackStock(
+      this.db,
+      items,
+      (item) => ({ variantId: item.variantId, onHandMilli: item.onHandMilli }),
+      (item, onHand) => {
+        item.onHandMilli = onHand
+      }
+    )
     return {
       total: total ?? 0,
-      items: rows.map((row) => ({
-        variantId: row.variant_id,
-        productId: row.product_id,
-        productName: row.product_name,
-        variantName: row.variant_name,
-        sku: row.sku,
-        barcodes: splitList(row.barcodes),
-        unitCode: row.unit_code,
-        categoryName: row.category_name,
-        sellingPriceMinor: row.selling_price_minor,
-        mrpMinor: row.mrp_minor,
-        tracksInventory: row.tracks_inventory === 1,
-        onHandMilli: row.on_hand_milli,
-        active: row.active === 1,
-        productActive: row.product_active === 1,
-        variantActive: row.variant_active === 1,
-        ...(notSoldCutoff !== undefined ? { lastSoldAt: row.last_sold_at ?? null } : {})
-      }))
+      items
     }
   }
 
@@ -521,14 +539,7 @@ export class ProductRepository extends Repository {
    * of trading, growing with the history (found by the M30-08 performance tests).
    */
   private toLookup(row: LookupRow): ItemLookup {
-    const onHand =
-      row.tracks_inventory === 1
-        ? (this.db.get<{ q: number }>(
-            `SELECT coalesce(sum(quantity_delta_milli), 0) AS q
-             FROM v_inventory_movements WHERE variant_id = ?`,
-            [row.variant_id]
-          )?.q ?? 0)
-        : null
+    const onHand = row.tracks_inventory === 1 ? onHandMilli(this.db, row.variant_id) : null
     return toLookup(row, onHand)
   }
 

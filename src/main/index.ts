@@ -556,7 +556,8 @@ function createServices(
     store: storeRepository,
     audit,
     creditLimits,
-    serials
+    serials,
+    packs: packLinks
   })
   const printing = new PrintingService({
     db,
@@ -584,7 +585,8 @@ function createServices(
     customers: customerRepository,
     store: storeRepository,
     audit,
-    clock
+    clock,
+    packs: packLinks
   })
   sales.bindDocuments(documents)
   const supplierRepository = new SupplierRepository(db, clock)
@@ -622,7 +624,8 @@ function createServices(
     store: storeRepository,
     audit,
     clock,
-    serials
+    serials,
+    packs: packLinks
   })
   const expenses = new ExpenseService({
     db,
@@ -687,7 +690,8 @@ function createServices(
     audit,
     printing,
     clock,
-    serials
+    serials,
+    packs: packLinks
   })
   const exchanges = new ExchangeService({
     db,

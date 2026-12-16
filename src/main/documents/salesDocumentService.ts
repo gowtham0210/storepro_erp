@@ -45,6 +45,8 @@ export interface SalesDocumentServiceDeps {
   store: StoreRepository
   audit: AuditLog
   clock: Clock
+  /** Settles own stock on linked packs after a pre-link challan is changed or cancelled. */
+  packs?: { settle(actor: Actor, variantIds: readonly number[]): void }
 }
 
 const PERMISSION = {
@@ -101,8 +103,11 @@ export class SalesDocumentService implements SaleDocumentHooks {
     db.transaction(() => {
       this.assertEditable(head, 'changed')
       const record = this.record(actor, head.kind, input)
-      this.assertStock(head.kind, record, documents.quantitiesByVariant(input.salesDocumentId))
+      const before = documents.quantitiesByVariant(input.salesDocumentId)
+      this.assertStock(head.kind, record, before)
       documents.replace(input.salesDocumentId, record)
+      // The old lines are gone: a box that left before it was linked is back on its own stock.
+      if (head.kind === 'delivery_challan') this.deps.packs?.settle(actor, [...before.keys()])
       audit.change({
         action: `${head.kind}.updated` as const,
         actor,
@@ -128,12 +133,19 @@ export class SalesDocumentService implements SaleDocumentHooks {
         )
       }
       documents.cancel(input.salesDocumentId, input.reason.trim())
+      const saved = this.require(input.salesDocumentId)
+      if (head.kind === 'delivery_challan') {
+        this.deps.packs?.settle(
+          actor,
+          saved.lines.map((line) => line.variantId)
+        )
+      }
       audit.change({
         action: `${head.kind}.cancelled` as const,
         actor,
         entity: { type: 'sales_document', id: input.salesDocumentId },
         details: {
-          ...this.details(this.require(input.salesDocumentId)),
+          ...this.details(saved),
           reason: input.reason.trim()
         }
       })

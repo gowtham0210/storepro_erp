@@ -99,34 +99,74 @@ export class InventoryService {
    * policy. Aggregates duplicate lines for the same variant before checking.
    */
   assertOutflowAllowed(lines: readonly { variantId: number; quantityMilli: number }[]): void {
-    const neededByVariant = new Map<number, number>()
-    for (const line of lines) {
-      if (line.quantityMilli <= 0) continue
-      neededByVariant.set(
-        line.variantId,
-        (neededByVariant.get(line.variantId) ?? 0) + line.quantityMilli
-      )
-    }
-    if (neededByVariant.size === 0) return
+    if (!lines.some((line) => line.quantityMilli > 0)) return
 
     const allowNegativeStock = this.deps.store.get()?.allowNegativeStock ?? false
     if (allowNegativeStock) return
 
-    for (const [variantId, neededMilli] of neededByVariant) {
-      const variant = this.deps.inventory.findVariantStock(variantId)
-      if (!variant) throw new AppError('NOT_FOUND', 'That item no longer exists.')
+    const variantCache = new Map<number, VariantStockInfo>()
+    const loadVariant = (variantId: number): VariantStockInfo => {
+      let cached = variantCache.get(variantId)
+      if (!cached) {
+        const found = this.deps.inventory.findVariantStock(variantId)
+        if (!found) throw new AppError('NOT_FOUND', 'That item no longer exists.')
+        variantCache.set(variantId, found)
+        cached = found
+      }
+      return cached
+    }
+
+    const neededByStockVariant = new Map<
+      number,
+      {
+        neededMilli: number
+        firstVariantId: number
+        firstLinked: { variant: VariantStockInfo; factorMilli: number } | null
+      }
+    >()
+
+    for (const line of lines) {
+      if (line.quantityMilli <= 0) continue
+      const variant = loadVariant(line.variantId)
       if (!variant.tracksInventory) continue
-      if (variant.onHandMilli - neededMilli < 0) {
-        throw new AppError(
-          'CONFLICT',
-          `Not enough ${variant.name} in stock (${formatQuantity(variant.onHandMilli)} ${variant.unitCode} on hand, ${formatQuantity(neededMilli)} ${variant.unitCode} needed).`,
-          {
-            field: 'quantityDeltaMilli',
-            variantId,
-            onHandMilli: variant.onHandMilli,
-            requestedMilli: neededMilli
-          }
-        )
+
+      const link = variant.packLink
+      const stockVariantId = link ? link.stockVariantId : variant.variantId
+      const lineNeedMilli = link
+        ? Number((BigInt(line.quantityMilli) * BigInt(link.factorMilli)) / BigInt(QUANTITY_SCALE))
+        : line.quantityMilli
+      if (lineNeedMilli <= 0) continue
+
+      const existing = neededByStockVariant.get(stockVariantId)
+      if (existing) {
+        existing.neededMilli += lineNeedMilli
+        if (!existing.firstLinked && link) {
+          existing.firstLinked = { variant, factorMilli: link.factorMilli }
+        }
+      } else {
+        neededByStockVariant.set(stockVariantId, {
+          neededMilli: lineNeedMilli,
+          firstVariantId: line.variantId,
+          firstLinked: link ? { variant, factorMilli: link.factorMilli } : null
+        })
+      }
+    }
+
+    for (const [stockVariantId, entry] of neededByStockVariant) {
+      if (entry.neededMilli <= 0) continue
+      const stockVariant = loadVariant(stockVariantId)
+      if (!stockVariant.tracksInventory) continue
+      if (stockVariant.onHandMilli - entry.neededMilli < 0) {
+        const baseMessage = `Not enough ${stockVariant.name} in stock (${formatQuantity(stockVariant.onHandMilli)} ${stockVariant.unitCode} on hand, ${formatQuantity(entry.neededMilli)} ${stockVariant.unitCode} needed).`
+        const linkedHint = entry.firstLinked
+          ? ` 1 ${entry.firstLinked.variant.name} needs ${formatQuantity(entry.firstLinked.factorMilli)} ${stockVariant.unitCode}.`
+          : ''
+        throw new AppError('CONFLICT', `${baseMessage}${linkedHint}`, {
+          field: 'quantityDeltaMilli',
+          variantId: entry.firstVariantId,
+          onHandMilli: stockVariant.onHandMilli,
+          requestedMilli: entry.neededMilli
+        })
       }
     }
   }
@@ -305,6 +345,14 @@ export class InventoryService {
       throw new AppError(
         'CONFLICT',
         `${variant.name} is archived. Restore it before adjusting stock.`
+      )
+    }
+    if (variant.packLink) {
+      const smaller = this.deps.inventory.findVariantStock(variant.packLink.stockVariantId)
+      const smallerName = smaller?.name ?? 'the smaller pack'
+      throw new AppError(
+        'CONFLICT',
+        `${variant.name} shares its stock with ${smallerName}. Change the stock of ${smallerName} instead.`
       )
     }
     return variant

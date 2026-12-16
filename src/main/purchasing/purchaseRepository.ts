@@ -532,6 +532,21 @@ export class PurchaseRepository extends Repository {
 
   /** Posting freezes the receipt and, through the ledger view, adds its quantities to stock. */
   postReceipt(goodsReceiptId: number, userId: number, paymentDueDate: string | null): void {
+    // Snapshot linked-pack conversions before posted_at freezes goods_receipt_items.
+    this.db.run(
+      `UPDATE goods_receipt_items
+       SET stock_variant_id = (
+             SELECT l.stock_variant_id FROM pack_links l
+             WHERE l.variant_id = goods_receipt_items.variant_id
+           ),
+           pack_factor_milli = (
+             SELECT l.factor_milli FROM pack_links l
+             WHERE l.variant_id = goods_receipt_items.variant_id
+           )
+       WHERE goods_receipt_id = ?
+         AND EXISTS (SELECT 1 FROM pack_links l WHERE l.variant_id = goods_receipt_items.variant_id)`,
+      [goodsReceiptId]
+    )
     this.update('goods_receipts', 'goods_receipt_id', goodsReceiptId, {
       posted_at: this.now(),
       posted_by_user_id: userId,
