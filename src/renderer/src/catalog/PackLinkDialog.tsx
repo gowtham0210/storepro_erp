@@ -222,7 +222,7 @@ function PackLinkForm({
 
         {!isLinked && hasOwnStock && parsedPreview.ok && selectedTarget && (
           <Alert tone="info" title="Stock after linking">
-            {formatQuantity(ownMilli)} {variant.unitCode} become{' '}
+            {formatQuantity(ownMilli)} {variant.unitCode} {ownMilli === 1000 ? 'becomes' : 'become'}{' '}
             {formatQuantity(piecesForPacks(ownMilli, parsedPreview.factorMilli))}{' '}
             {selectedTarget.unitCode}. {selectedTarget.variantName ?? 'Standard'} goes from{' '}
             {formatQuantity(selectedTarget.onHandMilli ?? 0)} to{' '}

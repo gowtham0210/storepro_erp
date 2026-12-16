@@ -1,6 +1,6 @@
 # Inventory Phase 3: buy in boxes, sell in pieces
 
-Status: **approved 2026-12-16** (P3-1: add linking; P3-2: turn existing boxes into pieces).
+Status: **approved 2026-12-16** (P3-1: add linking; P3-2: turn existing boxes into pieces). Part A built 2026-12-16. Part B not started.
 Parent plan: `plans/inventory-gaps.md`. Closes the unit conversion gap.
 
 Claude plans and reviews. agy writes the code, one task at a time.

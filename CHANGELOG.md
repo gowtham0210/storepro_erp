@@ -34,6 +34,15 @@
 - **Items not sold in 90 days.** **Show: Not sold in 90 days** on the Products page, with the date each item was last sold. New items are left
   out until they are 90 days old, and voided bills do not count.
 
+### Added (inventory Phase 3, Part A)
+
+- **Buy in boxes, sell in pieces.** **Products → a product → Link** joins a larger pack size to a smaller one, such as 1 Box = 12 pcs. Both keep
+  their own barcode and price and use one stock, kept in pieces. Receiving 5 boxes adds 60 pieces; a bill with a box and loose pieces is checked as
+  a total. Stock the box already has is turned into pieces, with an entry in the stock history.
+- The number in a box can be changed later. Bills and purchases already made keep the number they were made with.
+- Cost prices of linked packs follow each other: a box bought at ₹1,200 makes the piece ₹100.
+- Billing, item search and purchases show the stock of a box as boxes and pieces, such as "6 box + 7 pcs".
+
 ### Added (inventory Phase 2, Part C)
 
 - **Label printer.** **Settings → Label printer** chooses the printer for labels, the usual size and what is printed on them. Before, labels went to
