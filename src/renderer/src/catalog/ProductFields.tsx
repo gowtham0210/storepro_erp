@@ -1,6 +1,19 @@
-import type { CategorySummary, TaxClassSummary, UnitInfo } from '@shared/ipc/contract'
+import type {
+  CategorySummary,
+  ProductFieldInfo,
+  TaxClassSummary,
+  UnitInfo
+} from '@shared/ipc/contract'
 import { formatRate } from '@shared/tax'
-import { Field, NumberInput, RadioGroup, Select, TextArea, TextInput } from '../components/ui'
+import {
+  Field,
+  FieldError,
+  NumberInput,
+  RadioGroup,
+  Select,
+  TextArea,
+  TextInput
+} from '../components/ui'
 import type { FieldBinding } from '../forms/useForm'
 import { useStore } from '../store/storeContext'
 
@@ -28,11 +41,13 @@ export function ProductFields({
   form,
   categories,
   taxClasses,
+  fields,
   current
 }: {
   form: FormLike
   categories: readonly CategorySummary[]
   taxClasses: readonly TaxClassSummary[]
+  fields?: readonly ProductFieldInfo[] | undefined
   /** The product's saved category and tax class, offered even if archived. */
   current?: { categoryId: number | null; taxClassId: number }
 }): React.JSX.Element {
@@ -48,6 +63,9 @@ export function ProductFields({
       value: String(t.taxClassId),
       label: t.active ? taxClassLabel(t) : `${taxClassLabel(t)} (archived)`
     }))
+  const activeFields = (fields ?? []).filter((f) => f.active)
+  const customValues = (form.values['customValues'] as Record<string, string> | undefined) ?? {}
+  const customError = form.errors['customValues']
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <Field label="Product name" required error={form.errors['name']} className="sm:col-span-2">
@@ -99,6 +117,42 @@ export function ProductFields({
           { value: 'no', label: 'Cannot be returned', description: 'Cut, made to order or opened' }
         ]}
       />
+      {activeFields.length > 0 ? (
+        <div className="sm:col-span-2 space-y-3 border-t border-divider pt-4">
+          <h4 className="text-sm font-semibold text-fg-muted">Your own fields</h4>
+          {customError && <FieldError>{customError}</FieldError>}
+          <div className="grid gap-4 sm:grid-cols-2">
+            {activeFields.map((field) => {
+              const key = String(field.productFieldId)
+              return (
+                <Field
+                  key={field.productFieldId}
+                  label={field.name}
+                  error={form.errors[`customValues.${key}`]}
+                >
+                  <TextInput
+                    name={`customValues.${key}`}
+                    value={customValues[key] ?? ''}
+                    maxLength={80}
+                    onChange={(event) =>
+                      form.setValue('customValues', {
+                        ...customValues,
+                        [key]: event.target.value
+                      })
+                    }
+                  />
+                </Field>
+              )
+            })}
+          </div>
+        </div>
+      ) : (
+        customError && (
+          <div className="sm:col-span-2">
+            <FieldError>{customError}</FieldError>
+          </div>
+        )
+      )}
     </div>
   )
 }

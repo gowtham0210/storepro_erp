@@ -36,8 +36,10 @@ import { PrintLabelDialog } from '../printing/PrintLabelDialog'
 import { useStore } from '../store/storeContext'
 import { ProductFields, VariantFields, type FormLike } from './ProductFields'
 import {
+  customValuesPayload,
   emptyProductForm,
   emptyVariantForm,
+  normalizeCustomValuesError,
   productFormFrom,
   productFormSchema,
   variantFormFrom,
@@ -64,12 +66,19 @@ function useReferenceData() {
   const categories = useIpcQuery('catalog:list-categories')
   const taxClasses = useIpcQuery('tax:list-classes')
   const units = useIpcQuery('catalog:list-units')
+  const fields = useIpcQuery('catalog:list-fields')
   const error = categories.error ?? taxClasses.error ?? units.error
-  const ready = categories.data && taxClasses.data && units.data
+  const fieldsSettled = fields.data !== undefined || fields.isError
+  const ready = categories.data && taxClasses.data && units.data && fieldsSettled
   return {
     error,
     data: ready
-      ? { categories: categories.data, taxClasses: taxClasses.data, units: units.data }
+      ? {
+          categories: categories.data,
+          taxClasses: taxClasses.data,
+          units: units.data,
+          fields: fields.data ?? []
+        }
       : null
   }
 }
@@ -107,6 +116,7 @@ function NewProductForm({
   categories,
   taxClasses,
   units,
+  fields,
   onClose,
   onCreated
 }: NonNullable<ReturnType<typeof useReferenceData>['data']> & {
@@ -121,11 +131,20 @@ function NewProductForm({
   const defaultTax = taxClasses.find((t) => t.active)?.taxClassId
   const form = useForm({
     schema,
-    initialValues: { ...emptyProductForm(defaultTax), ...emptyVariantForm() },
+    initialValues: { ...emptyProductForm(defaultTax, fields), ...emptyVariantForm() },
     onSubmit: async (values) => {
       setError(null)
-      const { name, categoryId, taxClassId, hsnCode, tracksInventory, returnable, ...variant } =
-        values
+      const {
+        name,
+        categoryId,
+        taxClassId,
+        hsnCode,
+        tracksInventory,
+        returnable,
+        customValues: rawCustomValues,
+        ...variant
+      } = values
+      const customPayload = customValuesPayload(fields, rawCustomValues, 'create')
       try {
         const product = await invoke('products:create', {
           name,
@@ -134,13 +153,14 @@ function NewProductForm({
           hsnCode,
           tracksInventory,
           returnable,
+          ...(customPayload ? { customValues: customPayload } : {}),
           variants: [variant]
         })
         toast.success(`${product.name} was added.`)
         await refreshProducts(queryClient)
         onCreated(product)
       } catch (failure) {
-        if (!form.applyServerError(withoutVariantPrefix(failure)))
+        if (!form.applyServerError(normalizeCustomValuesError(withoutVariantPrefix(failure))))
           setError(describeError(failure).message)
       }
     }
@@ -153,7 +173,12 @@ function NewProductForm({
         <h3 id="new-product-details" className="font-semibold">
           Product
         </h3>
-        <ProductFields form={formLike} categories={categories} taxClasses={taxClasses} />
+        <ProductFields
+          form={formLike}
+          categories={categories}
+          taxClasses={taxClasses}
+          fields={fields}
+        />
       </section>
       <section aria-labelledby="new-product-price" className="space-y-3">
         <h3 id="new-product-price" className="font-semibold">
@@ -208,6 +233,7 @@ function ProductEditor({
   categories,
   taxClasses,
   units,
+  fields,
   onClose
 }: NonNullable<ReturnType<typeof useReferenceData>['data']> & {
   product: ProductDetail
@@ -225,18 +251,25 @@ function ProductEditor({
   const [error, setError] = useState<string | null>(null)
   const [variantDialog, setVariantDialog] = useState<VariantDialogState>(null)
   const [labelVariant, setLabelVariant] = useState<VariantDetail | null>(null)
-  const initial = productFormFrom(product)
+  const initial = productFormFrom(product, fields)
   const form = useForm({
     schema: productFormSchema,
     initialValues: initial,
     onSubmit: async (values) => {
       setError(null)
+      const { customValues: rawCustomValues, ...productValues } = values
+      const customPayload = customValuesPayload(fields, rawCustomValues, 'update')
       try {
-        await invoke('products:update', { productId: product.productId, ...values })
+        await invoke('products:update', {
+          productId: product.productId,
+          ...productValues,
+          ...(customPayload ? { customValues: customPayload } : {})
+        })
         toast.success(`${values.name} was saved.`)
         await refreshProducts(queryClient)
       } catch (failure) {
-        if (!form.applyServerError(failure)) setError(describeError(failure).message)
+        if (!form.applyServerError(normalizeCustomValuesError(failure)))
+          setError(describeError(failure).message)
       }
     }
   })
@@ -392,6 +425,7 @@ function ProductEditor({
             form={form as unknown as FormLike}
             categories={categories}
             taxClasses={taxClasses}
+            fields={fields}
             current={product}
           />
         </fieldset>

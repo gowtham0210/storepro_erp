@@ -1,12 +1,21 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { ChevronLeft, ChevronRight, FolderTree, Package, Plus, Ruler, Upload } from 'lucide-react'
+import {
+  ChevronLeft,
+  ChevronRight,
+  FolderTree,
+  ListPlus,
+  Package,
+  Plus,
+  Ruler,
+  Upload
+} from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import type { ProductListFilter, ProductListItem, ProductStatusFilter } from '@shared/ipc/contract'
 import { useCan } from '../auth/permissions'
 import { NewProductDialog, ProductDialog } from '../catalog/ProductDialog'
 import { ProductImportDialog } from '../catalog/ProductImportDialog'
-import { CategoriesDialog, UnitsDialog } from '../catalog/ReferenceDialogs'
+import { CategoriesDialog, FieldsDialog, UnitsDialog } from '../catalog/ReferenceDialogs'
 import {
   Alert,
   Badge,
@@ -34,6 +43,7 @@ type DialogState =
   | { kind: 'product'; productId: number }
   | { kind: 'categories' }
   | { kind: 'units' }
+  | { kind: 'fields' }
   | null
 
 /** Typing settles for a moment before the list is searched again. */
@@ -194,6 +204,9 @@ export default function ProductsPage(): React.JSX.Element {
             <Button icon={<Ruler />} onClick={() => setDialog({ kind: 'units' })}>
               Units
             </Button>
+            <Button icon={<ListPlus />} onClick={() => setDialog({ kind: 'fields' })}>
+              Fields
+            </Button>
             {canImport && (
               <Button icon={<Upload />} onClick={() => setDialog({ kind: 'import' })}>
                 Import CSV
@@ -319,6 +332,7 @@ export default function ProductsPage(): React.JSX.Element {
       )}
       {dialog?.kind === 'categories' && <CategoriesDialog onClose={() => setDialog(null)} />}
       {dialog?.kind === 'units' && <UnitsDialog onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'fields' && <FieldsDialog onClose={() => setDialog(null)} />}
       {dialog?.kind === 'import' && <ProductImportDialog onClose={() => setDialog(null)} />}
     </>
   )
