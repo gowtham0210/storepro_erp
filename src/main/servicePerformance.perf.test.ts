@@ -204,4 +204,19 @@ describe('service performance (10,000 products, 30 days)', () => {
     expect(value.status).toBe('saved')
     record('sales CSV export, 30 days', ms, 3000)
   })
+
+  it('bulk-updates 500 pack sizes in under 2 s', () => {
+    const items = bed.productService
+      .listBulk(actor, { limit: 500 })
+      .items.filter((row) => row.sellingPriceMinor > 1)
+      .slice(0, 500)
+      .map((row) => ({
+        variantId: row.variantId,
+        sellingPriceMinor: row.sellingPriceMinor - 1
+      }))
+    expect(items).toHaveLength(500)
+    const { value, ms } = time(() => bed.productService.bulkUpdate(actor, { items }))
+    expect(value).toEqual({ updatedItems: 500 })
+    record('bulk update, 500 pack sizes', ms, 2000)
+  })
 })

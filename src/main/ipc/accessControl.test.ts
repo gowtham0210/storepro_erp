@@ -99,6 +99,7 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
   'pricing:update-policy': [{ roundingMinor: 1, maxDiscountBp: 10_000, minMarginBp: 0 }],
   'products:list': [{}],
   'products:bulk-list': [{}],
+  'products:bulk-update': [{ items: [{ variantId: 1, sellingPriceMinor: 100 }] }],
   'products:get': [{ productId: 1 }],
   'products:create': [
     {

@@ -1,6 +1,8 @@
 import type {
+  BulkItemChange,
   BulkItemListFilter,
   BulkItemListPage,
+  CategorySummary,
   ItemLookup,
   NewProduct,
   ProductDetail,
@@ -160,7 +162,7 @@ export class ProductService {
 
   update(actor: Actor, input: ProductUpdate): ProductDetail {
     assertCan(actor, 'product.manage')
-    const { db, products, audit } = this.deps
+    const { db, products } = this.deps
     db.transaction(() => {
       const before = this.require(input.productId)
       this.checkProduct(input, before)
@@ -181,26 +183,24 @@ export class ProductService {
         beforeCustomSnapshot[key] = beforeCustom.get(field.productFieldId) ?? null
         afterCustomSnapshot[key] = field.value
       }
-      const changes = changesBetween(
-        { ...this.readableProduct(before), ...beforeCustomSnapshot },
-        {
+      this.applyProductChanges(actor, {
+        productId: input.productId,
+        name: input.name,
+        before: { ...this.readableProduct(before), ...beforeCustomSnapshot },
+        after: {
           ...this.readableProduct({ ...input, returnable: input.returnable ?? before.returnable }),
           ...afterCustomSnapshot
+        },
+        bulk: false,
+        write: () => {
+          products.updateProduct(input.productId, input)
+          if (customFields.length > 0) {
+            products.setCustomValues(
+              input.productId,
+              customFields.map(({ productFieldId, value }) => ({ productFieldId, value }))
+            )
+          }
         }
-      )
-      if (!changes) return
-      products.updateProduct(input.productId, input)
-      if (customFields.length > 0) {
-        products.setCustomValues(
-          input.productId,
-          customFields.map(({ productFieldId, value }) => ({ productFieldId, value }))
-        )
-      }
-      audit.change({
-        action: 'product.updated',
-        actor,
-        entity: { type: 'product', id: input.productId },
-        details: { name: input.name, changes }
       })
     })
     return this.require(input.productId)
@@ -235,7 +235,7 @@ export class ProductService {
    */
   updateVariant(actor: Actor, { variantId, ...variant }: VariantUpdate): ProductDetail {
     assertCan(actor, 'product.manage')
-    const { db, products, audit } = this.deps
+    const { db } = this.deps
     const productId = this.requireProductOf(variantId)
     db.transaction(() => {
       const product = this.require(productId)
@@ -251,40 +251,151 @@ export class ProductService {
         )
       }
       this.checkWholeUnit(productId, variant.unitCode)
-      const resolved = this.checkVariant(variant, before, '')
-      const item = itemName(product.name, resolved.variantName)
-      const prices = changesBetween(
-        this.readablePrices(toInput(before)),
-        this.readablePrices(resolved)
-      )
-      const other = changesBetween(
-        this.readableVariant(toInput(before)),
-        this.readableVariant({
-          ...resolved,
-          location: resolved.location === undefined ? before.location : resolved.location
-        })
-      )
-      if (!prices && !other) return
-      products.updateVariant(variantId, resolved)
-      const entity = { type: 'product', id: productId }
-      if (prices) {
-        audit.change({
-          action: 'product.price_changed',
-          actor,
-          entity,
-          details: { item, variantId, changes: prices }
-        })
-      }
-      if (other) {
-        audit.change({
-          action: 'product.updated',
-          actor,
-          entity,
-          details: { item, variantId, changes: other }
-        })
-      }
+      this.applyVariantUpdate(actor, {
+        productId,
+        productName: product.name,
+        variantId,
+        before: toInput(before),
+        beforeLocation: before.location ?? null,
+        next: variant,
+        path: '',
+        touchBarcodes: true,
+        bulk: false
+      })
     })
     return this.require(productId)
+  }
+
+  /** Updates pricing, stock level, location and category across many active items at once. */
+  bulkUpdate(actor: Actor, { items }: { items: BulkItemChange[] }): { updatedItems: number } {
+    assertCan(actor, 'product.manage')
+    if (items.length === 0) return { updatedItems: 0 }
+    const { db, products } = this.deps
+    return db.transaction(() => {
+      const rowsById = products.bulkRows(items.map((item) => item.variantId))
+      const chosenCategoryByProduct = new Map<number, number | null>()
+      const changedProducts = new Set<number>()
+      const changedVariants = new Set<number>()
+      const issues: ValidationIssue[] = []
+
+      for (const [index, change] of items.entries()) {
+        try {
+          const row = rowsById.get(change.variantId)
+          if (!row) throw new AppError('NOT_FOUND', 'That pack size no longer exists.')
+          if (!row.active) {
+            throw new AppError(
+              'CONFLICT',
+              'Archived items cannot be changed. Restore the item first.'
+            )
+          }
+          if (change.categoryId !== undefined) {
+            if (chosenCategoryByProduct.has(row.productId)) {
+              if (chosenCategoryByProduct.get(row.productId) !== change.categoryId) {
+                throw invalid(
+                  `items.${index}.categoryId`,
+                  'Pack sizes of the same product must have the same category'
+                )
+              }
+            } else {
+              chosenCategoryByProduct.set(row.productId, change.categoryId)
+              const category = this.checkCategory(
+                change.categoryId,
+                row.categoryId,
+                `items.${index}.`
+              )
+              const nextCategoryId = change.categoryId
+              const categoryChanged = this.applyProductChanges(actor, {
+                productId: row.productId,
+                name: row.productName,
+                before: { category: row.categoryName },
+                after: { category: category?.name ?? null },
+                bulk: true,
+                write: () => products.setProductCategory(row.productId, nextCategoryId)
+              })
+              if (categoryChanged) changedProducts.add(row.productId)
+            }
+          }
+          const before: VariantInput & { sku: string } = {
+            variantName: row.variantName,
+            sku: row.sku,
+            unitCode: row.unitCode,
+            sellingPriceMinor: row.sellingPriceMinor,
+            mrpMinor: row.mrpMinor,
+            costPriceMinor: row.costPriceMinor,
+            reorderLevelMilli: row.reorderLevelMilli,
+            location: row.location,
+            barcodes: []
+          }
+          const next: VariantInput = {
+            variantName: row.variantName,
+            sku: row.sku,
+            unitCode: row.unitCode,
+            sellingPriceMinor: change.sellingPriceMinor ?? row.sellingPriceMinor,
+            mrpMinor: change.mrpMinor === undefined ? row.mrpMinor : change.mrpMinor,
+            costPriceMinor:
+              change.costPriceMinor === undefined ? row.costPriceMinor : change.costPriceMinor,
+            reorderLevelMilli:
+              change.reorderLevelMilli === undefined
+                ? row.reorderLevelMilli
+                : change.reorderLevelMilli,
+            location: change.location === undefined ? row.location : change.location,
+            barcodes: []
+          }
+          const variantChanged = this.applyVariantUpdate(actor, {
+            productId: row.productId,
+            productName: row.productName,
+            variantId: row.variantId,
+            before,
+            beforeLocation: row.location,
+            next,
+            path: `items.${index}.`,
+            touchBarcodes: false,
+            bulk: true
+          })
+          if (variantChanged) changedVariants.add(row.variantId)
+        } catch (error) {
+          if (error instanceof AppError) {
+            if (isFieldIssues(error.details)) {
+              for (const issue of error.details) {
+                const path = issue.path.startsWith(`items.${index}`)
+                  ? issue.path
+                  : issue.path
+                    ? `items.${index}.${issue.path}`
+                    : `items.${index}`
+                issues.push({ path, message: issue.message })
+              }
+              continue
+            }
+            if (error.code === 'CONFLICT' || error.code === 'NOT_FOUND') {
+              issues.push({ path: `items.${index}`, message: error.message })
+              continue
+            }
+          }
+          throw error
+        }
+      }
+
+      if (issues.length > 0) {
+        const n = issues.length
+        throw new AppError(
+          'VALIDATION_FAILED',
+          `${n} ${n === 1 ? 'item has' : 'items have'} a problem. Nothing was saved.`,
+          issues
+        )
+      }
+
+      let updatedItems = 0
+      for (const item of items) {
+        const row = rowsById.get(item.variantId)
+        if (
+          changedVariants.has(item.variantId) ||
+          (row !== undefined && changedProducts.has(row.productId))
+        ) {
+          updatedItems++
+        }
+      }
+      return { updatedItems }
+    })
   }
 
   /** M09-08: archived products can't be sold or bought, but their history stays. */
@@ -337,17 +448,104 @@ export class ProductService {
     return this.require(productId)
   }
 
+  private applyProductChanges(
+    actor: Actor,
+    params: {
+      productId: number
+      name: string
+      before: Record<string, unknown>
+      after: Record<string, unknown>
+      bulk: boolean
+      write: () => void
+    }
+  ): boolean {
+    const changes = changesBetween(params.before, params.after)
+    if (!changes) return false
+    params.write()
+    this.deps.audit.change({
+      action: 'product.updated',
+      actor,
+      entity: { type: 'product', id: params.productId },
+      details: {
+        name: params.name,
+        changes,
+        ...(params.bulk ? { bulk: true } : {})
+      }
+    })
+    return true
+  }
+
+  private applyVariantUpdate(
+    actor: Actor,
+    params: {
+      productId: number
+      productName: string
+      variantId: number
+      before: VariantInput & { sku: string }
+      beforeLocation: string | null
+      next: VariantInput
+      path: string
+      touchBarcodes: boolean
+      bulk: boolean
+    }
+  ): boolean {
+    const { products, audit } = this.deps
+    const resolved = this.checkVariant(
+      params.next,
+      { variantId: params.variantId, sku: params.before.sku },
+      params.path
+    )
+    const item = itemName(params.productName, resolved.variantName)
+    const prices = changesBetween(this.readablePrices(params.before), this.readablePrices(resolved))
+    const other = changesBetween(
+      this.readableVariant({ ...params.before, location: params.beforeLocation }),
+      this.readableVariant({
+        ...resolved,
+        location: resolved.location === undefined ? params.beforeLocation : resolved.location
+      })
+    )
+    if (!prices && !other) return false
+    products.updateVariant(params.variantId, resolved, { touchBarcodes: params.touchBarcodes })
+    const entity = { type: 'product', id: params.productId }
+    const bulkDetails = params.bulk ? { bulk: true } : {}
+    if (prices) {
+      audit.change({
+        action: 'product.price_changed',
+        actor,
+        entity,
+        details: { item, variantId: params.variantId, changes: prices, ...bulkDetails }
+      })
+    }
+    if (other) {
+      audit.change({
+        action: 'product.updated',
+        actor,
+        entity,
+        details: { item, variantId: params.variantId, changes: other, ...bulkDetails }
+      })
+    }
+    return true
+  }
+
   // --- checks ---------------------------------------------------------------
 
   /** References that must exist and be active (archived ones may stay on a product that has them). */
-  private checkProduct(input: ProductInput, before: ProductDetail | null): void {
-    if (input.categoryId !== null) {
-      const category = this.deps.catalog.findCategory(input.categoryId)
-      if (!category) throw invalid('categoryId', 'Choose a category')
-      if (!category.active && input.categoryId !== before?.categoryId) {
-        throw invalid('categoryId', `The category “${category.name}” is archived`)
-      }
+  private checkCategory(
+    categoryId: number | null,
+    previousCategoryId: number | null,
+    path = ''
+  ): CategorySummary | null {
+    if (categoryId === null) return null
+    const category = this.deps.catalog.findCategory(categoryId)
+    if (!category) throw invalid(`${path}categoryId`, 'Choose a category')
+    if (!category.active && categoryId !== previousCategoryId) {
+      throw invalid(`${path}categoryId`, `The category “${category.name}” is archived`)
     }
+    return category
+  }
+
+  private checkProduct(input: ProductInput, before: ProductDetail | null): void {
+    this.checkCategory(input.categoryId, before?.categoryId ?? null)
     const taxClass = this.deps.taxClasses.find(input.taxClassId)
     if (!taxClass) throw invalid('taxClassId', 'Choose a tax rate')
     if (!taxClass.active && input.taxClassId !== before?.taxClassId) {
@@ -405,7 +603,7 @@ export class ProductService {
   /** Unit, low-stock level and unique codes. Returns the input with its SKU resolved. */
   private checkVariant(
     input: VariantInput,
-    before: VariantDetail | null,
+    before: { variantId: number; sku: string } | null,
     path: string
   ): VariantInput & { sku: string } {
     const unit = this.deps.catalog.findUnit(input.unitCode)
@@ -503,7 +701,26 @@ export class ProductService {
   }
 }
 
-function toInput(variant: VariantDetail): VariantInput {
+interface ValidationIssue {
+  path: string
+  message: string
+}
+
+function isFieldIssues(details: unknown): details is ValidationIssue[] {
+  return (
+    Array.isArray(details) &&
+    details.length > 0 &&
+    details.every(
+      (d) =>
+        typeof d === 'object' &&
+        d !== null &&
+        typeof (d as { path?: unknown }).path === 'string' &&
+        typeof (d as { message?: unknown }).message === 'string'
+    )
+  )
+}
+
+function toInput(variant: VariantDetail): VariantInput & { sku: string } {
   return {
     variantName: variant.variantName,
     sku: variant.sku,

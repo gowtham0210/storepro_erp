@@ -247,7 +247,7 @@ export function describeAuditEntry(entry: AuditLogEntry): string {
     }
     case 'product.updated':
     case 'product.price_changed':
-      return `${text(d['item'] ?? d['name'] ?? subject)}: ${changes(d['changes'], PRODUCT_FIELD_LABELS)}`
+      return `${text(d['item'] ?? d['name'] ?? subject)}: ${changes(d['changes'], PRODUCT_FIELD_LABELS)}${d['bulk'] === true ? ' (bulk change)' : ''}`
     case 'product.archived':
     case 'product.restored':
     case 'category.created':

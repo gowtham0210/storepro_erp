@@ -388,6 +388,17 @@ export interface BulkItemListPage {
   total: number
 }
 
+/** Fields that can be changed in bulk for one pack size; omitted keys stay as they are. */
+export interface BulkItemChange {
+  variantId: number
+  sellingPriceMinor?: number | undefined
+  mrpMinor?: number | null | undefined
+  costPriceMinor?: number | null | undefined
+  reorderLevelMilli?: number | null | undefined
+  location?: string | null | undefined
+  categoryId?: number | null | undefined
+}
+
 export interface VariantDetail {
   variantId: number
   variantName: string | null
@@ -4433,6 +4444,10 @@ export interface IpcContract {
   'pricing:update-policy': { input: PricingPolicy; output: PricingSettings }
   'products:list': { input: ProductListFilter; output: ProductListPage }
   'products:bulk-list': { input: BulkItemListFilter; output: BulkItemListPage }
+  'products:bulk-update': {
+    input: { items: BulkItemChange[] }
+    output: { updatedItems: number }
+  }
   'products:get': { input: { productId: number }; output: ProductDetail }
   'products:create': { input: NewProduct; output: ProductDetail }
   'products:update': { input: ProductUpdate; output: ProductDetail }
@@ -4883,6 +4898,7 @@ const channelRegistry: Record<IpcChannel, true> = {
   'pricing:update-policy': true,
   'products:list': true,
   'products:bulk-list': true,
+  'products:bulk-update': true,
   'products:get': true,
   'products:create': true,
   'products:update': true,

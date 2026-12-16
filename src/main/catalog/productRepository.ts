@@ -579,6 +579,10 @@ export class ProductRepository extends Repository {
     })
   }
 
+  setProductCategory(productId: number, categoryId: number | null): void {
+    this.update('products', 'product_id', productId, { category_id: categoryId })
+  }
+
   /** Inserts, updates or deletes only the listed fields whose value differs from what is stored. */
   setCustomValues(
     productId: number,
@@ -632,7 +636,22 @@ export class ProductRepository extends Repository {
     return variantId
   }
 
-  updateVariant(variantId: number, input: VariantInput & { sku: string }): void {
+  updateVariant(
+    variantId: number,
+    input: VariantInput & { sku: string },
+    options: { touchBarcodes?: boolean } = {}
+  ): void {
+    if (options.touchBarcodes === false) {
+      // Only update bulk-editable columns so barcodes and FTS search triggers are untouched.
+      this.update('product_variants', 'variant_id', variantId, {
+        selling_price_minor: input.sellingPriceMinor,
+        mrp_minor: input.mrpMinor,
+        cost_price_minor: input.costPriceMinor,
+        reorder_level_milli: input.reorderLevelMilli,
+        ...(input.location === undefined ? {} : { location: input.location })
+      })
+      return
+    }
     this.update('product_variants', 'variant_id', variantId, variantColumns(input))
     this.replaceBarcodes(variantId, input.barcodes)
   }

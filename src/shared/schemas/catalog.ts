@@ -166,6 +166,45 @@ export const bulkItemListFilterSchema = z.object({
   limit: z.number().int().min(1).max(200).optional()
 })
 
+export const BULK_UPDATE_MAX_ITEMS = 500
+
+export function bulkItemFields(minorUnits = 2) {
+  const fields = variantFields(minorUnits)
+  return {
+    variantId: id,
+    sellingPriceMinor: fields.sellingPriceMinor.optional(),
+    mrpMinor: fields.mrpMinor.optional(),
+    costPriceMinor: fields.costPriceMinor.optional(),
+    reorderLevelMilli: fields.reorderLevelMilli.optional(),
+    location: variantLocation.optional(),
+    categoryId: id.nullable().optional()
+  }
+}
+
+export const bulkItemChangeSchema = z
+  .object(bulkItemFields())
+  .refine(
+    (item) =>
+      item.sellingPriceMinor !== undefined ||
+      item.mrpMinor !== undefined ||
+      item.costPriceMinor !== undefined ||
+      item.reorderLevelMilli !== undefined ||
+      item.location !== undefined ||
+      item.categoryId !== undefined,
+    'Change at least one field'
+  )
+
+export const bulkUpdateSchema = z.object({
+  items: z
+    .array(bulkItemChangeSchema)
+    .min(1, 'Choose at least one item')
+    .max(BULK_UPDATE_MAX_ITEMS, `At most ${BULK_UPDATE_MAX_ITEMS} items can be updated at once`)
+    .refine(
+      (items) => new Set(items.map((item) => item.variantId)).size === items.length,
+      'An item is listed twice'
+    )
+})
+
 export const productSearchSchema = z.object({
   query: z.string().max(200),
   limit: z.number().int().min(1).max(50).optional()
