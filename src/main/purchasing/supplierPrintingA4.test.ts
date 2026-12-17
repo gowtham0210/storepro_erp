@@ -39,7 +39,7 @@ describe('SupplierAccountService: A4 vouchers and statements (A4-10)', () => {
       phone: '+91 44 2222 3333',
       email: null,
       address: '12 Mint Street\nChennai 600079',
-      taxRegistrationNumber: '33AAAAA0000A1Z9'
+      taxRegistrationNumber: '33AAPFU0939F1Z2'
     }).supplierId
     const db = getDb()
     const variantId = insertProduct(db, {
@@ -81,7 +81,7 @@ describe('SupplierAccountService: A4 vouchers and statements (A4-10)', () => {
     expect(html).toContain('PV000001')
     expect(html).toContain('Anand Wholesale &amp; Sons')
     expect(html).toContain('12 Mint Street')
-    expect(html).toContain('33AAAAA0000A1Z9')
+    expect(html).toContain('33AAPFU0939F1Z2')
     expect(html).toContain('GRN-T1')
     expect(html).toContain('AW/2201')
     expect(html).toContain('On account')
@@ -127,7 +127,7 @@ describe('SupplierAccountService: A4 vouchers and statements (A4-10)', () => {
     const html = sent[0]!
     expect(html).toContain('SUPPLIER STATEMENT')
     expect(html).toContain('Anand Wholesale &amp; Sons')
-    expect(html).toContain('33AAAAA0000A1Z9')
+    expect(html).toContain('33AAPFU0939F1Z2')
     expect(html).toContain('Bill GRN-T1')
     expect(html).toContain('Payment PV000001')
     expect(html).toContain('We owe')

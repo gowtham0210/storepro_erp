@@ -508,7 +508,8 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
       suppliers: supplierRepository,
       audit,
       timeZone: () => stores.get()?.timeZone ?? 'Asia/Kolkata',
-      clock
+      clock,
+      chargesGst: () => pricingService.rules().regime === 'gst'
     }),
     supplierAccountService: new SupplierAccountService({
       db,

@@ -10,6 +10,8 @@
  * Runtime-dependency free: used by both processes.
  */
 
+import { isGstinShape, normaliseGstin } from './gst'
+
 export interface Country {
   code: string
   name: string
@@ -108,4 +110,21 @@ export function gstinProblem(gstin: string, stateCode?: string | null): string |
     }
   }
   return null
+}
+
+/**
+ * True when the text is a real GSTIN: the right shape, a real state code and the right last
+ * character.
+ */
+export function isValidGstin(text: string | null | undefined): boolean {
+  return isGstinShape(text) && gstinProblem(normaliseGstin(text)) === null
+}
+
+/**
+ * Cleans a typed GSTIN (no spaces, capitals) and checks it. Returns the normalised number and any
+ * problem, or null if valid.
+ */
+export function checkedGstin(typed: string): { gstin: string; problem: string | null } {
+  const gstin = normaliseGstin(typed)
+  return { gstin, problem: gstinProblem(gstin) }
 }

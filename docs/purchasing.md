@@ -5,7 +5,9 @@ How StorePro records who you buy from, what you order, and what arrives (PRD FR-
 ## 1. Suppliers (M15-01)
 
 **Stock → Suppliers** lists the people and companies you buy from: name, contact person, phone,
-email, address and GSTIN or tax number. Only the name is required, and it is unique ignoring case.
+email, address and GSTIN or tax number. Only the name is required, and it is unique ignoring case. In a store
+that charges GST the GSTIN is cleaned (no spaces, capitals) and checked on save, last character included. A supplier saved earlier
+with a wrong number must have it corrected or cleared at the next edit, and gives no tax credit until then.
 
 - A supplier is **archived**, never deleted, so past orders and receipts keep their supplier.
   Archived suppliers are hidden by default (Show → Archived suppliers) and can't be chosen on new

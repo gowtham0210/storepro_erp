@@ -597,7 +597,8 @@ function createServices(
     suppliers: supplierRepository,
     audit,
     timeZone: () => storeRepository.get()?.timeZone ?? 'Asia/Kolkata',
-    clock
+    clock,
+    chargesGst: () => pricing.rules().regime === 'gst'
   })
   const purchases = new PurchaseService({
     db,

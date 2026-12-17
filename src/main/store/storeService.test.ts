@@ -219,6 +219,41 @@ describe('store settings (M03-04)', () => {
     )
     expect(error.code).toBe('FORBIDDEN')
   })
+
+  it('checks the 16-character GST limit only when a GST store changes its invoice prefix', async () => {
+    const bed = await setUp()
+    bed.salesService.setStandardResetsYearly(bed.actor(), true)
+
+    const error = await rejection(() =>
+      bed.storeService.update(bed.actor(), { ...TEST_STORE, invoicePrefix: 'SALES' })
+    )
+    expect(error.code).toBe('VALIDATION_FAILED')
+    expect(error.details).toEqual([
+      {
+        path: 'invoicePrefix',
+        message:
+          'GST allows at most 16 characters in an invoice number, and SALES26-27-000001 has 17. Use a prefix of at most 4 characters.'
+      }
+    ])
+    expect(bed.storeService.getProfile()?.invoicePrefix).toBe('INV')
+
+    const shortEnough = bed.storeService.update(bed.actor(), {
+      ...TEST_STORE,
+      invoicePrefix: 'SALE'
+    })
+    expect(shortEnough.invoicePrefix).toBe('SALE')
+
+    bed.salesService.setStandardResetsYearly(bed.actor(), false)
+    bed.storeService.update(bed.actor(), { ...TEST_STORE, invoicePrefix: 'SALES' })
+    bed.sales.setStandardResetsYearly(true)
+    const renamed = bed.storeService.update(bed.actor(), {
+      ...TEST_STORE,
+      name: 'Sharma Retail',
+      invoicePrefix: 'SALES'
+    })
+    expect(renamed.name).toBe('Sharma Retail')
+    expect(renamed.invoicePrefix).toBe('SALES')
+  })
 })
 
 describe('the setup guard (M03-03)', () => {

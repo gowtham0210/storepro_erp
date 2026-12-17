@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import { describe, expect, it } from 'vitest'
 import type { InvoiceSeries } from '@shared/invoiceSeries'
+import { AppError } from '@shared/ipc/errors'
 import type { ItemLookup } from '@shared/ipc/contract'
 import { findAndAdd } from '../test/billingEntry'
 import { fakeBackend } from '../test/fakeBackend'
@@ -15,7 +16,8 @@ const STANDARD: InvoiceSeries = {
   isStandard: true,
   nextNumberText: 'INV000005',
   resetsYearly: false,
-  active: true
+  active: true,
+  tooLongForGst: false
 }
 const EXPORTS: InvoiceSeries = {
   seriesId: 2,
@@ -23,7 +25,8 @@ const EXPORTS: InvoiceSeries = {
   isStandard: false,
   nextNumberText: 'EXP26-27-000001',
   resetsYearly: true,
-  active: true
+  active: true,
+  tooLongForGst: false
 }
 
 const RICE: ItemLookup = {
@@ -101,4 +104,50 @@ describe('Invoice number series in Settings (M13-07)', () => {
     })
     expect(results.violations).toEqual([])
   }, 20_000)
+
+  it('warns only on active tooLongForGst series, updates the yearly hint, and shows row errors in the alert', async () => {
+    const user = userEvent.setup()
+    const tooLongActive: InvoiceSeries = {
+      seriesId: 3,
+      prefix: 'SALES',
+      isStandard: false,
+      nextNumberText: 'SALES26-27-000001',
+      resetsYearly: true,
+      active: true,
+      tooLongForGst: true
+    }
+    const tooLongOff: InvoiceSeries = {
+      seriesId: 4,
+      prefix: 'OTHER',
+      isStandard: false,
+      nextNumberText: 'OTHER26-27-000001',
+      resetsYearly: true,
+      active: false,
+      tooLongForGst: true
+    }
+    const rowError =
+      'GST allows at most 16 characters in an invoice number, and OTHER26-27-000001 has 17. Use a prefix of at most 4 characters.'
+    fakeBackend.on('sales:list-series', () => [STANDARD, tooLongActive, tooLongOff])
+    fakeBackend.on('sales:save-series', () => {
+      throw new AppError('VALIDATION_FAILED', rowError, [{ path: 'prefix', message: rowError }])
+    })
+
+    renderApp('/settings')
+    expect(await screen.findByText(/Next: SALES26-27-000001/)).toBeTruthy()
+    expect(screen.getAllByText(/longer than the 16 characters GST allows/)).toHaveLength(1)
+    const activeRow = screen.getByText(/Next: SALES26-27-000001/).closest('li')!
+    const offRow = screen.getByText(/Next: OTHER26-27-000001/).closest('li')!
+    expect(within(activeRow).getByText(/longer than the 16 characters GST allows/)).toBeTruthy()
+    expect(within(offRow).queryByText(/longer than the 16 characters GST allows/)).toBeNull()
+
+    await user.click(screen.getByLabelText('Start again each financial year'))
+    expect(screen.getByText(/up to 4 letters or numbers/)).toBeTruthy()
+
+    await user.click(screen.getByRole('button', { name: 'Switch on OTHER' }))
+    const message = await screen.findByText(rowError)
+    expect(message.closest('[role="alert"]')).not.toBeNull()
+    expect(message.closest('form')).toBeNull()
+    expect(screen.getByLabelText(/New series prefix/).getAttribute('aria-invalid')).toBeNull()
+    expect(screen.getAllByText(rowError)).toHaveLength(1)
+  })
 })

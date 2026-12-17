@@ -4,6 +4,7 @@ import type {
   StoreProfile,
   StoreProfileInput
 } from '@shared/ipc/contract'
+import { SERIES_MIN_DIGITS } from '@shared/invoiceSeries'
 import type { ModuleCode } from '@shared/modules'
 import { Repository } from '../db/repository'
 
@@ -170,6 +171,20 @@ export class StoreRepository extends Repository {
 
   hasSales(): boolean {
     return this.db.get('SELECT 1 AS found FROM sales LIMIT 1') !== undefined
+  }
+
+  /** Digit width and yearly-restart setting of the standard invoice series. */
+  standardInvoiceSeries(): { minDigits: number; resetsYearly: boolean } {
+    const seq = this.db.get<{ min_digits: number }>(
+      "SELECT min_digits FROM document_sequences WHERE document_type = 'sale_invoice'"
+    )
+    const yearly = this.db.get<{ setting_value: string }>(
+      "SELECT setting_value FROM app_settings WHERE setting_key = 'invoice_standard_yearly'"
+    )
+    return {
+      minDigits: seq?.min_digits ?? SERIES_MIN_DIGITS,
+      resetsYearly: yearly?.setting_value === '1'
+    }
   }
 
   private setInvoicePrefix(prefix: string): void {

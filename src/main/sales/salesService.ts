@@ -12,7 +12,13 @@ import type {
   SupplyPreviewInput,
   VoidSaleInput
 } from '@shared/ipc/contract'
-import { type InvoiceSeries, type InvoiceSeriesInput } from '@shared/invoiceSeries'
+import {
+  GST_INVOICE_NUMBER_MAX,
+  SERIES_MIN_DIGITS,
+  seriesLengthProblem,
+  type InvoiceSeries,
+  type InvoiceSeriesInput
+} from '@shared/invoiceSeries'
 import { AppError } from '@shared/ipc/errors'
 import { DEFAULT_CURRENCY, formatMoney } from '@shared/money'
 import { withSaleSerials } from '@shared/serials'
@@ -462,10 +468,20 @@ export class SalesService {
    */
   // ---- Invoice number series (M13-07) ------------------------------------------------------
 
+  private chargesGst(): boolean {
+    return this.deps.pricing.rules().regime === 'gst'
+  }
+
   /** The standard series and the added ones, each with the number its next bill gets. */
   listSeries(): InvoiceSeries[] {
     const { sales, store } = this.deps
-    return sales.listSeries(sales.financialYear(store.get()?.timeZone ?? 'UTC'))
+    const gst = this.chargesGst()
+    return sales
+      .listSeries(sales.financialYear(store.get()?.timeZone ?? 'UTC'))
+      .map(({ minDigits: _minDigits, ...series }) => ({
+        ...series,
+        tooLongForGst: gst && series.nextNumberText.length > GST_INVOICE_NUMBER_MAX
+      }))
   }
 
   /** Adds or changes a series. A prefix cannot change once a bill carries it; a series is never deleted. */
@@ -476,7 +492,36 @@ export class SalesService {
       if (sales.seriesPrefixTaken(input.prefix, input.seriesId ?? null)) {
         throw invalid('prefix', 'Another series already uses this prefix')
       }
-      if (input.seriesId === undefined) {
+      const current =
+        input.seriesId === undefined
+          ? undefined
+          : sales.listSeries('').find((s) => s.seriesId === input.seriesId)
+      if (input.seriesId !== undefined) {
+        if (!current) throw invalid('seriesId', 'That number series does not exist')
+        if (current.prefix !== input.prefix && sales.seriesBillCount(current.prefix) > 0) {
+          throw invalid(
+            'prefix',
+            'Bills already have this prefix, so it cannot change. Add a new series instead.'
+          )
+        }
+      }
+      if (this.chargesGst() && input.active) {
+        const problem = seriesLengthProblem(
+          input.prefix,
+          current?.minDigits ?? SERIES_MIN_DIGITS,
+          input.resetsYearly
+        )
+        const alreadyTooLong =
+          current !== undefined &&
+          current.active &&
+          current.prefix === input.prefix &&
+          current.resetsYearly === input.resetsYearly &&
+          seriesLengthProblem(current.prefix, current.minDigits, current.resetsYearly) !== null
+        if (problem !== null && !alreadyTooLong) {
+          throw invalid('prefix', problem)
+        }
+      }
+      if (input.seriesId === undefined || current === undefined) {
         const id = sales.createSeries(input)
         audit.change({
           action: 'invoice_series.changed',
@@ -485,14 +530,6 @@ export class SalesService {
           details: { added: input.prefix, resetsYearly: input.resetsYearly, seriesId: id }
         })
         return
-      }
-      const current = sales.listSeries('').find((s) => s.seriesId === input.seriesId)
-      if (!current) throw invalid('seriesId', 'That number series does not exist')
-      if (current.prefix !== input.prefix && sales.seriesBillCount(current.prefix) > 0) {
-        throw invalid(
-          'prefix',
-          'Bills already have this prefix, so it cannot change. Add a new series instead.'
-        )
       }
       sales.updateSeries(input.seriesId, input)
       audit.change({
@@ -520,6 +557,13 @@ export class SalesService {
     const { db, sales, audit } = this.deps
     db.transaction(() => {
       if (sales.standardResetsYearly() === resetsYearly) return
+      if (resetsYearly && this.chargesGst()) {
+        const standard = sales.listSeries('').find((s) => s.isStandard)
+        if (standard) {
+          const problem = seriesLengthProblem(standard.prefix, standard.minDigits, true)
+          if (problem !== null) throw invalid('resetsYearly', problem)
+        }
+      }
       sales.setStandardResetsYearly(resetsYearly)
       audit.change({
         action: 'invoice_series.changed',

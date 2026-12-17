@@ -55,6 +55,9 @@ enabled only when something changed, and **Unsaved changes** says so.
 - **The currency can't change after the first sale.** Amounts are stored in the currency's minor
   units, so changing it would make past amounts read in the wrong currency.
 - Changing the invoice prefix affects new bills only; numbering continues.
+- GST allows at most 16 characters in an invoice number. In a store that charges GST, a series that would pass that is refused: with
+  **Restart each year** the prefix can have at most 4 characters. A longer series from before this rule keeps working and shows a
+  warning under **Settings → Invoice number series**.
 - Choosing a country in Settings never changes the currency or time zone by itself.
 
 ## 4. Validation

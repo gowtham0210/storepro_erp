@@ -8,7 +8,8 @@ import type {
 import { AppError } from '@shared/ipc/errors'
 import { changesBetween, type AuditLog } from '../audit/auditLog'
 import { assertCan, type Actor } from '../auth/access'
-import { conflict } from '../catalog/catalogService'
+import { conflict, invalid } from '../catalog/catalogService'
+import { checkedGstin } from '@shared/regions'
 import { businessDateOf } from '@shared/storeTime'
 import type { Database } from '../db/database'
 import type { Clock } from '../lib/clock'
@@ -21,6 +22,8 @@ export interface SupplierServiceDeps {
   /** M15-17: the store's time zone and clock, for working out which bills are overdue. */
   timeZone: () => string
   clock: Clock
+  /** GST phase C: true for a store that charges GST, whose suppliers' GSTINs are checked on save. */
+  chargesGst?: (() => boolean) | undefined
 }
 
 function readable(input: SupplierInput): Record<string, unknown> {
@@ -50,6 +53,7 @@ export class SupplierService {
     const { db, suppliers, audit } = this.deps
     const supplierId = db.transaction(() => {
       this.assertNameFree(input.name, null)
+      input = this.checkedTaxNumber(input)
       const id = suppliers.create(input)
       audit.change({
         action: 'supplier.created',
@@ -71,6 +75,7 @@ export class SupplierService {
     db.transaction(() => {
       const before = this.require(input.supplierId)
       this.assertNameFree(input.name, input.supplierId)
+      input = { ...this.checkedTaxNumber(input), supplierId: input.supplierId }
       const after = {
         ...input,
         paymentTermsDays:
@@ -107,6 +112,20 @@ export class SupplierService {
       })
     })
     return this.require(supplierId)
+  }
+
+  /**
+   * GST phase C: a GSTIN is cleaned (no spaces, capitals) and checked, so a typing mistake is caught
+   * here and not by the auditor. Only a store that charges GST checks it; another country's tax
+   * number is kept as typed.
+   */
+  private checkedTaxNumber<T extends SupplierInput>(input: T): T {
+    const typed = input.taxRegistrationNumber
+    if (typed === null || !this.deps.chargesGst?.()) return input
+    if (typed.trim() === '') return { ...input, taxRegistrationNumber: null }
+    const { gstin, problem } = checkedGstin(typed)
+    if (problem !== null) throw invalid('taxRegistrationNumber', problem)
+    return { ...input, taxRegistrationNumber: gstin }
   }
 
   private assertNameFree(name: string, supplierId: number | null): void {

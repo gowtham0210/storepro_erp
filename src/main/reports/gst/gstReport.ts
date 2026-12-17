@@ -1,5 +1,5 @@
 import { GST_STATES, isGstinShape, normaliseGstin, placeOfSupply } from '@shared/gst'
-import { gstinProblem } from '@shared/regions'
+import { isValidGstin } from '@shared/regions'
 import type { Database } from '../../db/database'
 
 /** One line of an invoice or a credit note, with the GST on it split by kind. All money is minor units. */
@@ -8,6 +8,8 @@ export interface GstLine {
   number: string
   /** The invoice a credit note is against. */
   againstInvoice: string | null
+  /** Whole value of the original invoice a credit note is against; null on invoice lines. */
+  againstInvoiceValueMinor: number | null
   at: number
   customerName: string | null
   /** As typed on the sale; may be empty or not a real GSTIN. */
@@ -56,6 +58,10 @@ export interface GstData {
   allInvoiceNumbers: string[]
   voidedInvoiceNumbers: string[]
   creditNoteNumbers: string[]
+  /** Known prefixes for invoice numbers, so numbers can be split by series. */
+  invoicePrefixes: string[]
+  /** Known prefixes for credit note numbers. */
+  creditNotePrefixes: string[]
   /** Returns taken without an invoice carry no tax in StorePro, so they cannot be reported. */
   noInvoiceReturnCount: number
 }
@@ -63,6 +69,7 @@ export interface GstData {
 interface LineRow {
   number: string
   against_invoice: string | null
+  against_invoice_value_minor: number | null
   at: number
   customer_name: string | null
   gstin: string | null
@@ -86,6 +93,7 @@ function toLine(r: LineRow): GstLine {
   return {
     number: r.number,
     againstInvoice: r.against_invoice,
+    againstInvoiceValueMinor: r.against_invoice_value_minor,
     at: r.at,
     customerName: r.customer_name,
     gstin: r.gstin,
@@ -120,7 +128,8 @@ export function collectGstData(db: Database, from: number, to: number): GstData 
     LEFT JOIN sale_customer_details d ON d.sale_id = s.sale_id
     LEFT JOIN customers c ON c.customer_id = s.customer_id`
   const invoiceRows = db.all<LineRow>(
-    `SELECT s.invoice_number AS number, NULL AS against_invoice, s.completed_at AS at,
+    `SELECT s.invoice_number AS number, NULL AS against_invoice,
+            NULL AS against_invoice_value_minor, s.completed_at AS at,
             coalesce(d.customer_name, c.name) AS customer_name,
             coalesce(d.tax_registration_number, c.tax_registration_number) AS gstin,
             s.place_of_supply_code,
@@ -142,7 +151,12 @@ export function collectGstData(db: Database, from: number, to: number): GstData 
     [from, to]
   )
   const creditRows = db.all<LineRow>(
-    `SELECT r.return_number AS number, s.invoice_number AS against_invoice, r.returned_at AS at,
+    `SELECT r.return_number AS number, s.invoice_number AS against_invoice,
+            (SELECT coalesce(sum(a2.total_minor), 0)
+             FROM sale_items si2
+             JOIN v_sale_item_amounts a2 ON a2.sale_item_id = si2.sale_item_id
+             WHERE si2.sale_id = s.sale_id) + s.round_off_minor AS against_invoice_value_minor,
+            r.returned_at AS at,
             coalesce(d.customer_name, c.name) AS customer_name,
             coalesce(d.tax_registration_number, c.tax_registration_number) AS gstin,
             s.place_of_supply_code,
@@ -213,6 +227,18 @@ export function collectGstData(db: Database, from: number, to: number): GstData 
     `SELECT count(*) AS n FROM no_invoice_returns WHERE returned_at >= ?1 AND returned_at < ?2`,
     [from, to]
   )
+  const invoicePrefixes = db
+    .all<{ prefix: string }>(
+      `SELECT prefix FROM document_sequences WHERE document_type = 'sale_invoice'
+       UNION
+       SELECT prefix FROM invoice_series`
+    )
+    .map((r) => r.prefix)
+  const creditNotePrefixes = db
+    .all<{ prefix: string }>(
+      `SELECT prefix FROM document_sequences WHERE document_type = 'sale_return'`
+    )
+    .map((r) => r.prefix)
   return {
     purchaseLines: purchaseRows.map((r) => ({
       receiptNumber: r.receipt_number,
@@ -233,6 +259,8 @@ export function collectGstData(db: Database, from: number, to: number): GstData 
     allInvoiceNumbers: invoices.map((i) => i.invoice_number),
     voidedInvoiceNumbers: invoices.filter((i) => i.voided).map((i) => i.invoice_number),
     creditNoteNumbers: notes.map((n) => n.return_number),
+    invoicePrefixes,
+    creditNotePrefixes,
     noInvoiceReturnCount: noInvoice?.n ?? 0
   }
 }
@@ -269,8 +297,7 @@ export const taxOf = (t: TaxAmounts): number =>
  * real state and the right last character. A number with a typing mistake is reported as unregistered
  * and listed in the notes.
  */
-export const isRegistered = (line: GstLine): boolean =>
-  isGstinShape(line.gstin) && gstinProblem(normaliseGstin(line.gstin)) === null
+export const isRegistered = (line: GstLine): boolean => isValidGstin(line.gstin)
 
 /** "33-Tamil Nadu", the way the place of supply is written in the tables. */
 export function stateLabel(code: string): string {
@@ -336,22 +363,55 @@ function b2clInvoices(lines: readonly GstLine[]): Set<string> {
   return new Set([...values].filter(([, value]) => value > B2CL_LIMIT_MINOR).map(([n]) => n))
 }
 
+export type CreditNotePlace = 'registered' | 'unregistered' | 'b2c'
+
+/** Where a credit note line is reported: registered notes, large inter-state notes, or off B2C. */
+export function creditNotePlace(line: GstLine): CreditNotePlace {
+  if (isRegistered(line)) return 'registered'
+  if (
+    line.placeOfSupplyCode &&
+    line.againstInvoiceValueMinor !== null &&
+    line.againstInvoiceValueMinor > B2CL_LIMIT_MINOR
+  ) {
+    return 'unregistered'
+  }
+  return 'b2c'
+}
+
+const isZeroAmounts = (t: TaxAmounts): boolean =>
+  t.taxableMinor === 0 &&
+  t.cgstMinor === 0 &&
+  t.sgstMinor === 0 &&
+  t.igstMinor === 0 &&
+  t.cessMinor === 0
+
 /**
- * B2C small: every sale not in B2B or B2C large, added up by the state it was supplied in and the
- * rate. A sale inside the store's state carries the store's state.
+ * B2C small: every sale not in B2B or B2C large, minus credit notes reported in B2C, added up by
+ * the state it was supplied in and the rate. A sale inside the store's state carries the store's
+ * state. Rows where every amount nets to zero are dropped; negative rows from returns are kept.
  */
-export function groupB2c(lines: readonly GstLine[], storeGstin: string | null): RateRow[] {
+export function groupB2c(
+  lines: readonly GstLine[],
+  creditLines: readonly GstLine[],
+  storeGstin: string | null
+): RateRow[] {
   const large = b2clInvoices(lines)
   const rows = new Map<string, RateRow>()
-  for (const l of lines.filter((x) => !isRegistered(x) && !large.has(x.number))) {
+  const apply = (l: GstLine, sign: 1 | -1): void => {
     const state = stateOf(l, storeGstin)
     const key = `${state}|${l.rateBp}`
     const base = rows.get(key) ?? { ...ZERO, rateBp: l.rateBp, placeOfSupply: state }
-    rows.set(key, { ...base, ...add(base, l) })
+    rows.set(key, { ...base, ...add(base, l, sign) })
   }
-  return [...rows.values()].sort(
-    (a, b) => a.placeOfSupply.localeCompare(b.placeOfSupply) || a.rateBp - b.rateBp
-  )
+  for (const l of lines) {
+    if (!isRegistered(l) && !large.has(l.number)) apply(l, 1)
+  }
+  for (const l of creditLines) {
+    if (creditNotePlace(l) === 'b2c') apply(l, -1)
+  }
+  return [...rows.values()]
+    .filter((r) => !isZeroAmounts(r))
+    .sort((a, b) => a.placeOfSupply.localeCompare(b.placeOfSupply) || a.rateBp - b.rateBp)
 }
 
 /** B2C large: one row per invoice and rate, for an unregistered buyer in another state above ₹1 lakh. */
@@ -382,15 +442,24 @@ export interface CreditNoteRow extends TaxAmounts {
   date: number
   againstInvoice: string | null
   kind: 'Registered' | 'Unregistered'
+  place: CreditNotePlace
   customerName: string | null
   gstin: string
+  placeOfSupply: string
   rateBp: number
+  /** The whole credit note's value, repeated on each of its rate rows. */
   noteValueMinor: number
 }
 
-export function groupCreditNotes(lines: readonly GstLine[]): CreditNoteRow[] {
+/** Credit notes: one row per note and rate, with where each note is reported. */
+export function groupCreditNotes(
+  lines: readonly GstLine[],
+  storeGstin: string | null
+): CreditNoteRow[] {
   const rows = new Map<string, CreditNoteRow>()
+  const values = new Map<string, number>()
   for (const l of lines) {
+    values.set(l.number, (values.get(l.number) ?? 0) + l.lineTotalMinor)
     const key = `${l.number}|${l.rateBp}`
     const base: CreditNoteRow = rows.get(key) ?? {
       ...ZERO,
@@ -398,18 +467,16 @@ export function groupCreditNotes(lines: readonly GstLine[]): CreditNoteRow[] {
       date: l.at,
       againstInvoice: l.againstInvoice,
       kind: isRegistered(l) ? 'Registered' : 'Unregistered',
+      place: creditNotePlace(l),
       customerName: l.customerName,
       gstin: isRegistered(l) ? normaliseGstin(l.gstin) : '',
+      placeOfSupply: stateOf(l, storeGstin) || (placeOfSupply(l.gstin) ?? ''),
       rateBp: l.rateBp,
       noteValueMinor: 0
     }
-    rows.set(key, {
-      ...base,
-      ...add(base, l),
-      noteValueMinor: base.noteValueMinor + l.lineTotalMinor
-    })
+    rows.set(key, { ...base, ...add(base, l) })
   }
-  return [...rows.values()]
+  return [...rows.values()].map((r) => ({ ...r, noteValueMinor: values.get(r.number) ?? 0 }))
 }
 
 export interface HsnRow extends TaxAmounts {
@@ -461,21 +528,93 @@ export interface DocumentSeries {
   cancelled: number
 }
 
+const SERIES_TAIL = /^(\d\d-\d\d-)?(\d{6,})$/
+const FALLBACK_TAIL = /^(.*)(\d{6})$/
+
+/**
+ * Splits a document number into its series key (prefix plus any financial year) and sequential
+ * count, trying the store's known prefixes longest first.
+ */
+export function seriesOf(
+  number: string,
+  prefixes: readonly string[]
+): { series: string; count: number } {
+  const byLength = [...prefixes].sort((a, b) => b.length - a.length)
+  for (const prefix of byLength) {
+    if (!number.startsWith(prefix)) continue
+    const match = SERIES_TAIL.exec(number.slice(prefix.length))
+    const digits = match?.[2]
+    if (!match || digits === undefined) continue
+    if (digits.length > 6 && digits.startsWith('0')) continue
+    const count = Number(digits)
+    if (count < 1) continue
+    return { series: prefix + (match[1] ?? ''), count }
+  }
+  const fallback = FALLBACK_TAIL.exec(number)
+  if (fallback && fallback[1] !== undefined && fallback[2] !== undefined) {
+    return { series: fallback[1], count: Number(fallback[2]) }
+  }
+  return { series: number, count: 0 }
+}
+
+/**
+ * Groups document numbers by series (and financial year when carried in the number), in order of
+ * first appearance, with the lowest and highest count in each series as `from` and `to`.
+ */
 export function documentSeries(
   kind: string,
   numbers: readonly string[],
-  cancelled: readonly string[]
-): DocumentSeries | null {
-  const first = numbers[0]
-  const last = numbers[numbers.length - 1]
-  if (first === undefined || last === undefined) return null
-  return {
-    kind,
-    from: first,
-    to: last,
-    total: numbers.length,
-    cancelled: cancelled.length
+  cancelled: readonly string[],
+  prefixes: readonly string[]
+): DocumentSeries[] {
+  if (numbers.length === 0) return []
+  const groups = new Map<
+    string,
+    {
+      from: string
+      fromCount: number
+      to: string
+      toCount: number
+      total: number
+      cancelled: number
+    }
+  >()
+  for (const number of numbers) {
+    const { series, count } = seriesOf(number, prefixes)
+    const group = groups.get(series)
+    if (!group) {
+      groups.set(series, {
+        from: number,
+        fromCount: count,
+        to: number,
+        toCount: count,
+        total: 1,
+        cancelled: 0
+      })
+      continue
+    }
+    group.total += 1
+    if (count < group.fromCount) {
+      group.from = number
+      group.fromCount = count
+    }
+    if (count > group.toCount) {
+      group.to = number
+      group.toCount = count
+    }
   }
+  for (const number of cancelled) {
+    const { series } = seriesOf(number, prefixes)
+    const group = groups.get(series)
+    if (group) group.cancelled += 1
+  }
+  return [...groups.values()].map((g) => ({
+    kind,
+    from: g.from,
+    to: g.to,
+    total: g.total,
+    cancelled: g.cancelled
+  }))
 }
 
 /** GSTR-3B table 3.1: outward supplies after credit notes. Taxed at a rate above 0, or exempt and nil rated. */
@@ -504,7 +643,7 @@ export const sumTax = (rows: readonly TaxAmounts[]): TaxAmounts =>
 // ---------------------------------------------------------------------------
 
 /** Why a purchase line does or does not carry tax that can be claimed. */
-export type PurchaseKind = 'claimable' | 'unregistered' | 'rate-missing'
+export type PurchaseKind = 'claimable' | 'unregistered' | 'gstin-wrong' | 'rate-missing'
 
 export interface PurchaseTaxLine extends TaxAmounts {
   line: PurchaseGstLine
@@ -519,8 +658,11 @@ export interface PurchaseTaxLine extends TaxAmounts {
  */
 export function purchaseTax(line: PurchaseGstLine, storeGstin: string | null): PurchaseTaxLine {
   const none = { ...ZERO, taxableMinor: line.taxableMinor }
-  if (!isGstinShape(line.supplierGstin)) {
+  if ((line.supplierGstin ?? '').trim() === '') {
     return { line, kind: 'unregistered', rateBp: line.rateBp, ...none }
+  }
+  if (!isValidGstin(line.supplierGstin)) {
+    return { line, kind: 'gstin-wrong', rateBp: line.rateBp, ...none }
   }
   if (line.rateBp === null) return { line, kind: 'rate-missing', rateBp: null, ...none }
   const tax = Math.round((line.taxableMinor * line.rateBp) / 10_000)
@@ -542,7 +684,7 @@ export function purchaseTax(line: PurchaseGstLine, storeGstin: string | null): P
 }
 
 export interface PurchaseTotals {
-  /** Tax that can be claimed, from suppliers with a GSTIN and a rate. */
+  /** Tax that can be claimed, from suppliers with a valid GSTIN and a rate. */
   itc: TaxAmounts
   /** Goods bought from suppliers with no valid GSTIN: no tax credit. */
   unregisteredTaxableMinor: number
@@ -556,7 +698,7 @@ export function purchaseTotals(lines: readonly PurchaseTaxLine[]): PurchaseTotal
   let missing = 0
   for (const l of lines) {
     if (l.kind === 'claimable') itc = add(itc, l)
-    else if (l.kind === 'unregistered') unregistered += l.taxableMinor
+    else if (l.kind === 'unregistered' || l.kind === 'gstin-wrong') unregistered += l.taxableMinor
     else missing += 1
   }
   return {

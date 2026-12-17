@@ -174,6 +174,8 @@ function Section<S extends z.ZodType<unknown, Record<string, unknown>>>({
       try {
         const saved = await invoke('store:update', profile.input)
         queryClient.setQueryData(['store:get-profile'], saved)
+        // The prefix and the GSTIN decide the next invoice number and its length warning.
+        await queryClient.invalidateQueries({ queryKey: ['sales:list-series'] })
         toast.success(`${title} saved.`)
       } catch (failure) {
         if (!form.applyServerError(failure)) toast.error(describeError(failure).message)

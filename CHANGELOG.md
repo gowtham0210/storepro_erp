@@ -63,6 +63,18 @@
   numbers can be changed. Up to 500 labels in one go.
 - Labels work in every shop, not only with the Grocery module.
 
+### Fixed (GST figures; plan: `plans/gst-fixes.md`)
+
+- **GST workbook, B2C sheet: returns are now taken off.** Before, two ₹100 sales with one returned still showed ₹200. The sheet can go below
+  zero in a month with more returns than sales. **If you copied B2C figures from an earlier file, check them against this one.**
+- **GST workbook, Credit notes sheet** shows the place of supply and where each note is reported. A note with two tax rates shows its whole
+  value on both rows, as invoices do.
+- **GST workbook, Documents issued** has one row for each invoice number series and financial year, not one mixed row.
+- **Invoice numbers stay within the 16 characters GST allows.** A series that would be longer is refused: with "Restart each year" the
+  prefix can have up to 4 characters. A longer series you already use keeps working and shows a warning in Settings.
+- **A supplier's GSTIN is checked when you save it.** A supplier saved earlier with a wrong GSTIN gives no tax credit; the GST report
+  names the supplier so you can correct it.
+
 ### Fixed
 
 - **Long pages can be printed and saved.** A page with a few hundred labels, or a very long A4 document, was too large for the print window.

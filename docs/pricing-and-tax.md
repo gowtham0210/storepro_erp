@@ -99,7 +99,8 @@ The following rules are implemented as defaults for Indian grocery/retail stores
    - With tax-inclusive prices the bill total does not change; only the tax lines do. With tax added on
      top, IGST can differ from CGST plus SGST by a paisa a line, because each is rounded on its own.
    - Returns and exchanges follow the sale. A store that does not charge GST has no choice to make.
-   - **Not released until a GST practitioner has confirmed the rule** (plan, section 3).
+   - **Not released until a GST practitioner has confirmed the rule** (plan, section 3). As of 2026-12-17 version 1.3.0 includes
+     it and no confirmation is recorded. The questions to ask are in `plans/gst-fixes.md`, section 7.
 3. **Discounts before tax.** Both line and bill-level discounts reduce the consideration before GST
    is computed (CGST Act s. 15(3)(a): discount shown on the invoice itself).
 4. **Cess base.** Compensation cess (`CESS`) is computed on the same taxable value as CGST and SGST,

@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs'
 import { normaliseGstin } from '@shared/gst'
+import { GST_INVOICE_NUMBER_MAX } from '@shared/invoiceSeries'
 import { formatQuantity } from '@shared/quantity'
 import { formatStoreTime } from '@shared/storeTime'
 import {
@@ -15,8 +16,10 @@ import {
   sumTax,
   table31,
   taxOf,
+  type CreditNotePlace,
   type GstData,
   type GstLine,
+  type PurchaseKind,
   type TaxAmounts
 } from './gstReport'
 
@@ -52,6 +55,7 @@ export function gstNotes(input: GstWorkbookInput): string[] {
     "Each sale carries the state it was supplied in. A sale inside the store's own state is split into CGST and SGST; a sale delivered to another state carries IGST and that state. The place of supply is what the cashier chose on the bill, and it is the part a GST practitioner should confirm.",
     'A buyer counts as registered (B2B) only when the GSTIN on the sale is a real one: the right shape, a real state code and the right last character. Everything else is listed under B2C. An unregistered buyer in another state with an invoice above ₹1 lakh is listed under B2C large.',
     'HSN summaries show sales minus credit notes. Rates are the sum of CGST, SGST and IGST rates on each line.',
+    'The B2C sheet is sales minus returns, so it can be below zero in a month with more returns than sales. The Credit notes sheet lists every credit note; those marked "Already taken off B2C" must not be entered again.',
     "Input tax credit comes from posted goods receipts. The cost on a receipt line is taken as the price before GST, and the tax is the GST rate entered on that line. Tax credit is claimable only from suppliers with a valid GSTIN; CGST and SGST are used when the supplier is in the store's state and IGST when it is in another.",
     'Purchase returns to suppliers (debit notes) carry no GST in StorePro, so they are not taken off the tax credit.'
   ]
@@ -72,7 +76,17 @@ export function gstNotes(input: GstWorkbookInput): string[] {
   )
   if (unregisteredSuppliers.size > 0) {
     notes.push(
-      `No tax credit is counted for goods from suppliers with no valid GSTIN: ${[...unregisteredSuppliers].join('; ')}.`
+      `No tax credit is counted for goods from suppliers with no GSTIN: ${[...unregisteredSuppliers].join('; ')}.`
+    )
+  }
+  const wrongSuppliers = new Set(
+    taxed
+      .filter((l) => l.kind === 'gstin-wrong')
+      .map((l) => `${l.line.supplierName} (${l.line.supplierGstin})`)
+  )
+  if (wrongSuppliers.size > 0) {
+    notes.push(
+      `These suppliers have a GSTIN with a mistake, so no tax credit is counted for their goods: ${[...wrongSuppliers].join('; ')}. Correct it in Suppliers.`
     )
   }
   const unset = new Set(
@@ -96,6 +110,14 @@ export function gstNotes(input: GstWorkbookInput): string[] {
   if (data.noInvoiceReturnCount > 0) {
     notes.push(
       `${data.noInvoiceReturnCount} ${data.noInvoiceReturnCount === 1 ? 'return was' : 'returns were'} taken without an invoice. StorePro records no tax on these, so they are not in the credit notes.`
+    )
+  }
+  const tooLong = data.allInvoiceNumbers.filter((n) => n.length > GST_INVOICE_NUMBER_MAX)
+  const example = tooLong[0]
+  if (input.storeGstin && example !== undefined) {
+    const n = tooLong.length
+    notes.push(
+      `${n} invoice ${n === 1 ? 'number' : 'numbers'} in this period ${n === 1 ? 'is' : 'are'} longer than the ${GST_INVOICE_NUMBER_MAX} characters GST allows, for example ${example}. Bills keep their numbers; use a shorter prefix for new ones.`
     )
   }
   return notes
@@ -175,7 +197,7 @@ export async function buildGstWorkbook(input: GstWorkbookInput): Promise<Uint8Ar
   const salesTotal = sumTax(invoiceLines)
   const creditTotal = sumTax(creditLines)
   const b2b = groupB2b(invoiceLines, input.storeGstin)
-  const b2c = groupB2c(invoiceLines, input.storeGstin)
+  const b2c = groupB2c(invoiceLines, creditLines, input.storeGstin)
   const b2cl = groupB2cl(invoiceLines, input.storeGstin)
   const notes = gstNotes(input)
 
@@ -305,27 +327,38 @@ export async function buildGstWorkbook(input: GstWorkbookInput): Promise<Uint8Ar
   // --- Credit notes ------------------------------------------------------------
   const cnCols: Column[] = [
     { header: 'Type', kind: 'text', width: 14 },
+    { header: 'Where it is reported', kind: 'text' },
     { header: 'GSTIN of buyer', kind: 'text', width: 20 },
     { header: 'Buyer name', kind: 'text' },
     { header: 'Credit note number', kind: 'text', width: 18 },
     { header: 'Credit note date', kind: 'date' },
     { header: 'Against invoice', kind: 'text', width: 18 },
     { header: 'Note value', kind: 'money' },
+    { header: 'Place of supply', kind: 'text' },
     { header: 'Rate', kind: 'rate', width: 9 },
     ...taxCols
   ]
-  const cnRows = groupCreditNotes(creditLines).map((r): Cell[] => [
+  const reportedIn: Record<CreditNotePlace, string> = {
+    registered: 'Credit notes, registered',
+    unregistered: 'Credit notes, unregistered',
+    b2c: 'Already taken off B2C'
+  }
+  const cnRows = groupCreditNotes(creditLines, input.storeGstin).map((r): Cell[] => [
     r.kind,
+    reportedIn[r.place],
     r.gstin,
     r.customerName ?? '',
     r.number,
     date(r.date),
     r.againstInvoice ?? '',
     money(r.noteValueMinor),
+    r.placeOfSupply,
     rate(r.rateBp),
     ...taxCells(r)
   ])
   const cnTotals = totalsFor(cnCols, cnRows)
+  // The note value repeats on each rate row of a credit note, so it is not added up.
+  cnTotals[7] = null
   sheet('Credit notes', cnCols, cnRows, cnTotals)
 
   // --- HSN ---------------------------------------------------------------------
@@ -364,9 +397,14 @@ export async function buildGstWorkbook(input: GstWorkbookInput): Promise<Uint8Ar
     { header: 'Net issued', kind: 'count' }
   ]
   const series = [
-    documentSeries('Invoices', data.allInvoiceNumbers, data.voidedInvoiceNumbers),
-    documentSeries('Credit notes', data.creditNoteNumbers, [])
-  ].filter((s) => s !== null)
+    ...documentSeries(
+      'Invoices',
+      data.allInvoiceNumbers,
+      data.voidedInvoiceNumbers,
+      data.invoicePrefixes
+    ),
+    ...documentSeries('Credit notes', data.creditNoteNumbers, [], data.creditNotePrefixes)
+  ]
   sheet(
     'Documents issued',
     docCols,
@@ -436,14 +474,15 @@ export async function buildGstWorkbook(input: GstWorkbookInput): Promise<Uint8Ar
     { header: 'Rate', kind: 'rate', width: 9 },
     ...taxCols
   ]
-  const kindLabel = {
+  const kindLabel: Record<PurchaseKind, string> = {
     claimable: 'Claimable',
     unregistered: 'No GSTIN',
+    'gstin-wrong': 'Check GSTIN',
     'rate-missing': 'Rate missing'
   }
   const purRows = purchases.map((t): Cell[] => [
     t.line.supplierName,
-    normaliseGstin(t.line.supplierGstin),
+    t.kind === 'gstin-wrong' ? (t.line.supplierGstin ?? '') : normaliseGstin(t.line.supplierGstin),
     t.line.billNumber ?? '',
     t.line.billDate ?? '',
     t.line.receiptNumber,
@@ -483,7 +522,7 @@ export async function buildGstWorkbook(input: GstWorkbookInput): Promise<Uint8Ar
       money(pt.itc.cessMinor)
     ],
     [
-      `Purchases from suppliers with no GSTIN (taxable value, no credit): ${money(pt.unregisteredTaxableMinor).toFixed(2)}`,
+      `Purchases from suppliers with no valid GSTIN (taxable value, no credit): ${money(pt.unregisteredTaxableMinor).toFixed(2)}`,
       null,
       null,
       null,
