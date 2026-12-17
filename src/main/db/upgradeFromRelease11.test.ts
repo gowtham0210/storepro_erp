@@ -28,6 +28,7 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
     'held_bill_item_serials',
     'invoice_series',
     'order_advances',
+    'pack_links',
     'product_field_values',
     'product_fields',
     'recovery_keys',
@@ -79,6 +80,8 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
       state_code: _state,
       shipping_address: _shipping,
       location: _location,
+      stock_variant_id: _stockVariant,
+      pack_factor_milli: _packFactor,
       ...rest
     } = row as Record<string, unknown>
     return rest as T
@@ -155,6 +158,9 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
       created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, archived_at INTEGER) STRICT`)
     old.exec(`CREATE TABLE product_field_values (
       product_id INTEGER NOT NULL, product_field_id INTEGER NOT NULL, value TEXT NOT NULL) STRICT`)
+    old.exec(`CREATE TABLE pack_links (
+      variant_id INTEGER PRIMARY KEY, stock_variant_id INTEGER NOT NULL, factor_milli INTEGER NOT NULL,
+      created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL) STRICT`)
     old.exec(`CREATE TABLE sale_customer_details (
       sale_id INTEGER PRIMARY KEY REFERENCES sales (sale_id), customer_name TEXT NOT NULL,
       phone TEXT, address TEXT, tax_registration_number TEXT) STRICT`)
@@ -277,6 +283,7 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
       canCombine: false
     })
 
+    old.exec('DROP TABLE pack_links')
     old.exec('DROP TABLE product_field_values')
     old.exec('DROP TABLE product_fields')
     old.exec('DROP TABLE sale_references')
@@ -322,13 +329,13 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
       expect(migration.toVersion).toBe(migrations.at(-1)!.version)
       expect(migration.applied).toEqual(migrations.slice(RELEASE_11_SCHEMA).map((m) => m.version))
       expect(migration.applied).toEqual([
-        21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37
+        21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38
       ])
 
       // The safety backup was made first. It is the 1.1 database, unchanged, and could take the
       // shop back to 1.1.
       expect(migration.backupPath).toBeTruthy()
-      expect(migration.backupPath).toContain('pre-migration-v20-to-v37')
+      expect(migration.backupPath).toContain('pre-migration-v20-to-v38')
       expect(existsSync(migration.backupPath!)).toBe(true)
       const safety = Database.open(migration.backupPath!)
       try {

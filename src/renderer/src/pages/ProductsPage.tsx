@@ -13,6 +13,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import type { ProductListFilter, ProductListItem, ProductStatusFilter } from '@shared/ipc/contract'
+import { itemStockText } from '@shared/packs'
 import { formatStoreTime } from '@shared/storeTime'
 import { useCan } from '../auth/permissions'
 import {
@@ -39,6 +40,7 @@ import {
 } from '../components/ui'
 import { invoke } from '../ipc/client'
 import { useIpcQuery } from '../ipc/hooks'
+import { cx } from '../lib/cx'
 import { describeError } from '../lib/describeError'
 import { useStoreTimeZone } from '../store/storeContext'
 
@@ -50,6 +52,16 @@ const SHOW_FILTERS: readonly ShowFilter[] = ['active', 'archived', 'all', 'unsol
 
 function itemName(item: ProductListItem): string {
   return item.variantName ? `${item.productName} ${item.variantName}` : item.productName
+}
+
+function selectedItem(item: ProductListItem): SelectedProductItem {
+  return {
+    name: itemName(item),
+    active: item.active,
+    onHandMilli: item.onHandMilli,
+    productId: item.productId,
+    sharesStock: item.packStock !== undefined
+  }
 }
 
 type DialogState =
@@ -135,16 +147,25 @@ const baseColumns: Column<ProductListItem>[] = [
     id: 'stock',
     header: 'In stock',
     align: 'right',
-    cell: (item) =>
-      item.onHandMilli === null ? (
-        <span className="text-fg-muted">Not tracked</span>
-      ) : (
+    cell: (item) => {
+      if (item.onHandMilli === null) {
+        return <span className="text-fg-muted">Not tracked</span>
+      }
+      if (item.packStock) {
+        return (
+          <span className={cx('tabular whitespace-nowrap', item.onHandMilli <= 0 && 'text-danger')}>
+            {itemStockText(item)}
+          </span>
+        )
+      }
+      return (
         <Quantity
           milli={item.onHandMilli}
           unit={item.unitCode}
           className={item.onHandMilli <= 0 ? 'text-danger' : ''}
         />
       )
+    }
   }
 ]
 
@@ -247,12 +268,7 @@ export default function ProductsPage(): React.JSX.Element {
       if (next.has(item.variantId)) {
         next.delete(item.variantId)
       } else {
-        next.set(item.variantId, {
-          name: itemName(item),
-          active: item.active,
-          onHandMilli: item.onHandMilli,
-          productId: item.productId
-        })
+        next.set(item.variantId, selectedItem(item))
       }
       return next
     })
@@ -265,12 +281,7 @@ export default function ProductsPage(): React.JSX.Element {
         for (const item of items) next.delete(item.variantId)
       } else {
         for (const item of items) {
-          next.set(item.variantId, {
-            name: itemName(item),
-            active: item.active,
-            onHandMilli: item.onHandMilli,
-            productId: item.productId
-          })
+          next.set(item.variantId, selectedItem(item))
         }
       }
       return next

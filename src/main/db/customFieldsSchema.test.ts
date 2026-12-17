@@ -145,7 +145,7 @@ describe('migration 0037 (custom_fields)', () => {
       old: [oldSoap]
     })
 
-    const result = migrate(db, migrations, migrateOpts('1.2.3'))
+    const result = migrate(db, migrations.slice(0, 37), migrateOpts('1.2.3'))
     expect(result.applied).toEqual([37])
 
     const after = Object.fromEntries(queries.map((q) => [q, search(db, q)]))
@@ -168,7 +168,7 @@ describe('migration 0037 (custom_fields)', () => {
     })
     const v1 = dal.variantIds[0]!
 
-    migrate(db, migrations, migrateOpts('1.2.3'))
+    migrate(db, migrations.slice(0, 37), migrateOpts('1.2.3'))
 
     // New variant
     const v2 = db.run(

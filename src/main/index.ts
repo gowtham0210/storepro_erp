@@ -28,6 +28,8 @@ import { BackupService } from './backup/backupService'
 import { createElectronBackupAdapter } from './backup/electronBackupAdapter'
 import { CatalogRepository } from './catalog/catalogRepository'
 import { CatalogService } from './catalog/catalogService'
+import { PackLinkRepository } from './catalog/packLinkRepository'
+import { PackLinkService } from './catalog/packLinkService'
 import { ProductImportService } from './catalog/productImportService'
 import { ProductRepository } from './catalog/productRepository'
 import { ProductService } from './catalog/productService'
@@ -397,6 +399,7 @@ function createServices(
   modules: ModuleService
   catalog: CatalogService
   products: ProductService
+  packLinks: PackLinkService
   imports: ProductImportService
   customerImports: CustomerImportService
   backups: BackupService
@@ -451,6 +454,7 @@ function createServices(
   const modules = new ModuleService({ db, modules: new ModuleRepository(db, clock), audit })
   const catalogRepository = new CatalogRepository(db, clock)
   const catalog = new CatalogService({ db, catalog: catalogRepository, taxClasses, audit })
+  const packLinkRepository = new PackLinkRepository(db, clock)
   const serialRepository = new SerialRepository(db, clock)
   const serials = new SerialService({
     db,
@@ -458,10 +462,22 @@ function createServices(
     modules,
     audit,
     store: storeRepository,
-    clock
+    clock,
+    hasPackLinks: (productId) => packLinkRepository.forProduct(productId).length > 0
   })
   const productRepository = new ProductRepository(db, clock)
   const printerRepository = new PrinterRepository(db, clock)
+  const inventoryRepository = new InventoryRepository(db, clock)
+  const packLinks = new PackLinkService({
+    db,
+    links: packLinkRepository,
+    products: productRepository,
+    catalog: catalogRepository,
+    inventory: inventoryRepository,
+    audit,
+    currency: () => storeRepository.get()?.currency ?? DEFAULT_CURRENCY,
+    tracksSerials: (productId) => serials.tracksSerials(productId)
+  })
   const products = new ProductService({
     db,
     products: productRepository,
@@ -470,6 +486,8 @@ function createServices(
     audit,
     currency: () => storeRepository.get()?.currency ?? DEFAULT_CURRENCY,
     tracksSerials: (productId) => serials.tracksSerials(productId),
+    packLinks: packLinkRepository,
+    packCosts: packLinks,
     weighBarcodeConfig: () =>
       modules.isEnabled('grocery')
         ? printerRepository.getWeighBarcodeSettings()
@@ -497,7 +515,7 @@ function createServices(
   const pricing = new PricingService({ db, store: storeRepository, taxClasses, audit })
   const inventory = new InventoryService({
     db,
-    inventory: new InventoryRepository(db, clock),
+    inventory: inventoryRepository,
     store: storeRepository,
     audit,
     serials
@@ -540,7 +558,8 @@ function createServices(
     store: storeRepository,
     audit,
     creditLimits,
-    serials
+    serials,
+    packs: packLinks
   })
   const printing = new PrintingService({
     db,
@@ -568,7 +587,8 @@ function createServices(
     customers: customerRepository,
     store: storeRepository,
     audit,
-    clock
+    clock,
+    packs: packLinks
   })
   sales.bindDocuments(documents)
   const supplierRepository = new SupplierRepository(db, clock)
@@ -587,7 +607,8 @@ function createServices(
     currency: () => storeRepository.get()?.currency ?? DEFAULT_CURRENCY,
     timeZone: () => storeRepository.get()?.timeZone ?? 'Asia/Kolkata',
     clock,
-    serials
+    serials,
+    packCosts: packLinks
   })
   const supplierAccounts = new SupplierAccountService({
     db,
@@ -606,7 +627,8 @@ function createServices(
     store: storeRepository,
     audit,
     clock,
-    serials
+    serials,
+    packs: packLinks
   })
   const expenses = new ExpenseService({
     db,
@@ -671,7 +693,8 @@ function createServices(
     audit,
     printing,
     clock,
-    serials
+    serials,
+    packs: packLinks
   })
   const exchanges = new ExchangeService({
     db,
@@ -755,6 +778,7 @@ function createServices(
     modules,
     catalog,
     products,
+    packLinks,
     imports,
     customerImports,
     backups,

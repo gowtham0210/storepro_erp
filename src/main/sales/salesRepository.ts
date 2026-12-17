@@ -19,6 +19,7 @@ import { businessDateOf } from '@shared/storeTime'
 import type { CalculatedPayment } from '@shared/payments'
 import type { TaxAmount, TaxComponentCode, TaxSummaryRow } from '@shared/pricing'
 import type { SQLInputValue } from 'node:sqlite'
+import { packColumns, withItemPackStock } from '../catalog/packStock'
 import { itemName } from '../catalog/productRepository'
 import type { Database } from '../db/database'
 import { Repository } from '../db/repository'
@@ -379,7 +380,8 @@ export class SalesRepository extends Repository {
         offer_id: line.offerId,
         offer_name: line.offerName,
         offer_saving_minor: line.offerSavingMinor,
-        ...(line.note?.trim() ? { line_note: line.note.trim() } : {})
+        ...(line.note?.trim() ? { line_note: line.note.trim() } : {}),
+        ...packColumns(this.db, line.variantId)
       })
       for (const tax of line.taxes) {
         this.insert('sale_item_taxes', {
@@ -1056,6 +1058,11 @@ export class SalesRepository extends Repository {
           discountMinor: row.discount_minor
         }
       })
+
+    withItemPackStock(
+      this.db,
+      items.map((line) => line.item)
+    )
 
     const customerAllowsCredit =
       header.customerId !== null &&

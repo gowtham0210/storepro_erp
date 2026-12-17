@@ -6,12 +6,14 @@ import { useCan } from '../auth/permissions'
 import { NewProductDialog } from '../catalog/ProductDialog'
 import { fieldErrorsFrom } from '../lib/describeError'
 import { multiplyByQuantity, parseMoney, toDecimalString } from '@shared/money'
+import { itemStockText, packPiecesText, type PackConversion } from '@shared/packs'
 import { formatQuantity, parseQuantity } from '@shared/quantity'
 import {
   Button,
   Field,
   Money,
   NumberInput,
+  Quantity,
   TextInput,
   useCurrency,
   useToast
@@ -30,6 +32,7 @@ export interface DraftLine {
   costText: string
   /** GST the supplier charged, as a percentage ("5", "2.5"). Left out on forms that do not take GST. */
   gstText?: string | undefined
+  pack?: PackConversion | undefined
   error?: string | undefined
 }
 
@@ -39,6 +42,8 @@ export interface LineItemInfo {
   sku: string
   unitCode: string
   allowsFraction: boolean
+  packStock?: ItemLookup['packStock'] | undefined
+  pack?: PackConversion | undefined
 }
 
 export function newDraftLine(
@@ -49,6 +54,11 @@ export function newDraftLine(
   /** Give a rate (or null for none yet) on a form that takes GST; leave out on forms that do not. */
   gstRateBp?: number | null
 ): DraftLine {
+  const pack: PackConversion | undefined =
+    item.pack ??
+    (item.packStock
+      ? { factorMilli: item.packStock.factorMilli, stockUnitCode: item.packStock.stockUnitCode }
+      : undefined)
   return {
     variantId: item.variantId,
     name: item.name,
@@ -62,7 +72,8 @@ export function newDraftLine(
         : toDecimalString(unitCostMinor, minorUnits),
     ...(gstRateBp === undefined
       ? {}
-      : { gstText: gstRateBp === null ? '' : String(gstRateBp / 100) })
+      : { gstText: gstRateBp === null ? '' : String(gstRateBp / 100) }),
+    ...(pack === undefined ? {} : { pack })
   }
 }
 
@@ -80,17 +91,26 @@ function parseGst(text: string | undefined): number | null | undefined | 'invali
   return bp > 10_000 ? 'invalid' : bp
 }
 
-function parseLine(line: DraftLine, minorUnits: number): Parsed {
-  let quantityMilli: number
+function parseQuantityField(
+  line: DraftLine
+): { ok: true; quantityMilli: number } | { ok: false; error: string } {
   try {
     if (line.quantityText.trim() === '') return { ok: false, error: 'Enter a quantity' }
-    quantityMilli = parseQuantity(line.quantityText, { allowsFraction: line.allowsFraction })
+    return {
+      ok: true,
+      quantityMilli: parseQuantity(line.quantityText, { allowsFraction: line.allowsFraction })
+    }
   } catch (error) {
     return {
       ok: false,
       error: error instanceof RangeError ? error.message : 'Enter a valid quantity'
     }
   }
+}
+
+function parseLine(line: DraftLine, minorUnits: number): Parsed {
+  const qty = parseQuantityField(line)
+  if (!qty.ok) return qty
   try {
     if (line.costText.trim() === '') return { ok: false, error: 'Enter the cost per unit' }
     const unitCostMinor = parseMoney(line.costText, minorUnits)
@@ -98,7 +118,7 @@ function parseLine(line: DraftLine, minorUnits: number): Parsed {
     const gstRateBp = parseGst(line.gstText)
     if (gstRateBp === 'invalid')
       return { ok: false, error: 'Enter the GST rate as a percentage, like 5 or 18' }
-    return { ok: true, quantityMilli, unitCostMinor, gstRateBp }
+    return { ok: true, quantityMilli: qty.quantityMilli, unitCostMinor, gstRateBp }
   } catch (error) {
     return {
       ok: false,
@@ -237,26 +257,27 @@ export function ItemPicker({
                 : 'No stock-tracked items match.'}
             </li>
           ) : (
-            available.map((item) => (
-              <li key={item.variantId}>
-                <button
-                  type="button"
-                  onClick={() => pick(item)}
-                  className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-surface-muted"
-                >
-                  <span>
-                    <Search aria-hidden className="mr-2 inline size-4 text-fg-subtle" />
-                    {item.name}
-                    <span className="ml-2 text-sm text-fg-muted">{item.sku}</span>
-                  </span>
-                  <span className="text-sm text-fg-muted">
-                    {item.onHandMilli === null
-                      ? ''
-                      : `${formatQuantity(item.onHandMilli)} ${item.unitCode} in stock`}
-                  </span>
-                </button>
-              </li>
-            ))
+            available.map((item) => {
+              const stockText = itemStockText(item)
+              return (
+                <li key={item.variantId}>
+                  <button
+                    type="button"
+                    onClick={() => pick(item)}
+                    className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-surface-muted"
+                  >
+                    <span>
+                      <Search aria-hidden className="mr-2 inline size-4 text-fg-subtle" />
+                      {item.name}
+                      <span className="ml-2 text-sm text-fg-muted">{item.sku}</span>
+                    </span>
+                    <span className="text-sm text-fg-muted">
+                      {stockText === null ? '' : `${stockText} in stock`}
+                    </span>
+                  </button>
+                </li>
+              )
+            })
           )}
         </ul>
       )}
@@ -292,6 +313,9 @@ export function LineEditor({
     <div className="space-y-3">
       {lines.map((line) => {
         const parsed = parseLine(line, minorUnits)
+        const qty = line.pack ? parseQuantityField(line) : null
+        const piecesText =
+          line.pack && qty?.ok ? packPiecesText(qty.quantityMilli, line.pack) : null
         return (
           <div
             key={line.variantId}
@@ -313,9 +337,13 @@ export function LineEditor({
               )}
             </div>
             <div
-              className={`grid grid-cols-1 items-end gap-3 ${showGst ? 'sm:grid-cols-[1fr_1fr_8rem_auto]' : 'sm:grid-cols-[1fr_1fr_auto]'}`}
+              className={`grid grid-cols-1 items-end gap-3 sm:gap-y-1 ${showGst ? 'sm:grid-cols-[1fr_1fr_8rem_auto]' : 'sm:grid-cols-[1fr_1fr_auto]'}`}
             >
-              <Field label={`Quantity (${line.unitCode})`} error={line.error}>
+              <Field
+                label={`Quantity (${line.unitCode})`}
+                error={line.error}
+                className="sm:col-start-1 sm:row-start-1"
+              >
                 <NumberInput
                   value={line.quantityText}
                   onValueChange={(value) => update(line.variantId, { quantityText: value })}
@@ -324,7 +352,12 @@ export function LineEditor({
                   inputMode="decimal"
                 />
               </Field>
-              <Field label={`Cost per ${line.unitCode}`}>
+              {line.pack && (
+                <div className="min-h-5 text-sm text-fg-muted sm:col-start-1 sm:row-start-2">
+                  {piecesText}
+                </div>
+              )}
+              <Field label={`Cost per ${line.unitCode}`} className="sm:col-start-2 sm:row-start-1">
                 <NumberInput
                   value={line.costText}
                   onValueChange={(value) => update(line.variantId, { costText: value })}
@@ -333,7 +366,11 @@ export function LineEditor({
                 />
               </Field>
               {showGst && (
-                <Field label="GST %" hint="Charged by supplier">
+                <Field
+                  label="GST %"
+                  hint="Charged by supplier"
+                  className="sm:col-start-3 sm:row-start-1"
+                >
                   <NumberInput
                     value={line.gstText ?? ''}
                     onValueChange={(value) => update(line.variantId, { gstText: value })}
@@ -343,7 +380,9 @@ export function LineEditor({
                   />
                 </Field>
               )}
-              <div className="pb-2 text-right">
+              <div
+                className={`pb-2 text-right sm:row-start-1 ${showGst ? 'sm:col-start-4' : 'sm:col-start-3'}`}
+              >
                 <div className="text-sm text-fg-muted">Line total</div>
                 {parsed.ok ? (
                   <Money
@@ -358,6 +397,28 @@ export function LineEditor({
           </div>
         )
       })}
+    </div>
+  )
+}
+
+/** Quantity with smaller-pack piece count underneath when linked. */
+export function QuantityWithPack({
+  milli,
+  unit,
+  pack,
+  className
+}: {
+  milli: number
+  unit: string
+  pack?: PackConversion | undefined
+  className?: string | undefined
+}): React.JSX.Element {
+  const qty = <Quantity milli={milli} unit={unit} {...(className ? { className } : {})} />
+  if (!pack) return qty
+  return (
+    <div>
+      {qty}
+      <div className="text-sm text-fg-muted">{packPiecesText(milli, pack)}</div>
     </div>
   )
 }

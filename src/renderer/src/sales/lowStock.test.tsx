@@ -44,6 +44,7 @@ describe('stockAfterBill', () => {
   it('marks low when stock left equals the low-stock level', () => {
     expect(stockAfterBill(makeLine({}, { quantityMilli: 5_000 }))).toEqual({
       leftMilli: 5_000,
+      unitCode: 'pcs',
       short: false,
       low: true
     })
@@ -52,6 +53,7 @@ describe('stockAfterBill', () => {
   it('is not low when stock left is one unit above the level', () => {
     expect(stockAfterBill(makeLine({}, { quantityMilli: 4_000 }))).toEqual({
       leftMilli: 6_000,
+      unitCode: 'pcs',
       short: false,
       low: false
     })
@@ -60,6 +62,7 @@ describe('stockAfterBill', () => {
   it('marks short and not low when quantity is more than stock', () => {
     expect(stockAfterBill(makeLine({}, { quantityMilli: 11_000 }))).toEqual({
       leftMilli: -1_000,
+      unitCode: 'pcs',
       short: true,
       low: false
     })
@@ -70,6 +73,7 @@ describe('stockAfterBill', () => {
       stockAfterBill(makeLine({ reorderLevelMilli: null }, { quantityMilli: 10_000 }))
     ).toEqual({
       leftMilli: 0,
+      unitCode: 'pcs',
       short: false,
       low: false
     })
@@ -81,6 +85,7 @@ describe('stockAfterBill', () => {
       })
     ).toEqual({
       leftMilli: 0,
+      unitCode: 'pcs',
       short: false,
       low: false
     })
@@ -98,6 +103,7 @@ describe('stockAfterBill', () => {
       )
     ).toEqual({
       leftMilli: 0,
+      unitCode: 'pcs',
       short: false,
       low: true
     })
@@ -115,6 +121,7 @@ describe('stockAfterBill', () => {
     )
     expect(stockAfterBill(line)).toEqual({
       leftMilli: 10_000,
+      unitCode: 'pcs',
       short: false,
       low: false
     })
@@ -132,6 +139,7 @@ describe('stockAfterBill', () => {
     )
     expect(stockAfterBill(line)).toEqual({
       leftMilli: 5_000,
+      unitCode: 'pcs',
       short: false,
       low: true
     })

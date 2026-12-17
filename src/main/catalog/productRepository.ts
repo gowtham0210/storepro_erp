@@ -3,9 +3,11 @@ import type {
   BulkItemListPage,
   BulkItemRow,
   ItemLookup,
+  ItemPackStock,
   ProductDetail,
   ProductInput,
   ProductListFilter,
+  ProductListItem,
   ProductListPage,
   ProductStatusFilter,
   VariantDetail,
@@ -14,6 +16,7 @@ import type {
 import type { SQLInputValue } from 'node:sqlite'
 import { Repository } from '../db/repository'
 import { buildPrefixMatchQuery } from '../db/search'
+import { lookupPackStock, withItemPackStock, withPackStock } from './packStock'
 
 export const DEFAULT_PAGE_SIZE = 50
 const BULK_ROW_CHUNK_SIZE = 500
@@ -146,10 +149,21 @@ const ON_HAND = `CASE WHEN p.tracks_inventory = 1
 const BARCODES = `(SELECT group_concat(b.barcode, char(31)) FROM
   (SELECT barcode FROM barcodes WHERE variant_id = v.variant_id ORDER BY created_at, barcode) b)`
 
-const LAST_SOLD_AT = `(SELECT max(s.completed_at) FROM sale_items si
-  JOIN sales s ON s.sale_id = si.sale_id
-  WHERE si.variant_id = v.variant_id
-    AND NOT EXISTS (SELECT 1 FROM sale_voids sv WHERE sv.sale_id = s.sale_id))`
+const LAST_SOLD_AT = `nullif(max(
+  coalesce((SELECT max(s.completed_at) FROM sale_items si
+    JOIN sales s ON s.sale_id = si.sale_id
+    WHERE si.variant_id = v.variant_id
+      AND NOT EXISTS (SELECT 1 FROM sale_voids sv WHERE sv.sale_id = s.sale_id)), 0),
+  coalesce((SELECT max(s.completed_at) FROM sale_items si
+    JOIN sales s ON s.sale_id = si.sale_id
+    WHERE si.stock_variant_id = v.variant_id
+      AND si.stock_variant_id IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM sale_voids sv WHERE sv.sale_id = s.sale_id)), 0),
+  coalesce((SELECT max(s.completed_at) FROM sale_items si
+    JOIN sales s ON s.sale_id = si.sale_id
+    WHERE si.variant_id IN (SELECT k.variant_id FROM pack_links k WHERE k.stock_variant_id = v.variant_id)
+      AND NOT EXISTS (SELECT 1 FROM sale_voids sv WHERE sv.sale_id = s.sale_id)), 0)
+), 0)`
 
 const LIST_ORDER =
   'ORDER BY p.name COLLATE NOCASE, p.product_id, v.variant_name IS NOT NULL, v.variant_name, v.variant_id'
@@ -221,6 +235,27 @@ function buildProductListWhere(filter: {
        )`
     )
     params.push(filter.notSoldCutoff)
+    where.push(
+      `NOT EXISTS (
+         SELECT 1 FROM sale_items si
+         JOIN sales s ON s.sale_id = si.sale_id
+         WHERE si.stock_variant_id = v.variant_id
+           AND si.stock_variant_id IS NOT NULL
+           AND s.completed_at >= ?
+           AND NOT EXISTS (SELECT 1 FROM sale_voids sv WHERE sv.sale_id = s.sale_id)
+       )`
+    )
+    params.push(filter.notSoldCutoff)
+    where.push(
+      `NOT EXISTS (
+         SELECT 1 FROM sale_items si
+         JOIN sales s ON s.sale_id = si.sale_id
+         WHERE si.variant_id IN (SELECT k.variant_id FROM pack_links k WHERE k.stock_variant_id = v.variant_id)
+           AND s.completed_at >= ?
+           AND NOT EXISTS (SELECT 1 FROM sale_voids sv WHERE sv.sale_id = s.sale_id)
+       )`
+    )
+    params.push(filter.notSoldCutoff)
   }
   return {
     whereSql: where.length > 0 ? `WHERE ${where.join(' AND ')}` : '',
@@ -236,7 +271,11 @@ const LOOKUP = `
   JOIN products p ON p.product_id = v.product_id
   JOIN units u ON u.unit_code = v.unit_code`
 
-function toLookup(row: LookupRow, onHandMilli: number | null): ItemLookup {
+function toLookup(
+  row: LookupRow,
+  onHandMilli: number | null,
+  packStock?: ItemPackStock | undefined
+): ItemLookup {
   return {
     variantId: row.variant_id,
     productId: row.product_id,
@@ -249,7 +288,8 @@ function toLookup(row: LookupRow, onHandMilli: number | null): ItemLookup {
     taxClassId: row.tax_class_id,
     tracksInventory: row.tracks_inventory === 1,
     onHandMilli,
-    reorderLevelMilli: row.reorder_level_milli
+    reorderLevelMilli: row.reorder_level_milli,
+    ...(packStock === undefined ? {} : { packStock })
   }
 }
 
@@ -272,6 +312,20 @@ export class ProductRepository extends Repository {
       productId
     ])
     if (!product) return null
+    const linksByVariant = new Map(
+      this.db
+        .all<{ variant_id: number; stock_variant_id: number; factor_milli: number }>(
+          `SELECT l.variant_id, l.stock_variant_id, l.factor_milli
+           FROM pack_links l
+           JOIN product_variants v ON v.variant_id = l.variant_id
+           WHERE v.product_id = ?`,
+          [productId]
+        )
+        .map((row) => [
+          row.variant_id,
+          { stockVariantId: row.stock_variant_id, factorMilli: row.factor_milli }
+        ])
+    )
     const variants = this.db
       .all<VariantRow>(
         `SELECT v.variant_id, v.variant_name, v.sku, v.unit_code, v.selling_price_minor, v.mrp_minor,
@@ -295,8 +349,17 @@ export class ProductRepository extends Repository {
         barcodes: splitList(row.barcodes),
         active: row.archived_at === null,
         onHandMilli: row.on_hand_milli,
-        hasHistory: row.has_history === 1
+        hasHistory: row.has_history === 1,
+        packLink: linksByVariant.get(row.variant_id) ?? null
       }))
+    withPackStock(
+      this.db,
+      variants,
+      (v) => ({ variantId: v.variantId, onHandMilli: v.onHandMilli }),
+      (v, onHand) => {
+        v.onHandMilli = onHand
+      }
+    )
     const customValues = this.db
       .all<CustomValueRow>(
         `SELECT f.product_field_id, f.name, fv.value
@@ -368,26 +431,28 @@ export class ProductRepository extends Repository {
        LIMIT ? OFFSET ?`,
       [...params, filter.limit ?? DEFAULT_PAGE_SIZE, filter.offset ?? 0]
     )
+    const items: ProductListItem[] = rows.map((row) => ({
+      variantId: row.variant_id,
+      productId: row.product_id,
+      productName: row.product_name,
+      variantName: row.variant_name,
+      sku: row.sku,
+      barcodes: splitList(row.barcodes),
+      unitCode: row.unit_code,
+      categoryName: row.category_name,
+      sellingPriceMinor: row.selling_price_minor,
+      mrpMinor: row.mrp_minor,
+      tracksInventory: row.tracks_inventory === 1,
+      onHandMilli: row.on_hand_milli,
+      active: row.active === 1,
+      productActive: row.product_active === 1,
+      variantActive: row.variant_active === 1,
+      ...(notSoldCutoff !== undefined ? { lastSoldAt: row.last_sold_at ?? null } : {})
+    }))
+    withItemPackStock(this.db, items)
     return {
       total: total ?? 0,
-      items: rows.map((row) => ({
-        variantId: row.variant_id,
-        productId: row.product_id,
-        productName: row.product_name,
-        variantName: row.variant_name,
-        sku: row.sku,
-        barcodes: splitList(row.barcodes),
-        unitCode: row.unit_code,
-        categoryName: row.category_name,
-        sellingPriceMinor: row.selling_price_minor,
-        mrpMinor: row.mrp_minor,
-        tracksInventory: row.tracks_inventory === 1,
-        onHandMilli: row.on_hand_milli,
-        active: row.active === 1,
-        productActive: row.product_active === 1,
-        variantActive: row.variant_active === 1,
-        ...(notSoldCutoff !== undefined ? { lastSoldAt: row.last_sold_at ?? null } : {})
-      }))
+      items
     }
   }
 
@@ -506,15 +571,9 @@ export class ProductRepository extends Repository {
    * of trading, growing with the history (found by the M30-08 performance tests).
    */
   private toLookup(row: LookupRow): ItemLookup {
-    const onHand =
-      row.tracks_inventory === 1
-        ? (this.db.get<{ q: number }>(
-            `SELECT coalesce(sum(quantity_delta_milli), 0) AS q
-             FROM v_inventory_movements WHERE variant_id = ?`,
-            [row.variant_id]
-          )?.q ?? 0)
-        : null
-    return toLookup(row, onHand)
+    if (row.tracks_inventory !== 1) return toLookup(row, null)
+    const { onHandMilli: onHand, packStock } = lookupPackStock(this.db, row.variant_id)
+    return toLookup(row, onHand, packStock)
   }
 
   /**

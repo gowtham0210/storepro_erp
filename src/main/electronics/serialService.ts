@@ -51,6 +51,8 @@ export interface SerialServiceDeps {
   /** M25-11: the store's time zone, to work out warranty end dates and today. */
   store: StoreRepository
   clock: Clock
+  /** Inventory Phase 3: serial-tracked products cannot have pack links. */
+  hasPackLinks?: (productId: number) => boolean
 }
 
 /** M15-20: what `planSupplierReturn` found, ready to be saved with the note. */
@@ -1497,6 +1499,12 @@ export class SerialService implements TrackedGoodsGuard {
       return {
         kind: 'other',
         message: `${product.name} does not track stock. Turn on “tracks stock” first: serial numbers follow stock.`
+      }
+    }
+    if (this.deps.hasPackLinks?.(product.productId)) {
+      return {
+        kind: 'other',
+        message: 'Remove the pack links first.'
       }
     }
     const fraction = product.variants.find((v) => v.allowsFraction)

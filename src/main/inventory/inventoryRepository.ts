@@ -6,18 +6,23 @@ import type {
   InventoryMovement,
   MovementListFilter,
   MovementType,
+  PackLinkInfo,
   StockAdjustmentDetail,
   StockAdjustmentLineDetail,
   StockListFilter,
   StockListItem,
+  StockListPack,
   StockListPage
 } from '@shared/ipc/contract'
+import { QUANTITY_SCALE } from '@shared/quantity'
 import type { SQLInputValue } from 'node:sqlite'
+import { findPackLink, ownStockMilli, packsFromStockMilli } from '../catalog/packStock'
 import { itemName } from '../catalog/productRepository'
 import { Repository } from '../db/repository'
 import { buildPrefixMatchQuery } from '../db/search'
 
 export const DEFAULT_STOCK_PAGE_SIZE = 50
+const PACK_LINK_CHUNK_SIZE = 500
 
 export interface VariantStockInfo {
   variantId: number
@@ -32,6 +37,7 @@ export interface VariantStockInfo {
   active: boolean
   onHandMilli: number
   reorderLevelMilli: number | null
+  packLink: PackLinkInfo | null
 }
 
 interface StockRow {
@@ -79,6 +85,21 @@ interface MovementRow {
   reason_name: string | null
   actor_name: string | null
   notes: string | null
+  pack_factor_milli: number | null
+  pack_variant_name: string | null
+  pack_product_name: string | null
+  pack_unit_code: string | null
+}
+
+interface LinkedPackRow {
+  stock_variant_id: number
+  variant_id: number
+  variant_name: string | null
+  product_name: string
+  sku: string
+  barcodes: string | null
+  unit_code: string
+  factor_milli: number
 }
 
 interface AdjustmentHeaderRow {
@@ -168,6 +189,10 @@ export class InventoryRepository extends Repository {
       [variantId, variantId]
     )
     if (!row) return null
+    const packLink = findPackLink(this.db, row.variant_id)
+    const onHandMilli = packLink
+      ? packsFromStockMilli(ownStockMilli(this.db, packLink.stockVariantId), packLink.factorMilli)
+      : row.on_hand_milli
     return {
       variantId: row.variant_id,
       productId: row.product_id,
@@ -179,8 +204,9 @@ export class InventoryRepository extends Repository {
       allowsFraction: row.allows_fraction === 1,
       tracksInventory: row.tracks_inventory === 1,
       active: row.active === 1,
-      onHandMilli: row.on_hand_milli,
-      reorderLevelMilli: row.reorder_level_milli
+      onHandMilli,
+      reorderLevelMilli: row.reorder_level_milli,
+      packLink
     }
   }
 
@@ -211,8 +237,12 @@ export class InventoryRepository extends Repository {
       return { items: [], total: 0, lowStockCount, outOfStockCount }
     }
     if (match !== null) {
-      where.push('v.variant_id IN (SELECT rowid FROM variant_search WHERE variant_search MATCH ?)')
-      params.push(match)
+      where.push(
+        '(v.variant_id IN (SELECT rowid FROM variant_search WHERE variant_search MATCH ?) OR ' +
+          'v.variant_id IN (SELECT k.stock_variant_id FROM pack_links k WHERE k.variant_id IN ' +
+          '(SELECT rowid FROM variant_search WHERE variant_search MATCH ?)))'
+      )
+      params.push(match, match)
     }
     if (filter.categoryId !== undefined) {
       where.push('p.category_id = ?')
@@ -249,31 +279,37 @@ export class InventoryRepository extends Repository {
       [...params, filter.limit ?? DEFAULT_STOCK_PAGE_SIZE, filter.offset ?? 0]
     )
 
+    const packsByVariant = this.linkedPacksByStockVariant(rows.map((row) => row.variant_id))
+
     return {
       total,
       lowStockCount,
       outOfStockCount,
-      items: rows.map((row): StockListItem => ({
-        variantId: row.variant_id,
-        productId: row.product_id,
-        productName: row.product_name,
-        variantName: row.variant_name,
-        name: itemName(row.product_name, row.variant_name),
-        sku: row.sku,
-        barcodes: splitList(row.barcodes),
-        categoryName: row.category_name,
-        unitCode: row.unit_code,
-        allowsFraction: row.allows_fraction === 1,
-        sellingPriceMinor: row.selling_price_minor,
-        costPriceMinor: row.cost_price_minor,
-        onHandMilli: row.on_hand_milli,
-        reservedMilli: row.reserved_milli,
-        reorderLevelMilli: row.reorder_level_milli,
-        location: row.location,
-        isLowStock:
-          row.on_hand_milli <= 0 ||
-          (row.reorder_level_milli !== null && row.on_hand_milli <= row.reorder_level_milli)
-      }))
+      items: rows.map((row): StockListItem => {
+        const packs = packsByVariant.get(row.variant_id)
+        return {
+          variantId: row.variant_id,
+          productId: row.product_id,
+          productName: row.product_name,
+          variantName: row.variant_name,
+          name: itemName(row.product_name, row.variant_name),
+          sku: row.sku,
+          barcodes: splitList(row.barcodes),
+          categoryName: row.category_name,
+          unitCode: row.unit_code,
+          allowsFraction: row.allows_fraction === 1,
+          sellingPriceMinor: row.selling_price_minor,
+          costPriceMinor: row.cost_price_minor,
+          onHandMilli: row.on_hand_milli,
+          reservedMilli: row.reserved_milli,
+          reorderLevelMilli: row.reorder_level_milli,
+          location: row.location,
+          isLowStock:
+            row.on_hand_milli <= 0 ||
+            (row.reorder_level_milli !== null && row.on_hand_milli <= row.reorder_level_milli),
+          ...(packs ? { packs } : {})
+        }
+      })
     }
   }
 
@@ -340,7 +376,19 @@ export class InventoryRepository extends Repository {
            WHEN 'goods_receipt' THEN gr.supplier_invoice_number
            WHEN 'purchase_return' THEN prn.reason
            WHEN 'purchase_return_void' THEN prr.reason
-         END AS notes
+         END AS notes,
+         coalesce(
+           si.pack_factor_milli,
+           srsi.pack_factor_milli,
+           gri.pack_factor_milli,
+           scgi.pack_factor_milli,
+           nri.pack_factor_milli,
+           sdi.pack_factor_milli,
+           sai.pack_factor_milli
+         ) AS pack_factor_milli,
+         pv.variant_name AS pack_variant_name,
+         pp.name AS pack_product_name,
+         pv.unit_code AS pack_unit_code
        FROM ledger l
        LEFT JOIN stock_adjustment_items sai
          ON l.source_table = 'stock_adjustment_item' AND sai.stock_adjustment_item_id = l.source_id
@@ -354,6 +402,7 @@ export class InventoryRepository extends Repository {
        LEFT JOIN users vu ON vu.user_id = sv.voided_by_user_id
        LEFT JOIN sale_return_items sri
          ON l.source_table = 'sale_return_item' AND sri.sale_return_item_id = l.source_id
+       LEFT JOIN sale_items srsi ON srsi.sale_item_id = sri.sale_item_id
        LEFT JOIN sale_returns sr ON sr.sale_return_id = sri.sale_return_id
        LEFT JOIN users ru ON ru.user_id = sr.processed_by_user_id
        LEFT JOIN no_invoice_return_items nri
@@ -367,6 +416,7 @@ export class InventoryRepository extends Repository {
        LEFT JOIN supplier_credit_note_items sci
          ON l.source_table = 'supplier_credit_note_item'
         AND sci.supplier_credit_note_item_id = l.source_id
+       LEFT JOIN goods_receipt_items scgi ON scgi.goods_receipt_item_id = sci.goods_receipt_item_id
        LEFT JOIN supplier_credit_notes prn
          ON prn.supplier_credit_note_id = sci.supplier_credit_note_id
        LEFT JOIN users pru ON pru.user_id = prn.recorded_by_user_id
@@ -374,6 +424,30 @@ export class InventoryRepository extends Repository {
          ON l.movement_type = 'purchase_return_void'
         AND prr.reverses_supplier_credit_note_id = prn.supplier_credit_note_id
        LEFT JOIN users prvu ON prvu.user_id = prr.recorded_by_user_id
+       LEFT JOIN sales_document_items sdi
+         ON l.source_table = 'sales_document_item' AND sdi.sales_document_item_id = l.source_id
+       LEFT JOIN product_variants pv
+         ON pv.variant_id = CASE
+           WHEN coalesce(
+             si.pack_factor_milli,
+             srsi.pack_factor_milli,
+             gri.pack_factor_milli,
+             scgi.pack_factor_milli,
+             nri.pack_factor_milli,
+             sdi.pack_factor_milli,
+             sai.pack_factor_milli
+           ) IS NOT NULL
+           THEN coalesce(
+             si.variant_id,
+             srsi.variant_id,
+             gri.variant_id,
+             scgi.variant_id,
+             nri.variant_id,
+             sdi.variant_id,
+             sai.variant_id
+           )
+         END
+       LEFT JOIN products pp ON pp.product_id = pv.product_id
        ${typeFilter}
        ORDER BY l.seq DESC
        LIMIT ? OFFSET ?`,
@@ -382,20 +456,36 @@ export class InventoryRepository extends Repository {
 
     return {
       total,
-      items: rows.map((row): InventoryMovement => ({
-        movementType: row.movement_type,
-        occurredAt: row.occurred_at,
-        variantId: row.variant_id,
-        quantityDeltaMilli: row.quantity_delta_milli,
-        balanceAfterMilli: row.balance_after_milli,
-        sourceTable: row.source_table,
-        sourceId: row.source_id,
-        documentNumber: row.document_number,
-        reasonCode: row.reason_code,
-        reasonName: row.reason_name,
-        actorName: row.actor_name,
-        notes: row.notes
-      }))
+      items: rows.map((row): InventoryMovement => {
+        const pack =
+          row.pack_factor_milli !== null &&
+          row.pack_product_name !== null &&
+          row.pack_unit_code !== null
+            ? {
+                name: row.pack_variant_name || row.pack_product_name,
+                unitCode: row.pack_unit_code,
+                quantityMilli: Number(
+                  (BigInt(row.quantity_delta_milli) * BigInt(QUANTITY_SCALE)) /
+                    BigInt(row.pack_factor_milli)
+                )
+              }
+            : undefined
+        return {
+          movementType: row.movement_type,
+          occurredAt: row.occurred_at,
+          variantId: row.variant_id,
+          quantityDeltaMilli: row.quantity_delta_milli,
+          balanceAfterMilli: row.balance_after_milli,
+          sourceTable: row.source_table,
+          sourceId: row.source_id,
+          documentNumber: row.document_number,
+          reasonCode: row.reason_code,
+          reasonName: row.reason_name,
+          actorName: row.actor_name,
+          notes: row.notes,
+          ...(pack ? { pack } : {})
+        }
+      })
     }
   }
 
@@ -493,6 +583,42 @@ export class InventoryRepository extends Repository {
         onHandMilli: row.on_hand_milli,
         ledgerSumMilli: row.ledger_sum_milli
       }))
+  }
+
+  private linkedPacksByStockVariant(variantIds: readonly number[]): Map<number, StockListPack[]> {
+    const byStock = new Map<number, StockListPack[]>()
+    if (variantIds.length === 0) return byStock
+
+    for (let offset = 0; offset < variantIds.length; offset += PACK_LINK_CHUNK_SIZE) {
+      const chunk = variantIds.slice(offset, offset + PACK_LINK_CHUNK_SIZE)
+      const placeholders = chunk.map(() => '?').join(', ')
+      const rows = this.db.all<LinkedPackRow>(
+        `SELECT k.stock_variant_id, v.variant_id, v.variant_name, p.name AS product_name,
+                v.sku, ${BARCODES} AS barcodes, v.unit_code, k.factor_milli
+         FROM pack_links k
+         JOIN product_variants v ON v.variant_id = k.variant_id
+         JOIN products p ON p.product_id = v.product_id
+         WHERE k.stock_variant_id IN (${placeholders})
+           AND v.archived_at IS NULL
+           AND p.archived_at IS NULL
+         ORDER BY k.factor_milli DESC, v.variant_id`,
+        chunk
+      )
+      for (const row of rows) {
+        const pack: StockListPack = {
+          variantId: row.variant_id,
+          name: row.variant_name || row.product_name,
+          sku: row.sku,
+          barcodes: splitList(row.barcodes),
+          unitCode: row.unit_code,
+          factorMilli: row.factor_milli
+        }
+        const list = byStock.get(row.stock_variant_id)
+        if (list) list.push(pack)
+        else byStock.set(row.stock_variant_id, [pack])
+      }
+    }
+    return byStock
   }
 
   private adjustmentNumberExists(adjustmentNumber: string): boolean {

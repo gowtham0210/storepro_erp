@@ -113,6 +113,8 @@ export interface SalesServiceDeps {
   creditLimits: CreditLimits
   /** M25-06: the Electronics module's part of a sale. */
   serials?: SaleSerialHooks
+  /** Settles own stock on linked packs after a void on a pre-link sale. */
+  packs?: { settle(actor: Actor, variantIds: readonly number[]): void }
 }
 
 /**
@@ -732,6 +734,10 @@ export class SalesService {
       })
       const devicesBack = this.deps.serials?.voidSale(actor, input.saleId).count ?? 0
       this.documentHooks?.afterVoid(actor, input.saleId)
+      this.deps.packs?.settle(
+        actor,
+        before.lines.map((line) => line.variantId)
+      )
       // M17-12: the void takes the sale off the customer's account (the ledger
       // view reads sale_voids); repayments set against it go back on account.
       const freed = sales.freeRepaymentsOf(input.saleId)

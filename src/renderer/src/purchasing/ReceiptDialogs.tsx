@@ -16,7 +16,6 @@ import {
   Dialog,
   Field,
   Money,
-  Quantity,
   Spinner,
   TextInput,
   useConfirm,
@@ -43,6 +42,7 @@ import {
   LineEditor,
   newDraftLine,
   parseLines,
+  QuantityWithPack,
   withServerLineErrors,
   type DraftLine
 } from './LineEditor'
@@ -502,7 +502,7 @@ export function GoodsReceiptDetailDialog({
       id: 'qty',
       header: 'Quantity',
       align: 'right',
-      cell: (l) => <Quantity milli={l.quantityMilli} unit={l.unitCode} />
+      cell: (l) => <QuantityWithPack milli={l.quantityMilli} unit={l.unitCode} pack={l.pack} />
     },
     {
       id: 'cost',

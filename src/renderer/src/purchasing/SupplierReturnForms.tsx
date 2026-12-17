@@ -3,6 +3,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { SupplierReturnableLine, SupplierSummary } from '@shared/ipc/contract'
 import { formatMoney, multiplyByQuantity, parseMoney } from '@shared/money'
+import { packPiecesText } from '@shared/packs'
 import { formatQuantity, parseQuantity } from '@shared/quantity'
 import { businessDateOf } from '@shared/storeTime'
 import {
@@ -242,6 +243,7 @@ export function SendGoodsBackDialog({
                   const value = read(line)
                   const fieldError = errors[`qty-${line.goodsReceiptItemId}`]
                   const inputId = `qty-${line.goodsReceiptItemId}`
+                  const unit = line.pack ? ` ${line.unitCode}` : ''
                   return (
                     <li key={line.goodsReceiptItemId} className="flex items-start gap-3 p-2">
                       <label
@@ -252,10 +254,11 @@ export function SendGoodsBackDialog({
                         <span className="text-fg-muted"> · {line.receiptNumber}</span>
                         <span className="block text-sm text-fg-muted">
                           Received {formatQuantity(line.receivedMilli)}
+                          {unit}
                           {line.returnedMilli > 0 &&
-                            ` · Already sent back ${formatQuantity(line.returnedMilli)}`}
+                            ` · Already sent back ${formatQuantity(line.returnedMilli)}${unit}`}
                           {line.onHandMilli !== null &&
-                            ` · In stock ${formatQuantity(line.onHandMilli)}`}{' '}
+                            ` · In stock ${formatQuantity(line.onHandMilli)}${unit}`}{' '}
                           · <Money minor={line.unitCostMinor} /> each
                         </span>
                         {fieldError && (
@@ -314,6 +317,11 @@ export function SendGoodsBackDialog({
                         </span>
                       ) : (
                         <span className="flex items-center gap-2">
+                          {line.pack && value && 'milli' in value && (
+                            <span className="whitespace-nowrap text-sm text-fg-muted">
+                              {packPiecesText(value.milli, line.pack)}
+                            </span>
+                          )}
                           <input
                             id={inputId}
                             aria-label={`Quantity of ${line.name} to send back from ${line.receiptNumber}`}

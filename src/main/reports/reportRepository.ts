@@ -446,8 +446,12 @@ export class ReportRepository extends Repository {
       }
     }
     if (match !== null) {
-      where.push('v.variant_id IN (SELECT rowid FROM variant_search WHERE variant_search MATCH ?)')
-      params.push(match)
+      where.push(
+        '(v.variant_id IN (SELECT rowid FROM variant_search WHERE variant_search MATCH ?) OR ' +
+          'v.variant_id IN (SELECT k.stock_variant_id FROM pack_links k WHERE k.variant_id IN ' +
+          '(SELECT rowid FROM variant_search WHERE variant_search MATCH ?)))'
+      )
+      params.push(match, match)
     }
     if (filter.categoryId !== undefined) {
       where.push('p.category_id = ?')
@@ -582,12 +586,17 @@ export class ReportRepository extends Repository {
     const closingValueExpr = stockValueExpr(closingExpr)
     const where = [
       'p.tracks_inventory = 1',
-      `((v.archived_at IS NULL AND p.archived_at IS NULL) OR ${openingExpr} <> 0 OR ${inExpr} > 0 OR ${outExpr} > 0)`
+      `((v.archived_at IS NULL AND p.archived_at IS NULL) OR ${openingExpr} <> 0 OR ${inExpr} > 0 OR ${outExpr} > 0)`,
+      `(NOT EXISTS (SELECT 1 FROM pack_links k WHERE k.variant_id = v.variant_id) OR ${openingExpr} <> 0 OR ${inExpr} > 0 OR ${outExpr} > 0)`
     ]
     const filterParams: SQLInputValue[] = []
     if (match !== null) {
-      where.push('v.variant_id IN (SELECT rowid FROM variant_search WHERE variant_search MATCH ?)')
-      filterParams.push(match)
+      where.push(
+        '(v.variant_id IN (SELECT rowid FROM variant_search WHERE variant_search MATCH ?) OR ' +
+          'v.variant_id IN (SELECT k.stock_variant_id FROM pack_links k WHERE k.variant_id IN ' +
+          '(SELECT rowid FROM variant_search WHERE variant_search MATCH ?)))'
+      )
+      filterParams.push(match, match)
     }
     if (filter.categoryId !== undefined) {
       where.push('p.category_id = ?')

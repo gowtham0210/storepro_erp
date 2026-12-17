@@ -40,6 +40,8 @@ export interface SupplierReturnServiceDeps {
   clock: Clock
   /** M15-20: devices with serial numbers go back by name. Left out when the module is not built in. */
   serials?: SupplierReturnSerialHooks
+  /** Settles own stock on linked packs after a pre-link return or reversal. */
+  packs?: { settle(actor: Actor, variantIds: readonly number[]): void }
 }
 
 /** What the Electronics module does for purchase returns (Release 1.2.2, M15-20). */
@@ -217,6 +219,10 @@ export class SupplierReturnService {
 
       // The devices go back with their lines, in the same transaction (a trigger checks each one).
       const sent = plan?.record(noteItemIds) ?? []
+      this.deps.packs?.settle(
+        actor,
+        lines.map(({ row }) => row.variantId)
+      )
 
       // Set the value against the bills the goods came from, as far as each still owes.
       const settled: { receipt: string; amount: string }[] = []
@@ -395,6 +401,8 @@ export class SupplierReturnService {
         note.supplierCreditNoteId,
         returns.goodsLines(note.supplierCreditNoteId)
       )
+      const goodsVariantIds =
+        note.kind === 'return' ? returns.goodsVariantIds(note.supplierCreditNoteId) : []
       const lines = returns.listLines(note.supplierCreditNoteId)
       returns.insertReversal({
         supplierId: note.supplierId,
@@ -406,6 +414,9 @@ export class SupplierReturnService {
       // Each device goes back to where it was; a trigger checks the reversal now exists.
       const backInShop =
         this.deps.serials?.reverseSupplierReturn(actor, note.supplierCreditNoteId) ?? []
+      if (goodsVariantIds.length > 0) {
+        this.deps.packs?.settle(actor, goodsVariantIds)
+      }
       audit.change({
         action: 'supplier.credit_note_reversed',
         actor,

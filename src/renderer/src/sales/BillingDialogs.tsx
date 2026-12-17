@@ -20,6 +20,7 @@ import type {
   SaleDetail
 } from '@shared/ipc/contract'
 import { formatMoney, multiplyByQuantity, parseMoney, toDecimalString } from '@shared/money'
+import { itemStockText } from '@shared/packs'
 import { planCashTender, UPI_RECORDED_NOTICE } from '@shared/payments'
 import { discountAmount, PricingError, type BillCalculation, type Discount } from '@shared/pricing'
 import { formatQuantity } from '@shared/quantity'
@@ -145,38 +146,41 @@ export function ProductSearchDialog({
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {items.map((item) => (
-                  <tr key={item.variantId} className="hover:bg-surface-subtle">
-                    <td className="px-3 py-2.5 font-medium text-fg">{item.name}</td>
-                    <td className="px-3 py-2.5 font-mono text-sm text-fg-muted">{item.sku}</td>
-                    <td className="px-3 py-2.5 text-right">
-                      {item.tracksInventory && item.onHandMilli !== null ? (
-                        <Badge tone={item.onHandMilli <= 0 ? 'danger' : 'neutral'}>
-                          {`${formatQuantity(item.onHandMilli)} ${item.unitCode}`}
-                        </Badge>
-                      ) : (
-                        <span className="text-sm text-fg-subtle">Not tracked</span>
-                      )}
-                    </td>
-                    <td className="px-3 py-2.5 text-right font-medium">
-                      <Money minor={item.sellingPriceMinor} />
-                    </td>
-                    <td className="px-3 py-2.5 text-right">
-                      <Button
-                        size="sm"
-                        variant="primary"
-                        icon={<Plus />}
-                        aria-label={`Add ${item.name} to bill`}
-                        onClick={() => {
-                          onSelect(item)
-                          onClose()
-                        }}
-                      >
-                        Add
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
+                {items.map((item) => {
+                  const stockText = item.tracksInventory ? itemStockText(item) : null
+                  return (
+                    <tr key={item.variantId} className="hover:bg-surface-subtle">
+                      <td className="px-3 py-2.5 font-medium text-fg">{item.name}</td>
+                      <td className="px-3 py-2.5 font-mono text-sm text-fg-muted">{item.sku}</td>
+                      <td className="px-3 py-2.5 text-right">
+                        {stockText !== null && item.onHandMilli !== null ? (
+                          <Badge tone={item.onHandMilli <= 0 ? 'danger' : 'neutral'}>
+                            {stockText}
+                          </Badge>
+                        ) : (
+                          <span className="text-sm text-fg-subtle">Not tracked</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5 text-right font-medium">
+                        <Money minor={item.sellingPriceMinor} />
+                      </td>
+                      <td className="px-3 py-2.5 text-right">
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          icon={<Plus />}
+                          aria-label={`Add ${item.name} to bill`}
+                          onClick={() => {
+                            onSelect(item)
+                            onClose()
+                          }}
+                        >
+                          Add
+                        </Button>
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>

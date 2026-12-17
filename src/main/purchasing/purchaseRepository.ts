@@ -95,6 +95,8 @@ interface LineRow {
   unit_cost_minor: number
   received_milli?: number
   gst_rate_bp?: number | null
+  pack_factor_milli: number | null
+  stock_unit_code: string | null
 }
 
 interface ReceiptRow {
@@ -148,7 +150,10 @@ function toLine(row: LineRow): PurchaseLineDetail {
     quantityMilli: row.quantity_milli,
     unitCostMinor: row.unit_cost_minor,
     totalMinor: multiplyByQuantity(row.unit_cost_minor, row.quantity_milli),
-    gstRateBp: row.gst_rate_bp ?? null
+    gstRateBp: row.gst_rate_bp ?? null,
+    ...(row.pack_factor_milli !== null && row.stock_unit_code !== null
+      ? { pack: { factorMilli: row.pack_factor_milli, stockUnitCode: row.stock_unit_code } }
+      : {})
   }
 }
 
@@ -309,7 +314,8 @@ export class PurchaseRepository extends Repository {
       .all<LineRow>(
         `SELECT l.line_number, l.variant_id, p.name AS product_name, v.variant_name, v.sku,
                 v.unit_code, un.allows_fraction, l.quantity_milli, l.unit_cost_minor,
-                r.received_milli, tc.rate_bp AS gst_rate_bp
+                r.received_milli, tc.rate_bp AS gst_rate_bp,
+                pl.factor_milli AS pack_factor_milli, sv.unit_code AS stock_unit_code
          FROM purchase_order_items l
          JOIN product_variants v ON v.variant_id = l.variant_id
          JOIN products p ON p.product_id = v.product_id
@@ -317,6 +323,8 @@ export class PurchaseRepository extends Repository {
          JOIN units un ON un.unit_code = v.unit_code
          JOIN v_purchase_order_receipts r
            ON r.purchase_order_item_id = l.purchase_order_item_id
+         LEFT JOIN pack_links pl ON pl.variant_id = l.variant_id
+         LEFT JOIN product_variants sv ON sv.variant_id = pl.stock_variant_id
          WHERE l.purchase_order_id = ?
          ORDER BY l.line_number`,
         [purchaseOrderId]
@@ -532,6 +540,21 @@ export class PurchaseRepository extends Repository {
 
   /** Posting freezes the receipt and, through the ledger view, adds its quantities to stock. */
   postReceipt(goodsReceiptId: number, userId: number, paymentDueDate: string | null): void {
+    // Snapshot linked-pack conversions before posted_at freezes goods_receipt_items.
+    this.db.run(
+      `UPDATE goods_receipt_items
+       SET stock_variant_id = (
+             SELECT l.stock_variant_id FROM pack_links l
+             WHERE l.variant_id = goods_receipt_items.variant_id
+           ),
+           pack_factor_milli = (
+             SELECT l.factor_milli FROM pack_links l
+             WHERE l.variant_id = goods_receipt_items.variant_id
+           )
+       WHERE goods_receipt_id = ?
+         AND EXISTS (SELECT 1 FROM pack_links l WHERE l.variant_id = goods_receipt_items.variant_id)`,
+      [goodsReceiptId]
+    )
     this.update('goods_receipts', 'goods_receipt_id', goodsReceiptId, {
       posted_at: this.now(),
       posted_by_user_id: userId,
@@ -558,11 +581,17 @@ export class PurchaseRepository extends Repository {
       .all<LineRow>(
         `SELECT l.line_number, l.variant_id, p.name AS product_name, v.variant_name, v.sku,
                 v.unit_code, un.allows_fraction, l.quantity_milli, l.unit_cost_minor,
-                l.gst_rate_bp
+                l.gst_rate_bp,
+                CASE WHEN g.posted_at IS NOT NULL THEN l.pack_factor_milli ELSE pl.factor_milli END AS pack_factor_milli,
+                sv.unit_code AS stock_unit_code
          FROM goods_receipt_items l
+         JOIN goods_receipts g ON g.goods_receipt_id = l.goods_receipt_id
          JOIN product_variants v ON v.variant_id = l.variant_id
          JOIN products p ON p.product_id = v.product_id
          JOIN units un ON un.unit_code = v.unit_code
+         LEFT JOIN pack_links pl ON g.posted_at IS NULL AND pl.variant_id = l.variant_id
+         LEFT JOIN product_variants sv
+           ON sv.variant_id = CASE WHEN g.posted_at IS NOT NULL THEN l.stock_variant_id ELSE pl.stock_variant_id END
          WHERE l.goods_receipt_id = ?
          ORDER BY l.line_number`,
         [goodsReceiptId]

@@ -34,6 +34,24 @@
 - **Items not sold in 90 days.** **Show: Not sold in 90 days** on the Products page, with the date each item was last sold. New items are left
   out until they are 90 days old, and voided bills do not count.
 
+### Added (inventory Phase 3, Part A)
+
+- **Buy in boxes, sell in pieces.** **Products → a product → Link** joins a larger pack size to a smaller one, such as 1 Box = 12 pcs. Both keep
+  their own barcode and price and use one stock, kept in pieces. Receiving 5 boxes adds 60 pieces; a bill with a box and loose pieces is checked as
+  a total. Stock the box already has is turned into pieces, with an entry in the stock history.
+- The number in a box can be changed later. Bills and purchases already made keep the number they were made with.
+- Cost prices of linked packs follow each other: a box bought at ₹1,200 makes the piece ₹100.
+- Billing, item search and purchases show the stock of a box as boxes and pieces, such as "6 box + 7 pcs".
+- The database moves to version 38 (migration 0038). A backup is made first. An older StorePro version cannot open it afterwards.
+
+### Added (inventory Phase 3, Part B)
+
+- **Purchases** show how many pieces the boxes on a line are ("= 60 pcs"), on orders, receipts and returns to a supplier.
+- **Inventory** has one row for a linked family, with the stock also in boxes and "Also sold as Box (12 pcs)". Searching or scanning the box finds
+  it, also on the count sheet and when adjusting stock. The stock history says which pack moved, such as "-12 pcs, 1 box".
+- The low-stock level of a linked family is set on the smaller pack.
+- **Not sold in 90 days** counts a piece as sold when its box was sold. Stock reports count shared stock once.
+
 ### Added (inventory Phase 2, Part C)
 
 - **Label printer.** **Settings → Label printer** chooses the printer for labels, the usual size and what is printed on them. Before, labels went to
@@ -57,6 +75,7 @@
 
 ### Changed
 
+- **New app icon**: the basket S on a brighter blue, with clear corners instead of white ones.
 - Barcodes on labels use fewer bars for numbers, so a 13-digit barcode is easier to scan on a small label.
 - **Reports has a list of reports on the left**, under the headings Sales, Stock and purchases, Accounts, Money owed and Devices, in place of
   the rows of buttons. In a narrow window, or with large text, it becomes a Report dropdown. Links to a report still work.

@@ -27,6 +27,8 @@ import { assertCan, type Actor } from '../auth/access'
 import type { Database } from '../db/database'
 import type { CatalogRepository } from './catalogRepository'
 import { conflict, invalid } from './catalogService'
+import type { PackLinkRepository } from './packLinkRepository'
+import type { PackLinkService, SyncedPackCost } from './packLinkService'
 import { itemName, type ProductRepository } from './productRepository'
 import type { TaxClassRepository } from './taxClassRepository'
 
@@ -46,6 +48,10 @@ export interface ProductServiceDeps {
    * is one whole unit and stock must equal the devices in stock.
    */
   tracksSerials?: (productId: number) => boolean
+  /** Inventory Phase 3: pack link guards when archiving, restoring, or editing units/stock tracking. */
+  packLinks?: PackLinkRepository
+  /** Inventory Phase 3: keeps linked packs' costs in step when a cost changes. */
+  packCosts?: Pick<PackLinkService, 'syncCosts'> | undefined
 }
 
 const SEARCH_LIMIT = 20
@@ -173,6 +179,12 @@ export class ProductService {
           'This product tracks serial numbers, so its stock must stay tracked. Switch serial tracking off first.'
         )
       }
+      if (
+        !input.tracksInventory &&
+        (this.deps.packLinks?.forProduct(input.productId).length ?? 0) > 0
+      ) {
+        throw invalid('tracksInventory', 'Remove the pack links first.')
+      }
       const beforeCustom = new Map(
         (before.customValues ?? []).map((entry) => [entry.productFieldId, entry.value])
       )
@@ -250,6 +262,14 @@ export class ProductService {
           "The unit can't change once the item has been sold, bought or counted. Add a new pack size instead."
         )
       }
+      if (
+        variant.unitCode !== before.unitCode &&
+        this.deps.packLinks &&
+        (this.deps.packLinks.find(variantId) !== null ||
+          this.deps.packLinks.packsOf(variantId).length > 0)
+      ) {
+        throw invalid('unitCode', 'Remove the pack link first.')
+      }
       this.checkWholeUnit(productId, variant.unitCode)
       this.applyVariantUpdate(actor, {
         productId,
@@ -262,6 +282,13 @@ export class ProductService {
         touchBarcodes: true,
         bulk: false
       })
+      if (this.deps.packCosts && variant.costPriceMinor !== before.costPriceMinor) {
+        const followers = this.deps.packCosts.syncCosts(
+          new Map([[variantId, variant.costPriceMinor]])
+        )
+        const changedName = itemName(product.name, variant.variantName)
+        this.auditFollowerCosts(actor, followers, () => changedName, false)
+      }
     })
     return this.require(productId)
   }
@@ -276,6 +303,13 @@ export class ProductService {
       const chosenCategoryByProduct = new Map<number, number | null>()
       const changedProducts = new Set<number>()
       const changedVariants = new Set<number>()
+      const givenCosts: {
+        variantId: number
+        productId: number
+        name: string
+        costPriceMinor: number | null
+        changed: boolean
+      }[] = []
       const issues: ValidationIssue[] = []
 
       for (const [index, change] of items.entries()) {
@@ -353,6 +387,15 @@ export class ProductService {
             bulk: true
           })
           if (variantChanged) changedVariants.add(row.variantId)
+          if (change.costPriceMinor !== undefined) {
+            givenCosts.push({
+              variantId: row.variantId,
+              productId: row.productId,
+              name: row.name,
+              costPriceMinor: change.costPriceMinor,
+              changed: change.costPriceMinor !== row.costPriceMinor
+            })
+          }
         } catch (error) {
           if (error instanceof AppError) {
             if (isFieldIssues(error.details)) {
@@ -382,6 +425,31 @@ export class ProductService {
           `${n} ${n === 1 ? 'item has' : 'items have'} a problem. Nothing was saved.`,
           issues
         )
+      }
+
+      if (this.deps.packCosts && givenCosts.some((entry) => entry.changed)) {
+        const productsWithCostChange = new Set(
+          givenCosts.filter((entry) => entry.changed).map((entry) => entry.productId)
+        )
+        const given = new Map<number, number | null>()
+        const entriesByProduct = new Map<number, typeof givenCosts>()
+        for (const entry of givenCosts) {
+          if (!productsWithCostChange.has(entry.productId)) continue
+          given.delete(entry.variantId)
+          given.set(entry.variantId, entry.costPriceMinor)
+          const list = entriesByProduct.get(entry.productId)
+          if (list) list.push(entry)
+          else entriesByProduct.set(entry.productId, [entry])
+        }
+        const followers = this.deps.packCosts.syncCosts(given)
+        const sourceNameFor = (productId: number): string => {
+          const entries = entriesByProduct.get(productId) ?? []
+          const smaller = entries.find(
+            (entry) => (this.deps.packLinks?.packsOf(entry.variantId).length ?? 0) > 0
+          )
+          return (smaller ?? entries.at(-1))?.name ?? ''
+        }
+        this.auditFollowerCosts(actor, followers, sourceNameFor, true)
       }
 
       let updatedItems = 0
@@ -494,8 +562,10 @@ export class ProductService {
         ]
         const activeVariantsByProduct = products.activeVariantIdsByProduct(productIds)
         const archivedProducts = new Set<number>()
+        // Archive linked larger packs before smaller packs so both can be archived together.
+        const orderedIds = this.orderByPackLink(variantIds, true)
         let changedItems = 0
-        for (const variantId of variantIds) {
+        for (const variantId of orderedIds) {
           const row = rowsById.get(variantId)
           if (!row || !row.active) continue
           changedItems++
@@ -524,8 +594,10 @@ export class ProductService {
       }
 
       const restoredProducts = new Set<number>()
+      // Restore smaller stock-holding packs before larger packs linked to them.
+      const orderedIds = this.orderByPackLink(variantIds, false)
       let changedItems = 0
-      for (const variantId of variantIds) {
+      for (const variantId of orderedIds) {
         const row = rowsById.get(variantId)
         if (!row || row.active) continue
         if (!row.productActive && !restoredProducts.has(row.productId)) {
@@ -569,6 +641,18 @@ export class ProductService {
     })
   }
 
+  private orderByPackLink(variantIds: readonly number[], linkedFirst: boolean): number[] {
+    const packLinks = this.deps.packLinks
+    if (!packLinks) return [...variantIds]
+    const linked: number[] = []
+    const unlinked: number[] = []
+    for (const id of variantIds) {
+      if (packLinks.find(id) !== null) linked.push(id)
+      else unlinked.push(id)
+    }
+    return linkedFirst ? [...linked, ...unlinked] : [...unlinked, ...linked]
+  }
+
   private applyVariantActive(
     actor: Actor,
     params: {
@@ -581,8 +665,32 @@ export class ProductService {
     }
   ): void {
     const { variant } = params
-    if (params.active && params.checkCodes !== false) {
-      this.assertCodesFree(variant.sku, variant.barcodes, variant.variantId, '')
+    if (params.active) {
+      const link = this.deps.packLinks?.find(variant.variantId)
+      if (link) {
+        const product = this.require(params.productId)
+        const smaller = product.variants.find((v) => v.variantId === link.stockVariantId)
+        if (smaller && !smaller.active) {
+          throw new AppError('CONFLICT', `Restore ${smaller.variantName ?? product.name} first.`)
+        }
+      }
+      if (params.checkCodes !== false) {
+        this.assertCodesFree(variant.sku, variant.barcodes, variant.variantId, '')
+      }
+    } else {
+      const dependents = this.deps.packLinks?.packsOf(variant.variantId) ?? []
+      if (dependents.length > 0) {
+        const product = this.require(params.productId)
+        const activeDependent = product.variants.find(
+          (v) => v.active && dependents.some((d) => d.variantId === v.variantId)
+        )
+        if (activeDependent) {
+          throw new AppError(
+            'CONFLICT',
+            `${activeDependent.variantName ?? product.name} is linked to this pack size. Remove the link first.`
+          )
+        }
+      }
     }
     this.deps.products.setVariantActive(variant.variantId, params.active)
     this.deps.audit.change({
@@ -674,6 +782,33 @@ export class ProductService {
       })
     }
     return true
+  }
+
+  private auditFollowerCosts(
+    actor: Actor,
+    followers: readonly SyncedPackCost[],
+    changedPackName: (productId: number) => string,
+    bulk: boolean
+  ): void {
+    for (const follower of followers) {
+      this.deps.audit.change({
+        action: 'product.price_changed',
+        actor,
+        entity: { type: 'product', id: follower.productId },
+        details: {
+          item: follower.item,
+          variantId: follower.variantId,
+          changes: {
+            costPrice: {
+              from: this.money(follower.from),
+              to: this.money(follower.to)
+            }
+          },
+          because: `Linked to ${changedPackName(follower.productId)}`,
+          ...(bulk ? { bulk: true } : {})
+        }
+      })
+    }
   }
 
   // --- checks ---------------------------------------------------------------

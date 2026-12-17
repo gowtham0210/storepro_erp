@@ -215,6 +215,12 @@ export const bulkSetActiveSchema = z.object({
   active: z.boolean()
 })
 
+export const linkPackSchema = z.object({
+  variantId: id,
+  stockVariantId: id,
+  factorMilli: z.number().int().min(1).max(100_000_000)
+})
+
 export const productSearchSchema = z.object({
   query: z.string().max(200),
   limit: z.number().int().min(1).max(50).optional()
@@ -223,6 +229,7 @@ export const productSearchSchema = z.object({
 export const idSchemas = {
   product: z.object({ productId: id }),
   productActive: z.object({ productId: id, active: z.boolean() }),
+  variant: z.object({ variantId: id }),
   variantActive: z.object({ variantId: id, active: z.boolean() }),
   category: z.object({ categoryId: id, name: categoryName }),
   categoryActive: z.object({ categoryId: id, active: z.boolean() }),
@@ -248,5 +255,6 @@ export const PRODUCT_FIELD_LABELS: Record<string, string> = {
   costPrice: 'cost price',
   reorderLevel: 'low-stock level',
   location: 'location',
-  barcodes: 'barcodes'
+  barcodes: 'barcodes',
+  rate: 'rate'
 }

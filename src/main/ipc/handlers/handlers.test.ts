@@ -6,6 +6,7 @@ import type { UpdateService } from '../../updates/updateService'
 import type { AuthService } from '../../auth/authService'
 import type { BackupService } from '../../backup/backupService'
 import type { CatalogService } from '../../catalog/catalogService'
+import type { PackLinkService } from '../../catalog/packLinkService'
 import type { ProductImportService } from '../../catalog/productImportService'
 import type { ProductService } from '../../catalog/productService'
 import type { CreditService } from '../../credit/creditService'
@@ -74,6 +75,7 @@ function setup() {
     connectivity: {} as ConnectivityMonitor,
     catalog: {} as CatalogService,
     products: {} as ProductService,
+    packLinks: {} as PackLinkService,
     imports: {} as ProductImportService,
     customerImports: {} as CustomerImportService,
     backups: {} as BackupService,

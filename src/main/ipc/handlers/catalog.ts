@@ -6,6 +6,7 @@ import {
   categoryName,
   fieldName,
   idSchemas,
+  linkPackSchema,
   newProductSchema,
   newVariantSchema,
   productListFilterSchema,
@@ -16,6 +17,7 @@ import {
   variantUpdateSchema
 } from '@shared/schemas/catalog'
 import type { CatalogService } from '../../catalog/catalogService'
+import type { PackLinkService } from '../../catalog/packLinkService'
 import type { ProductService } from '../../catalog/productService'
 import type { HandlerDefinition } from '../serviceHost'
 
@@ -43,12 +45,15 @@ type Channel =
   | 'products:set-active'
   | 'products:set-variant-active'
   | 'products:bulk-set-active'
+  | 'products:link-pack'
+  | 'products:unlink-pack'
   | 'products:find-by-barcode'
   | 'products:search'
 
 export function createCatalogHandlers(
   catalog: CatalogService,
-  products: ProductService
+  products: ProductService,
+  packLinks: PackLinkService
 ): { [C in Channel]: HandlerDefinition<C> } {
   return {
     'catalog:list-categories': {
@@ -166,6 +171,16 @@ export function createCatalogHandlers(
       access: 'product.manage',
       input: bulkSetActiveSchema,
       handle: (input, { actor }) => products.bulkSetActive(actor, input)
+    },
+    'products:link-pack': {
+      access: 'product.manage',
+      input: linkPackSchema,
+      handle: (input, { actor }) => packLinks.link(actor, input)
+    },
+    'products:unlink-pack': {
+      access: 'product.manage',
+      input: idSchemas.variant,
+      handle: (input, { actor }) => packLinks.unlink(actor, input)
     },
     // Billing looks items up with these (M11), so cashiers can use them.
     'products:find-by-barcode': {

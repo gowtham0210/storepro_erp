@@ -12,6 +12,7 @@ import type {
 } from '@shared/ipc/contract'
 import type { TaxAmount, TaxSummaryRow } from '@shared/pricing'
 import { addDays } from '@shared/storeTime'
+import { packColumns, withPackStock } from '../catalog/packStock'
 import { Repository } from '../db/repository'
 import { likePattern } from '../db/search'
 
@@ -159,7 +160,8 @@ export class SalesDocumentRepository extends Repository {
         unit_price_minor: line.unitPriceMinor,
         discount_minor: line.discountMinor,
         taxable_minor: line.taxableMinor,
-        total_minor: line.totalMinor
+        total_minor: line.totalMinor,
+        ...packColumns(this.db, line.variantId)
       })
       for (const tax of line.taxes) {
         this.db.run(
@@ -306,7 +308,15 @@ export class SalesDocumentRepository extends Repository {
     challanPendingMilli: number
     onHandMilli: number | null
   }[] {
-    return this.db.all(
+    const rows = this.db.all<{
+      variantId: number
+      name: string
+      sku: string
+      unitCode: string
+      orderedPendingMilli: number
+      challanPendingMilli: number
+      onHandMilli: number | null
+    }>(
       `SELECT v.variant_id AS variantId,
               CASE WHEN v.variant_name IS NULL THEN p.name ELSE p.name || ' ' || v.variant_name END
                 AS name,
@@ -329,6 +339,15 @@ export class SalesDocumentRepository extends Repository {
        GROUP BY v.variant_id
        ORDER BY name`
     )
+    withPackStock(
+      this.db,
+      rows,
+      (row) => ({ variantId: row.variantId, onHandMilli: row.onHandMilli }),
+      (row, onHand) => {
+        row.onHandMilli = onHand
+      }
+    )
+    return rows
   }
 
   /** One document line, with how much of it is on invoices that stand, for putting it on an invoice. */

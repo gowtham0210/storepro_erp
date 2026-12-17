@@ -78,6 +78,18 @@ const CONSISTENCY_CHECKS: readonly {
             SELECT coalesce(sum(m.quantity_delta_milli), 0)
             FROM v_inventory_movements m WHERE m.variant_id = s.variant_id
           )`
+  },
+  {
+    name: 'linked_pack_has_own_stock',
+    requiresTable: 'pack_links',
+    sql: `SELECT count(*) AS n
+          FROM pack_links l
+          JOIN (
+            SELECT variant_id, sum(quantity_delta_milli) AS own_milli
+            FROM v_inventory_movements
+            GROUP BY variant_id
+          ) m ON m.variant_id = l.variant_id
+          WHERE m.own_milli <> 0`
   }
 ]
 

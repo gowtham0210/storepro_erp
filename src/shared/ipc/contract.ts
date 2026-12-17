@@ -346,6 +346,8 @@ export interface ProductListItem {
   tracksInventory: boolean
   /** Null when the product doesn't track stock. */
   onHandMilli: number | null
+  /** Present for a linked pack of a product that tracks stock: the smaller pack holding its stock. */
+  packStock?: ItemPackStock | undefined
   /** The item and its product are both active. */
   active: boolean
   productActive?: boolean | undefined
@@ -406,6 +408,17 @@ export interface BulkItemChange {
   categoryId?: number | null | undefined
 }
 
+export interface PackLinkInfo {
+  stockVariantId: number
+  factorMilli: number
+}
+
+export interface LinkPackInput {
+  variantId: number
+  stockVariantId: number
+  factorMilli: number
+}
+
 export interface VariantDetail {
   variantId: number
   variantName: string | null
@@ -421,6 +434,8 @@ export interface VariantDetail {
   onHandMilli: number | null
   /** Sold, bought, counted or adjusted: its unit can no longer change. */
   hasHistory: boolean
+  /** Larger pack linked to a smaller pack that holds its stock. */
+  packLink?: PackLinkInfo | null | undefined
 }
 
 export interface ProductDetail {
@@ -506,6 +521,17 @@ export interface VariantUpdate extends VariantInput {
   variantId: number
 }
 
+/** Stock held on the smaller pack for a linked larger pack (Task 3.6). */
+export interface ItemPackStock {
+  stockVariantId: number
+  /** Smaller pack's variant name, or its product name when it has none. */
+  stockName: string
+  stockUnitCode: string
+  factorMilli: number
+  stockOnHandMilli: number
+  stockReorderLevelMilli: number | null
+}
+
 /** An item found by barcode or search, with what billing needs (M09-07). */
 export interface ItemLookup {
   variantId: number
@@ -524,6 +550,8 @@ export interface ItemLookup {
   reorderLevelMilli?: number | null | undefined
   /** Present when resolved from a variable-weight or embedded-price scale barcode (M24-02). */
   scannedQuantityMilli?: number | undefined
+  /** Present for a linked pack of a product that tracks stock: the smaller pack holding its stock. */
+  packStock?: ItemPackStock | undefined
 }
 
 /** Store-wide pricing rules an administrator sets (M10-04, M10-05). */
@@ -566,6 +594,17 @@ export interface StockListFilter {
   limit?: number | undefined
 }
 
+/** An active larger pack linked to a stock-holding item (Task 3.8). */
+export interface StockListPack {
+  variantId: number
+  /** Pack's variant name, or its product name when it has none. */
+  name: string
+  sku: string
+  barcodes: string[]
+  unitCode: string
+  factorMilli: number
+}
+
 /** An inventory-tracked item and its current stock (M14-02, M14-05). */
 export interface StockListItem {
   variantId: number
@@ -587,6 +626,8 @@ export interface StockListItem {
   reorderLevelMilli: number | null
   location?: string | null | undefined
   isLowStock: boolean
+  /** Active larger packs that draw their stock from this item, largest factor first. */
+  packs?: StockListPack[] | undefined
 }
 
 export interface StockListPage {
@@ -616,6 +657,14 @@ export interface MovementListFilter {
   limit?: number | undefined
 }
 
+/** Larger pack moved on a line saved with a pack link (Task 3.8). */
+export interface MovementPack {
+  /** Pack's variant name, or its product name when it has none. */
+  name: string
+  unitCode: string
+  quantityMilli: number
+}
+
 /** One entry in an item's stock ledger (M14-07). */
 export interface InventoryMovement {
   movementType: MovementType
@@ -630,6 +679,8 @@ export interface InventoryMovement {
   reasonName: string | null
   actorName: string | null
   notes: string | null
+  /** Present when the movement came from a line saved with a pack link. */
+  pack?: MovementPack | undefined
 }
 
 export interface MovementListPage {
@@ -1674,6 +1725,8 @@ export interface SupplierReturnableLine {
   onHandMilli: number | null
   /** The most that can go back now: what is left of the bill line, and no more than is on the shelf. */
   returnableMilli: number
+  /** Linked pack conversion saved on the receipt line, if linked when posted. */
+  pack?: { factorMilli: number; stockUnitCode: string } | undefined
   /**
    * M15-20: for an item that tracks serial numbers (Electronics on), the devices of this bill line
    * that can go back: in stock or faulty. `returnableMilli` is then one unit for each. Null for
@@ -1907,6 +1960,8 @@ export interface PurchaseLineDetail {
    * rate, offered as the starting point when the goods arrive.
    */
   gstRateBp?: number | null | undefined
+  /** Linked pack conversion to the smaller stock-holding pack, if linked. */
+  pack?: { factorMilli: number; stockUnitCode: string } | undefined
 }
 
 /** An order line with how much of it has arrived (FR-062). */
@@ -4477,6 +4532,8 @@ export interface IpcContract {
     input: { variantIds: number[]; active: boolean }
     output: { changedItems: number }
   }
+  'products:link-pack': { input: LinkPackInput; output: ProductDetail }
+  'products:unlink-pack': { input: { variantId: number }; output: ProductDetail }
   'products:find-by-barcode': { input: { barcode: string }; output: ItemLookup | null }
   'products:search': { input: { query: string; limit?: number | undefined }; output: ItemLookup[] }
   'inventory:list-reasons': { input: void; output: AdjustmentReason[] }
@@ -4928,6 +4985,8 @@ const channelRegistry: Record<IpcChannel, true> = {
   'products:set-active': true,
   'products:set-variant-active': true,
   'products:bulk-set-active': true,
+  'products:link-pack': true,
+  'products:unlink-pack': true,
   'products:find-by-barcode': true,
   'products:search': true,
   'inventory:list-reasons': true,
