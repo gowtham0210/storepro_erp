@@ -1,8 +1,9 @@
 # Reports, dashboard and CSV export
 
 How StorePro reports on sales, stock, purchases and expenses, and saves reports as files (PRD FR-090
-to FR-096 in section 6.9; modules M19 and M22-03). **Manage → Reports** has seven tabs: Overview (the
-dashboard), Sales, Top items, Stock, Stock movements, Purchases, Expenses and Returns.
+to FR-096 in section 6.9; modules M19 and M22-03). **Manage → Reports** opens on
+Overview (the dashboard) and lists every other report on the left, under group headings
+(`src/renderer/src/reports/reportGroups.ts`); a narrow window shows a dropdown instead. A new report is added to one group there. Section 2 describes the main ones.
 
 ## 1. What the figures mean (M19-02)
 
@@ -49,19 +50,29 @@ a quick period (Today, Yesterday, Last 7 days, This month, Last month). It is ke
 reload or a tab change keeps it, and it starts as today at the store. A backwards period is refused on
 screen without asking; a period is at most 731 days.
 
-| Tab             | Shows                                                                                                                                               | Task   |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| Overview        | Net sales, bills, average bill, refunds; how the figures are made up, line by line, each with its definition; money by payment method; voided bills | M19-03 |
-| Sales           | One row for every date in the period (quiet days show zeros) and a Total row                                                                        | M19-04 |
-| Top items       | Items by net sales value or net quantity: sold − returned in the period, voided sales left out, items with no net sales left out                    | M19-05 |
-| Stock           | Stock on hand **now** (no period), worth at cost, low and out-of-stock counts, items with no cost price flagged                                     | M19-06 |
-| Stock movements | Every movement across all items in the period, with the document behind it                                                                          | M19-06 |
-| Purchases       | Posted goods receipts by supplier and one by one. Drafts are not purchases                                                                          | M19-07 |
-| Expenses        | By category and by how it was paid, by the date spent; voided expenses on their own line                                                            | M19-08 |
-| Returns         | What came back, by reason, goods, cashier, item and day; value refunded and goods written off; every returned line                                  | M16-15 |
+| Tab             | Shows                                                                                                                                               | Task     |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| Overview        | Net sales, bills, average bill, refunds; how the figures are made up, line by line, each with its definition; money by payment method; voided bills | M19-03   |
+| Sales           | One row for every date in the period (quiet days show zeros) and a Total row                                                                        | M19-04   |
+| Top items       | Items by net sales value or net quantity: sold − returned in the period, voided sales left out, items with no net sales left out                    | M19-05   |
+| Stock           | Stock on hand **now** (no period), worth at cost, low and out-of-stock counts, items with no cost price flagged                                     | M19-06   |
+| Items by party  | What each customer bought less returns, or what was bought from each supplier, item by item                                                         | Plan 1.4 |
+| Stock detail    | Opening, in, out and closing stock of each item in the period, with the closing value at today's cost price                                         | Plan 1.1 |
+| Stock movements | Every movement across all items in the period, with the document behind it                                                                          | M19-06   |
+| Purchases       | Posted goods receipts by supplier and one by one. Drafts are not purchases                                                                          | M19-07   |
+| Expenses        | By category and by how it was paid, by the date spent; voided expenses on their own line                                                            | M19-08   |
+| Returns         | What came back, by reason, goods, cashier, item and day; value refunded and goods written off; every returned line                                  | M16-15   |
 
 - **Stock value** is on hand × cost price, rounded like an invoice line. Only stock above zero and with
   a cost price is valued; negative stock is not.
+- **Stock by category** (Stock tab) covers every item the filters match, not just the page on screen, and adds up to the totals.
+- **Stock detail** reads `v_inventory_movements` only. In and out follow the sign of each movement, so a voided bill is stock out on its
+  sale day and stock in on the day it was voided. Closing stock of one period is the opening stock of the next, and for a period ending
+  today it equals stock on hand (tests check both). An archived item is listed only if it had stock or moved. The closing value uses
+  today's cost price, because cost prices on past dates are not stored.
+- **Items by party** counts a return on the day of the return, returns without an invoice included, so a customer can have a negative row.
+  Sales amounts include tax and leave out round-off; they add up to **Sales by category** less its refunds. The supplier side adds up to
+  **Purchases**: posted receipts only, and goods sent back are not taken off.
 - **Purchases** are valued at the cost entered on the receipt, before any GST input credit.
 - **Top items:** quantities in different units (kg and pieces) aren't comparable, so rank by value to
   compare across them.
@@ -261,7 +272,7 @@ closing the dialog writes nothing and isn't an error).
   a carriage return (a product named `=HYPERLINK(...)`) is written with a leading apostrophe so it stays
   text. Real numbers, including negative amounts, are left as they are.
 - **Files:** `sales_2026-10-19_to_2026-10-20.csv` (a single day: `sales_2026-10-19.csv`),
-  `top-items_…`, `stock_<today>.csv`, `stock-movements_…`, `purchases_…`, `expenses_…`, `returns_…`, `profit_…`, `sales-by-…`, `receivables_…`, `payables_…`. The sales,
+  `top-items_…`, `items-by-customer_…`, `items-by-supplier_…`, `stock_<today>.csv`, `stock-detail_…`, `stock-movements_…`, `purchases_…`, `expenses_…`, `returns_…`, `profit_…`, `sales-by-…`, `receivables_…`, `payables_…`. The sales,
   purchases and expenses files hold more than one table, each with its own header and Total row,
   separated by a blank row.
 - **Large exports.** Stock and movements include every row; an export of more than 500,000 rows is

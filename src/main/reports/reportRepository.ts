@@ -4,8 +4,13 @@ import type {
   ExpenseCategoryTotal,
   ExpenseMethodTotal,
   MovementType,
+  PartyItemRow,
+  PartyItemSide,
   PurchaseReceiptRow,
   PurchaseSupplierRow,
+  StockCategoryRow,
+  StockDetailRow,
+  StockDetailTotals,
   StockLevelFilter,
   StockMovementRow,
   StockReportRow,
@@ -16,16 +21,21 @@ import type {
 import type { PaymentKind } from '@shared/payments'
 import { Repository } from '../db/repository'
 import { collectGstData, type GstData } from './gst/gstReport'
-import { buildPrefixMatchQuery } from '../db/search'
+import { buildPrefixMatchQuery, likePattern } from '../db/search'
 import type { SQLInputValue } from 'node:sqlite'
 
 /** Quantity × cost per receipt line, rounded half up exactly as `multiplyByQuantity` does. */
 const RECEIPT_LINE_TOTAL = '((l.quantity_milli * l.unit_cost_minor * 2 + 1000) / 2000)'
 
+const stockValueExpr = (qtyExpr: string): string =>
+  `(CASE WHEN ${qtyExpr} > 0 AND v.cost_price_minor IS NOT NULL ` +
+  `THEN (${qtyExpr} * v.cost_price_minor * 2 + 1000) / 2000 END)`
+
 /** Stock worth at cost: what is on hand (never negative) × the cost price, rounded the same way. */
-const STOCK_VALUE =
-  '(CASE WHEN s.on_hand_milli > 0 AND v.cost_price_minor IS NOT NULL ' +
-  'THEN (s.on_hand_milli * v.cost_price_minor * 2 + 1000) / 2000 END)'
+const STOCK_VALUE = stockValueExpr('s.on_hand_milli')
+
+const STOCK_ORDER =
+  'p.name COLLATE NOCASE, p.product_id, v.variant_name IS NOT NULL, v.variant_name, v.variant_id'
 
 const LOW_STOCK =
   '(s.on_hand_milli <= 0 OR (v.reorder_level_milli IS NOT NULL AND s.on_hand_milli <= v.reorder_level_milli))'
@@ -424,14 +434,15 @@ export class ReportRepository extends Repository {
     level?: StockLevelFilter | undefined
     offset: number
     limit: number
-  }): { items: StockReportRow[]; totals: StockReportTotals } {
+  }): { items: StockReportRow[]; totals: StockReportTotals; byCategory: StockCategoryRow[] } {
     const where = ['p.tracks_inventory = 1', 'v.archived_at IS NULL', 'p.archived_at IS NULL']
     const params: SQLInputValue[] = []
     const match = filter.search ? buildPrefixMatchQuery(filter.search) : null
     if (filter.search && match === null) {
       return {
         items: [],
-        totals: { itemCount: 0, lowCount: 0, outCount: 0, valueMinor: 0, itemsWithoutCost: 0 }
+        totals: { itemCount: 0, lowCount: 0, outCount: 0, valueMinor: 0, itemsWithoutCost: 0 },
+        byCategory: []
       }
     }
     if (match !== null) {
@@ -465,6 +476,37 @@ export class ReportRepository extends Repository {
        ${from}`,
       params
     )
+    const byCategory = this.db
+      .all<{
+        category_id: number | null
+        label: string
+        n: number
+        low: number
+        out: number
+        value: number
+        no_cost: number
+      }>(
+        `SELECT p.category_id AS category_id,
+                coalesce(c.name, 'No category') AS label,
+                count(*) AS n,
+                sum(CASE WHEN ${LOW_STOCK} THEN 1 ELSE 0 END) AS low,
+                sum(CASE WHEN s.on_hand_milli <= 0 THEN 1 ELSE 0 END) AS out,
+                coalesce(sum(${STOCK_VALUE}), 0) AS value,
+                sum(CASE WHEN s.on_hand_milli > 0 AND v.cost_price_minor IS NULL THEN 1 ELSE 0 END) AS no_cost
+         ${from}
+         GROUP BY p.category_id, label
+         ORDER BY value DESC, label COLLATE NOCASE`,
+        params
+      )
+      .map((row) => ({
+        categoryId: row.category_id,
+        label: row.label,
+        itemCount: row.n,
+        lowCount: row.low,
+        outCount: row.out,
+        valueMinor: row.value,
+        itemsWithoutCost: row.no_cost
+      }))
     const rows = this.db.all<{
       variant_id: number
       product_name: string
@@ -483,7 +525,7 @@ export class ReportRepository extends Repository {
               v.cost_price_minor, ${STOCK_VALUE} AS value_minor,
               ${LOW_STOCK} AS is_low
        ${from}
-       ORDER BY p.name COLLATE NOCASE, p.product_id, v.variant_name IS NOT NULL, v.variant_name, v.variant_id
+       ORDER BY ${STOCK_ORDER}
        LIMIT ? OFFSET ?`,
       [...params, filter.limit, filter.offset]
     )
@@ -495,6 +537,7 @@ export class ReportRepository extends Repository {
         valueMinor: totals?.value ?? 0,
         itemsWithoutCost: totals?.no_cost ?? 0
       },
+      byCategory,
       items: rows.map((row) => ({
         variantId: row.variant_id,
         name: row.variant_name ? `${row.product_name} ${row.variant_name}` : row.product_name,
@@ -506,6 +549,127 @@ export class ReportRepository extends Repository {
         costPriceMinor: row.cost_price_minor,
         valueMinor: row.value_minor,
         isLow: row.is_low === 1
+      }))
+    }
+  }
+
+  /**
+   * Opening, in, out and closing stock for tracked items over `[from, to)`, valued at current cost.
+   * Active items always appear; archived ones only when opening, in, out or closing is non-zero.
+   */
+  stockDetail(
+    from: number,
+    to: number,
+    filter: {
+      search?: string | undefined
+      categoryId?: number | undefined
+      movedOnly?: boolean | undefined
+      offset: number
+      limit: number
+    }
+  ): { items: StockDetailRow[]; totals: StockDetailTotals } {
+    const match = filter.search ? buildPrefixMatchQuery(filter.search) : null
+    if (filter.search && match === null) {
+      return {
+        items: [],
+        totals: { itemCount: 0, closingValueMinor: 0, itemsWithoutCost: 0 }
+      }
+    }
+    const openingExpr = 'coalesce(m.opening_milli, 0)'
+    const inExpr = 'coalesce(m.in_milli, 0)'
+    const outExpr = 'coalesce(m.out_milli, 0)'
+    const closingExpr = `(${openingExpr} + ${inExpr} - ${outExpr})`
+    const closingValueExpr = stockValueExpr(closingExpr)
+    const where = [
+      'p.tracks_inventory = 1',
+      `((v.archived_at IS NULL AND p.archived_at IS NULL) OR ${openingExpr} <> 0 OR ${inExpr} > 0 OR ${outExpr} > 0)`
+    ]
+    const filterParams: SQLInputValue[] = []
+    if (match !== null) {
+      where.push('v.variant_id IN (SELECT rowid FROM variant_search WHERE variant_search MATCH ?)')
+      filterParams.push(match)
+    }
+    if (filter.categoryId !== undefined) {
+      where.push('p.category_id = ?')
+      filterParams.push(filter.categoryId)
+    }
+    if (filter.movedOnly) {
+      where.push(`(${inExpr} > 0 OR ${outExpr} > 0)`)
+    }
+    const cte = `WITH mov AS (
+      SELECT variant_id,
+             sum(CASE WHEN occurred_at < ? THEN quantity_delta_milli ELSE 0 END) AS opening_milli,
+             sum(CASE WHEN occurred_at >= ? AND quantity_delta_milli > 0 THEN quantity_delta_milli ELSE 0 END) AS in_milli,
+             sum(CASE WHEN occurred_at >= ? AND quantity_delta_milli < 0 THEN -quantity_delta_milli ELSE 0 END) AS out_milli
+      FROM v_inventory_movements
+      WHERE occurred_at < ?
+      GROUP BY variant_id
+    )`
+    const body = `FROM product_variants v
+      JOIN products p ON p.product_id = v.product_id
+      LEFT JOIN mov m ON m.variant_id = v.variant_id
+      LEFT JOIN categories c ON c.category_id = p.category_id
+      WHERE ${where.join(' AND ')}`
+    const baseParams: SQLInputValue[] = [from, from, from, to, ...filterParams]
+
+    const totals = this.db.get<{
+      n: number
+      closing_value: number | null
+      no_cost: number | null
+    }>(
+      `${cte}
+       SELECT count(*) AS n,
+              sum(${closingValueExpr}) AS closing_value,
+              sum(CASE WHEN ${closingExpr} > 0 AND v.cost_price_minor IS NULL THEN 1 ELSE 0 END) AS no_cost
+       ${body}`,
+      baseParams
+    )
+    const rows = this.db.all<{
+      variant_id: number
+      product_name: string
+      variant_name: string | null
+      sku: string
+      unit_code: string
+      category_name: string | null
+      opening_milli: number
+      in_milli: number
+      out_milli: number
+      closing_milli: number
+      cost_price_minor: number | null
+      closing_value_minor: number | null
+    }>(
+      `${cte}
+       SELECT v.variant_id, p.name AS product_name, v.variant_name, v.sku, v.unit_code,
+              c.name AS category_name,
+              ${openingExpr} AS opening_milli,
+              ${inExpr} AS in_milli,
+              ${outExpr} AS out_milli,
+              ${closingExpr} AS closing_milli,
+              v.cost_price_minor,
+              ${closingValueExpr} AS closing_value_minor
+       ${body}
+       ORDER BY ${STOCK_ORDER}
+       LIMIT ? OFFSET ?`,
+      [...baseParams, filter.limit, filter.offset]
+    )
+    return {
+      totals: {
+        itemCount: totals?.n ?? 0,
+        closingValueMinor: totals?.closing_value ?? 0,
+        itemsWithoutCost: totals?.no_cost ?? 0
+      },
+      items: rows.map((row) => ({
+        variantId: row.variant_id,
+        name: row.variant_name ? `${row.product_name} ${row.variant_name}` : row.product_name,
+        sku: row.sku,
+        unitCode: row.unit_code,
+        categoryName: row.category_name,
+        openingMilli: row.opening_milli,
+        inMilli: row.in_milli,
+        outMilli: row.out_milli,
+        closingMilli: row.closing_milli,
+        costPriceMinor: row.cost_price_minor,
+        closingValueMinor: row.closing_value_minor
       }))
     }
   }
@@ -559,6 +723,142 @@ export class ReportRepository extends Repository {
         unitCode: row.unit_code,
         quantityDeltaMilli: row.quantity_delta_milli,
         documentNumber: row.document_number
+      }))
+    }
+  }
+
+  /**
+   * Items sold to each customer (net of returns) or bought from each supplier in `[from, to)`.
+   * Voided bills and draft receipts are left out; rows where both quantity and amount are 0 are omitted.
+   */
+  partyItems(
+    side: PartyItemSide,
+    from: number,
+    to: number,
+    filter: {
+      partySearch?: string | undefined
+      itemSearch?: string | undefined
+      offset: number
+      limit: number
+    }
+  ): { items: PartyItemRow[]; total: number; totalAmountMinor: number } {
+    const itemTerm = filter.itemSearch?.trim()
+    const match = itemTerm ? buildPrefixMatchQuery(itemTerm) : null
+    if (itemTerm && match === null) {
+      return { items: [], total: 0, totalAmountMinor: 0 }
+    }
+    const itemNameSql = `CASE WHEN trim(coalesce(v.variant_name, '')) = '' THEN p.name ELSE p.name || ' ' || v.variant_name END`
+    const cte =
+      side === 'sales'
+        ? `WITH grouped AS (
+            SELECT raw.party_id,
+                   coalesce(c.name, 'Walk-in customers') AS party_name,
+                   raw.variant_id,
+                   ${itemNameSql} AS item_name,
+                   v.sku,
+                   v.unit_code,
+                   sum(raw.quantity_milli) AS quantity_milli,
+                   sum(raw.amount_minor) AS amount_minor
+            FROM (
+              SELECT s.customer_id AS party_id, si.variant_id, si.quantity_milli, a.total_minor AS amount_minor
+              FROM sale_items si
+              JOIN sales s ON s.sale_id = si.sale_id
+              JOIN v_sale_item_amounts a ON a.sale_item_id = si.sale_item_id
+              WHERE s.completed_at >= ? AND s.completed_at < ?
+                AND NOT EXISTS (SELECT 1 FROM sale_voids x WHERE x.sale_id = s.sale_id)
+              UNION ALL
+              SELECT s.customer_id, a.variant_id, -a.quantity_milli,
+                     -(CASE WHEN a.prices_include_tax = 1 THEN a.credit_amount_minor
+                            ELSE a.credit_amount_minor + a.tax_minor END)
+              FROM v_sale_return_item_amounts a
+              JOIN sale_returns r ON r.sale_return_id = a.sale_return_id
+              JOIN sales s ON s.sale_id = r.sale_id
+              WHERE r.returned_at >= ? AND r.returned_at < ?
+              UNION ALL
+              SELECT r.customer_id, i.variant_id, -i.quantity_milli, -i.credit_amount_minor
+              FROM no_invoice_return_items i
+              JOIN no_invoice_returns r ON r.no_invoice_return_id = i.no_invoice_return_id
+              WHERE r.returned_at >= ? AND r.returned_at < ?
+            ) raw
+            JOIN product_variants v ON v.variant_id = raw.variant_id
+            JOIN products p ON p.product_id = v.product_id
+            LEFT JOIN customers c ON c.customer_id = raw.party_id
+            GROUP BY raw.party_id, raw.variant_id
+            HAVING sum(raw.quantity_milli) <> 0 OR sum(raw.amount_minor) <> 0
+          )`
+        : `WITH grouped AS (
+            SELECT g.supplier_id AS party_id,
+                   sup.name AS party_name,
+                   l.variant_id,
+                   ${itemNameSql} AS item_name,
+                   v.sku,
+                   v.unit_code,
+                   sum(l.quantity_milli) AS quantity_milli,
+                   sum(${RECEIPT_LINE_TOTAL}) AS amount_minor
+            FROM goods_receipts g
+            JOIN suppliers sup ON sup.supplier_id = g.supplier_id
+            JOIN goods_receipt_items l ON l.goods_receipt_id = g.goods_receipt_id
+            JOIN product_variants v ON v.variant_id = l.variant_id
+            JOIN products p ON p.product_id = v.product_id
+            WHERE g.posted_at >= ? AND g.posted_at < ?
+            GROUP BY g.supplier_id, l.variant_id
+            HAVING sum(l.quantity_milli) <> 0 OR sum(${RECEIPT_LINE_TOTAL}) <> 0
+          )`
+
+    const where: string[] = []
+    const filterParams: SQLInputValue[] = []
+    const partyTerm = filter.partySearch?.trim()
+    if (partyTerm) {
+      where.push(`party_name LIKE ? ESCAPE '\\'`)
+      filterParams.push(likePattern(partyTerm))
+    }
+    if (match !== null) {
+      where.push('variant_id IN (SELECT rowid FROM variant_search WHERE variant_search MATCH ?)')
+      filterParams.push(match)
+    }
+    const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : ''
+    const baseParams: SQLInputValue[] =
+      side === 'sales' ? [from, to, from, to, from, to] : [from, to]
+    const params = [...baseParams, ...filterParams]
+
+    const totals = this.db.get<{ n: number; total_amount: number }>(
+      `${cte}
+       SELECT count(*) AS n, coalesce(sum(amount_minor), 0) AS total_amount
+       FROM grouped
+       ${whereSql}`,
+      params
+    )
+    const rows = this.db.all<{
+      party_id: number | null
+      party_name: string
+      variant_id: number
+      item_name: string
+      sku: string
+      unit_code: string
+      quantity_milli: number
+      amount_minor: number
+    }>(
+      `${cte}
+       SELECT party_id, party_name, variant_id, item_name, sku, unit_code,
+              quantity_milli, amount_minor
+       FROM grouped
+       ${whereSql}
+       ORDER BY amount_minor DESC, party_name COLLATE NOCASE, item_name COLLATE NOCASE, variant_id
+       LIMIT ? OFFSET ?`,
+      [...params, filter.limit, filter.offset]
+    )
+    return {
+      total: totals?.n ?? 0,
+      totalAmountMinor: totals?.total_amount ?? 0,
+      items: rows.map((row) => ({
+        partyId: row.party_id,
+        partyName: row.party_name,
+        variantId: row.variant_id,
+        itemName: row.item_name,
+        sku: row.sku,
+        unitCode: row.unit_code,
+        quantityMilli: row.quantity_milli,
+        amountMinor: row.amount_minor
       }))
     }
   }

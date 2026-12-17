@@ -35,7 +35,14 @@ export interface CartLine {
    * is still to invoice and its price. The bill takes from them in order, as far as the quantity goes.
    */
   documentItems?:
-    { documentItemId: number; leftMilli: number; unitPriceMinor: number }[] | undefined
+    | {
+        documentItemId: number
+        leftMilli: number
+        unitPriceMinor: number
+        /** From a delivery challan, whose goods left stock already. */
+        goodsOut?: true | undefined
+      }[]
+    | undefined
   item: ItemLookup
   quantityMilli: number
   /** The unit price used. For a line that is not locked it follows the price lists. */
@@ -440,7 +447,8 @@ export function documentsToCart(
       const part = {
         documentItemId: line.documentItemId,
         leftMilli: left,
-        unitPriceMinor: line.unitPriceMinor
+        unitPriceMinor: line.unitPriceMinor,
+        ...(document.kind === 'delivery_challan' ? { goodsOut: true as const } : {})
       }
       const seen = prices.get(line.variantId) ?? new Set<number>()
       seen.add(line.unitPriceMinor)
@@ -504,19 +512,51 @@ export function documentsToCart(
   }
 }
 
+function splitDocumentItems(
+  line: CartLine
+): { documentItemId: number; quantityMilli: number; goodsOut?: true | undefined }[] {
+  let remaining = line.quantityMilli
+  const parts: { documentItemId: number; quantityMilli: number; goodsOut?: true | undefined }[] = []
+  for (const item of line.documentItems ?? []) {
+    const take = Math.min(item.leftMilli, remaining)
+    if (take <= 0) continue
+    parts.push({
+      documentItemId: item.documentItemId,
+      quantityMilli: take,
+      ...(item.goodsOut ? { goodsOut: true as const } : {})
+    })
+    remaining -= take
+  }
+  return parts
+}
+
 /** The document lines a bill line puts on invoices: the quantity goes to them in order, up to what is left. */
 export function documentAllocation(
   line: CartLine
 ): { documentItemId: number; quantityMilli: number }[] {
-  let remaining = line.quantityMilli
-  const parts: { documentItemId: number; quantityMilli: number }[] = []
-  for (const item of line.documentItems ?? []) {
-    const take = Math.min(item.leftMilli, remaining)
-    if (take <= 0) continue
-    parts.push({ documentItemId: item.documentItemId, quantityMilli: take })
-    remaining -= take
+  return splitDocumentItems(line).map(({ documentItemId, quantityMilli }) => ({
+    documentItemId,
+    quantityMilli
+  }))
+}
+
+/** Stock left after this bill line, taking out goods already delivered on challans. */
+export function stockAfterBill(
+  line: CartLine
+): { leftMilli: number; short: boolean; low: boolean } | null {
+  if (!line.item.tracksInventory || line.item.onHandMilli === null) return null
+  let alreadyOutMilli = 0
+  for (const part of splitDocumentItems(line)) {
+    if (part.goodsOut) alreadyOutMilli += part.quantityMilli
   }
-  return parts
+  const leavingMilli = line.quantityMilli - alreadyOutMilli
+  const leftMilli = line.item.onHandMilli - leavingMilli
+  const short = leftMilli < 0
+  const low =
+    !short &&
+    typeof line.item.reorderLevelMilli === 'number' &&
+    leftMilli <= line.item.reorderLevelMilli
+  return { leftMilli, short, low }
 }
 
 export function priceCart(

@@ -212,6 +212,7 @@ interface HeldBillLineRow {
   tax_class_id: number
   tracks_inventory: number
   on_hand_milli: number | null
+  reorder_level_milli: number | null
   quantity_milli: number
   unit_price_override_minor: number | null
   discount_minor: number
@@ -1022,6 +1023,7 @@ export class SalesRepository extends Repository {
         `SELECT hbi.line_number, v.variant_id, p.product_id, p.name AS product_name, v.variant_name,
                 v.sku, v.unit_code, u.allows_fraction, v.selling_price_minor, v.mrp_minor,
                 p.tax_class_id, p.tracks_inventory, ${ON_HAND} AS on_hand_milli,
+                v.reorder_level_milli,
                 hbi.quantity_milli, hbi.unit_price_override_minor, hbi.discount_minor
          FROM held_bill_items hbi
          JOIN product_variants v ON v.variant_id = hbi.variant_id
@@ -1043,7 +1045,8 @@ export class SalesRepository extends Repository {
           mrpMinor: row.mrp_minor,
           taxClassId: row.tax_class_id,
           tracksInventory: row.tracks_inventory === 1,
-          onHandMilli: row.on_hand_milli
+          onHandMilli: row.on_hand_milli,
+          reorderLevelMilli: row.reorder_level_milli
         }
         return {
           lineNumber: row.line_number,

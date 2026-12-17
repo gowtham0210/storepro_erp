@@ -80,6 +80,30 @@ export const stockMovementsReportSchema = z
   })
   .superRefine(checkRange)
 
+export const PARTY_ITEM_SIDES = ['sales', 'purchases'] as const
+
+export const stockDetailReportSchema = z
+  .object({
+    from: businessDate,
+    to: businessDate,
+    search: z.string().max(200).optional(),
+    categoryId: id.optional(),
+    movedOnly: z.boolean().optional(),
+    ...page
+  })
+  .superRefine(checkRange)
+
+export const partyItemsReportSchema = z
+  .object({
+    side: z.enum(PARTY_ITEM_SIDES),
+    from: businessDate,
+    to: businessDate,
+    partySearch: z.string().max(200).optional(),
+    itemSearch: z.string().max(200).optional(),
+    ...page
+  })
+  .superRefine(checkRange)
+
 export const returnsReportSchema = z
   .object({ from: businessDate, to: businessDate, ...page })
   .superRefine(checkRange)
@@ -135,6 +159,26 @@ export const reportExportSchema = z.discriminatedUnion('report', [
     })
     .superRefine(checkRange),
   z.object({ report: z.literal('stock'), ...exportFilters }),
+  z
+    .object({
+      report: z.literal('stock-detail'),
+      from: businessDate,
+      to: businessDate,
+      search: z.string().max(200).optional(),
+      categoryId: id.optional(),
+      movedOnly: z.boolean().optional()
+    })
+    .superRefine(checkRange),
+  z
+    .object({
+      report: z.literal('party-items'),
+      side: z.enum(PARTY_ITEM_SIDES),
+      from: businessDate,
+      to: businessDate,
+      partySearch: z.string().max(200).optional(),
+      itemSearch: z.string().max(200).optional()
+    })
+    .superRefine(checkRange),
   z
     .object({
       report: z.literal('stock-movements'),

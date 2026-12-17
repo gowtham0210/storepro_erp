@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+### Added (inventory gaps, Phase 1; plan: `plans/inventory-gaps.md`)
+
+- **Stock detail report.** A new **Stock detail** tab on Reports shows opening stock, stock in, stock out and closing stock of every item
+  for the dates chosen. Choose a past **To** date to see the stock at the end of that day. The closing value uses today's cost price.
+  Search, category, "Only items that moved", and CSV, Excel and PDF export.
+- **Stock totals by category.** The Stock tab and its export now also show items, low and out-of-stock counts and value for each category.
+- **Items by customer and by supplier.** A new **Items by party** tab shows what each customer bought, less returns, or what was bought from
+  each supplier, item by item. CSV, Excel and PDF export.
+- **Low-stock warning on the bill.** A bill line shows "Low: 5 left" when the sale would leave the item at or below its
+  low-stock level. It does not stop the sale.
+
+### Changed
+
+- **Reports has a list of reports on the left**, under the headings Sales, Stock and purchases, Accounts, Money owed and Devices, in place of
+  the rows of buttons. In a narrow window, or with large text, it becomes a Report dropdown. Links to a report still work.
+- The quantity box on a bill line keeps a readable width in a small window.
+- A bill made from a delivery challan no longer warns that stock is short for goods that already left with the challan.
+
 ## 1.3.0
 
 Release 1.3.0 adds sales documents (quotations, sale orders, delivery challans), inter-state sales with

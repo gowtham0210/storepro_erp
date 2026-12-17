@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import type { StockLevelFilter, StockReportRow } from '@shared/ipc/contract'
+import type { StockCategoryRow, StockLevelFilter, StockReportRow } from '@shared/ipc/contract'
 import {
   Alert,
   Badge,
@@ -106,6 +106,19 @@ export function StockTab(): React.JSX.Element {
         )
     }
   ]
+  const categoryColumns: Column<StockCategoryRow>[] = [
+    { id: 'category', header: 'Category', cell: (r) => r.label },
+    { id: 'items', header: 'Items', align: 'right', cell: (r) => r.itemCount },
+    { id: 'low', header: 'Low or out of stock', align: 'right', cell: (r) => r.lowCount },
+    { id: 'out', header: 'Out of stock', align: 'right', cell: (r) => r.outCount },
+    {
+      id: 'value',
+      header: 'Value at cost',
+      align: 'right',
+      cell: (r) => <Money minor={r.valueMinor} className="font-medium" />
+    },
+    { id: 'no-cost', header: 'No cost price', align: 'right', cell: (r) => r.itemsWithoutCost }
+  ]
   const totals = stock.data?.totals
 
   return (
@@ -175,6 +188,16 @@ export function StockTab(): React.JSX.Element {
       ) : (
         <>
           <StockChart totals={stock.data.totals} />
+          <Card title="By category" flush>
+            <DataTable
+              caption="Stock by category"
+              columns={categoryColumns}
+              rows={stock.data.byCategory}
+              getRowId={(r) => r.categoryId ?? 'none'}
+              density="compact"
+              empty={<EmptyState title="No items match" />}
+            />
+          </Card>
           <Card
             title="Stock on hand"
             flush

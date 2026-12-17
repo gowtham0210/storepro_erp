@@ -21,6 +21,7 @@ import type {
   WarrantyClaimStatus,
   WarrantyReport,
   ExpensesReport,
+  PartyItemsReport,
   PayablesReport,
   ProfitReport,
   PurchasesReport,
@@ -28,9 +29,9 @@ import type {
   ReturnsReport,
   SalesBreakdownReport,
   SalesReport,
+  StockDetailReport,
   StockMovementsReport,
-  StockReportRow,
-  StockReportTotals,
+  StockReport,
   TopProductsReport
 } from './ipc/contract'
 import type { CsvCell } from './csv'
@@ -157,35 +158,103 @@ export function topProductsCsvRows(report: TopProductsReport, ctx: CsvContext): 
   ]
 }
 
-export function stockCsvRows(
-  items: readonly StockReportRow[],
-  totals: StockReportTotals,
-  ctx: CsvContext
-): Table {
+export function stockCsvRows(report: StockReport, ctx: CsvContext): Table {
+  return sections(
+    [
+      [
+        'Item',
+        'SKU',
+        'Category',
+        'Unit',
+        'In stock',
+        'Low-stock level',
+        'Cost each',
+        'Value at cost',
+        'Status'
+      ],
+      ...report.items.map((r) => [
+        r.name,
+        r.sku,
+        r.categoryName,
+        r.unitCode,
+        formatQuantity(r.onHandMilli),
+        r.reorderLevelMilli === null ? '' : formatQuantity(r.reorderLevelMilli),
+        r.costPriceMinor === null ? '' : money(r.costPriceMinor, ctx),
+        r.valueMinor === null ? '' : money(r.valueMinor, ctx),
+        r.onHandMilli <= 0 ? 'Out of stock' : r.isLow ? 'Low stock' : 'OK'
+      ]),
+      ['Total', '', '', '', '', '', '', money(report.totals.valueMinor, ctx), '']
+    ],
+    [
+      [
+        'Category',
+        'Items',
+        'Low or out of stock',
+        'Out of stock',
+        'Value at cost',
+        'No cost price'
+      ],
+      ...report.byCategory.map((c) => [
+        c.label,
+        c.itemCount,
+        c.lowCount,
+        c.outCount,
+        money(c.valueMinor, ctx),
+        c.itemsWithoutCost
+      ])
+    ]
+  )
+}
+
+export function stockDetailCsvRows(report: StockDetailReport, ctx: CsvContext): Table {
   return [
     [
       'Item',
       'SKU',
       'Category',
       'Unit',
-      'In stock',
-      'Low-stock level',
+      'Opening',
+      'In',
+      'Out',
+      'Closing',
       'Cost each',
-      'Value at cost',
-      'Status'
+      'Closing value'
     ],
-    ...items.map((r) => [
+    ...report.items.map((r) => [
       r.name,
       r.sku,
       r.categoryName,
       r.unitCode,
-      formatQuantity(r.onHandMilli),
-      r.reorderLevelMilli === null ? '' : formatQuantity(r.reorderLevelMilli),
+      formatQuantity(r.openingMilli),
+      formatQuantity(r.inMilli),
+      formatQuantity(r.outMilli),
+      formatQuantity(r.closingMilli),
       r.costPriceMinor === null ? '' : money(r.costPriceMinor, ctx),
-      r.valueMinor === null ? '' : money(r.valueMinor, ctx),
-      r.onHandMilli <= 0 ? 'Out of stock' : r.isLow ? 'Low stock' : 'OK'
+      r.closingValueMinor === null ? '' : money(r.closingValueMinor, ctx)
     ]),
-    ['Total', '', '', '', '', '', '', money(totals.valueMinor, ctx), '']
+    ['Total', '', '', '', '', '', '', '', '', money(report.totals.closingValueMinor, ctx)]
+  ]
+}
+
+export function partyItemsCsvRows(report: PartyItemsReport, ctx: CsvContext): Table {
+  return [
+    [
+      report.side === 'sales' ? 'Customer' : 'Supplier',
+      'Item',
+      'SKU',
+      'Unit',
+      'Quantity',
+      'Amount'
+    ],
+    ...report.items.map((r) => [
+      r.partyName,
+      r.itemName,
+      r.sku,
+      r.unitCode,
+      formatQuantity(r.quantityMilli),
+      money(r.amountMinor, ctx)
+    ]),
+    ['Total', '', '', '', '', money(report.totalAmountMinor, ctx)]
   ]
 }
 

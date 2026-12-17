@@ -1,11 +1,13 @@
 import { z } from 'zod'
 import {
   creditRemindersSchema,
+  partyItemsReportSchema,
   purchasesReportSchema,
   reportExportSchema,
   reportRangeSchema,
   salesBreakdownSchema,
   returnsReportSchema,
+  stockDetailReportSchema,
   stockMovementsReportSchema,
   stockReportSchema,
   topProductsSchema
@@ -25,6 +27,8 @@ type Channel =
   | 'reports:sales-by'
   | 'reports:collections'
   | 'reports:discounts'
+  | 'reports:stock-detail'
+  | 'reports:party-items'
   | 'reports:profit'
   | 'reports:day-book'
   | 'reports:profit-and-loss'
@@ -90,6 +94,16 @@ export function createReportHandlers(reports: ReportService): {
       access: 'report.view',
       input: reportRangeSchema,
       handle: (input, { actor }) => reports.discounts(actor, input)
+    },
+    'reports:stock-detail': {
+      access: 'report.view',
+      input: stockDetailReportSchema,
+      handle: (input, { actor }) => reports.stockDetail(actor, input)
+    },
+    'reports:party-items': {
+      access: 'report.view',
+      input: partyItemsReportSchema,
+      handle: (input, { actor }) => reports.partyItems(actor, input)
     },
     'reports:collections': {
       access: 'report.view',

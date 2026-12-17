@@ -429,6 +429,42 @@ describe('SalesService and PaymentService (M11, M12, M13-01)', () => {
     expect(await ipc.invoke('sales:list-held')).toHaveLength(0)
   })
 
+  it('carries each item’s low-stock level when a held bill is resumed', async () => {
+    const { ipc, riceVariantId } = await setupStore()
+    const taxClasses = await ipc.invoke('tax:list-classes')
+    const gst5 = taxClasses.find((t) => t.rateBp === 500)!
+    const salt = await ipc.invoke('products:create', {
+      name: 'Sea Salt',
+      categoryId: null,
+      taxClassId: gst5.taxClassId,
+      hsnCode: null,
+      tracksInventory: true,
+      variants: [
+        {
+          variantName: null,
+          sku: 'SALT-1KG',
+          unitCode: 'pcs',
+          sellingPriceMinor: 2_000,
+          mrpMinor: null,
+          costPriceMinor: null,
+          reorderLevelMilli: null,
+          barcodes: []
+        }
+      ]
+    })
+    const held = await ipc.invoke('sales:hold', {
+      label: 'Check level',
+      items: [
+        { variantId: riceVariantId, quantityMilli: 1000 },
+        { variantId: salt.variants[0]!.variantId, quantityMilli: 1000 }
+      ]
+    })
+
+    const resumed = await ipc.invoke('sales:resume-held', { heldBillId: held.heldBillId })
+    expect(resumed.items[0]!.item.reorderLevelMilli).toBe(5000)
+    expect(resumed.items[1]!.item.reorderLevelMilli).toBeNull()
+  })
+
   it('voids a completed sale, restores stock, and records manager approval when a cashier voids (M11-10)', async () => {
     const { ipc, bed, riceVariantId, cash } = await setupStore()
 
