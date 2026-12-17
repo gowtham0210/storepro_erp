@@ -1,0 +1,31 @@
+# Vyapar research progress
+
+**20 of 29 studies complete** · 1 of 10 in this backlog · 9 remaining
+
+The denominator is the agreed research list. Additional Vyapar features may exist. The [initial scan](vyapar-reverse-engineering.md) was incomplete. The starting point was 19 studies, 15 dedicated gap analyses and 14 plans at [61d8926](https://github.com/gowtham0210/storepro_erp/tree/61d8926/docs). Some topics below deepen earlier work.
+
+A completed row means the static research, comparison and proposed acceptance checks have been documented. It makes no claim that StorePro implements the feature or that every Vyapar behavior was verified live. Priorities are research priorities. Each completed row and its three linked files are committed together.
+
+| # | Priority | Module | Research status | Documents |
+|---|---|---|---|---|
+| 1 | P0 | Multi-Godown & Warehouse Management | Complete | [Research](vyapar-warehouse.md) · [Gap](vyapar-warehouse-gap.md) · [Plan](planning/VYAPAR_WAREHOUSE_GAP_PLAN.md) |
+| 2 | P0 | Purchase & Procurement Management | Pending | — |
+| 3 | P0 | Advanced Pricing & Discount Management | Pending | — |
+| 4 | P1 | Online Store & E-commerce | Pending | — |
+| 5 | P1 | Fixed Assets & Depreciation | Pending | — |
+| 6 | P1 | Loan & EMI Management | Pending | — |
+| 7 | P1 | Service Reminders & After-Sales | Pending | — |
+| 8 | P1 | Audit Trail & Transaction Security | Pending | — |
+| 9 | P2 | POS Hardware & EDC Integration | Pending | — |
+| 10 | P2 | Subscription, Licensing & App Updates | Pending | — |
+
+## Evidence and verification
+
+Compared with [StorePro main at c961f14](https://github.com/gowtham0210/storepro_erp/tree/c961f14bb96de25d464b57b4410b1fcb7a3d0ec0) after refreshing GitHub. The source references in the comparisons use that revision. No production data, payments, device connections or account changes were used.
+
+The installed Windows archive has SHA-256 `ef7a8ede0c9ac1646301f2df7dde1f8ff1abf87026b27cc38a21dfac410f4266`. REA MCP analyzed selected JavaScript bundles. We inspected decoded strings and branches separately without running Vyapar code. Labels indicate intended UI, while branches support decisions. Neither establishes server behavior or accounting entries.
+
+Both REA runs recorded 22 integrity discrepancies with `record-and-continue`. Mismatched content remains untrusted. The archive digest identifies the observed build. The static results do not certify installed files.
+
+- Rows 1–5 · REA parent evidence `ev_1b68862c5299149c160957d4e50c6b729ce38d773900bb3cf55d51b0396f03bb`
+- Rows 6–10 · REA parent evidence `ev_9dc4d728376a6e72ba4173c14bafd72e659f3202e2a85b0e5065cec602798abe`
