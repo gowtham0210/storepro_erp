@@ -102,6 +102,13 @@ ago, with phone numbers, for calling them; nothing is sent. Repayments settle th
 first, so the part owed for longer is what they owe less what was added in those last days. It has
 no period: it is as of today. See [`customers.md`](customers.md) §18.
 
+## 3h. Day book (M19-21)
+
+**Day book** lists every bill, customer return (with or without an invoice), customer repayment,
+supplier payment and expense in the period in time order, with money in and money out. A bill's
+money in is what was paid (not what went on account), and a return's money out is what was paid
+back (not what went back on the customer's account).
+
 ## 3g. GST data for the auditor (Excel)
 
 **Reports → GST** is shown to stores in India that have a GSTIN saved. Pick a period, check the

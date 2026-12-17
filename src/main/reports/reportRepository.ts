@@ -1185,10 +1185,11 @@ export class ReportRepository extends Repository {
   }
 
   /**
-   * M19-21: every document of the period that moved money, or sold something: bills, refunds,
-   * customers' repayments (advances included), supplier payments and expenses. A bill's money in is
-   * what was paid, not what was put on account. Voided bills, reversed repayments and payments, and
-   * voided expenses are left out.
+   * M19-21: every document of the period that moved money, or sold something: bills, refunds (on
+   * invoices and without one), customers' repayments (advances included), supplier payments and
+   * expenses. A bill's money in is what was paid, and a return's money out is what was paid back,
+   * not what went on account. Voided bills, reversed repayments and payments, and voided expenses are
+   * left out.
    */
   dayBookRows(from: number, to: number, fromDate: string, toDate: string): DayBookRow[] {
     return this.db.all<DayBookRow>(
@@ -1211,6 +1212,15 @@ export class ReportRepository extends Repository {
        JOIN sales s ON s.sale_id = r.sale_id
        LEFT JOIN customers c ON c.customer_id = s.customer_id
        WHERE r.returned_at >= ?1 AND r.returned_at < ?2
+       UNION ALL
+       SELECT n.returned_at, 'return', n.return_number, coalesce(c.name, 'Walk-in'), NULL, 0,
+              (SELECT coalesce(sum(f.amount_minor), 0) FROM no_invoice_return_refunds f
+               JOIN payment_methods m ON m.payment_method_id = f.payment_method_id
+               WHERE f.no_invoice_return_id = n.no_invoice_return_id AND m.kind <> 'credit'),
+              n.reason
+       FROM no_invoice_returns n
+       LEFT JOIN customers c ON c.customer_id = n.customer_id
+       WHERE n.returned_at >= ?1 AND n.returned_at < ?2
        UNION ALL
        SELECT cr.received_at, 'repayment', cr.receipt_number, c.name, NULL, cr.amount_minor, 0,
               cr.reference

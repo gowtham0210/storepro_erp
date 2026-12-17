@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { parseCsvRows } from '@shared/csv'
 import { reportExportSchema } from '@shared/schemas/reports'
+import { businessDayRange } from '@shared/storeTime'
+import { TEST_STORE } from '@shared/test/stores'
 import { useMigratedDb } from '../db/test/testDb'
 import { rejection, setUpStore, taxClassId, variant } from '../test/store'
+import { ReportRepository } from './reportRepository'
 
 /** M19-21: every bill, refund, repayment, supplier payment and expense of the period, with money in and out. */
 describe('day book (M19-21)', () => {
@@ -197,6 +200,150 @@ describe('day book (M19-21)', () => {
     await bed.signInAs('cashier')
     expect(await rejection(() => bed.reportService.dayBook(bed.actor(), range))).toMatchObject({
       code: 'FORBIDDEN'
+    })
+  })
+
+  describe('returns without an invoice', () => {
+    const returnWithoutInvoice = (
+      customerId: number | null,
+      refunds: { paymentMethodId: number; amountMinor: number }[],
+      reason = 'Damaged seal'
+    ) => {
+      const creditMinor = refunds.reduce((sum, r) => sum + r.amountMinor, 0)
+      return bed.returnService.createNoInvoice(bed.actor(), {
+        customerId,
+        reason,
+        lines: [
+          {
+            variantId,
+            quantityMilli: 1000,
+            disposition: 'restock',
+            creditMinor
+          }
+        ],
+        refunds
+      })
+    }
+
+    beforeEach(() => {
+      bed.returnService.setPolicy(bed.actor(), {
+        windowDays: null,
+        managerCanOverride: true,
+        noInvoiceLimitMinor: 500_00
+      })
+    })
+
+    it('counts a 50.00 cash refund as one row and adds 50.00 to outMinor once', () => {
+      const back = returnWithoutInvoice(
+        null,
+        [{ paymentMethodId: cash, amountMinor: 50_00 }],
+        'Damaged seal'
+      )
+      const r = book()
+      const returns = r.rows.filter((x) => x.kind === 'return')
+      expect(returns).toHaveLength(1)
+      expect(returns[0]).toMatchObject({
+        number: back.returnNumber,
+        party: 'Walk-in',
+        billMinor: null,
+        inMinor: 0,
+        outMinor: 50_00,
+        note: 'Damaged seal'
+      })
+      expect(r.outMinor).toBe(50_00)
+    })
+
+    it('counts only cash when a refund is split 30.00 cash and 20.00 to the account', () => {
+      const back = returnWithoutInvoice(
+        meena,
+        [
+          { paymentMethodId: cash, amountMinor: 30_00 },
+          { paymentMethodId: onAccount, amountMinor: 20_00 }
+        ],
+        'Part store credit'
+      )
+      const r = book()
+      const returns = r.rows.filter((x) => x.kind === 'return')
+      expect(returns).toHaveLength(1)
+      expect(returns[0]).toMatchObject({
+        number: back.returnNumber,
+        party: 'Meena Stores',
+        billMinor: null,
+        inMinor: 0,
+        outMinor: 30_00,
+        note: 'Part store credit'
+      })
+      expect(r.outMinor).toBe(30_00)
+    })
+
+    it('shows a refund wholly to the account as a row with 0 out', () => {
+      const back = returnWithoutInvoice(
+        meena,
+        [{ paymentMethodId: onAccount, amountMinor: 50_00 }],
+        'Store credit'
+      )
+      const r = book()
+      const returns = r.rows.filter((x) => x.kind === 'return')
+      expect(returns).toHaveLength(1)
+      expect(returns[0]).toMatchObject({
+        number: back.returnNumber,
+        party: 'Meena Stores',
+        billMinor: null,
+        inMinor: 0,
+        outMinor: 0,
+        note: 'Store credit'
+      })
+      expect(r.outMinor).toBe(0)
+    })
+
+    it('lists both returns on one day, matches refundPayouts and the CSV total', async () => {
+      const sale = sell(100_00)
+      const onInvoice = bed.returnService.create(bed.actor(), {
+        saleId: sale.saleId,
+        reason: 'Did not fit',
+        lines: [
+          {
+            saleItemId: sale.lines[0]!.saleItemId,
+            quantityMilli: 1000,
+            disposition: 'restock',
+            returnReasonCode: null
+          }
+        ],
+        refunds: [{ paymentMethodId: cash, amountMinor: 100_00 }]
+      })
+      bed.clock.time += 60_000
+      const withoutInvoice = returnWithoutInvoice(
+        meena,
+        [
+          { paymentMethodId: cash, amountMinor: 30_00 },
+          { paymentMethodId: onAccount, amountMinor: 20_00 }
+        ],
+        'Wrong pack'
+      )
+
+      const r = book()
+      const returnRows = r.rows.filter((x) => x.kind === 'return')
+      expect(returnRows).toHaveLength(2)
+      expect(returnRows.map((x) => x.number)).toEqual([
+        onInvoice.returnNumber,
+        withoutInvoice.returnNumber
+      ])
+
+      const { from, to } = businessDayRange(range.from, range.to, TEST_STORE.timeZone)
+      const nonCreditPayouts = new ReportRepository(getDb(), bed.clock)
+        .refundPayouts(from, to)
+        .filter((p) => p.kind !== 'credit')
+        .reduce((sum, p) => sum + p.amountMinor, 0)
+      expect(returnRows.reduce((sum, x) => sum + x.outMinor, 0)).toBe(nonCreditPayouts)
+      expect(nonCreditPayouts).toBe(130_00)
+
+      const result = await bed.reportService.exportReport(bed.actor(), {
+        report: 'day-book',
+        ...range
+      })
+      expect(result).toMatchObject({ status: 'saved', rows: 3 })
+      const csvRows = parseCsvRows(bed.savedFiles.at(-1)!.content)
+      expect(csvRows.at(-1)).toEqual(['Total', '', '', '', '', '', '100.00', '130.00', ''])
     })
   })
 })
