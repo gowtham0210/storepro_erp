@@ -70,8 +70,33 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
 
   /** Every row of every Release 1.1 table, and every Release 1.1 view, exactly as stored. */
   /** Columns added after Release 1.1 (empty on old rows): the old figures must not change, so they are left out. */
-  function withoutNewColumns<T>(row: T): T {
+  function withoutNewColumns<T>(row: T, relation = ''): T {
     if (typeof row !== 'object' || row === null) return row
+    const record = row as Record<string, unknown>
+    if (relation === 'goods_receipts') {
+      const {
+        total_includes_gst: _includesGst,
+        round_off_minor: _roundOff,
+        supplier_name: _supplierName,
+        supplier_tax_number: _supplierTaxNumber,
+        ...rest
+      } = record
+      return withoutNewColumns(rest) as T
+    }
+    if (relation === 'goods_receipt_items') {
+      const { item_name: _itemName, hsn_code: _hsn, ...rest } = record
+      return withoutNewColumns(rest) as T
+    }
+    if (relation === 'v_supplier_bills') {
+      const {
+        goods_minor: _goods,
+        gst_minor: _gst,
+        round_off_minor: _roundOff,
+        gst_not_included: _notIncluded,
+        ...rest
+      } = record
+      return rest as T
+    }
     const {
       gst_rate_bp: _rate,
       place_of_supply_code: _place,
@@ -83,7 +108,7 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
       stock_variant_id: _stockVariant,
       pack_factor_milli: _packFactor,
       ...rest
-    } = row as Record<string, unknown>
+    } = record
     return rest as T
   }
 
@@ -92,9 +117,14 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
       tables: Object.fromEntries(
         tables
           .filter((t) => !CHANGED_ON_PURPOSE.includes(t) && !isSearchStorage(t))
-          .map((t) => [t, rowsOf(db, t).map(withoutNewColumns)])
+          .map((t) => [t, rowsOf(db, t).map((row) => withoutNewColumns(row, t))])
       ),
-      views: Object.fromEntries(views.map((v) => [v, db.all(`SELECT * FROM ${v} ORDER BY 1, 2`)]))
+      views: Object.fromEntries(
+        views.map((v) => [
+          v,
+          db.all(`SELECT * FROM ${v} ORDER BY 1, 2`).map((row) => withoutNewColumns(row, v))
+        ])
+      )
     }
   }
 
@@ -329,13 +359,13 @@ describe('Upgrade from Release 1.1 (M30-16)', () => {
       expect(migration.toVersion).toBe(migrations.at(-1)!.version)
       expect(migration.applied).toEqual(migrations.slice(RELEASE_11_SCHEMA).map((m) => m.version))
       expect(migration.applied).toEqual([
-        21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38
+        21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39
       ])
 
       // The safety backup was made first. It is the 1.1 database, unchanged, and could take the
       // shop back to 1.1.
       expect(migration.backupPath).toBeTruthy()
-      expect(migration.backupPath).toContain('pre-migration-v20-to-v38')
+      expect(migration.backupPath).toContain('pre-migration-v20-to-v39')
       expect(existsSync(migration.backupPath!)).toBe(true)
       const safety = Database.open(migration.backupPath!)
       try {

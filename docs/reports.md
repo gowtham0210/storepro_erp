@@ -73,7 +73,8 @@ screen without asking; a period is at most 731 days.
 - **Items by party** counts a return on the day of the return, returns without an invoice included, so a customer can have a negative row.
   Sales amounts include tax and leave out round-off; they add up to **Sales by category** less its refunds. The supplier side adds up to
   **Purchases**: posted receipts only, and goods sent back are not taken off.
-- **Purchases** are valued at the cost entered on the receipt, before any GST input credit.
+- **Purchases** are the supplier bills posted in the period: goods, GST and total (with round-off). Bills posted before
+  GST was added to them count at their old total and are marked "GST not included".
 - **Top items:** quantities in different units (kg and pieces) aren't comparable, so rank by value to
   compare across them.
 - **Expenses** carry a business date, not a time, so they are matched on that date as entered.
@@ -101,6 +102,13 @@ screen without asking; a period is at most 731 days.
 ago, with phone numbers, for calling them; nothing is sent. Repayments settle the oldest money
 first, so the part owed for longer is what they owe less what was added in those last days. It has
 no period: it is as of today. See [`customers.md`](customers.md) §18.
+
+## 3h. Day book (M19-21)
+
+**Day book** lists every bill, customer return (with or without an invoice), customer repayment,
+supplier payment and expense in the period in time order, with money in and money out. A bill's
+money in is what was paid (not what went on account), and a return's money out is what was paid
+back (not what went back on the customer's account).
 
 ## 3g. GST data for the auditor (Excel)
 
@@ -130,10 +138,15 @@ Rules:
 - **Same figures as the other reports.** The query reads the same sale and return views as the
   Overview tab; a test checks that tax and taxable value add up to its totals. Voided invoices are left
   out of the figures and counted as cancelled in documents issued.
-- **Registered buyer** means the GSTIN on the sale (or, for older sales, on the customer) has the
-  right shape and a real state code (`src/shared/gst.ts`). A badly typed number is listed as B2C and
-  named in the notes. The last (check) character must be right too (`isValidGstin` in `src/shared/regions.ts`);
-  the same check is used for suppliers.
+- **Registered buyer** means the GSTIN on the sale (or, for older sales made before StorePro
+  saved customer details with the bill, on the customer) has the right shape and a real state
+  code (`src/shared/gst.ts`). A badly typed number is listed as B2C and named in the notes. The
+  last (check) character must be right too (`isValidGstin` in `src/shared/regions.ts`); the same
+  check is used for suppliers.
+- **History stays fixed.** A sale keeps the customer's name and GSTIN saved on the bill
+  (`sale_customer_details`), even when that GSTIN was blank and the customer is given one later (a
+  saved blank stays B2C). Only sales from before StorePro saved those details (no row in
+  `sale_customer_details`) still read the customer's record of today, and the notes count them.
 - **Each credit note goes to one place** (`creditNotePlace`). A buyer with a valid GSTIN: credit notes, registered. A
   buyer without one whose original invoice was B2C large: credit notes, unregistered; the original invoice's value
   decides, also when it is from an earlier month. Everyone else: taken off the B2C sheet. The sheet lists all of them and
@@ -149,7 +162,7 @@ Rules:
   from the item's current rate). The cost on a line is the price **before** GST. Posted receipts in the
   period count, by the day they were posted. The supplier's GSTIN decides the tax: the same state as the
   store gives CGST and SGST (half each), another state gives IGST. A supplier with no GSTIN gives
-  no credit, one with a wrong GSTIN gives none either and is marked "Check GSTIN" and named in the notes, and a line with no rate is marked "Rate missing"; neither is guessed at.
+  no credit, one with a wrong GSTIN gives none either and is marked "Check GSTIN" and named in the notes, and a line with no rate is marked "Rate missing"; neither is guessed at. Posted receipts also keep the supplier's name and GSTIN and each line's item name and HSN from the day the receipt was posted (migration 0039 filled older ones once). Later edits to the supplier or item do not change past periods, with one exception: if the GSTIN on the receipt was blank or wrong and the supplier now has a valid GSTIN, the corrected GSTIN is used so the tax credit can be claimed, and the notes name the receipt (at most 10, then "and N more"). If the GSTIN on the receipt was already valid, clearing or changing it on the supplier later does not change past periods.
 - **Place of supply and IGST.** A sale delivered to another state carries IGST and its state (see
   `docs/pricing-and-tax.md`). **GSTR-1 B2B** shows the state of each invoice. **GSTR-1 B2C** is added up by
   state and rate. **GSTR-1 B2C large** lists an unregistered buyer's inter-state invoice above ₹1 lakh,

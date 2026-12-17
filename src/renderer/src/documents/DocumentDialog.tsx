@@ -55,6 +55,7 @@ export function DocumentDialog({
   const queryClient = useQueryClient()
   const [today] = useState(() => businessDateOf(Date.now(), timeZone))
   const findRef = useRef<HTMLInputElement | null>(null)
+  const customerLocked = quotation?.advances.some((a) => !a.reversed) ?? false
   const [customer, setCustomer] = useState<PickedCustomer | null>(
     quotation?.customerId
       ? { customerId: quotation.customerId, name: quotation.customerName ?? 'Customer' }
@@ -270,12 +271,18 @@ export function DocumentDialog({
           {error && <Alert tone="danger">{error}</Alert>}
           <CustomerBar
             customer={customer}
+            readOnly={customerLocked}
             onChoose={() => setPicking(true)}
             onClear={() => {
               setCustomer(null)
               setSupply(null)
             }}
           />
+          {customerLocked && (
+            <p className="text-sm text-fg-muted">
+              {"The customer can't be changed while the order has an advance."}
+            </p>
+          )}
           <SupplyLine preview={customer ? preview.data : undefined} onChoose={setSupply} />
           <FindItemsBar inputRef={findRef} onAdd={add} onEnter={addFromText} />
 

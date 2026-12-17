@@ -286,6 +286,135 @@ describe('Sales documents (M31)', () => {
     })
   })
 
+  describe('changing the customer on an order with an advance', () => {
+    let advKey = 0
+    const balance = (customerId: number): number =>
+      bed.creditService.getCreditStatus(bed.actor(), { customerId }).balanceMinor
+    const advance = (salesDocumentId: number, amountMinor: number) =>
+      bed.documentService.recordAdvance(bed.actor(), {
+        salesDocumentId,
+        requestKey: `adv-${++advKey}`,
+        amountMinor,
+        paymentMethodId: cash,
+        reference: null,
+        note: null
+      })
+
+    it('refuses changing the customer with an advance, while other edits with the same customer work', async () => {
+      const order = bed.documentService.create(bed.actor(), {
+        kind: 'sale_order',
+        customerId: anand,
+        lines: lines([soap, 2_000])
+      })
+      const taken = advance(order.salesDocumentId, 100_00)
+      const receipt = taken.advances[0]!.receiptNumber
+
+      const refused = await rejection(() =>
+        bed.documentService.update(bed.actor(), {
+          salesDocumentId: order.salesDocumentId,
+          customerId: chennai,
+          notes: 'Should not save',
+          lines: lines([rice, 1_000])
+        })
+      )
+      expect(refused.code).toBe('CONFLICT')
+      expect(refused.message).toBe(
+        `This sale order has an advance (${receipt}), so its customer can't be changed. Reverse the advance on the customer's account first.`
+      )
+
+      const unchanged = bed.documentService.get(bed.actor(), order.salesDocumentId)
+      expect(unchanged.customerId).toBe(anand)
+      expect(unchanged.notes).toBeNull()
+      expect(unchanged.lines.map((l) => [l.variantId, l.quantityMilli])).toEqual([[soap, 2_000]])
+      expect(unchanged.advanceMinor).toBe(100_00)
+      expect(unchanged.advances).toHaveLength(1)
+      expect(unchanged.advances[0]!.reversed).toBe(false)
+      expect(balance(anand)).toBe(-100_00)
+      expect(balance(chennai)).toBe(0)
+
+      const edited = bed.documentService.update(bed.actor(), {
+        salesDocumentId: order.salesDocumentId,
+        customerId: anand,
+        notes: 'Updated note',
+        lines: lines([rice, 1_000])
+      })
+      expect(edited.customerId).toBe(anand)
+      expect(edited.notes).toBe('Updated note')
+      expect(edited.lines.map((l) => [l.variantId, l.quantityMilli])).toEqual([[rice, 1_000]])
+      expect(edited.advanceMinor).toBe(100_00)
+    })
+
+    it('allows changing the customer after the advance is reversed, and a new advance belongs to the new customer', () => {
+      const order = bed.documentService.create(bed.actor(), {
+        kind: 'sale_order',
+        customerId: anand,
+        lines: lines([soap, 2_000])
+      })
+      const taken = advance(order.salesDocumentId, 100_00)
+      bed.creditService.reverseRepayment(bed.actor(), {
+        customerReceiptId: taken.advances[0]!.customerReceiptId,
+        reason: 'Entered by mistake'
+      })
+      expect(balance(anand)).toBe(0)
+
+      const moved = bed.documentService.update(bed.actor(), {
+        salesDocumentId: order.salesDocumentId,
+        customerId: chennai,
+        lines: lines([soap, 2_000])
+      })
+      expect(moved.customerId).toBe(chennai)
+      expect(moved.customerName).toBe('Chennai Traders')
+
+      const next = advance(order.salesDocumentId, 50_00)
+      expect(next.advanceMinor).toBe(50_00)
+      expect(balance(anand)).toBe(0)
+      expect(balance(chennai)).toBe(-50_00)
+    })
+
+    it('names only the advance left when one of two advances is reversed', async () => {
+      const order = bed.documentService.create(bed.actor(), {
+        kind: 'sale_order',
+        customerId: anand,
+        lines: lines([soap, 2_000])
+      })
+      const first = advance(order.salesDocumentId, 40_00).advances[0]!
+      const second = advance(order.salesDocumentId, 60_00).advances[1]!
+
+      const bothRefused = await rejection(() =>
+        bed.documentService.update(bed.actor(), {
+          salesDocumentId: order.salesDocumentId,
+          customerId: chennai,
+          lines: lines([soap, 2_000])
+        })
+      )
+      expect(bothRefused.code).toBe('CONFLICT')
+      expect(bothRefused.message).toBe(
+        `This sale order has an advance (${first.receiptNumber}, ${second.receiptNumber}), so its customer can't be changed. Reverse the advance on the customer's account first.`
+      )
+
+      bed.creditService.reverseRepayment(bed.actor(), {
+        customerReceiptId: first.customerReceiptId,
+        reason: 'Entered by mistake'
+      })
+
+      const oneRefused = await rejection(() =>
+        bed.documentService.update(bed.actor(), {
+          salesDocumentId: order.salesDocumentId,
+          customerId: chennai,
+          lines: lines([soap, 2_000])
+        })
+      )
+      expect(oneRefused.code).toBe('CONFLICT')
+      expect(oneRefused.message).toBe(
+        `This sale order has an advance (${second.receiptNumber}), so its customer can't be changed. Reverse the advance on the customer's account first.`
+      )
+      expect(oneRefused.message).not.toContain(first.receiptNumber)
+      expect(bed.documentService.get(bed.actor(), order.salesDocumentId).customerId).toBe(anand)
+      expect(balance(anand)).toBe(-60_00)
+      expect(balance(chennai)).toBe(0)
+    })
+  })
+
   describe('lists (M31-07)', () => {
     it('filters by kind, status, customer, search, dates and overdue', () => {
       const make = (kind: 'estimate' | 'sale_order', customerId: number, dueOn?: string) =>

@@ -5,6 +5,7 @@ import type {
   SupplierCreditNoteReversal,
   SupplierReturnableLine
 } from '@shared/ipc/contract'
+import type { SupplierReturnBill, SupplierReturnBillLine } from '@shared/purchaseBill'
 import { onHandMilli, withPackStock } from '../catalog/packStock'
 import { itemName } from '../catalog/productRepository'
 import { Repository } from '../db/repository'
@@ -53,7 +54,10 @@ export interface ReturnableItemRow {
   variantId: number
   quantityMilli: number
   unitCostMinor: number
+  gstRateBp: number | null
   returnedMilli: number
+  creditedGoodsMinor: number
+  creditedGstMinor: number
   tracksInventory: boolean
   allowsFraction: boolean
   name: string
@@ -76,6 +80,8 @@ export class SupplierReturnRepository extends Repository {
       goodsReceiptId: number
       receiptNumber: string
       supplierInvoiceNumber: string | null
+      billIncludesGst: number
+      billTotalMinor: number
       variantId: number
       productName: string
       variantName: string | null
@@ -83,8 +89,11 @@ export class SupplierReturnRepository extends Repository {
       unitCode: string
       allowsFraction: number
       unitCostMinor: number
+      gstRateBp: number | null
       receivedMilli: number
       returnedMilli: number
+      creditedGoodsMinor: number
+      creditedGstMinor: number
       tracksInventory: number
       onHandMilli: number | null
       packFactorMilli: number | null
@@ -92,10 +101,14 @@ export class SupplierReturnRepository extends Repository {
     }>(
       `SELECT gi.goods_receipt_item_id AS goodsReceiptItemId, g.goods_receipt_id AS goodsReceiptId,
               g.receipt_number AS receiptNumber, g.supplier_invoice_number AS supplierInvoiceNumber,
+              g.total_includes_gst AS billIncludesGst, gt.total_minor AS billTotalMinor,
               gi.variant_id AS variantId, p.name AS productName, v.variant_name AS variantName,
               v.sku, v.unit_code AS unitCode, u.allows_fraction AS allowsFraction,
-              gi.unit_cost_minor AS unitCostMinor, gi.quantity_milli AS receivedMilli,
-              ${RETURNED_MILLI} AS returnedMilli,
+              gi.unit_cost_minor AS unitCostMinor, gi.gst_rate_bp AS gstRateBp,
+              gi.quantity_milli AS receivedMilli,
+              coalesce(lc.returnedMilli, 0) AS returnedMilli,
+              coalesce(lc.creditedGoodsMinor, 0) AS creditedGoodsMinor,
+              coalesce(lc.creditedGstMinor, 0) AS creditedGstMinor,
               p.tracks_inventory AS tracksInventory,
               (SELECT h.on_hand_milli FROM v_stock_on_hand h
                WHERE h.variant_id = gi.variant_id) AS onHandMilli,
@@ -103,14 +116,28 @@ export class SupplierReturnRepository extends Repository {
               sv.unit_code AS stockUnitCode
        FROM goods_receipt_items gi
        JOIN goods_receipts g ON g.goods_receipt_id = gi.goods_receipt_id
+       JOIN v_goods_receipt_totals gt ON gt.goods_receipt_id = g.goods_receipt_id
        JOIN product_variants v ON v.variant_id = gi.variant_id
        JOIN products p ON p.product_id = v.product_id
        JOIN units u ON u.unit_code = v.unit_code
        LEFT JOIN product_variants sv ON sv.variant_id = gi.stock_variant_id
+       LEFT JOIN (
+         SELECT i.goods_receipt_item_id,
+                sum(i.quantity_milli) AS returnedMilli,
+                sum(i.credit_amount_minor - i.gst_minor) AS creditedGoodsMinor,
+                sum(i.gst_minor) AS creditedGstMinor
+         FROM supplier_credit_note_items i
+         JOIN goods_receipt_items gi2 ON gi2.goods_receipt_item_id = i.goods_receipt_item_id
+         JOIN goods_receipts g2 ON g2.goods_receipt_id = gi2.goods_receipt_id
+         WHERE g2.supplier_id = ?
+           AND NOT EXISTS (SELECT 1 FROM supplier_ledger_entries r
+                           WHERE r.reverses_supplier_credit_note_id = i.supplier_credit_note_id)
+         GROUP BY i.goods_receipt_item_id
+       ) lc ON lc.goods_receipt_item_id = gi.goods_receipt_item_id
        WHERE g.supplier_id = ? AND g.posted_at IS NOT NULL
          ${goodsReceiptId === null ? '' : 'AND g.goods_receipt_id = ?'}
        ORDER BY g.posted_at DESC, g.goods_receipt_id DESC, gi.line_number`,
-      goodsReceiptId === null ? [supplierId] : [supplierId, goodsReceiptId]
+      goodsReceiptId === null ? [supplierId, supplierId] : [supplierId, supplierId, goodsReceiptId]
     )
     const resolved = rows.map((row) => ({
       ...row,
@@ -125,6 +152,15 @@ export class SupplierReturnRepository extends Repository {
         row.onHandMilli = onHand
       }
     )
+    const billCreditedByReceipt = new Map<number, number>()
+    for (const row of resolved) {
+      billCreditedByReceipt.set(
+        row.goodsReceiptId,
+        (billCreditedByReceipt.get(row.goodsReceiptId) ?? 0) +
+          row.creditedGoodsMinor +
+          row.creditedGstMinor
+      )
+    }
     return resolved.map((row) => {
       const left = row.receivedMilli - row.returnedMilli
       return {
@@ -138,8 +174,14 @@ export class SupplierReturnRepository extends Repository {
         unitCode: row.unitCode,
         allowsFraction: row.allowsFraction === 1,
         unitCostMinor: row.unitCostMinor,
+        gstRateBp: row.gstRateBp,
         receivedMilli: row.receivedMilli,
         returnedMilli: row.returnedMilli,
+        creditedGoodsMinor: row.creditedGoodsMinor,
+        creditedGstMinor: row.creditedGstMinor,
+        billTotalMinor: row.billTotalMinor,
+        billCreditedMinor: billCreditedByReceipt.get(row.goodsReceiptId) ?? 0,
+        billIncludesGst: row.billIncludesGst === 1,
         onHandMilli: row.onHandMilli,
         returnableMilli: Math.max(
           0,
@@ -154,6 +196,53 @@ export class SupplierReturnRepository extends Repository {
     })
   }
 
+  /** One posted bill's total, GST flag and lines with returned and credited amounts so far. */
+  findBillForReturn(goodsReceiptId: number): SupplierReturnBill | null {
+    const header = this.db.get<{ totalMinor: number; includesGst: number }>(
+      `SELECT gt.total_minor AS totalMinor, g.total_includes_gst AS includesGst
+       FROM goods_receipts g
+       JOIN v_goods_receipt_totals gt ON gt.goods_receipt_id = g.goods_receipt_id
+       WHERE g.goods_receipt_id = ? AND g.posted_at IS NOT NULL`,
+      [goodsReceiptId]
+    )
+    if (!header) return null
+    const lines = this.db.all<SupplierReturnBillLine>(
+      `SELECT gi.goods_receipt_item_id AS goodsReceiptItemId,
+              gi.quantity_milli AS receivedMilli,
+              coalesce(lc.returnedMilli, 0) AS returnedMilli,
+              gi.unit_cost_minor AS unitCostMinor,
+              gi.gst_rate_bp AS gstRateBp,
+              coalesce(lc.creditedGoodsMinor, 0) AS creditedGoodsMinor,
+              coalesce(lc.creditedGstMinor, 0) AS creditedGstMinor
+       FROM goods_receipt_items gi
+       LEFT JOIN (
+         SELECT i.goods_receipt_item_id,
+                sum(i.quantity_milli) AS returnedMilli,
+                sum(i.credit_amount_minor - i.gst_minor) AS creditedGoodsMinor,
+                sum(i.gst_minor) AS creditedGstMinor
+         FROM supplier_credit_note_items i
+         JOIN goods_receipt_items gi2 ON gi2.goods_receipt_item_id = i.goods_receipt_item_id
+         WHERE gi2.goods_receipt_id = ?
+           AND NOT EXISTS (SELECT 1 FROM supplier_ledger_entries r
+                           WHERE r.reverses_supplier_credit_note_id = i.supplier_credit_note_id)
+         GROUP BY i.goods_receipt_item_id
+       ) lc ON lc.goods_receipt_item_id = gi.goods_receipt_item_id
+       WHERE gi.goods_receipt_id = ?
+       ORDER BY gi.line_number`,
+      [goodsReceiptId, goodsReceiptId]
+    )
+    const creditedMinor = lines.reduce(
+      (sum, line) => sum + line.creditedGoodsMinor + line.creditedGstMinor,
+      0
+    )
+    return {
+      totalMinor: header.totalMinor,
+      includesGst: header.includesGst === 1,
+      creditedMinor,
+      lines
+    }
+  }
+
   findReturnableItem(goodsReceiptItemId: number): ReturnableItemRow | null {
     const row = this.db.get<
       Omit<ReturnableItemRow, 'tracksInventory' | 'allowsFraction' | 'name'> & {
@@ -166,7 +255,11 @@ export class SupplierReturnRepository extends Repository {
       `SELECT gi.goods_receipt_item_id AS goodsReceiptItemId, gi.goods_receipt_id AS goodsReceiptId,
               g.supplier_id AS supplierId, gi.variant_id AS variantId,
               gi.quantity_milli AS quantityMilli, gi.unit_cost_minor AS unitCostMinor,
-              ${RETURNED_MILLI} AS returnedMilli, p.tracks_inventory AS tracks,
+              gi.gst_rate_bp AS gstRateBp,
+              coalesce(lc.returnedMilli, 0) AS returnedMilli,
+              coalesce(lc.creditedGoodsMinor, 0) AS creditedGoodsMinor,
+              coalesce(lc.creditedGstMinor, 0) AS creditedGstMinor,
+              p.tracks_inventory AS tracks,
               un.allows_fraction AS fraction, p.name AS productName, v.variant_name AS variantName,
               (SELECT h.on_hand_milli FROM v_stock_on_hand h
                WHERE h.variant_id = gi.variant_id) AS onHandMilli
@@ -175,8 +268,19 @@ export class SupplierReturnRepository extends Repository {
        JOIN product_variants v ON v.variant_id = gi.variant_id
        JOIN products p ON p.product_id = v.product_id
        JOIN units un ON un.unit_code = v.unit_code
+       LEFT JOIN (
+         SELECT i.goods_receipt_item_id,
+                sum(i.quantity_milli) AS returnedMilli,
+                sum(i.credit_amount_minor - i.gst_minor) AS creditedGoodsMinor,
+                sum(i.gst_minor) AS creditedGstMinor
+         FROM supplier_credit_note_items i
+         WHERE i.goods_receipt_item_id = ?
+           AND NOT EXISTS (SELECT 1 FROM supplier_ledger_entries r
+                           WHERE r.reverses_supplier_credit_note_id = i.supplier_credit_note_id)
+         GROUP BY i.goods_receipt_item_id
+       ) lc ON lc.goods_receipt_item_id = gi.goods_receipt_item_id
        WHERE gi.goods_receipt_item_id = ? AND g.posted_at IS NOT NULL`,
-      [goodsReceiptItemId]
+      [goodsReceiptItemId, goodsReceiptItemId]
     )
     if (!row) return null
     const { tracks, fraction, productName, variantName, ...rest } = row
@@ -275,20 +379,22 @@ export class SupplierReturnRepository extends Repository {
     })
   }
 
-  /** Goods sent back: the line names the bill line and the quantity; the value is cost × quantity. */
+  /** Goods sent back: the line names the bill line and quantity; the credit includes GST when applicable. */
   insertGoodsLine(line: {
     supplierCreditNoteId: number
     lineNumber: number
     goodsReceiptItemId: number
     quantityMilli: number
     creditAmountMinor: number
+    gstMinor: number
   }): number {
     return this.insert('supplier_credit_note_items', {
       supplier_credit_note_id: line.supplierCreditNoteId,
       line_number: line.lineNumber,
       goods_receipt_item_id: line.goodsReceiptItemId,
       quantity_milli: line.quantityMilli,
-      credit_amount_minor: line.creditAmountMinor
+      credit_amount_minor: line.creditAmountMinor,
+      gst_minor: line.gstMinor
     })
   }
 
@@ -351,11 +457,13 @@ export class SupplierReturnRepository extends Repository {
       unitCostMinor: number | null
       receiptNumber: string | null
       amountMinor: number
+      gstMinor: number
     }>(
       `SELECT i.line_number AS lineNumber, i.description, p.name AS productName,
               v.variant_name AS variantName, i.quantity_milli AS quantityMilli,
               v.unit_code AS unitCode, gi.unit_cost_minor AS unitCostMinor,
-              g.receipt_number AS receiptNumber, i.credit_amount_minor AS amountMinor
+              g.receipt_number AS receiptNumber, i.credit_amount_minor AS amountMinor,
+              i.gst_minor AS gstMinor
        FROM supplier_credit_note_items i
        LEFT JOIN goods_receipt_items gi ON gi.goods_receipt_item_id = i.goods_receipt_item_id
        LEFT JOIN goods_receipts g ON g.goods_receipt_id = gi.goods_receipt_id
@@ -376,6 +484,7 @@ export class SupplierReturnRepository extends Repository {
       unitCostMinor: row.unitCostMinor,
       receiptNumber: row.receiptNumber,
       amountMinor: row.amountMinor,
+      gstMinor: row.gstMinor,
       devices: []
     }))
   }
@@ -453,10 +562,3 @@ export class SupplierReturnRepository extends Repository {
     })
   }
 }
-
-/** Sent back already, not counting notes that were reversed. */
-const RETURNED_MILLI = `(
-  SELECT coalesce(sum(i.quantity_milli), 0) FROM supplier_credit_note_items i
-  WHERE i.goods_receipt_item_id = gi.goods_receipt_item_id
-    AND NOT EXISTS (SELECT 1 FROM supplier_ledger_entries r
-                    WHERE r.reverses_supplier_credit_note_id = i.supplier_credit_note_id))`

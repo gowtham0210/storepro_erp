@@ -150,7 +150,7 @@ own access asks for confirmation first.
 ### Forgot password (FP-03)
 
 `auth:reset-with-recovery-key` is a **public** channel, because the person who forgot their password
-cannot be signed in. It is guarded by a one-time recovery key instead (or, if there is none, the developer's own recovery code, which the developer gives out and which is not written in these docs) (only for administrator
+cannot be signed in. It is guarded by a one-time recovery key instead (only for administrator
 accounts, 24 characters, about 119 bits, stored as an scrypt hash in `recovery_keys`). Wrong tries
 are throttled in their own counter (`recovery:<username>` in `login_throttles`), the failure answer
 and the time taken are the same for an unknown username, the key is deleted when used, and a
@@ -158,6 +158,16 @@ successful reset lifts the user's sign-in block. It signs nobody in. Making a ke
 (`auth:create-recovery-key`) needs the signed-in administrator's current password. Staff who are not
 administrators have no key: an administrator resets their password in Users. The plan is in
 [`planning/FORGOT_PASSWORD_PLAN.md`](planning/FORGOT_PASSWORD_PLAN.md).
+
+If an administrator has also lost their recovery key, `auth:get-help-request` shows a 20-character
+request code derived from the computer's machine code, the username and their current password hash
+(or `'none'` for non-administrators or unknown usernames, so the shape never reveals who exists).
+Deep Web Studio signs that request code offline with the licence Ed25519 private key (`H1.<expiry>.<signature>`,
+valid for 24 hours), and `auth:reset-with-help-code` checks that signed answer against the built-in
+public key and clears any old recovery key. This works without internet because the app verifies the
+signature locally, and without a database table because tying the request code to the current
+password hash invalidates it as soon as the password changes, so it works only once. Wrong tries
+share the `recovery:<username>` throttle counter and return the same failure answer and timing.
 
 ## 5. Manager approval (M06-05)
 

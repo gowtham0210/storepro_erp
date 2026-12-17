@@ -883,13 +883,24 @@ export class ReportRepository extends Repository {
       params.push(supplierId)
     }
     return this.db
-      .all<{ supplier_id: number; name: string; receipt_count: number; total_minor: number }>(
+      .all<{
+        supplier_id: number
+        name: string
+        receipt_count: number
+        goods_minor: number
+        gst_minor: number
+        round_off_minor: number
+        total_minor: number
+      }>(
         `SELECT s.supplier_id, s.name,
-                count(DISTINCT g.goods_receipt_id) AS receipt_count,
-                coalesce(sum(${RECEIPT_LINE_TOTAL}), 0) AS total_minor
+                count(g.goods_receipt_id) AS receipt_count,
+                coalesce(sum(t.goods_minor), 0) AS goods_minor,
+                coalesce(sum(t.gst_minor), 0) AS gst_minor,
+                coalesce(sum(t.round_off_minor), 0) AS round_off_minor,
+                coalesce(sum(t.total_minor), 0) AS total_minor
          FROM goods_receipts g
          JOIN suppliers s ON s.supplier_id = g.supplier_id
-         JOIN goods_receipt_items l ON l.goods_receipt_id = g.goods_receipt_id
+         JOIN v_goods_receipt_totals t ON t.goods_receipt_id = g.goods_receipt_id
          WHERE ${where}
          GROUP BY s.supplier_id
          ORDER BY total_minor DESC, s.name COLLATE NOCASE`,
@@ -899,6 +910,9 @@ export class ReportRepository extends Repository {
         supplierId: row.supplier_id,
         supplierName: row.name,
         receiptCount: row.receipt_count,
+        goodsMinor: row.goods_minor,
+        gstMinor: row.gst_minor,
+        roundOffMinor: row.round_off_minor,
         totalMinor: row.total_minor
       }))
   }
@@ -923,14 +937,18 @@ export class ReportRepository extends Repository {
         posted_at: number
         supplier_invoice_number: string | null
         order_number: string | null
+        goods_minor: number
+        gst_minor: number
+        round_off_minor: number
         total_minor: number
+        gst_not_included: number
       }>(
         `SELECT g.goods_receipt_id, g.receipt_number, g.supplier_id, s.name AS supplier_name,
                 g.posted_at, g.supplier_invoice_number, po.order_number,
-                (SELECT coalesce(sum(${RECEIPT_LINE_TOTAL}), 0) FROM goods_receipt_items l
-                 WHERE l.goods_receipt_id = g.goods_receipt_id) AS total_minor
+                t.goods_minor, t.gst_minor, t.round_off_minor, t.total_minor, t.gst_not_included
          FROM goods_receipts g
          JOIN suppliers s ON s.supplier_id = g.supplier_id
+         JOIN v_goods_receipt_totals t ON t.goods_receipt_id = g.goods_receipt_id
          LEFT JOIN goods_receipt_purchase_orders link ON link.goods_receipt_id = g.goods_receipt_id
          LEFT JOIN purchase_orders po ON po.purchase_order_id = link.purchase_order_id
          WHERE ${where}
@@ -946,7 +964,11 @@ export class ReportRepository extends Repository {
         postedAt: row.posted_at,
         supplierInvoiceNumber: row.supplier_invoice_number,
         orderNumber: row.order_number,
-        totalMinor: row.total_minor
+        goodsMinor: row.goods_minor,
+        gstMinor: row.gst_minor,
+        roundOffMinor: row.round_off_minor,
+        totalMinor: row.total_minor,
+        gstNotIncluded: row.gst_not_included === 1
       }))
   }
 
@@ -1185,10 +1207,11 @@ export class ReportRepository extends Repository {
   }
 
   /**
-   * M19-21: every document of the period that moved money, or sold something: bills, refunds,
-   * customers' repayments (advances included), supplier payments and expenses. A bill's money in is
-   * what was paid, not what was put on account. Voided bills, reversed repayments and payments, and
-   * voided expenses are left out.
+   * M19-21: every document of the period that moved money, or sold something: bills, refunds (on
+   * invoices and without one), customers' repayments (advances included), supplier payments and
+   * expenses. A bill's money in is what was paid, and a return's money out is what was paid back,
+   * not what went on account. Voided bills, reversed repayments and payments, and voided expenses are
+   * left out.
    */
   dayBookRows(from: number, to: number, fromDate: string, toDate: string): DayBookRow[] {
     return this.db.all<DayBookRow>(
@@ -1211,6 +1234,15 @@ export class ReportRepository extends Repository {
        JOIN sales s ON s.sale_id = r.sale_id
        LEFT JOIN customers c ON c.customer_id = s.customer_id
        WHERE r.returned_at >= ?1 AND r.returned_at < ?2
+       UNION ALL
+       SELECT n.returned_at, 'return', n.return_number, coalesce(c.name, 'Walk-in'), NULL, 0,
+              (SELECT coalesce(sum(f.amount_minor), 0) FROM no_invoice_return_refunds f
+               JOIN payment_methods m ON m.payment_method_id = f.payment_method_id
+               WHERE f.no_invoice_return_id = n.no_invoice_return_id AND m.kind <> 'credit'),
+              n.reason
+       FROM no_invoice_returns n
+       LEFT JOIN customers c ON c.customer_id = n.customer_id
+       WHERE n.returned_at >= ?1 AND n.returned_at < ?2
        UNION ALL
        SELECT cr.received_at, 'repayment', cr.receipt_number, c.name, NULL, cr.amount_minor, 0,
               cr.reference

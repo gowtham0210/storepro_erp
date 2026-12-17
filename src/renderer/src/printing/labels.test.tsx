@@ -96,7 +96,12 @@ function makeReceiptDetail(overrides: Partial<GoodsReceiptDetail> = {}): GoodsRe
     postedAt: Date.UTC(2026, 9, 20, 6, 5),
     postedByName: 'Ravi Kumar',
     paymentDueDate: null,
+    goodsMinor: 50_000,
+    gstMinor: 0,
+    roundOffMinor: 0,
     totalMinor: 50_000,
+    gstMissingLines: 0,
+    gstNotIncluded: false,
     lines: [
       makeLine({
         lineNumber: 1,

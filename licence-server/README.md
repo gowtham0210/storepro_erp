@@ -89,6 +89,22 @@ The same actions are plain HTTP calls with `Authorization: Bearer <ADMIN_TOKEN>`
 - **Windows "Smart App Control"** blocks installers that are not signed. The licence does not fix that:
   sign the installer with a code-signing certificate (see `electron-builder.yml`).
 
+## Help code for a locked-out shop
+
+If a shop administrator forgets their password and has lost their recovery key:
+
+1. Check who is asking first: call the phone number you have on file for the shop.
+2. Ask for the 20-character request code shown on StorePro's **Get a help code** screen, then run:
+
+   ```bash
+   npm run help-code -- XXXX-XXXX-XXXX-XXXX-XXXX
+   ```
+
+3. Send the line starting with `H1.` to the shop. It works once, for 24 hours, on that computer only.
+
+**Warning:** Anyone with this code and access to the shop's computer can take over the administrator
+account.
+
 ## Update feed (for in-app updates)
 
 The server also holds the installers that StorePro downloads for its own updates. Files are kept in

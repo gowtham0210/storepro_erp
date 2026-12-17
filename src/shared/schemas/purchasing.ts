@@ -6,6 +6,7 @@
  * PurchaseService inside its transaction.
  */
 import { z } from 'zod'
+import { MAX_PURCHASE_ROUND_OFF_MINOR } from '../purchaseBill'
 import { QUANTITY_SCALE } from '../quantity'
 import { isBusinessDate } from '../storeTime'
 import { optionalEmail, optionalText, requiredText } from '../validation'
@@ -318,6 +319,12 @@ export const goodsReceiptInputSchema = z.object({
   supplierInvoiceNumber: optionalText('the supplier bill number', 40),
   supplierInvoiceDate: calendarDate.nullable(),
   lines: purchaseLines,
+  roundOffMinor: z
+    .number()
+    .int('Round-off must be in whole minor units')
+    .min(-MAX_PURCHASE_ROUND_OFF_MINOR, 'Round-off can be at most 10.00 either way')
+    .max(MAX_PURCHASE_ROUND_OFF_MINOR, 'Round-off can be at most 10.00 either way')
+    .optional(),
   /** Post now: adds the goods to stock. Otherwise the receipt is saved as a draft. */
   post: z.boolean(),
   /** On posting, set each item's cost price to what was paid. */

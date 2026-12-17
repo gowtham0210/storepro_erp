@@ -9,6 +9,7 @@
   },
   "scripts": {
     "start": "node src/server.ts",
-    "generate-keys": "node scripts/generate-keys.ts"
+    "generate-keys": "node scripts/generate-keys.ts",
+    "help-code": "node scripts/make-help-code.ts"
   }
 }

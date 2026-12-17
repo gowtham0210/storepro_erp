@@ -68,6 +68,7 @@ import { SalesService } from '../../sales/salesService'
 import { AuditLog } from '../../audit/auditLog'
 import { AuditLogReader } from '../../audit/auditLogReader'
 import { AuditLogService } from '../../audit/auditLogService'
+import { LICENCE_PUBLIC_KEY } from '../../licence/licenceConfig'
 import { createTestLogger } from '../../test/helpers'
 import { ModuleRepository } from '../../modules/moduleRepository'
 import { ModuleService } from '../../modules/moduleService'
@@ -165,7 +166,18 @@ export interface Testbed {
   }[]
 }
 
-export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Testbed {
+export interface TestbedOptions {
+  machineCode?: string | undefined
+  helpCodePublicKey?: string | undefined
+}
+
+const DEFAULT_MACHINE_CODE = 'TEST-MACH-INE0-0000'
+
+export function createTestbed(
+  db: Database,
+  hashParams = TEST_HASH_PARAMS,
+  options: TestbedOptions = {}
+): Testbed {
   const clock = { time: Date.UTC(2026, 9, 19, 4, 30), now: () => clock.time }
   const audit = new AuditLog(db, clock)
   const users = new UserRepository(db, clock)
@@ -182,7 +194,10 @@ export function createTestbed(db: Database, hashParams = TEST_HASH_PARAMS): Test
     throttle,
     recovery: new RecoveryKeyRepository(db, clock),
     audit,
-    logger: createTestLogger()
+    logger: createTestLogger(),
+    machineCode: () => options.machineCode ?? DEFAULT_MACHINE_CODE,
+    helpCodePublicKey: options.helpCodePublicKey ?? LICENCE_PUBLIC_KEY,
+    clock
   })
   const userService = new UserService({ db, users, roles, hasher, throttle, audit })
   const stores = new StoreRepository(db, clock)

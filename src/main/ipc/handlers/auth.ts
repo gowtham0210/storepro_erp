@@ -3,6 +3,8 @@ import {
   createRecoveryKeySchema,
   credentialsSchema,
   enteredPassword,
+  helpCodeResetSchema,
+  helpRequestSchema,
   overrideRequestSchema,
   passwordChangeSchema,
   recoveryKeyResetSchema
@@ -19,6 +21,8 @@ type Channel =
   | 'auth:change-password'
   | 'auth:approve-override'
   | 'auth:reset-with-recovery-key'
+  | 'auth:get-help-request'
+  | 'auth:reset-with-help-code'
   | 'auth:get-recovery-key-status'
   | 'auth:create-recovery-key'
 
@@ -58,6 +62,16 @@ export function createAuthHandlers(auth: AuthService): { [C in Channel]: Handler
       access: 'public',
       input: recoveryKeyResetSchema,
       handle: (input) => auth.resetWithRecoveryKey(input)
+    },
+    'auth:get-help-request': {
+      access: 'public',
+      input: helpRequestSchema,
+      handle: (input) => auth.getHelpRequest(input)
+    },
+    'auth:reset-with-help-code': {
+      access: 'public',
+      input: helpCodeResetSchema,
+      handle: (input) => auth.resetWithHelpCode(input)
     },
     'auth:get-recovery-key-status': {
       access: 'signed-in',

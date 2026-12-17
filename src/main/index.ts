@@ -247,9 +247,13 @@ function start(logger: Logger, shutdown: ShutdownCoordinator, userData: string):
   hardenSession(session.defaultSession, { devServerOrigin, logger: logger.child('security') })
   if (devServerUrl === null) serveRendererFromAppScheme(join(import.meta.dirname, '../renderer'))
 
+  // Looked up only when needed (licence checks and help codes).
+  const licenceRepository = new LicenceRepository(db, systemClock)
+  const machineCode = (): string => machineCodeFor(licenceRepository.installId())
+
   // The sample shop dates its sales over the last weeks, so the services share a clock it can step back.
   const steppedClock = new SteppedClock()
-  const services = createServices(db, logger, join(userData, 'backups'), steppedClock)
+  const services = createServices(db, logger, join(userData, 'backups'), steppedClock, machineCode)
   services.backups.startScheduler()
   shutdown.register('backup-scheduler', () => services.backups.stopScheduler())
   recordStartupEvents(services.audit, { migration, integrity, startup: startupStatus })
@@ -272,13 +276,12 @@ function start(logger: Logger, shutdown: ShutdownCoordinator, userData: string):
 
   // Release 1.3: the 15-day trial and the licence. A developer's own run (not packaged) is never
   // locked, so working on StorePro and the end-to-end tests are not affected.
-  const licenceRepository = new LicenceRepository(db, systemClock)
   const licence = new LicenceService({
     repo: licenceRepository,
     clock: systemClock,
     publicKeyPem: LICENCE_PUBLIC_KEY,
     serverUrl: process.env['STOREPRO_LICENCE_URL'] ?? LICENCE_SERVER_URL,
-    machineCode: () => machineCodeFor(licenceRepository.installId()),
+    machineCode,
     appVersion: app.getVersion(),
     enforced: app.isPackaged || process.env['STOREPRO_ENFORCE_LICENCE'] === '1',
     fetch: (input, init) => net.fetch(input as string, init),
@@ -389,7 +392,8 @@ function createServices(
   db: Database,
   logger: Logger,
   defaultBackupDir: string,
-  clock: Clock
+  clock: Clock,
+  machineCode: () => string
 ): {
   audit: AuditLog
   auth: AuthService
@@ -444,7 +448,10 @@ function createServices(
     throttle,
     recovery: new RecoveryKeyRepository(db, clock),
     audit,
-    logger: logger.child('auth')
+    logger: logger.child('auth'),
+    machineCode,
+    helpCodePublicKey: LICENCE_PUBLIC_KEY,
+    clock
   })
   const users = new UserService({ db, users: userRepository, roles, hasher, throttle, audit })
   const auditLog = new AuditLogService(new AuditLogReader(db, clock))

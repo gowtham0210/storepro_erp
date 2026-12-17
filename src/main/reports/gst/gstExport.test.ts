@@ -2,9 +2,23 @@ import ExcelJS from 'exceljs'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { useMigratedDb } from '../../db/test/testDb'
 import { setUpStore, taxClassId, variant } from '../../test/store'
-import { businessDateOf } from '@shared/storeTime'
+import { businessDateOf, businessDayRange } from '@shared/storeTime'
 import { isGstinShape, placeOfSupply } from '@shared/gst'
-import { documentSeries, seriesOf } from './gstReport'
+import { insertSale } from '../../db/dev/builders'
+import {
+  collectGstData,
+  documentSeries,
+  groupB2b,
+  groupB2c,
+  groupB2cl,
+  groupCreditNotes,
+  groupHsn,
+  purchaseTax,
+  purchaseTotals,
+  seriesOf,
+  table31,
+  type PurchaseGstLine
+} from './gstReport'
 import { gstNotes } from './gstWorkbook'
 
 describe('GSTIN helpers', () => {
@@ -919,5 +933,407 @@ describe('GST export', () => {
       (_, idx) => b2bSum[idx]! + b2cSum[idx]! + b2clSum[idx]! - cnNotInB2cSum[idx]!
     )
     expect(netFromSheets).toEqual(gstr3bSum)
+  })
+
+  it('keeps past GST tables unchanged when customers, suppliers and products are edited later (B5)', async () => {
+    const actor = bed.actor()
+    const b2bBuyer = makeCustomer('Anand Stores', '33AAPFU0939F1Z2', '33')
+    const b2cBuyer = makeCustomer('Bala Retail', null, '27')
+    const sup1 = bed.supplierService.create(actor, {
+      name: 'Local Wholesale',
+      contactPerson: null,
+      phone: null,
+      email: null,
+      address: null,
+      taxRegistrationNumber: '27AAPFU0939F1ZV',
+      paymentTermsDays: null
+    }).supplierId
+    const sup2 = bed.supplierService.create(actor, {
+      name: 'Chennai Supply',
+      contactPerson: null,
+      phone: null,
+      email: null,
+      address: null,
+      taxRegistrationNumber: '33AAPFU0939F1Z2',
+      paymentTermsDays: null
+    }).supplierId
+
+    const grain = bed.productService.create(actor, {
+      name: 'Basmati Rice 1 kg',
+      categoryId: null,
+      taxClassId: taxClassId(bed, 'GST 5%'),
+      hsnCode: '1006',
+      tracksInventory: true,
+      variants: [
+        variant({
+          sku: 'BASMATI',
+          sellingPriceMinor: 150_00,
+          costPriceMinor: 100_00,
+          mrpMinor: null
+        })
+      ]
+    })
+    const grainVariant = grain.variants[0]!.variantId
+    const noHsn = bed.productService.create(actor, {
+      name: 'Loose Flour',
+      categoryId: null,
+      taxClassId: taxClassId(bed, 'GST 5%'),
+      hsnCode: null,
+      tracksInventory: true,
+      variants: [
+        variant({ sku: 'FLOUR', sellingPriceMinor: 40_00, costPriceMinor: 25_00, mrpMinor: null })
+      ]
+    })
+    const noHsnVariant = noHsn.variants[0]!.variantId
+    bed.inventoryService.adjust(actor, {
+      reasonCode: 'opening_stock',
+      notes: null,
+      items: [
+        { variantId: grainVariant, quantityDeltaMilli: 20_000 },
+        { variantId: noHsnVariant, quantityDeltaMilli: 20_000 }
+      ]
+    })
+
+    const b2bSale = sellOne(
+      'b5-b2b',
+      b2bBuyer,
+      [{ variantId: grainVariant, quantityMilli: 3_000, unitPriceMinor: 150_00 }],
+      450_00
+    )
+    const b2cSale = sellOne(
+      'b5-b2c',
+      b2cBuyer,
+      [{ variantId: grainVariant, quantityMilli: 2_000, unitPriceMinor: 150_00 }],
+      300_00
+    )
+    const refundFor = (sale: typeof b2bSale) => {
+      const line = [{ saleItemId: sale.lines[0]!.saleItemId, quantityMilli: 1_000 }]
+      const refundMinor = bed.returnService.quoteRefund(actor, {
+        saleId: sale.saleId,
+        reason: null,
+        lines: line.map((l) => ({ ...l, disposition: 'restock', returnReasonCode: null }))
+      }).refundDueMinor
+      returnLines(sale.saleId, line, refundMinor)
+    }
+    refundFor(b2bSale)
+    refundFor(b2cSale)
+
+    bed.purchaseService.saveReceipt(actor, {
+      supplierId: sup1,
+      purchaseOrderId: null,
+      supplierInvoiceNumber: 'LW-1',
+      supplierInvoiceDate: '2026-10-19',
+      lines: [
+        { variantId: grainVariant, quantityMilli: 5_000, unitCostMinor: 100_00, gstRateBp: 500 }
+      ],
+      post: true
+    })
+    bed.purchaseService.saveReceipt(actor, {
+      supplierId: sup2,
+      purchaseOrderId: null,
+      supplierInvoiceNumber: 'CS-1',
+      supplierInvoiceDate: '2026-10-19',
+      lines: [
+        { variantId: noHsnVariant, quantityMilli: 4_000, unitCostMinor: 25_00, gstRateBp: 500 }
+      ],
+      post: true
+    })
+
+    const { from, to } = businessDayRange(today(), today(), 'Asia/Kolkata')
+    const storeGstin = bed.stores.get()!.taxRegistrationNumber
+    const snapshot = async () => {
+      const data = collectGstData(bed.db, from, to)
+      const purchases = data.purchaseLines.map((l) => purchaseTax(l, storeGstin))
+      const book = await exportBook()
+      return {
+        b2b: groupB2b(data.invoiceLines, storeGstin),
+        b2c: groupB2c(data.invoiceLines, data.creditNoteLines, storeGstin),
+        b2cl: groupB2cl(data.invoiceLines, storeGstin),
+        creditNotes: groupCreditNotes(data.creditNoteLines, storeGstin),
+        hsnB2b: groupHsn(data.invoiceLines, data.creditNoteLines, true),
+        hsnB2c: groupHsn(data.invoiceLines, data.creditNoteLines, false),
+        table31: table31(data.invoiceLines, data.creditNoteLines),
+        docs: [
+          ...documentSeries(
+            'Invoices',
+            data.allInvoiceNumbers,
+            data.voidedInvoiceNumbers,
+            data.invoicePrefixes
+          ),
+          ...documentSeries('Credit notes', data.creditNoteNumbers, [], data.creditNotePrefixes)
+        ],
+        itc: purchaseTotals(purchases),
+        summary: bed.reportService.gstSummary(actor, range()),
+        sheets: [
+          'GSTR-1 B2B',
+          'GSTR-1 B2C',
+          'GSTR-1 B2C large',
+          'Credit notes',
+          'HSN B2B',
+          'HSN B2C',
+          'Documents issued',
+          'GSTR-3B 3.1',
+          'Sales register',
+          'Purchase register',
+          'GSTR-3B ITC',
+          'Notes'
+        ].map((name) => [name, readSheet(book, name)])
+      }
+    }
+
+    const before = await snapshot()
+
+    // Edit every master record after the period closed.
+    bed.customerService.update(actor, {
+      customerId: b2cBuyer,
+      name: 'Bala Renamed',
+      phone: null,
+      email: null,
+      address: null,
+      taxRegistrationNumber: '27AAPFU0939F1ZV',
+      stateCode: '27'
+    })
+    bed.customerService.update(actor, {
+      customerId: b2bBuyer,
+      name: 'Anand Renamed',
+      phone: null,
+      email: null,
+      address: null,
+      taxRegistrationNumber: null,
+      stateCode: '33'
+    })
+    bed.supplierService.update(actor, {
+      supplierId: sup1,
+      name: 'Local Renamed',
+      contactPerson: null,
+      phone: null,
+      email: null,
+      address: null,
+      taxRegistrationNumber: '33AAPFU0939F1Z2',
+      paymentTermsDays: null
+    })
+    bed.productService.update(actor, {
+      productId: grain.productId,
+      name: 'Basmati Super 1 kg',
+      categoryId: null,
+      taxClassId: taxClassId(bed, 'GST 5%'),
+      hsnCode: '9999',
+      tracksInventory: true
+    })
+    bed.productService.update(actor, {
+      productId: noHsn.productId,
+      name: 'Fine Flour',
+      categoryId: null,
+      taxClassId: taxClassId(bed, 'GST 5%'),
+      hsnCode: '1101',
+      tracksInventory: true
+    })
+
+    const after = await snapshot()
+    expect(after).toEqual(before)
+  })
+
+  it('reads today’s customer details for legacy sales with no saved row and counts them in the notes', async () => {
+    const actor = bed.actor()
+    const legacyCustomer = makeCustomer('Legacy Buyer', null, '27')
+    const secondLegacy = makeCustomer('Second Legacy', null, '27')
+
+    const { saleId } = insertSale(bed.db, {
+      invoiceNumber: 'INV900001',
+      cashierId: actor.userId,
+      completedAt: bed.clock.now(),
+      customerId: legacyCustomer,
+      lines: [
+        {
+          variantId: soap,
+          quantityMilli: 1000,
+          unitPriceMinor: 50_00,
+          taxes: [
+            { code: 'CGST', rateBp: 900, amountMinor: 381 },
+            { code: 'SGST', rateBp: 900, amountMinor: 381 }
+          ]
+        }
+      ],
+      payments: [{ methodCode: 'cash', amountMinor: 50_00 }]
+    })
+
+    const beforeUpdate = bed.reportService.gstSummary(actor, range())
+    expect(beforeUpdate.b2bInvoiceCount).toBe(0)
+    expect(beforeUpdate.notes).toContain(
+      "1 invoice was made before StorePro kept the customer's details with the bill. It shows the customer's details of today."
+    )
+
+    bed.customerService.update(actor, {
+      customerId: legacyCustomer,
+      name: 'Legacy Buyer Pvt Ltd',
+      phone: null,
+      email: null,
+      address: null,
+      taxRegistrationNumber: '27AAPFU0939F1ZV',
+      stateCode: '27'
+    })
+
+    const afterUpdate = bed.reportService.gstSummary(actor, range())
+    expect(afterUpdate.b2bInvoiceCount).toBe(1)
+    const book = await exportBook()
+    const b2b = readSheet(book, 'GSTR-1 B2B')
+    expect(b2b.data).toHaveLength(1)
+    expect(b2b.data[0]!['GSTIN of buyer']).toBe('27AAPFU0939F1ZV')
+    expect(b2b.data[0]!['Buyer name']).toBe('Legacy Buyer Pvt Ltd')
+
+    // A credit note in a later month against the legacy sale still reads today's details and counts 1.
+    bed.clock.time = Date.UTC(2026, 10, 5, 4, 30)
+    returnLines(
+      saleId,
+      [{ saleItemId: bed.sales.saleItemIds(saleId)[0]!, quantityMilli: 1000 }],
+      50_00,
+      true
+    )
+    const novSummary = bed.reportService.gstSummary(actor, {
+      from: '2026-11-01',
+      to: '2026-11-30'
+    })
+    expect(novSummary.notes).toContain(
+      "1 invoice was made before StorePro kept the customer's details with the bill. It shows the customer's details of today."
+    )
+    const novBook = await exportBook('2026-11-01', '2026-11-30')
+    expect(readSheet(novBook, 'Credit notes').data[0]!['GSTIN of buyer']).toBe('27AAPFU0939F1ZV')
+
+    // Two legacy sales in the same period use the plural wording.
+    bed.clock.time = Date.UTC(2026, 9, 19, 5, 30)
+    insertSale(bed.db, {
+      invoiceNumber: 'INV900002',
+      cashierId: actor.userId,
+      completedAt: bed.clock.now(),
+      customerId: secondLegacy,
+      lines: [{ variantId: soap, quantityMilli: 1000, unitPriceMinor: 50_00 }],
+      payments: [{ methodCode: 'cash', amountMinor: 50_00 }]
+    })
+    expect(bed.reportService.gstSummary(actor, range()).notes).toContain(
+      "2 invoices were made before StorePro kept the customer's details with the bill. They show the customer's details of today."
+    )
+  })
+
+  it('uses a supplier’s added GSTIN for receipts that had none, keeps valid ones if cleared, and caps named receipts at 10', async () => {
+    const actor = bed.actor()
+    const blankSup = bed.supplierService.create(actor, {
+      name: 'Anand Wholesale',
+      contactPerson: null,
+      phone: null,
+      email: null,
+      address: null,
+      taxRegistrationNumber: null,
+      paymentTermsDays: null
+    }).supplierId
+    const validSup = bed.supplierService.create(actor, {
+      name: 'Valid Supply',
+      contactPerson: null,
+      phone: null,
+      email: null,
+      address: null,
+      taxRegistrationNumber: '27AAPFU0939F1ZV',
+      paymentTermsDays: null
+    }).supplierId
+
+    const blankReceipt = bed.purchaseService.saveReceipt(actor, {
+      supplierId: blankSup,
+      purchaseOrderId: null,
+      supplierInvoiceNumber: 'AW-1',
+      supplierInvoiceDate: '2026-10-19',
+      lines: [{ variantId: rice, quantityMilli: 10_000, unitCostMinor: 100_00, gstRateBp: 500 }],
+      post: true
+    })
+    bed.purchaseService.saveReceipt(actor, {
+      supplierId: validSup,
+      purchaseOrderId: null,
+      supplierInvoiceNumber: 'VS-1',
+      supplierInvoiceDate: '2026-10-19',
+      lines: [{ variantId: rice, quantityMilli: 10_000, unitCostMinor: 100_00, gstRateBp: 500 }],
+      post: true
+    })
+
+    // Give the unregistered supplier a valid GSTIN, and clear the valid supplier's GSTIN.
+    bed.supplierService.update(actor, {
+      supplierId: blankSup,
+      name: 'Anand Wholesale',
+      contactPerson: null,
+      phone: null,
+      email: null,
+      address: null,
+      taxRegistrationNumber: '27AAPFU0939F1ZV',
+      paymentTermsDays: null
+    })
+    bed.supplierService.update(actor, {
+      supplierId: validSup,
+      name: 'Valid Supply',
+      contactPerson: null,
+      phone: null,
+      email: null,
+      address: null,
+      taxRegistrationNumber: null,
+      paymentTermsDays: null
+    })
+
+    const summary = bed.reportService.gstSummary(actor, range())
+    expect(summary.purchases.itc).toEqual({
+      taxableMinor: 2_000_00,
+      cgstMinor: 50_00,
+      sgstMinor: 50_00,
+      igstMinor: 0,
+      cessMinor: 0
+    })
+    expect(summary.purchases.unregisteredTaxableMinor).toBe(0)
+    expect(summary.notes).toContain(
+      `Receipt ${blankReceipt.receiptNumber}: the GSTIN of Anand Wholesale was added or corrected after the goods were received. The corrected GSTIN is used.`
+    )
+    expect(summary.notes.join(' ')).not.toContain('Valid Supply')
+
+    const book = await exportBook()
+    const register = readSheet(book, 'Purchase register')
+    expect(register.data.every((r) => r['Tax credit'] === 'Claimable')).toBe(true)
+    expect(register.data.every((r) => r['Supplier GSTIN'] === '27AAPFU0939F1ZV')).toBe(true)
+
+    // At most 10 corrected receipts are named individually, followed by "and 3 more".
+    const manyLines: PurchaseGstLine[] = Array.from({ length: 13 }, (_, i) => ({
+      receiptNumber: `GRN${String(i + 1).padStart(6, '0')}`,
+      billNumber: null,
+      billDate: null,
+      postedAt: bed.clock.now(),
+      supplierName: `Supplier ${i + 1}`,
+      supplierGstin: '27AAPFU0939F1ZV',
+      savedGstin: null,
+      todayGstin: '27AAPFU0939F1ZV',
+      supplierGstinCorrected: true,
+      description: 'Rice',
+      hsn: '1006',
+      unitCode: 'pcs',
+      quantityMilli: 1000,
+      taxableMinor: 10_000,
+      rateBp: 500
+    }))
+    const cappedNotes = gstNotes({
+      data: {
+        purchaseLines: manyLines,
+        invoiceLines: [],
+        creditNoteLines: [],
+        allInvoiceNumbers: [],
+        voidedInvoiceNumbers: [],
+        creditNoteNumbers: [],
+        invoicePrefixes: ['INV'],
+        creditNotePrefixes: ['CN'],
+        noInvoiceReturnCount: 0
+      },
+      storeName: 'Store',
+      storeGstin: '27AAPFU0939F1ZV',
+      storeState: '27-Maharashtra',
+      from: today(),
+      to: today(),
+      timeZone: 'Asia/Kolkata',
+      minorUnits: 2,
+      generatedAt: bed.clock.now()
+    })
+    const receiptNotes = cappedNotes.filter((n) => n.startsWith('Receipt GRN'))
+    expect(receiptNotes).toHaveLength(10)
+    expect(cappedNotes).toContain('... and 3 more.')
   })
 })

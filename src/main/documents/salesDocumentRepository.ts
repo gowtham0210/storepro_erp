@@ -13,7 +13,7 @@ import type {
 import type { TaxAmount, TaxSummaryRow } from '@shared/pricing'
 import { addDays } from '@shared/storeTime'
 import { packColumns, withPackStock } from '../catalog/packStock'
-import { Repository } from '../db/repository'
+import { Repository, type Row } from '../db/repository'
 import { likePattern } from '../db/search'
 
 const DEFAULT_LIMIT = 50
@@ -138,40 +138,154 @@ export class SalesDocumentRepository extends Repository {
         id
       ]
     )
-    this.db.run(
-      `DELETE FROM sales_document_item_taxes WHERE sales_document_item_id IN
-         (SELECT sales_document_item_id FROM sales_document_items WHERE sales_document_id = ?)`,
+    const linked = this.db.all<{ sales_document_item_id: number; variant_id: number }>(
+      `SELECT i.sales_document_item_id, i.variant_id
+       FROM sales_document_items i
+       WHERE i.sales_document_id = ?
+         AND EXISTS (SELECT 1 FROM document_links l
+                     WHERE l.sales_document_item_id = i.sales_document_item_id)`,
       [id]
     )
-    this.db.run('DELETE FROM sales_document_items WHERE sales_document_id = ?', [id])
-    this.insertLines(id, record)
+    if (linked.length === 0) {
+      this.db.run(
+        `DELETE FROM sales_document_item_taxes WHERE sales_document_item_id IN
+           (SELECT sales_document_item_id FROM sales_document_items WHERE sales_document_id = ?)`,
+        [id]
+      )
+      this.db.run('DELETE FROM sales_document_items WHERE sales_document_id = ?', [id])
+      this.insertLines(id, record)
+      return
+    }
+    // Keep linked rows so immutable document_links keep pointing to them; drop unlinked rows.
+    this.db.run(
+      `DELETE FROM sales_document_item_taxes WHERE sales_document_item_id IN
+         (SELECT i.sales_document_item_id FROM sales_document_items i
+          WHERE i.sales_document_id = ?
+            AND NOT EXISTS (SELECT 1 FROM document_links l
+                            WHERE l.sales_document_item_id = i.sales_document_item_id))`,
+      [id]
+    )
+    this.db.run(
+      `DELETE FROM sales_document_items
+       WHERE sales_document_id = ?
+         AND NOT EXISTS (SELECT 1 FROM document_links l
+                         WHERE l.sales_document_item_id = sales_document_items.sales_document_item_id)`,
+      [id]
+    )
+    // Shift kept lines above any existing or new number so renumbering never breaks UNIQUE.
+    const maxLine =
+      this.db.get<{ m: number }>(
+        'SELECT coalesce(max(line_number), 0) AS m FROM sales_document_items WHERE sales_document_id = ?',
+        [id]
+      )?.m ?? 0
+    const tempOffset = maxLine + record.lines.length + 1
+    this.db.run(
+      'UPDATE sales_document_items SET line_number = line_number + ? WHERE sales_document_id = ?',
+      [tempOffset, id]
+    )
+    const linkedByVariant = new Map(linked.map((r) => [r.variant_id, r.sales_document_item_id]))
+    record.lines.forEach((line, index) => {
+      const columns = this.lineColumns(line, index + 1)
+      const existingId = linkedByVariant.get(line.variantId)
+      if (existingId !== undefined) {
+        this.updateLine(existingId, columns)
+        this.db.run('DELETE FROM sales_document_item_taxes WHERE sales_document_item_id = ?', [
+          existingId
+        ])
+        this.insertTaxes(existingId, line.taxes)
+      } else {
+        const itemId = this.insert('sales_document_items', {
+          sales_document_id: id,
+          ...columns
+        })
+        this.insertTaxes(itemId, line.taxes)
+      }
+    })
+  }
+
+  /** Linked lines of a document, with every invoice each was on (voided or not). */
+  linkedLines(
+    salesDocumentId: number
+  ): { variantId: number; description: string; invoiceNumbers: string[] }[] {
+    const rows = this.db.all<{
+      variant_id: number
+      description: string
+      invoice_number: string
+    }>(
+      `SELECT DISTINCT i.line_number, i.variant_id, i.description, s.completed_at, s.sale_id,
+              s.invoice_number
+       FROM document_links l
+       JOIN sales_document_items i ON i.sales_document_item_id = l.sales_document_item_id
+       JOIN sale_items si ON si.sale_item_id = l.sale_item_id
+       JOIN sales s ON s.sale_id = si.sale_id
+       WHERE i.sales_document_id = ?
+       ORDER BY i.line_number, s.completed_at, s.sale_id`,
+      [salesDocumentId]
+    )
+    const byVariant = new Map<
+      number,
+      { variantId: number; description: string; invoiceNumbers: string[] }
+    >()
+    for (const r of rows) {
+      let entry = byVariant.get(r.variant_id)
+      if (!entry) {
+        entry = { variantId: r.variant_id, description: r.description, invoiceNumbers: [] }
+        byVariant.set(r.variant_id, entry)
+      }
+      if (!entry.invoiceNumbers.includes(r.invoice_number)) {
+        entry.invoiceNumbers.push(r.invoice_number)
+      }
+    }
+    return [...byVariant.values()]
+  }
+
+  private lineColumns(line: DocumentRecord['lines'][number], lineNumber: number): Row {
+    const pack = packColumns(this.db, line.variantId)
+    return {
+      line_number: lineNumber,
+      variant_id: line.variantId,
+      description: line.description,
+      hsn_code: line.hsnCode,
+      unit_code: line.unitCode,
+      quantity_milli: line.quantityMilli,
+      unit_price_minor: line.unitPriceMinor,
+      discount_minor: line.discountMinor,
+      taxable_minor: line.taxableMinor,
+      total_minor: line.totalMinor,
+      stock_variant_id: pack.stock_variant_id ?? null,
+      pack_factor_milli: pack.pack_factor_milli ?? null
+    }
+  }
+
+  private updateLine(itemId: number, columns: Row): void {
+    const sets = Object.keys(columns)
+      .map((col) => `${col} = $${col}`)
+      .join(', ')
+    this.db.run(`UPDATE sales_document_items SET ${sets} WHERE sales_document_item_id = $__id`, {
+      ...columns,
+      __id: itemId
+    })
   }
 
   private insertLines(id: number, record: DocumentRecord): void {
     record.lines.forEach((line, index) => {
       const itemId = this.insert('sales_document_items', {
         sales_document_id: id,
-        line_number: index + 1,
-        variant_id: line.variantId,
-        description: line.description,
-        hsn_code: line.hsnCode,
-        unit_code: line.unitCode,
-        quantity_milli: line.quantityMilli,
-        unit_price_minor: line.unitPriceMinor,
-        discount_minor: line.discountMinor,
-        taxable_minor: line.taxableMinor,
-        total_minor: line.totalMinor,
-        ...packColumns(this.db, line.variantId)
+        ...this.lineColumns(line, index + 1)
       })
-      for (const tax of line.taxes) {
-        this.db.run(
-          `INSERT INTO sales_document_item_taxes
-             (sales_document_item_id, tax_component_code, rate_bp, amount_minor)
-           VALUES (?, ?, ?, ?)`,
-          [itemId, tax.code, tax.rateBp, tax.amountMinor]
-        )
-      }
+      this.insertTaxes(itemId, line.taxes)
     })
+  }
+
+  private insertTaxes(itemId: number, taxes: readonly TaxAmount[]): void {
+    for (const tax of taxes) {
+      this.db.run(
+        `INSERT INTO sales_document_item_taxes
+           (sales_document_item_id, tax_component_code, rate_bp, amount_minor)
+         VALUES (?, ?, ?, ?)`,
+        [itemId, tax.code, tax.rateBp, tax.amountMinor]
+      )
+    }
   }
 
   setStatus(id: number, status: SalesDocumentStatus): void {

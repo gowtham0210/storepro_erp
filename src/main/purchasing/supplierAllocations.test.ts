@@ -278,6 +278,38 @@ describe('SupplierAccountService: setting payments against bills (M15-11)', () =
     expect(error.message).toContain('has been reversed')
   })
 
+  it('includes goods, GST, round-off and gstNotIncluded on supplier bills and pays by bill total', () => {
+    const actor = bed.actor()
+    const gstBill = bed.purchaseService.saveReceipt(actor, {
+      supplierId,
+      purchaseOrderId: null,
+      supplierInvoiceNumber: 'GST-1',
+      supplierInvoiceDate: null,
+      lines: [{ variantId, quantityMilli: 1_000, unitCostMinor: 10_000, gstRateBp: 1800 }],
+      roundOffMinor: -40,
+      post: true
+    })
+    expect(
+      bed.supplierAccountService
+        .listBills(actor, { supplierId, status: 'all' })
+        .find((b) => b.goodsReceiptId === gstBill.goodsReceiptId)
+    ).toMatchObject({
+      goodsMinor: 10_000,
+      gstMinor: 1_800,
+      roundOffMinor: -40,
+      totalMinor: 11_760,
+      gstNotIncluded: false,
+      outstandingMinor: 11_760
+    })
+
+    pay(11_760, [{ goodsReceiptId: gstBill.goodsReceiptId, amountMinor: 11_760 }])
+    expect(
+      bed.supplierAccountService
+        .listBills(actor, { supplierId, status: 'all' })
+        .find((b) => b.goodsReceiptId === gstBill.goodsReceiptId)
+    ).toMatchObject({ paidMinor: 11_760, outstandingMinor: 0, paymentStatus: 'paid' })
+  })
+
   it('checks the input before it reaches the service', () => {
     const base = {
       requestKey: 'k',

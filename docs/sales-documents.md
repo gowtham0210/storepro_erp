@@ -32,7 +32,9 @@ document. Change the quantities or add more goods, then take payment. The bill l
   quantity less the part that came from a challan (`v_inventory_movements`, migration `0030`).
 - **Voiding the invoice reopens the document** by itself, with an audit entry (`…reopened`). The goods of a
   challan stay out. How much of a line is invoiced is never stored: it is worked out from `document_links`
-  of invoices that have not been voided (`v_sales_document_item_invoiced`).
+  of invoices that have not been voided (`v_sales_document_item_invoiced`). Once reopened, the document can
+  be edited and invoiced again, keeping the voided invoice's line links in place. An item that was on the
+  voided invoice cannot be removed, so change its quantity or cancel the document and make a new one instead.
 - A document with any of it on an invoice cannot be changed or cancelled.
 
 ## One invoice from several documents (M31-06)
@@ -55,6 +57,8 @@ invoice reopens every document it came from.
 needs `order.manage` and `credit.collect`). It is an ordinary customer repayment with nothing set against an invoice,
 so the customer's account holds the credit (a negative balance) and the order shows it in the **Advance** column. The
 repayment's receipt is on the customer's statement; reversing it, as any repayment, takes it off the order.
+While an order has an unreversed advance, its customer cannot be changed (everything else on the order can
+still be edited). Reverse the advance on the customer's account first if the order must move to another customer.
 
 The invoice made from the order **spends** it: choose **On account** as the payment for the amount held. Credit the
 store holds for a customer is theirs to spend, so this is allowed even for a customer who may not buy on credit (the

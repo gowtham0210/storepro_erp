@@ -880,8 +880,10 @@ describe('upgrade from 0024 to 0025 (M25-18)', () => {
     })
     try {
       expect(migration.fromVersion).toBe(24)
-      expect(migration.applied).toEqual([25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38])
-      expect(migration.backupPath).toContain('pre-migration-v24-to-v38')
+      expect(migration.applied).toEqual([
+        25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39
+      ])
+      expect(migration.backupPath).toContain('pre-migration-v24-to-v39')
       expect(existsSync(migration.backupPath!)).toBe(true)
 
       // Every event kept with its id; every status, name and warranty the same.

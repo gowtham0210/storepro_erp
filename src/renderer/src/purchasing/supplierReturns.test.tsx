@@ -10,7 +10,7 @@ import type {
   SupplierListItem,
   SupplierReturnableLine
 } from '@shared/ipc/contract'
-import { fakeBackend, userWithRole } from '../test/fakeBackend'
+import { fakeBackend, STORE, userWithRole } from '../test/fakeBackend'
 import { renderApp } from '../test/renderApp'
 
 const SUPPLIER: SupplierListItem = {
@@ -39,8 +39,14 @@ const SOAP_LINE: SupplierReturnableLine = {
   unitCode: 'pcs',
   allowsFraction: false,
   unitCostMinor: 3200,
+  gstRateBp: null,
   receivedMilli: 10_000,
   returnedMilli: 0,
+  creditedGoodsMinor: 0,
+  creditedGstMinor: 0,
+  billTotalMinor: 32_000,
+  billCreditedMinor: 0,
+  billIncludesGst: true,
   onHandMilli: 8_000,
   returnableMilli: 8_000,
   devices: null
@@ -75,6 +81,7 @@ const NOTE_DETAIL: SupplierCreditNoteDetail = {
       unitCostMinor: 3200,
       receiptNumber: 'GRN000007',
       amountMinor: 9_600,
+      gstMinor: 0,
       devices: []
     }
   ],
@@ -90,7 +97,11 @@ const BILL: SupplierBill = {
   postedAt: Date.UTC(2026, 9, 10, 5, 0),
   dueDate: '2026-10-25',
   overdue: false,
+  goodsMinor: 32_000,
+  gstMinor: 0,
+  roundOffMinor: 0,
   totalMinor: 32_000,
+  gstNotIncluded: false,
   paidMinor: 0,
   outstandingMinor: 32_000,
   paymentStatus: 'unpaid'
@@ -175,7 +186,14 @@ describe('Supplier returns and credit notes (M15-13, M15-14)', () => {
       name: 'Redmi 13',
       sku: 'RM13',
       unitCostMinor: 9_000_00,
+      gstRateBp: null,
       receivedMilli: 3_000,
+      returnedMilli: 0,
+      creditedGoodsMinor: 0,
+      creditedGstMinor: 0,
+      billTotalMinor: 27_000_00,
+      billCreditedMinor: 0,
+      billIncludesGst: true,
       onHandMilli: 2_000,
       returnableMilli: 3_000,
       devices: [
@@ -462,5 +480,164 @@ describe('Supplier returns and credit notes (M15-13, M15-14)', () => {
     const detail = await screen.findByRole('dialog', { name: /PRT000004/ })
     await within(detail).findByText(/3 pcs/)
     expect(await violations()).toEqual([])
+  })
+
+  it('shows GST and round-off in the return preview and hides preview on invalid quantities', async () => {
+    const user = userEvent.setup()
+    serve()
+    fakeBackend.on('suppliers:list-returnable', () => [
+      {
+        ...SOAP_LINE,
+        unitCostMinor: 10_000,
+        gstRateBp: 1800,
+        receivedMilli: 1_000,
+        onHandMilli: 1_000,
+        returnableMilli: 1_000,
+        billTotalMinor: 11_840,
+        billIncludesGst: true
+      }
+    ])
+
+    const dialog = await openReturns(user)
+    await user.click(within(dialog).getByRole('button', { name: 'Send goods back' }))
+    const form = await screen.findByRole('dialog', { name: 'Send goods back to Anand Wholesale' })
+
+    expect(
+      await within(form).findByText(
+        'What you owe goes down by the goods and their GST. For your GST return, ask your accountant how to report this.'
+      )
+    ).toBeTruthy()
+
+    const quantity = within(form).getByLabelText(
+      'Quantity of Neem Soap to send back from GRN000007'
+    )
+    await user.type(quantity, '1')
+    expect(within(form).getAllByText('₹118.40')).toHaveLength(2)
+    expect(within(form).getByText('includes GST ₹18.00')).toBeTruthy()
+    expect(within(form).getByText('(includes GST ₹18.00)')).toBeTruthy()
+
+    // Invalid quantities (above returnable, or a fraction on whole units) show no preview and do not throw.
+    await user.clear(quantity)
+    await user.type(quantity, '2')
+    expect(within(form).queryByText(/includes GST/)).toBeNull()
+    expect(within(form).queryByText(/Lowers what you owe/)).toBeNull()
+
+    await user.clear(quantity)
+    await user.type(quantity, '0.5')
+    expect(within(form).queryByText(/includes GST/)).toBeNull()
+    expect(within(form).queryByText(/Lowers what you owe/)).toBeNull()
+  })
+
+  it('marks an older bill with a GST rate as not including GST', async () => {
+    const user = userEvent.setup()
+    serve()
+    fakeBackend.on('suppliers:list-returnable', () => [
+      {
+        ...SOAP_LINE,
+        unitCostMinor: 10_000,
+        gstRateBp: 1800,
+        receivedMilli: 1_000,
+        onHandMilli: 1_000,
+        returnableMilli: 1_000,
+        billTotalMinor: 10_000,
+        billIncludesGst: false
+      }
+    ])
+
+    const dialog = await openReturns(user)
+    await user.click(within(dialog).getByRole('button', { name: 'Send goods back' }))
+    const form = await screen.findByRole('dialog', { name: 'Send goods back to Anand Wholesale' })
+
+    expect(await within(form).findByText('GST not included in this bill')).toBeTruthy()
+    await user.type(
+      within(form).getByLabelText('Quantity of Neem Soap to send back from GRN000007'),
+      '1'
+    )
+    // The cost of one, the line and the total.
+    expect(within(form).getAllByText('₹100.00')).toHaveLength(3)
+    expect(within(form).queryByText(/includes GST/)).toBeNull()
+  })
+
+  it('shows the credit-note GST note for GST stores', async () => {
+    const user = userEvent.setup()
+    serve()
+    const dialog = await openReturns(user)
+    await user.click(within(dialog).getByRole('button', { name: 'Add credit note' }))
+    const gstNoteForm = await screen.findByRole('dialog', {
+      name: 'Credit note from Anand Wholesale'
+    })
+    expect(
+      within(gstNoteForm).getByText(
+        'Enter the whole amount, GST included. For your GST return, ask your accountant how to report this.'
+      )
+    ).toBeTruthy()
+  })
+
+  it('hides all GST text for stores that do not charge GST', async () => {
+    const user = userEvent.setup()
+    serve()
+    fakeBackend.on('store:get-profile', () => ({ ...STORE, taxRegistrationNumber: null }))
+    fakeBackend.on('suppliers:list-returnable', () => [
+      {
+        ...SOAP_LINE,
+        gstRateBp: 1800,
+        billIncludesGst: false
+      }
+    ])
+    const dialog = await openReturns(user)
+
+    await user.click(within(dialog).getByRole('button', { name: 'Send goods back' }))
+    const returnForm = await screen.findByRole('dialog', {
+      name: 'Send goods back to Anand Wholesale'
+    })
+    await within(returnForm).findByLabelText('Quantity of Neem Soap to send back from GRN000007')
+    expect(within(returnForm).queryByText(/GST/)).toBeNull()
+    await user.click(within(returnForm).getByRole('button', { name: 'Cancel' }))
+
+    await user.click(within(dialog).getByRole('button', { name: 'Add credit note' }))
+    const noteForm = await screen.findByRole('dialog', {
+      name: 'Credit note from Anand Wholesale'
+    })
+    expect(within(noteForm).queryByText(/GST/)).toBeNull()
+  })
+
+  it('shows a line’s GST in the returns window only when it is not 0', async () => {
+    const user = userEvent.setup()
+    serve()
+    fakeBackend.on('suppliers:get-credit-note', () => ({
+      ...NOTE_DETAIL,
+      totalMinor: 15_000,
+      availableMinor: 15_000,
+      lines: [
+        {
+          lineNumber: 1,
+          description: 'Neem Soap',
+          quantityMilli: 1_000,
+          unitCode: 'pcs',
+          unitCostMinor: 10_000,
+          receiptNumber: 'GRN000007',
+          amountMinor: 11_800,
+          gstMinor: 1_800,
+          devices: []
+        },
+        {
+          lineNumber: 2,
+          description: 'Plain Item',
+          quantityMilli: 1_000,
+          unitCode: 'pcs',
+          unitCostMinor: 3_200,
+          receiptNumber: 'GRN000007',
+          amountMinor: 3_200,
+          gstMinor: 0,
+          devices: []
+        }
+      ]
+    }))
+
+    const dialog = await openReturns(user)
+    await user.click(await within(dialog).findByRole('button', { name: 'Details of PRT000004' }))
+    const detail = await screen.findByRole('dialog', { name: /PRT000004/ })
+    expect(await within(detail).findByText('includes GST ₹18.00')).toBeTruthy()
+    expect(within(detail).getAllByText(/includes GST/)).toHaveLength(1)
   })
 })

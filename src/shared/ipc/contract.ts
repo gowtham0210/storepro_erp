@@ -119,6 +119,22 @@ export interface NewRecoveryKey {
   recoveryKey: string
 }
 
+/** Request code for an administrator who lost both their password and recovery key. */
+export interface HelpRequest {
+  username: string
+}
+
+export interface HelpRequestCode {
+  requestCode: string
+}
+
+/** Reset an administrator's password using a one-time help code. Signs nobody in. */
+export interface HelpCodeReset {
+  username: string
+  helpCode: string
+  newPassword: string
+}
+
 export interface UserSummary {
   userId: number
   username: string
@@ -1636,7 +1652,11 @@ export interface SupplierBill {
   dueDate: string | null
   /** Past its due date with something still to pay. */
   overdue: boolean
+  goodsMinor: number
+  gstMinor: number
+  roundOffMinor: number
   totalMinor: number
+  gstNotIncluded: boolean
   /** Set against it by payments that have not been reversed. */
   paidMinor: number
   outstandingMinor: number
@@ -1704,7 +1724,7 @@ export interface SupplierPaymentListPage {
 }
 
 // ---- Goods sent back to a supplier, and supplier credit notes (M15-13, M15-14) -------------------
-// No tax is worked out. GST on supplier returns is handled outside StorePro for now.
+// Money owed includes GST when the bill included it. GST input credit on returns waits for the practitioner.
 
 /** A line of a posted bill that goods can still go back from. */
 export interface SupplierReturnableLine {
@@ -1718,9 +1738,21 @@ export interface SupplierReturnableLine {
   unitCode: string
   allowsFraction: boolean
   unitCostMinor: number
+  /** GST rate on this bill line in basis points, or null when no rate was entered. */
+  gstRateBp: number | null
   receivedMilli: number
   /** Sent back already, not counting returns that were reversed. */
   returnedMilli: number
+  /** Goods value already credited on this line, leaving out reversed notes. */
+  creditedGoodsMinor: number
+  /** GST already credited on this line, leaving out reversed notes. */
+  creditedGstMinor: number
+  /** Total of the bill this line came from (goods + GST + round-off, or goods only for older bills). */
+  billTotalMinor: number
+  /** Total already credited against lines of this bill, leaving out reversed notes. */
+  billCreditedMinor: number
+  /** True when the bill's total includes GST (bills received after Part B). */
+  billIncludesGst: boolean
   /** On the shelf now; null when the item's stock is not tracked. */
   onHandMilli: number | null
   /** The most that can go back now: what is left of the bill line, and no more than is on the shelf. */
@@ -1819,6 +1851,8 @@ export interface SupplierCreditNoteLine {
   /** The bill the goods came from. */
   receiptNumber: string | null
   amountMinor: number
+  /** GST part of `amountMinor`; 0 for older bills, credit notes without goods, or lines with no rate. */
+  gstMinor: number
   /** M15-20: the devices that went back on this line, with the state each was in. */
   devices: { serialPrimary: string; serialSecondary: string | null; faulty: boolean }[]
 }
@@ -1953,13 +1987,15 @@ export interface PurchaseLineDetail {
   allowsFraction: boolean
   quantityMilli: number
   unitCostMinor: number
-  /** Quantity × unit cost, rounded to the minor unit. */
+  /** Quantity × unit cost, rounded to the minor unit (before GST). */
   totalMinor: number
   /**
    * On a receipt: the GST rate entered for the line, or null. On an order: the item's current GST
    * rate, offered as the starting point when the goods arrive.
    */
   gstRateBp?: number | null | undefined
+  /** GST on this receipt line, from v_goods_receipt_item_amounts. */
+  gstMinor?: number | undefined
   /** Linked pack conversion to the smaller stock-holding pack, if linked. */
   pack?: { factorMilli: number; stockUnitCode: string } | undefined
 }
@@ -2487,6 +2523,8 @@ export interface GoodsReceiptInput {
   /** YYYY-MM-DD */
   supplierInvoiceDate: string | null
   lines: PurchaseLineInput[]
+  /** Round-off in minor units, up to ₹10 either way, to match the supplier's bill. */
+  roundOffMinor?: number | undefined
   /** Post now (adds the goods to stock) instead of saving a draft. */
   post: boolean
   /** On posting, set each item's cost price to what was paid (M15-05). */
@@ -2518,7 +2556,14 @@ export interface GoodsReceiptDetail {
   postedByName: string | null
   /** M15-15: set when it is posted, from the supplier's payment terms. */
   paymentDueDate: string | null
+  goodsMinor: number
+  gstMinor: number
+  roundOffMinor: number
+  /** Bill total (goods + GST + round-off, or goods only for pre-B1 bills). */
   totalMinor: number
+  gstMissingLines: number
+  /** True for a posted receipt from before StorePro added GST to supplier bills. */
+  gstNotIncluded: boolean
   lines: PurchaseLineDetail[]
 }
 
@@ -3538,6 +3583,9 @@ export interface PurchaseSupplierRow {
   supplierId: number
   supplierName: string
   receiptCount: number
+  goodsMinor: number
+  gstMinor: number
+  roundOffMinor: number
   totalMinor: number
 }
 
@@ -3549,7 +3597,11 @@ export interface PurchaseReceiptRow {
   postedAt: number
   supplierInvoiceNumber: string | null
   orderNumber: string | null
+  goodsMinor: number
+  gstMinor: number
+  roundOffMinor: number
   totalMinor: number
+  gstNotIncluded: boolean
 }
 
 export interface PurchasesReportFilter {
@@ -3565,6 +3617,9 @@ export interface PurchasesReport {
   to: string
   /** Posted goods receipts in the period. */
   receiptCount: number
+  goodsMinor: number
+  gstMinor: number
+  roundOffMinor: number
   totalMinor: number
   bySupplier: PurchaseSupplierRow[]
   /** The receipts themselves, newest first, one page. */
@@ -4453,6 +4508,8 @@ export interface IpcContract {
   'auth:change-password': { input: PasswordChange; output: SessionUser }
   'auth:approve-override': { input: OverrideRequest; output: OverrideApproval }
   'auth:reset-with-recovery-key': { input: RecoveryKeyReset; output: void }
+  'auth:get-help-request': { input: HelpRequest; output: HelpRequestCode }
+  'auth:reset-with-help-code': { input: HelpCodeReset; output: void }
   'auth:get-recovery-key-status': { input: void; output: RecoveryKeyStatus }
   'auth:create-recovery-key': { input: { currentPassword: string }; output: NewRecoveryKey }
   'users:list': { input: void; output: UserSummary[] }
@@ -4936,6 +4993,8 @@ const channelRegistry: Record<IpcChannel, true> = {
   'auth:change-password': true,
   'auth:approve-override': true,
   'auth:reset-with-recovery-key': true,
+  'auth:get-help-request': true,
+  'auth:reset-with-help-code': true,
   'auth:get-recovery-key-status': true,
   'auth:create-recovery-key': true,
   'users:list': true,

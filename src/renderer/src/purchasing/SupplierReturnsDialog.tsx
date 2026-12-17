@@ -180,6 +180,7 @@ function CreditNoteDetailDialog({
   onClose: () => void
 }): React.JSX.Element {
   const can = useCan()
+  const currency = useCurrency()
   const [using, setUsing] = useState(false)
   const [reversing, setReversing] = useState(false)
   const note = useQuery({
@@ -267,6 +268,11 @@ function CreditNoteDetailDialog({
                     </td>
                     <td className="py-1 text-right">
                       <Money minor={line.amountMinor} />
+                      {line.gstMinor !== 0 && (
+                        <span className="block text-fg-muted tabular">
+                          includes GST {formatMoney(line.gstMinor, currency)}
+                        </span>
+                      )}
                     </td>
                   </tr>
                 ))}

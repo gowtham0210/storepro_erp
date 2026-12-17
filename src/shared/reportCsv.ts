@@ -277,12 +277,37 @@ export function movementsCsvRows(report: StockMovementsReport, ctx: CsvContext):
 export function purchasesCsvRows(report: PurchasesReport, ctx: CsvContext): Table {
   return sections(
     [
-      ['Supplier', 'Receipts', 'Bought for'],
-      ...report.bySupplier.map((r) => [r.supplierName, r.receiptCount, money(r.totalMinor, ctx)]),
-      ['Total', report.receiptCount, money(report.totalMinor, ctx)]
+      ['Supplier', 'Receipts', 'Before GST', 'GST', 'Round-off', 'Total'],
+      ...report.bySupplier.map((r) => [
+        r.supplierName,
+        r.receiptCount,
+        money(r.goodsMinor, ctx),
+        money(r.gstMinor, ctx),
+        money(r.roundOffMinor, ctx),
+        money(r.totalMinor, ctx)
+      ]),
+      [
+        'Total',
+        report.receiptCount,
+        money(report.goodsMinor, ctx),
+        money(report.gstMinor, ctx),
+        money(report.roundOffMinor, ctx),
+        money(report.totalMinor, ctx)
+      ]
     ],
     [
-      ['Receipt', 'Date', 'Time', 'Supplier', 'Order', 'Supplier bill', 'Total'],
+      [
+        'Receipt',
+        'Date',
+        'Time',
+        'Supplier',
+        'Order',
+        'Supplier bill',
+        'Before GST',
+        'GST',
+        'Round-off',
+        'Total'
+      ],
       ...report.receipts.map((r) => [
         r.receiptNumber,
         businessDateOf(r.postedAt, ctx.timeZone),
@@ -290,6 +315,9 @@ export function purchasesCsvRows(report: PurchasesReport, ctx: CsvContext): Tabl
         r.supplierName,
         r.orderNumber ?? '',
         r.supplierInvoiceNumber ?? '',
+        money(r.goodsMinor, ctx),
+        money(r.gstMinor, ctx),
+        money(r.roundOffMinor, ctx),
         money(r.totalMinor, ctx)
       ])
     ]

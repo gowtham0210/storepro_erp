@@ -15,6 +15,7 @@ import type {
 } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
 import { formatMoney, multiplyByQuantity, type CurrencyFormat } from '@shared/money'
+import { MAX_PURCHASE_ROUND_OFF_MINOR, purchaseBillTotals } from '@shared/purchaseBill'
 import { formatQuantity, QUANTITY_SCALE } from '@shared/quantity'
 import { addDays, businessDateOf } from '@shared/storeTime'
 import type { AuditLog } from '../audit/auditLog'
@@ -280,9 +281,29 @@ export class PurchaseService {
   saveReceipt(actor: Actor, input: GoodsReceiptInput): GoodsReceiptDetail {
     assertCan(actor, 'purchase.manage')
     const { db, purchases, audit } = this.deps
+    const roundOffMinor = input.roundOffMinor ?? 0
+    if (!Number.isSafeInteger(roundOffMinor)) {
+      throw invalid('roundOffMinor', 'Round-off must be in whole minor units')
+    }
+    if (
+      roundOffMinor < -MAX_PURCHASE_ROUND_OFF_MINOR ||
+      roundOffMinor > MAX_PURCHASE_ROUND_OFF_MINOR
+    ) {
+      throw invalid('roundOffMinor', 'Round-off can be at most 10.00 either way')
+    }
     const goodsReceiptId = db.transaction(() => {
       const supplier = this.requireActiveSupplier(input.supplierId)
       const variants = this.checkLines(input.lines)
+      const totals = purchaseBillTotals(
+        input.lines.map((line) => ({
+          goodsMinor: multiplyByQuantity(line.unitCostMinor, line.quantityMilli),
+          rateBp: line.gstRateBp ?? null
+        })),
+        roundOffMinor
+      )
+      if (totals.totalMinor < 0) {
+        throw invalid('roundOffMinor', "Round-off can't make the bill total negative")
+      }
       if (input.purchaseOrderId !== null) {
         this.checkAgainstOrder(input.purchaseOrderId, input.supplierId, input.lines, variants)
       }
@@ -316,7 +337,7 @@ export class PurchaseService {
       let id: number
       if (existing) {
         id = existing.goodsReceiptId
-        purchases.replaceReceipt(id, input)
+        purchases.replaceReceipt(id, { ...input, roundOffMinor })
         const after = this.requireReceipt(id)
         audit.change({
           action: 'goods_receipt.updated',
@@ -331,6 +352,7 @@ export class PurchaseService {
                   order: existing.orderNumber,
                   supplierBill: existing.supplierInvoiceNumber,
                   supplierBillDate: existing.supplierInvoiceDate,
+                  roundOff: this.money(existing.roundOffMinor),
                   total: this.money(existing.totalMinor)
                 },
                 {
@@ -338,6 +360,7 @@ export class PurchaseService {
                   order: after.orderNumber,
                   supplierBill: after.supplierInvoiceNumber,
                   supplierBillDate: after.supplierInvoiceDate,
+                  roundOff: this.money(after.roundOffMinor),
                   total: this.money(after.totalMinor)
                 }
               ) ?? {},
@@ -350,6 +373,7 @@ export class PurchaseService {
           purchaseOrderId: input.purchaseOrderId,
           supplierInvoiceNumber: input.supplierInvoiceNumber,
           supplierInvoiceDate: input.supplierInvoiceDate,
+          roundOffMinor,
           userId: actor.userId,
           lines: input.lines
         })

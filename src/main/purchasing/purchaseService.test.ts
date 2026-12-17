@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GoodsReceiptInput, PurchaseLineInput } from '@shared/ipc/contract'
+import { purchaseBillTotals, purchaseGstMinor } from '@shared/purchaseBill'
+import { goodsReceiptInputSchema } from '@shared/schemas/purchasing'
+import { TEST_STORE } from '@shared/test/stores'
 import { checkIntegrity } from '../db/integrity'
 import { useMigratedDb } from '../db/test/testDb'
 import { rejection, setUpStore, taxClassId, variant } from '../test/store'
@@ -690,6 +693,315 @@ describe('PurchaseService (M15)', () => {
       expect(entry.itemCount).toBe(3)
       expect(entry.items).toHaveLength(3)
       expect(entry.moreItems).toBeUndefined()
+    })
+  })
+
+  describe('supplier bill GST and round-off (B2)', () => {
+    it('calculates 100.00 at 18% to total 118.00 across detail, line, and receipts list', () => {
+      const actor = bed.actor()
+      const saved = bed.purchaseService.saveReceipt(
+        actor,
+        receipt({
+          lines: [
+            { variantId: soapId, quantityMilli: 1000, unitCostMinor: 10_000, gstRateBp: 1800 }
+          ],
+          post: true
+        })
+      )
+      expect(saved).toMatchObject({
+        goodsMinor: 10_000,
+        gstMinor: 1800,
+        roundOffMinor: 0,
+        totalMinor: 11_800,
+        gstMissingLines: 0,
+        gstNotIncluded: false
+      })
+      expect(saved.lines[0]).toMatchObject({
+        totalMinor: 10_000,
+        gstRateBp: 1800,
+        gstMinor: 1800
+      })
+      const listed = bed.purchaseService.listReceipts(actor).items[0]
+      expect(listed).toMatchObject({ goodsReceiptId: saved.goodsReceiptId, totalMinor: 11_800 })
+    })
+
+    it('handles mixed rates, counts missing rates, and matches SQLite views for awkward amounts', () => {
+      const actor = bed.actor()
+      const gst5 = taxClassId(bed, 'GST 5%')
+      const extraVariant = (sku: string, unitCode = 'kg') =>
+        bed.productService.create(actor, {
+          name: `Awkward ${sku}`,
+          categoryId: null,
+          taxClassId: gst5,
+          hsnCode: null,
+          tracksInventory: true,
+          variants: [variant({ sku, unitCode, costPriceMinor: 1000 })]
+        }).variants[0]!.variantId
+
+      const awkwardCases: {
+        variantId: number
+        quantityMilli: number
+        unitCostMinor: number
+        gstRateBp: number | null
+      }[] = [
+        { variantId: soapId, quantityMilli: 1000, unitCostMinor: 5, gstRateBp: 1000 },
+        { variantId: riceId, quantityMilli: 1000, unitCostMinor: 4, gstRateBp: 1000 },
+        { variantId: oilId, quantityMilli: 1000, unitCostMinor: 333, gstRateBp: 250 },
+        {
+          variantId: extraVariant('AWK-1'),
+          quantityMilli: 1000,
+          unitCostMinor: 340,
+          gstRateBp: 250
+        },
+        {
+          variantId: extraVariant('AWK-2'),
+          quantityMilli: 333,
+          unitCostMinor: 150,
+          gstRateBp: 500
+        },
+        {
+          variantId: extraVariant('AWK-3'),
+          quantityMilli: 1250,
+          unitCostMinor: 4833,
+          gstRateBp: 1800
+        },
+        {
+          variantId: extraVariant('AWK-4'),
+          quantityMilli: 1000,
+          unitCostMinor: 99_999,
+          gstRateBp: 2800
+        },
+        {
+          variantId: extraVariant('AWK-5'),
+          quantityMilli: 1000,
+          unitCostMinor: 5000,
+          gstRateBp: null
+        }
+      ]
+
+      const saved = bed.purchaseService.saveReceipt(
+        actor,
+        receipt({
+          lines: awkwardCases,
+          roundOffMinor: -37,
+          post: true
+        })
+      )
+
+      const viewItems = getDb().all<{ goods_minor: number; gst_minor: number }>(
+        `SELECT a.goods_minor, a.gst_minor
+         FROM v_goods_receipt_item_amounts a
+         JOIN goods_receipt_items i ON i.goods_receipt_item_id = a.goods_receipt_item_id
+         WHERE a.goods_receipt_id = ?
+         ORDER BY i.line_number`,
+        [saved.goodsReceiptId]
+      )
+      const viewTotal = getDb().get<{
+        goods_minor: number
+        gst_minor: number
+        round_off_minor: number
+        total_minor: number
+        gst_missing_lines: number
+      }>(
+        `SELECT goods_minor, gst_minor, round_off_minor, total_minor, gst_missing_lines
+         FROM v_goods_receipt_totals WHERE goods_receipt_id = ?`,
+        [saved.goodsReceiptId]
+      )!
+
+      const expected = purchaseBillTotals(
+        saved.lines.map((l) => ({ goodsMinor: l.totalMinor, rateBp: l.gstRateBp ?? null })),
+        -37
+      )
+
+      saved.lines.forEach((l, index) => {
+        const expectedGst = purchaseGstMinor(l.totalMinor, l.gstRateBp ?? null)
+        expect(l.gstMinor).toBe(expectedGst)
+        expect(viewItems[index]).toEqual({ goods_minor: l.totalMinor, gst_minor: expectedGst })
+      })
+      expect(saved).toMatchObject({
+        goodsMinor: expected.goodsMinor,
+        gstMinor: expected.gstMinor,
+        roundOffMinor: -37,
+        totalMinor: expected.totalMinor,
+        gstMissingLines: 1,
+        gstNotIncluded: false
+      })
+      expect(viewTotal).toEqual({
+        goods_minor: expected.goodsMinor,
+        gst_minor: expected.gstMinor,
+        round_off_minor: -37,
+        total_minor: expected.totalMinor,
+        gst_missing_lines: 1
+      })
+    })
+
+    it('supports round-off both ways and refuses values over 10.00 or a negative bill total', async () => {
+      const actor = bed.actor()
+      const plus = bed.purchaseService.saveReceipt(
+        actor,
+        receipt({
+          lines: [
+            { variantId: soapId, quantityMilli: 1000, unitCostMinor: 10_000, gstRateBp: 1800 }
+          ],
+          roundOffMinor: 45,
+          post: true
+        })
+      )
+      expect(plus.roundOffMinor).toBe(45)
+      expect(plus.totalMinor).toBe(11_845)
+
+      const minus = bed.purchaseService.saveReceipt(
+        actor,
+        receipt({
+          lines: [
+            { variantId: riceId, quantityMilli: 1000, unitCostMinor: 10_000, gstRateBp: 500 }
+          ],
+          roundOffMinor: -40,
+          post: true
+        })
+      )
+      expect(minus.roundOffMinor).toBe(-40)
+      expect(minus.totalMinor).toBe(10_460)
+      expect(bed.purchaseService.listReceipts(actor).items.map((r) => r.totalMinor)).toEqual([
+        10_460, 11_845
+      ])
+
+      for (const badRoundOff of [1001, -1001]) {
+        const parsed = goodsReceiptInputSchema.safeParse(receipt({ roundOffMinor: badRoundOff }))
+        expect(parsed.success).toBe(false)
+        if (!parsed.success) {
+          expect(parsed.error.issues[0]?.message).toBe('Round-off can be at most 10.00 either way')
+        }
+        const err = await rejection(() =>
+          bed.purchaseService.saveReceipt(actor, receipt({ roundOffMinor: badRoundOff }))
+        )
+        expect(err.code).toBe('VALIDATION_FAILED')
+        expect(err.message).toBe('Round-off can be at most 10.00 either way')
+      }
+
+      const negativeErr = await rejection(() =>
+        bed.purchaseService.saveReceipt(
+          actor,
+          receipt({
+            lines: [{ variantId: soapId, quantityMilli: 1000, unitCostMinor: 500, gstRateBp: 0 }],
+            roundOffMinor: -600
+          })
+        )
+      )
+      expect(negativeErr.code).toBe('VALIDATION_FAILED')
+    })
+
+    it('keeps and changes round-off when editing a draft, and audits roundOff when changed', () => {
+      const actor = bed.actor()
+      const draft = bed.purchaseService.saveReceipt(
+        actor,
+        receipt({
+          lines: [
+            { variantId: soapId, quantityMilli: 1000, unitCostMinor: 10_000, gstRateBp: 1800 }
+          ],
+          roundOffMinor: -40
+        })
+      )
+      expect(draft.roundOffMinor).toBe(-40)
+      expect(draft.totalMinor).toBe(11_760)
+
+      const kept = bed.purchaseService.saveReceipt(
+        actor,
+        receipt({
+          goodsReceiptId: draft.goodsReceiptId,
+          lines: [
+            { variantId: soapId, quantityMilli: 2000, unitCostMinor: 10_000, gstRateBp: 1800 }
+          ],
+          roundOffMinor: -40
+        })
+      )
+      expect(kept.roundOffMinor).toBe(-40)
+      expect(kept.totalMinor).toBe(23_560)
+      const keptAudit = JSON.parse(
+        bed.audit().findLast((e) => e.action === 'goods_receipt.updated')?.details ?? '{}'
+      )
+      expect(keptAudit.changes.roundOff).toBeUndefined()
+
+      const changed = bed.purchaseService.saveReceipt(
+        actor,
+        receipt({
+          goodsReceiptId: draft.goodsReceiptId,
+          lines: [
+            { variantId: soapId, quantityMilli: 2000, unitCostMinor: 10_000, gstRateBp: 1800 }
+          ],
+          roundOffMinor: 60
+        })
+      )
+      expect(changed.roundOffMinor).toBe(60)
+      expect(changed.totalMinor).toBe(23_660)
+      const changedAudit = JSON.parse(
+        bed.audit().findLast((e) => e.action === 'goods_receipt.updated')?.details ?? '{}'
+      )
+      expect(changedAudit.changes.roundOff).toEqual({ from: '-₹0.40', to: '₹0.60' })
+    })
+
+    it('keeps cost price, cost history, and stock value before GST', () => {
+      const actor = bed.actor()
+      // Zero out rice/oil stock; set soap cost to 100.00 via receipt with 18% GST and +0.50 round-off.
+      const saved = bed.purchaseService.saveReceipt(
+        actor,
+        receipt({
+          lines: [
+            { variantId: soapId, quantityMilli: 1000, unitCostMinor: 10_000, gstRateBp: 1800 }
+          ],
+          roundOffMinor: 50,
+          post: true,
+          updateCosts: true
+        })
+      )
+      expect(saved.totalMinor).toBe(11_850)
+      expect(bed.purchaseRepository.findVariant(soapId)?.costPriceMinor).toBe(10_000)
+      expect(
+        bed.purchaseService.costHistory(actor, { variantId: soapId }).entries[0]?.unitCostMinor
+      ).toBe(10_000)
+      expect(bed.reportService.stock(actor).totals.valueMinor).toBe(10_000)
+    })
+
+    it('leaves a non-GST store receipt unchanged and marks pre-B1 bills as gstNotIncluded', () => {
+      const actor = bed.actor()
+      const draftWithGst = bed.purchaseService.saveReceipt(
+        actor,
+        receipt({
+          lines: [{ variantId: soapId, quantityMilli: 1000, unitCostMinor: 10_000, gstRateBp: 500 }]
+        })
+      )
+      // Simulate a bill posted before B1 (total_includes_gst = 0, OLD.posted_at IS NULL so trigger allows).
+      getDb().run(
+        `UPDATE goods_receipts SET posted_at = ?, posted_by_user_id = ?, total_includes_gst = 0
+         WHERE goods_receipt_id = ?`,
+        [Date.UTC(2026, 9, 1, 5, 0), actor.userId, draftWithGst.goodsReceiptId]
+      )
+      const preB1 = bed.purchaseService.getReceipt(actor, {
+        goodsReceiptId: draftWithGst.goodsReceiptId
+      })
+      expect(preB1).toMatchObject({
+        goodsMinor: 10_000,
+        gstMinor: 0,
+        roundOffMinor: 0,
+        totalMinor: 10_000,
+        gstMissingLines: 0,
+        gstNotIncluded: true
+      })
+      expect(preB1.lines[0]?.gstMinor).toBe(0)
+
+      bed.storeService.update(actor, { ...TEST_STORE, taxRegistrationNumber: null })
+      const nonGst = bed.purchaseService.saveReceipt(
+        actor,
+        receipt({ lines: [line(riceId, 2000, 3200)], post: true })
+      )
+      expect(nonGst).toMatchObject({
+        goodsMinor: 6400,
+        gstMinor: 0,
+        roundOffMinor: 0,
+        totalMinor: 6400,
+        gstMissingLines: 1,
+        gstNotIncluded: false
+      })
     })
   })
 })

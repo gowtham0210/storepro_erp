@@ -18,7 +18,7 @@ export const AUDIT_CATEGORIES = [
       { code: 'user.sign_in_failed', label: 'Sign-in failed' },
       { code: 'user.sign_out', label: 'Signed out' },
       { code: 'user.password_changed', label: 'Changed their password' },
-      { code: 'user.password_recovered', label: 'Reset their password with a recovery key' },
+      { code: 'user.password_recovered', label: 'Reset their forgotten password' },
       { code: 'user.recovery_failed', label: 'Password recovery failed' },
       { code: 'user.recovery_key_created', label: 'Made a recovery key' },
       { code: 'access.denied', label: 'Refused: not allowed' },

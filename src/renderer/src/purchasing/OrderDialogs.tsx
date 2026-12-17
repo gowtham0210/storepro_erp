@@ -22,7 +22,7 @@ import {
 import { invoke } from '../ipc/client'
 import { SupplierPicker } from './SupplierPicker'
 import { describeError } from '../lib/describeError'
-import { useStoreTimeZone } from '../store/storeContext'
+import { useStore, useStoreTimeZone } from '../store/storeContext'
 import {
   draftTotal,
   ItemPicker,
@@ -48,6 +48,8 @@ export function PurchaseOrderDialog({
   onSaved: (saved: PurchaseOrderDetail) => void
 }): React.JSX.Element {
   const { minorUnits } = useCurrency()
+  const store = useStore()
+  const takesGst = store.countryCode === 'IN' && Boolean(store.taxRegistrationNumber)
   const queryClient = useQueryClient()
   const toast = useToast()
   const suppliers = useQuery({
@@ -171,7 +173,8 @@ export function PurchaseOrderDialog({
           <LineEditor lines={lines} onChange={setLines} />
           {lines.length > 0 && (
             <p className="text-right text-lg">
-              Order total <Money minor={total} className="font-semibold" />
+              {takesGst ? 'Order total (before GST)' : 'Order total'}{' '}
+              <Money minor={total} className="font-semibold" />
             </p>
           )}
         </div>
@@ -195,6 +198,8 @@ export function PurchaseOrderDetailDialog({
   onOpenReceipt: (goodsReceiptId: number) => void
 }): React.JSX.Element {
   const canManage = useCan()('purchase.manage')
+  const store = useStore()
+  const takesGst = store.countryCode === 'IN' && Boolean(store.taxRegistrationNumber)
   const timeZone = useStoreTimeZone()
   const queryClient = useQueryClient()
   const toast = useToast()
@@ -472,7 +477,8 @@ export function PurchaseOrderDetailDialog({
             density="compact"
           />
           <p className="text-right text-lg">
-            Order total <Money minor={order.totalMinor} className="font-semibold" />
+            {takesGst ? 'Order total (before GST)' : 'Order total'}{' '}
+            <Money minor={order.totalMinor} className="font-semibold" />
           </p>
 
           {order.receipts.length > 0 && (

@@ -57,7 +57,7 @@ export function gstNotes(input: GstWorkbookInput): string[] {
     'HSN summaries show sales minus credit notes. Rates are the sum of CGST, SGST and IGST rates on each line.',
     'The B2C sheet is sales minus returns, so it can be below zero in a month with more returns than sales. The Credit notes sheet lists every credit note; those marked "Already taken off B2C" must not be entered again.',
     "Input tax credit comes from posted goods receipts. The cost on a receipt line is taken as the price before GST, and the tax is the GST rate entered on that line. Tax credit is claimable only from suppliers with a valid GSTIN; CGST and SGST are used when the supplier is in the store's state and IGST when it is in another.",
-    'Purchase returns to suppliers (debit notes) carry no GST in StorePro, so they are not taken off the tax credit.'
+    'The GST on goods returned to suppliers (debit notes) is not taken off the tax credit here. Ask your GST practitioner how to report it.'
   ]
   if (!input.storeGstin) {
     notes.push(
@@ -89,6 +89,21 @@ export function gstNotes(input: GstWorkbookInput): string[] {
       `These suppliers have a GSTIN with a mistake, so no tax credit is counted for their goods: ${[...wrongSuppliers].join('; ')}. Correct it in Suppliers.`
     )
   }
+  const correctedReceipts = new Map<string, string>()
+  for (const l of data.purchaseLines) {
+    if (l.supplierGstinCorrected && !correctedReceipts.has(l.receiptNumber)) {
+      correctedReceipts.set(l.receiptNumber, l.supplierName)
+    }
+  }
+  const correctedList = [...correctedReceipts.entries()]
+  for (const [receiptNumber, supplierName] of correctedList.slice(0, 10)) {
+    notes.push(
+      `Receipt ${receiptNumber}: the GSTIN of ${supplierName} was added or corrected after the goods were received. The corrected GSTIN is used.`
+    )
+  }
+  if (correctedList.length > 10) {
+    notes.push(`... and ${correctedList.length - 10} more.`)
+  }
   const unset = new Set(
     [...data.invoiceLines, ...data.creditNoteLines].filter((l) => !l.hsn).map((l) => l.description)
   )
@@ -105,6 +120,18 @@ export function gstNotes(input: GstWorkbookInput): string[] {
   if (badGstin.size > 0) {
     notes.push(
       `These customers have a tax number that is not a valid GSTIN, so their sales are listed as B2C: ${[...badGstin].join('; ')}.`
+    )
+  }
+  const legacyInvoices = new Set(
+    [...data.invoiceLines, ...data.creditNoteLines]
+      .filter((l) => l.customerFromToday)
+      .map((l) => l.againstInvoice ?? l.number)
+  ).size
+  if (legacyInvoices > 0) {
+    notes.push(
+      legacyInvoices === 1
+        ? "1 invoice was made before StorePro kept the customer's details with the bill. It shows the customer's details of today."
+        : `${legacyInvoices} invoices were made before StorePro kept the customer's details with the bill. They show the customer's details of today.`
     )
   }
   if (data.noInvoiceReturnCount > 0) {

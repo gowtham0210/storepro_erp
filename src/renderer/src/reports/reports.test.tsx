@@ -4,7 +4,7 @@ import axe from 'axe-core'
 import { describe, expect, it } from 'vitest'
 import type { SalesReport } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
-import { fakeBackend, userWithRole } from '../test/fakeBackend'
+import { fakeBackend, STORE, userWithRole } from '../test/fakeBackend'
 import { renderApp } from '../test/renderApp'
 
 const SALES: SalesReport = {
@@ -280,9 +280,20 @@ describe('Reports screen (M19)', () => {
       from,
       to,
       receiptCount: 2,
+      goodsMinor: 52_000,
+      gstMinor: 0,
+      roundOffMinor: 0,
       totalMinor: 52_000,
       bySupplier: [
-        { supplierId: 1, supplierName: 'Anand Wholesale', receiptCount: 2, totalMinor: 52_000 }
+        {
+          supplierId: 1,
+          supplierName: 'Anand Wholesale',
+          receiptCount: 2,
+          goodsMinor: 52_000,
+          gstMinor: 0,
+          roundOffMinor: 0,
+          totalMinor: 52_000
+        }
       ],
       receipts: [
         {
@@ -293,7 +304,11 @@ describe('Reports screen (M19)', () => {
           postedAt: Date.UTC(2026, 9, 20, 6, 0),
           supplierInvoiceNumber: 'AW-1',
           orderNumber: null,
-          totalMinor: 30_000
+          goodsMinor: 30_000,
+          gstMinor: 0,
+          roundOffMinor: 0,
+          totalMinor: 30_000,
+          gstNotIncluded: false
         }
       ]
     }))
@@ -319,6 +334,87 @@ describe('Reports screen (M19)', () => {
     const byCategory = await screen.findByRole('table', { name: 'Expenses by category' })
     expect(within(byCategory).getByText('Rent')).toBeTruthy()
     expect(screen.getByText(/1 voided expense/)).toBeTruthy()
+  })
+
+  it('shows Before GST, GST, round-off and GST not included with a GSTIN, and the old view without', async () => {
+    fakeBackend.on('suppliers:list', () => ({ items: [], total: 0 }))
+    fakeBackend.on('reports:purchases', ({ from, to }) => ({
+      from,
+      to,
+      receiptCount: 2,
+      goodsMinor: 20_000,
+      gstMinor: 1_800,
+      roundOffMinor: -40,
+      totalMinor: 21_760,
+      bySupplier: [
+        {
+          supplierId: 1,
+          supplierName: 'Anand Wholesale',
+          receiptCount: 2,
+          goodsMinor: 20_000,
+          gstMinor: 1_800,
+          roundOffMinor: -40,
+          totalMinor: 21_760
+        }
+      ],
+      receipts: [
+        {
+          goodsReceiptId: 5,
+          receiptNumber: 'GRN000005',
+          supplierId: 1,
+          supplierName: 'Anand Wholesale',
+          postedAt: Date.UTC(2026, 9, 20, 6, 0),
+          supplierInvoiceNumber: 'AW-1',
+          orderNumber: null,
+          goodsMinor: 10_000,
+          gstMinor: 1_800,
+          roundOffMinor: -40,
+          totalMinor: 11_760,
+          gstNotIncluded: false
+        },
+        {
+          goodsReceiptId: 4,
+          receiptNumber: 'GRN000004',
+          supplierId: 1,
+          supplierName: 'Anand Wholesale',
+          postedAt: Date.UTC(2026, 9, 19, 6, 0),
+          supplierInvoiceNumber: 'OLD-1',
+          orderNumber: null,
+          goodsMinor: 10_000,
+          gstMinor: 0,
+          roundOffMinor: 0,
+          totalMinor: 10_000,
+          gstNotIncluded: true
+        }
+      ]
+    }))
+
+    const withGstin = renderApp('/reports?tab=purchases')
+    const bySupplier = await screen.findByRole('table', { name: 'Purchases by supplier' })
+    const receiptsTable = screen.getByRole('table', { name: 'Goods receipts' })
+    expect(within(bySupplier).getByRole('columnheader', { name: 'Before GST' })).toBeTruthy()
+    expect(within(bySupplier).getByRole('columnheader', { name: 'GST' })).toBeTruthy()
+    expect(within(bySupplier).getByRole('columnheader', { name: 'Total' })).toBeTruthy()
+    expect(within(receiptsTable).getByRole('columnheader', { name: 'Before GST' })).toBeTruthy()
+    expect(within(receiptsTable).getByRole('columnheader', { name: 'GST' })).toBeTruthy()
+    expect(within(receiptsTable).getByRole('columnheader', { name: 'Total' })).toBeTruthy()
+    expect(
+      screen.getByText("What suppliers' bills posted in the period come to, with GST.")
+    ).toBeTruthy()
+    expect(screen.getAllByText(/^round-off/).map((e) => e.textContent)).toEqual([
+      'round-off -₹0.40',
+      'round-off -₹0.40'
+    ])
+    expect(within(receiptsTable).getByText('GST not included')).toBeTruthy()
+    withGstin.unmount()
+
+    fakeBackend.on('store:get-profile', () => ({ ...STORE, taxRegistrationNumber: null }))
+    renderApp('/reports?tab=purchases')
+    const plainSupplier = await screen.findByRole('table', { name: 'Purchases by supplier' })
+    expect(within(plainSupplier).getByRole('columnheader', { name: 'Bought for' })).toBeTruthy()
+    expect(within(plainSupplier).queryByRole('columnheader', { name: 'Before GST' })).toBeNull()
+    expect(screen.queryByText(/round-off/)).toBeNull()
+    expect(screen.queryByText('GST not included')).toBeNull()
   })
 
   it('shows what came back, by reason, goods and cashier, and exports it (M16-15)', async () => {

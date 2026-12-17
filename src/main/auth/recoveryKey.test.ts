@@ -7,6 +7,7 @@ import {
   RECOVERY_KEY_ALPHABET,
   RECOVERY_KEY_LENGTH
 } from '@shared/recoveryKey'
+import { recoveryKeyInput } from '@shared/schemas/users'
 import { useMigratedDb } from '../db/test/testDb'
 import { createTestbed, OWNER } from './test/testbed'
 import { generateRecoveryKey } from './recoveryKey'
@@ -152,75 +153,63 @@ describe('forgot password with a recovery key', () => {
     expect(refused.code).toBe('UNAUTHENTICATED')
   })
 
-  describe("with the developer's code (DEEPRECOVER2027)", () => {
-    const CODE = 'DEEPRECOVER2027'
-
-    it('lets an administrator with no recovery key of their own choose a new password', async () => {
-      const bed = createTestbed(getDb())
-      await bed.auth.createInitialAdmin(OWNER)
-      bed.auth.signOut()
-      await bed.auth.resetWithRecoveryKey({
+  it('refuses an administrator without a recovery key and keeps the old password', async () => {
+    const bed = createTestbed(getDb())
+    await bed.auth.createInitialAdmin(OWNER)
+    bed.auth.signOut()
+    const refused = await rejection(
+      bed.auth.resetWithRecoveryKey({
         username: 'owner',
-        recoveryKey: 'deep-recover 2027',
+        recoveryKey: generateRecoveryKey(),
         newPassword: NEW_PASSWORD
       })
-      await bed.auth.signIn({ username: 'owner', password: NEW_PASSWORD })
-      const entry = bed.audit().find((a) => a.action === 'user.password_recovered')!
-      expect(JSON.parse(entry.details ?? '{}')).toEqual({ method: 'developer_code' })
-      expect(JSON.stringify(bed.audit())).not.toContain(CODE)
-    })
+    )
+    expect(refused.code).toBe('UNAUTHENTICATED')
+    await expect(bed.auth.signIn(OWNER)).resolves.toBeTruthy()
+  })
 
-    it('can be used again, and leaves the administrator’s own key alone', async () => {
-      const { auth, recoveryKey } = await setup()
-      await auth.resetWithRecoveryKey({
+  it('only accepts 24-character recovery keys in the input schema', () => {
+    expect(recoveryKeyInput.safeParse('ABCD1234EFGH567').success).toBe(false)
+    expect(recoveryKeyInput.safeParse('7KQM-2XWD-ABCD-EFGH-JKMN-PQRS').success).toBe(true)
+  })
+
+  it('gives the same code and message for an unknown username and a wrong key', async () => {
+    const { auth } = await setup()
+    const wrongKey = await rejection(
+      auth.resetWithRecoveryKey({
         username: 'owner',
-        recoveryKey: CODE,
+        recoveryKey: 'AAAA-AAAA-AAAA-AAAA-AAAA-AAAA',
         newPassword: NEW_PASSWORD
       })
-      await auth.resetWithRecoveryKey({
-        username: 'owner',
-        recoveryKey: CODE,
-        newPassword: 'another-pass-123'
+    )
+    const nobody = await rejection(
+      auth.resetWithRecoveryKey({
+        username: 'nobody',
+        recoveryKey: 'AAAA-AAAA-AAAA-AAAA-AAAA-AAAA',
+        newPassword: NEW_PASSWORD
       })
-      await auth.resetWithRecoveryKey({
-        username: 'owner',
-        recoveryKey,
-        newPassword: 'third-pass-4567'
-      })
-    })
+    )
+    expect(wrongKey.code).toBe('UNAUTHENTICATED')
+    expect(nobody.code).toBe(wrongKey.code)
+    expect(nobody.message).toBe(wrongKey.message)
+  })
 
-    it('is refused for a wrong code, an unknown username and a cashier, with the same answer', async () => {
-      const bed = createTestbed(getDb())
-      await bed.auth.createInitialAdmin(OWNER)
-      bed.auth.signOut()
-      for (const [username, recoveryKey] of [
-        ['owner', 'DEEPRECOVER2028'],
-        ['nobody', CODE]
-      ] as const) {
-        const refused = await rejection(
-          bed.auth.resetWithRecoveryKey({ username, recoveryKey, newPassword: NEW_PASSWORD })
-        )
-        expect(refused.code).toBe('UNAUTHENTICATED')
-      }
-    })
-
-    it('is slowed down like a recovery key when guessed', async () => {
-      const bed = createTestbed(getDb())
-      await bed.auth.createInitialAdmin(OWNER)
-      bed.auth.signOut()
-      let limited = false
-      for (let i = 0; i < 12 && !limited; i++) {
-        const refused = await rejection(
-          bed.auth.resetWithRecoveryKey({
-            username: 'owner',
-            recoveryKey: `DEEPRECOVER20${String(i).padStart(2, '0')}`,
-            newPassword: NEW_PASSWORD
-          })
-        )
-        limited = refused.code === 'RATE_LIMITED' || refused.details !== undefined
-      }
-      expect(limited).toBe(true)
-    })
+  it('slows guessing down with 24-character guesses when no key is saved', async () => {
+    const bed = createTestbed(getDb())
+    await bed.auth.createInitialAdmin(OWNER)
+    bed.auth.signOut()
+    let limited = false
+    for (let i = 0; i < 12 && !limited; i++) {
+      const refused = await rejection(
+        bed.auth.resetWithRecoveryKey({
+          username: 'owner',
+          recoveryKey: `AAAA-AAAA-AAAA-AAAA-AAAA-AA${String(i + 22)}`,
+          newPassword: NEW_PASSWORD
+        })
+      )
+      limited = refused.code === 'RATE_LIMITED' || refused.details !== undefined
+    }
+    expect(limited).toBe(true)
   })
 
   it('shows the key once, replaces the old key, and needs the current password', async () => {

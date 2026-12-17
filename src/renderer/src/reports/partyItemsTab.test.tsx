@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { PartyItemRow, PartyItemsFilter, PartyItemsReport } from '@shared/ipc/contract'
 import { REPORT_METRICS } from '@shared/reports'
-import { fakeBackend } from '../test/fakeBackend'
+import { fakeBackend, STORE } from '../test/fakeBackend'
 import { renderApp } from '../test/renderApp'
 
 const makeRow = (over: Partial<PartyItemRow> = {}): PartyItemRow => ({
@@ -112,7 +112,10 @@ describe('Reports: items by party', () => {
     await user.selectOptions(screen.getByLabelText('Show'), 'purchases')
     const supplierTable = await screen.findByRole('table', { name: 'Items by supplier' })
 
-    expect(screen.getByText(REPORT_METRICS.partyItemsBought.label)).toBeTruthy()
+    expect(screen.getByText(`${REPORT_METRICS.partyItemsBought.label} (before GST)`)).toBeTruthy()
+    expect(
+      within(supplierTable).getByRole('columnheader', { name: 'Amount (before GST)' })
+    ).toBeTruthy()
     expect(screen.getByText(REPORT_METRICS.partyItemsBought.definition)).toBeTruthy()
     expect(screen.getAllByText('₹2,000.00').length).toBeGreaterThan(0)
 
@@ -122,6 +125,28 @@ describe('Reports: items by party', () => {
         .getAllByRole('cell')
         .map((c) => c.textContent)
     ).toEqual(['Sri Lakshmi Traders', 'Ponni Rice 1 kgRICE-1KG', '50 kg', '₹2,000.00'])
+  })
+
+  it('drops "before GST" on the supplier side when the store has no GSTIN', async () => {
+    const user = userEvent.setup()
+    fakeBackend.on('store:get-profile', () => ({ ...STORE, taxRegistrationNumber: null }))
+    fakeBackend.on('reports:party-items', (input) => ({
+      side: input.side,
+      from: input.from,
+      to: input.to,
+      items: [makeRow()],
+      total: 1,
+      totalAmountMinor: 62_500
+    }))
+
+    renderApp('/reports?tab=partyItems&from=2026-10-19&to=2026-10-19')
+    await screen.findByRole('table', { name: 'Items by customer' })
+    await user.selectOptions(screen.getByLabelText('Show'), 'purchases')
+    const supplierTable = await screen.findByRole('table', { name: 'Items by supplier' })
+
+    expect(screen.getByText(REPORT_METRICS.partyItemsBought.label)).toBeTruthy()
+    expect(within(supplierTable).getByRole('columnheader', { name: 'Amount' })).toBeTruthy()
+    expect(screen.queryByText(/before GST/)).toBeNull()
   })
 
   it('clears party search and keeps item search when Show changes', async () => {
