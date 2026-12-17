@@ -75,6 +75,22 @@
 - **A supplier's GSTIN is checked when you save it.** A supplier saved earlier with a wrong GSTIN gives no tax credit; the GST report
   names the supplier so you can correct it.
 
+### Security (plan: `plans/books-and-recovery.md`)
+
+- **The recovery code that worked in every shop is removed.** It could reset any administrator's password on the shop's computer.
+  **Update every shop to this version.** A shop's own recovery key works as before, once.
+- **A one-time help code for a shop that lost its recovery key.** **Forgot your password? → I don't have my recovery key** shows a request
+  code. Deep Web Studio checks who is asking and sends back a help code. It works once, for 24 hours, on that computer and for that
+  administrator only, and needs no internet. Each use is in the audit log.
+
+### Fixed (correct books, Part A; plan: `plans/books-and-recovery.md`)
+
+- **Day Book: a cash refund without an invoice now counts as money out.** Before, it was missing, so money out was too low.
+- **A sale order's customer can't be changed while the order has an advance.** Before, the advance showed on one customer's order while the
+  money belonged to another. Reverse the advance first.
+- **A quotation, sale order or delivery challan whose invoice was cancelled can be edited and invoiced again.** Before, saving it failed.
+  An item that was on the cancelled invoice stays on the document; its quantity can be changed.
+
 ### Fixed
 
 - **Long pages can be printed and saved.** A page with a few hundred labels, or a very long A4 document, was too large for the print window.
