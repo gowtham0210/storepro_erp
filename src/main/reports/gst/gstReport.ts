@@ -56,6 +56,10 @@ export interface GstData {
   allInvoiceNumbers: string[]
   voidedInvoiceNumbers: string[]
   creditNoteNumbers: string[]
+  /** Known prefixes for invoice numbers, so numbers can be split by series. */
+  invoicePrefixes: string[]
+  /** Known prefixes for credit note numbers. */
+  creditNotePrefixes: string[]
   /** Returns taken without an invoice carry no tax in StorePro, so they cannot be reported. */
   noInvoiceReturnCount: number
 }
@@ -213,6 +217,18 @@ export function collectGstData(db: Database, from: number, to: number): GstData 
     `SELECT count(*) AS n FROM no_invoice_returns WHERE returned_at >= ?1 AND returned_at < ?2`,
     [from, to]
   )
+  const invoicePrefixes = db
+    .all<{ prefix: string }>(
+      `SELECT prefix FROM document_sequences WHERE document_type = 'sale_invoice'
+       UNION
+       SELECT prefix FROM invoice_series`
+    )
+    .map((r) => r.prefix)
+  const creditNotePrefixes = db
+    .all<{ prefix: string }>(
+      `SELECT prefix FROM document_sequences WHERE document_type = 'sale_return'`
+    )
+    .map((r) => r.prefix)
   return {
     purchaseLines: purchaseRows.map((r) => ({
       receiptNumber: r.receipt_number,
@@ -233,6 +249,8 @@ export function collectGstData(db: Database, from: number, to: number): GstData 
     allInvoiceNumbers: invoices.map((i) => i.invoice_number),
     voidedInvoiceNumbers: invoices.filter((i) => i.voided).map((i) => i.invoice_number),
     creditNoteNumbers: notes.map((n) => n.return_number),
+    invoicePrefixes,
+    creditNotePrefixes,
     noInvoiceReturnCount: noInvoice?.n ?? 0
   }
 }
@@ -461,21 +479,93 @@ export interface DocumentSeries {
   cancelled: number
 }
 
+const SERIES_TAIL = /^(\d\d-\d\d-)?(\d{6,})$/
+const FALLBACK_TAIL = /^(.*)(\d{6})$/
+
+/**
+ * Splits a document number into its series key (prefix plus any financial year) and sequential
+ * count, trying the store's known prefixes longest first.
+ */
+export function seriesOf(
+  number: string,
+  prefixes: readonly string[]
+): { series: string; count: number } {
+  const byLength = [...prefixes].sort((a, b) => b.length - a.length)
+  for (const prefix of byLength) {
+    if (!number.startsWith(prefix)) continue
+    const match = SERIES_TAIL.exec(number.slice(prefix.length))
+    const digits = match?.[2]
+    if (!match || digits === undefined) continue
+    if (digits.length > 6 && digits.startsWith('0')) continue
+    const count = Number(digits)
+    if (count < 1) continue
+    return { series: prefix + (match[1] ?? ''), count }
+  }
+  const fallback = FALLBACK_TAIL.exec(number)
+  if (fallback && fallback[1] !== undefined && fallback[2] !== undefined) {
+    return { series: fallback[1], count: Number(fallback[2]) }
+  }
+  return { series: number, count: 0 }
+}
+
+/**
+ * Groups document numbers by series (and financial year when carried in the number), in order of
+ * first appearance, with the lowest and highest count in each series as `from` and `to`.
+ */
 export function documentSeries(
   kind: string,
   numbers: readonly string[],
-  cancelled: readonly string[]
-): DocumentSeries | null {
-  const first = numbers[0]
-  const last = numbers[numbers.length - 1]
-  if (first === undefined || last === undefined) return null
-  return {
-    kind,
-    from: first,
-    to: last,
-    total: numbers.length,
-    cancelled: cancelled.length
+  cancelled: readonly string[],
+  prefixes: readonly string[]
+): DocumentSeries[] {
+  if (numbers.length === 0) return []
+  const groups = new Map<
+    string,
+    {
+      from: string
+      fromCount: number
+      to: string
+      toCount: number
+      total: number
+      cancelled: number
+    }
+  >()
+  for (const number of numbers) {
+    const { series, count } = seriesOf(number, prefixes)
+    const group = groups.get(series)
+    if (!group) {
+      groups.set(series, {
+        from: number,
+        fromCount: count,
+        to: number,
+        toCount: count,
+        total: 1,
+        cancelled: 0
+      })
+      continue
+    }
+    group.total += 1
+    if (count < group.fromCount) {
+      group.from = number
+      group.fromCount = count
+    }
+    if (count > group.toCount) {
+      group.to = number
+      group.toCount = count
+    }
   }
+  for (const number of cancelled) {
+    const { series } = seriesOf(number, prefixes)
+    const group = groups.get(series)
+    if (group) group.cancelled += 1
+  }
+  return [...groups.values()].map((g) => ({
+    kind,
+    from: g.from,
+    to: g.to,
+    total: g.total,
+    cancelled: g.cancelled
+  }))
 }
 
 /** GSTR-3B table 3.1: outward supplies after credit notes. Taxed at a rate above 0, or exempt and nil rated. */

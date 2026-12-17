@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs'
 import { normaliseGstin } from '@shared/gst'
+import { GST_INVOICE_NUMBER_MAX } from '@shared/invoiceSeries'
 import { formatQuantity } from '@shared/quantity'
 import { formatStoreTime } from '@shared/storeTime'
 import {
@@ -96,6 +97,14 @@ export function gstNotes(input: GstWorkbookInput): string[] {
   if (data.noInvoiceReturnCount > 0) {
     notes.push(
       `${data.noInvoiceReturnCount} ${data.noInvoiceReturnCount === 1 ? 'return was' : 'returns were'} taken without an invoice. StorePro records no tax on these, so they are not in the credit notes.`
+    )
+  }
+  const tooLong = data.allInvoiceNumbers.filter((n) => n.length > GST_INVOICE_NUMBER_MAX)
+  const example = tooLong[0]
+  if (input.storeGstin && example !== undefined) {
+    const n = tooLong.length
+    notes.push(
+      `${n} invoice ${n === 1 ? 'number' : 'numbers'} in this period ${n === 1 ? 'is' : 'are'} longer than the ${GST_INVOICE_NUMBER_MAX} characters GST allows, for example ${example}. Bills keep their numbers; use a shorter prefix for new ones.`
     )
   }
   return notes
@@ -364,9 +373,14 @@ export async function buildGstWorkbook(input: GstWorkbookInput): Promise<Uint8Ar
     { header: 'Net issued', kind: 'count' }
   ]
   const series = [
-    documentSeries('Invoices', data.allInvoiceNumbers, data.voidedInvoiceNumbers),
-    documentSeries('Credit notes', data.creditNoteNumbers, [])
-  ].filter((s) => s !== null)
+    ...documentSeries(
+      'Invoices',
+      data.allInvoiceNumbers,
+      data.voidedInvoiceNumbers,
+      data.invoicePrefixes
+    ),
+    ...documentSeries('Credit notes', data.creditNoteNumbers, [], data.creditNotePrefixes)
+  ]
   sheet(
     'Documents issued',
     docCols,

@@ -4,6 +4,8 @@ import { useMigratedDb } from '../../db/test/testDb'
 import { setUpStore, taxClassId, variant } from '../../test/store'
 import { businessDateOf } from '@shared/storeTime'
 import { isGstinShape, placeOfSupply } from '@shared/gst'
+import { documentSeries, seriesOf } from './gstReport'
+import { gstNotes } from './gstWorkbook'
 
 describe('GSTIN helpers', () => {
   it('knows a GSTIN by its shape and state code', () => {
@@ -12,6 +14,53 @@ describe('GSTIN helpers', () => {
     expect(isGstinShape('99AAPFU0939F1ZV')).toBe(false)
     expect(isGstinShape('12345')).toBe(false)
     expect(placeOfSupply('33AAPFU0939F1Z2')).toBe('33-Tamil Nadu')
+  })
+})
+
+describe('document series helpers', () => {
+  it('splits numbers into series and count using known prefixes longest first', () => {
+    expect(seriesOf('INV1000001', ['INV', 'INV1'])).toEqual({ series: 'INV1', count: 1 })
+    expect(seriesOf('INV000001', ['INV', 'INV1'])).toEqual({ series: 'INV', count: 1 })
+    expect(seriesOf('EXP26-27-000007', ['EXP'])).toEqual({ series: 'EXP26-27-', count: 7 })
+    expect(seriesOf('INV1000000', ['INV', 'INV1'])).toEqual({ series: 'INV', count: 1000000 })
+    expect(seriesOf('INV0000001', ['INV'])).toEqual({ series: 'INV0', count: 1 })
+    expect(seriesOf('OLD000042', ['INV'])).toEqual({ series: 'OLD', count: 42 })
+    expect(seriesOf('OLD25-26-000042', ['INV'])).toEqual({ series: 'OLD25-26-', count: 42 })
+    expect(seriesOf('CUSTOM-ABC', ['INV'])).toEqual({ series: 'CUSTOM-ABC', count: 0 })
+  })
+
+  it('groups numbers by series and financial year with lowest and highest counts', () => {
+    expect(
+      documentSeries(
+        'Invoices',
+        [
+          'INV000001',
+          'INV000002',
+          'B2B000001',
+          'EXP25-26-000007',
+          'EXP25-26-000008',
+          'EXP26-27-000001'
+        ],
+        ['INV000002'],
+        ['INV', 'B2B', 'EXP']
+      )
+    ).toEqual([
+      { kind: 'Invoices', from: 'INV000001', to: 'INV000002', total: 2, cancelled: 1 },
+      { kind: 'Invoices', from: 'B2B000001', to: 'B2B000001', total: 1, cancelled: 0 },
+      { kind: 'Invoices', from: 'EXP25-26-000007', to: 'EXP25-26-000008', total: 2, cancelled: 0 },
+      { kind: 'Invoices', from: 'EXP26-27-000001', to: 'EXP26-27-000001', total: 1, cancelled: 0 }
+    ])
+
+    expect(
+      documentSeries(
+        'Invoices',
+        ['INV000005', 'INV000002', 'INV000009', 'INV000003'],
+        ['INV000005'],
+        ['INV']
+      )
+    ).toEqual([{ kind: 'Invoices', from: 'INV000002', to: 'INV000009', total: 4, cancelled: 1 }])
+
+    expect(documentSeries('Invoices', [], [], ['INV'])).toEqual([])
   })
 })
 
@@ -320,5 +369,109 @@ describe('GST export', () => {
     const actor = bed.actor()
     bed.fileDialog.cancelNextSave = true
     expect(await bed.reportService.exportGst(actor, range())).toEqual({ status: 'cancelled' })
+  })
+
+  it('splits Documents issued by invoice series in the exported workbook', async () => {
+    const actor = bed.actor()
+    const seriesList = bed.salesService.saveSeries(actor, {
+      prefix: 'B2B',
+      resetsYearly: false,
+      active: true
+    })
+    const b2bSeriesId = seriesList.find((s) => s.prefix === 'B2B')!.seriesId!
+    const bill = (key: string, seriesId?: number) =>
+      bed.salesService.checkout(actor, {
+        checkoutKey: key,
+        ...(seriesId === undefined ? {} : { seriesId }),
+        lines: [{ variantId: soap, quantityMilli: 1000, unitPriceMinor: 50_00 }],
+        payments: [{ paymentMethodId: cash, amountMinor: 50_00 }]
+      })
+
+    bill('std-1')
+    const voided = bill('std-2')
+    bed.salesService.voidSale(actor, { saleId: voided.saleId, reason: 'Test' })
+    bill('b2b-1', b2bSeriesId)
+
+    const result = await bed.reportService.exportGst(actor, range())
+    expect(result.status).toBe('saved')
+    const book = new ExcelJS.Workbook()
+    await book.xlsx.load(bed.savedFiles.at(-1)!.bytes! as never)
+
+    const docs = book.getWorksheet('Documents issued')!
+    expect(docs.rowCount).toBe(3)
+    expect([
+      docs.getCell('A2').value,
+      docs.getCell('B2').value,
+      docs.getCell('C2').value,
+      docs.getCell('D2').value,
+      docs.getCell('E2').value,
+      docs.getCell('F2').value
+    ]).toEqual(['Invoices', 'INV000001', 'INV000002', 2, 1, 1])
+    expect([
+      docs.getCell('A3').value,
+      docs.getCell('B3').value,
+      docs.getCell('C3').value,
+      docs.getCell('D3').value,
+      docs.getCell('E3').value,
+      docs.getCell('F3').value
+    ]).toEqual(['Invoices', 'B2B000001', 'B2B000001', 1, 0, 1])
+  })
+
+  it('notes invoice numbers longer than 16 characters when the store has a GSTIN', () => {
+    const actor = bed.actor()
+    const sell = (key: string, seriesId?: number) =>
+      bed.salesService.checkout(actor, {
+        checkoutKey: key,
+        ...(seriesId === undefined ? {} : { seriesId }),
+        lines: [{ variantId: soap, quantityMilli: 1000, unitPriceMinor: 50_00 }],
+        payments: [{ paymentMethodId: cash, amountMinor: 50_00 }]
+      })
+
+    sell('short-1')
+    expect(bed.reportService.gstSummary(actor, range()).notes.join(' ')).not.toContain(
+      'longer than the 16 characters GST allows'
+    )
+
+    const now = bed.clock.now()
+    const seriesId = bed.db.run(
+      `INSERT INTO invoice_series (prefix, resets_yearly, active, created_at, updated_at)
+       VALUES (?, 1, 1, ?, ?)`,
+      ['SALES', now, now]
+    ).lastInsertRowid
+
+    const firstLong = sell('long-1', seriesId)
+    expect(firstLong.invoiceNumber).toBe('SALES26-27-000001')
+    expect(firstLong.invoiceNumber.length).toBe(17)
+    expect(bed.reportService.gstSummary(actor, range()).notes).toContain(
+      '1 invoice number in this period is longer than the 16 characters GST allows, for example SALES26-27-000001. Bills keep their numbers; use a shorter prefix for new ones.'
+    )
+
+    sell('long-2', seriesId)
+    expect(bed.reportService.gstSummary(actor, range()).notes).toContain(
+      '2 invoice numbers in this period are longer than the 16 characters GST allows, for example SALES26-27-000001. Bills keep their numbers; use a shorter prefix for new ones.'
+    )
+
+    const withoutGstin = gstNotes({
+      data: {
+        purchaseLines: [],
+        invoiceLines: [],
+        creditNoteLines: [],
+        allInvoiceNumbers: [firstLong.invoiceNumber],
+        voidedInvoiceNumbers: [],
+        creditNoteNumbers: [],
+        invoicePrefixes: ['SALES'],
+        creditNotePrefixes: ['CRN'],
+        noInvoiceReturnCount: 0
+      },
+      storeName: 'Store',
+      storeGstin: null,
+      storeState: null,
+      from: today(),
+      to: today(),
+      timeZone: 'Asia/Kolkata',
+      minorUnits: 2,
+      generatedAt: now
+    })
+    expect(withoutGstin.join(' ')).not.toContain('longer than the 16 characters GST allows')
   })
 })
