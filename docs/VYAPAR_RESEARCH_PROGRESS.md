@@ -1,6 +1,6 @@
 # Vyapar research progress
 
-**26 of 29 studies complete** · 7 of 10 in this backlog · 3 remaining
+**27 of 29 studies complete** · 8 of 10 in this backlog · 2 remaining
 
 The denominator is the agreed research list. Additional Vyapar features may exist. The [initial scan](vyapar-reverse-engineering.md) was incomplete. The starting point was 19 studies, 15 dedicated gap analyses and 14 plans at [61d8926](https://github.com/gowtham0210/storepro_erp/tree/61d8926/docs). Some topics below deepen earlier work.
 
@@ -15,7 +15,7 @@ A completed row means the static research, comparison and proposed acceptance ch
 | 5 | P1 | Fixed Assets & Depreciation | Complete | [Research](vyapar-fixed-assets.md) · [Gap](vyapar-fixed-assets-gap.md) · [Plan](planning/VYAPAR_FIXED_ASSETS_GAP_PLAN.md) |
 | 6 | P1 | Loan & EMI Management | Complete | [Research](vyapar-loans-emi.md) · [Gap](vyapar-loans-emi-gap.md) · [Plan](planning/VYAPAR_LOANS_EMI_GAP_PLAN.md) |
 | 7 | P1 | Service Reminders & After-Sales | Complete | [Research](vyapar-service-reminders.md) · [Gap](vyapar-service-reminders-gap.md) · [Plan](planning/VYAPAR_SERVICE_REMINDERS_GAP_PLAN.md) |
-| 8 | P1 | Audit Trail & Transaction Security | Pending | — |
+| 8 | P1 | Audit Trail & Transaction Security | Complete | [Research](vyapar-audit-trail.md) · [Gap](vyapar-audit-trail-gap.md) · [Plan](planning/VYAPAR_AUDIT_TRAIL_GAP_PLAN.md) |
 | 9 | P2 | POS Hardware & EDC Integration | Pending | — |
 | 10 | P2 | Subscription, Licensing & App Updates | Pending | — |
 
