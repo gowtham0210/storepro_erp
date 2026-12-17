@@ -436,9 +436,17 @@ describe('Backup and restore with the Electronics data (M20-09)', () => {
               // The linked pack of a line (0038), empty on old rows.
               stock_variant_id: _stockVariant,
               pack_factor_milli: _packFactor,
+              // What a receipt keeps from the day it was posted, and its round-off (0039).
+              total_includes_gst: _includesGst,
+              round_off_minor: _roundOff,
+              supplier_name: _supplierName,
+              supplier_tax_number: _supplierTaxNumber,
+              item_name: _itemName,
               ...rest
             } = row as Record<string, unknown>
-            return rest
+            if (table === 'goods_receipt_items') delete rest['hsn_code']
+            // Sales have a round-off of their own, which must not change.
+            return table === 'sales' ? { ...rest, round_off_minor: _roundOff } : rest
           })
       )
     const viewsOf = (db: Database) =>

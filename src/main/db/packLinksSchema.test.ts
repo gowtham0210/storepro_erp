@@ -313,7 +313,7 @@ describe('migration 0038 (pack_links)', () => {
     const stockBefore = db.all(stockSql)
     expect(movementsBefore.length).toBeGreaterThan(0)
 
-    const result = migrate(db, migrations, migrateOpts('1.2.4'))
+    const result = migrate(db, migrations.slice(0, 38), migrateOpts('1.2.4'))
     expect(result.applied).toEqual([38])
 
     expect(db.all(movementsSql)).toEqual(movementsBefore)

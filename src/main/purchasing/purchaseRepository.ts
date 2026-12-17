@@ -540,7 +540,7 @@ export class PurchaseRepository extends Repository {
 
   /** Posting freezes the receipt and, through the ledger view, adds its quantities to stock. */
   postReceipt(goodsReceiptId: number, userId: number, paymentDueDate: string | null): void {
-    // Snapshot linked-pack conversions before posted_at freezes goods_receipt_items.
+    // Snapshot pack links, item names and HSN codes before posted_at freezes goods_receipt_items.
     this.db.run(
       `UPDATE goods_receipt_items
        SET stock_variant_id = (
@@ -550,15 +550,37 @@ export class PurchaseRepository extends Repository {
            pack_factor_milli = (
              SELECT l.factor_milli FROM pack_links l
              WHERE l.variant_id = goods_receipt_items.variant_id
+           ),
+           item_name = (
+             SELECT CASE WHEN v.variant_name IS NULL THEN p.name
+                         ELSE p.name || ' ' || v.variant_name END
+             FROM product_variants v
+             JOIN products p ON p.product_id = v.product_id
+             WHERE v.variant_id = goods_receipt_items.variant_id
+           ),
+           hsn_code = (
+             SELECT p.hsn_code
+             FROM product_variants v
+             JOIN products p ON p.product_id = v.product_id
+             WHERE v.variant_id = goods_receipt_items.variant_id
            )
-       WHERE goods_receipt_id = ?
-         AND EXISTS (SELECT 1 FROM pack_links l WHERE l.variant_id = goods_receipt_items.variant_id)`,
+       WHERE goods_receipt_id = ?`,
+      [goodsReceiptId]
+    )
+    const supplier = this.db.get<{ name: string; tax_registration_number: string | null }>(
+      `SELECT s.name, s.tax_registration_number
+       FROM goods_receipts g
+       JOIN suppliers s ON s.supplier_id = g.supplier_id
+       WHERE g.goods_receipt_id = ?`,
       [goodsReceiptId]
     )
     this.update('goods_receipts', 'goods_receipt_id', goodsReceiptId, {
       posted_at: this.now(),
       posted_by_user_id: userId,
-      payment_due_date: paymentDueDate
+      payment_due_date: paymentDueDate,
+      total_includes_gst: 1,
+      supplier_name: supplier?.name ?? null,
+      supplier_tax_number: supplier?.tax_registration_number ?? null
     })
   }
 
