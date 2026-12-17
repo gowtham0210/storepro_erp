@@ -474,4 +474,386 @@ describe('GST export', () => {
     })
     expect(withoutGstin.join(' ')).not.toContain('longer than the 16 characters GST allows')
   })
+
+  type SheetRow = Record<string, ExcelJS.CellValue>
+
+  const readSheet = (
+    book: ExcelJS.Workbook,
+    name: string
+  ): { data: SheetRow[]; total: SheetRow | null } => {
+    const ws = book.getWorksheet(name)!
+    const headers: string[] = []
+    ws.getRow(1).eachCell({ includeEmpty: false }, (cell, col) => {
+      headers[col] = String(cell.value ?? '')
+    })
+    const toRow = (rowNum: number): SheetRow => {
+      const row = ws.getRow(rowNum)
+      const record: SheetRow = {}
+      headers.forEach((header, col) => {
+        if (header) record[header] = row.getCell(col).value ?? null
+      })
+      return record
+    }
+    const lastIsTotal = ws.rowCount >= 2 && ws.getRow(ws.rowCount).getCell(1).value === 'Total'
+    const dataEnd = lastIsTotal ? ws.rowCount - 1 : ws.rowCount
+    const data: SheetRow[] = []
+    for (let r = 2; r <= dataEnd; r++) data.push(toRow(r))
+    return { data, total: lastIsTotal ? toRow(ws.rowCount) : null }
+  }
+
+  const paise = (value: ExcelJS.CellValue | undefined): number =>
+    Math.round(Number(value ?? 0) * 100)
+
+  const exportBook = async (from = today(), to = today()): Promise<ExcelJS.Workbook> => {
+    const result = await bed.reportService.exportGst(bed.actor(), { from, to })
+    expect(result.status).toBe('saved')
+    const book = new ExcelJS.Workbook()
+    await book.xlsx.load(bed.savedFiles.at(-1)!.bytes! as never)
+    return book
+  }
+
+  const makeCustomer = (
+    name: string,
+    taxRegistrationNumber: string | null,
+    stateCode: string | null
+  ): number =>
+    bed.customerService.create(bed.actor(), {
+      name,
+      phone: null,
+      email: null,
+      address: null,
+      taxRegistrationNumber,
+      stateCode
+    }).customerId
+
+  const sellOne = (
+    key: string,
+    customerId: number | null,
+    lines: { variantId: number; quantityMilli: number; unitPriceMinor: number }[],
+    payableMinor: number,
+    supply?: 'inter'
+  ) =>
+    bed.salesService.checkout(bed.actor(), {
+      checkoutKey: key,
+      customerId,
+      ...(supply ? { supply } : {}),
+      lines,
+      payments: [{ paymentMethodId: cash, amountMinor: payableMinor }]
+    })
+
+  const returnLines = (
+    saleId: number,
+    lines: { saleItemId: number; quantityMilli: number }[],
+    refundMinor: number,
+    acceptLate = false
+  ) =>
+    bed.returnService.create(bed.actor(), {
+      saleId,
+      reason: null,
+      ...(acceptLate ? { acceptLate } : {}),
+      lines: lines.map((l) => ({
+        ...l,
+        disposition: 'restock',
+        returnReasonCode: null
+      })),
+      refunds: [{ paymentMethodId: cash, amountMinor: refundMinor }]
+    })
+
+  it('takes B2C returns off the B2C sheet and marks them Already taken off B2C', async () => {
+    sellOne('s1', null, [{ variantId: soap, quantityMilli: 1000, unitPriceMinor: 50_00 }], 50_00)
+    const s2 = sellOne(
+      's2',
+      null,
+      [{ variantId: soap, quantityMilli: 1000, unitPriceMinor: 50_00 }],
+      50_00
+    )
+    returnLines(s2.saleId, [{ saleItemId: s2.lines[0]!.saleItemId, quantityMilli: 1000 }], 50_00)
+
+    const book = await exportBook()
+    const b2c = readSheet(book, 'GSTR-1 B2C')
+    expect(b2c.data).toHaveLength(1)
+    const b2cRow = b2c.data[0]!
+    expect(b2cRow['Place of supply']).toBe('27-Maharashtra')
+    expect(b2cRow['Rate']).toBe(0.18)
+    expect(paise(b2cRow['Taxable value'])).toBe(42_38)
+    expect(paise(b2cRow['CGST'])).toBe(3_81)
+    expect(paise(b2cRow['SGST'])).toBe(3_81)
+    expect(paise(b2cRow['IGST'])).toBe(0)
+    expect(paise(b2cRow['Cess'])).toBe(0)
+
+    const cn = readSheet(book, 'Credit notes')
+    expect(cn.data).toHaveLength(1)
+    const cnRow = cn.data[0]!
+    expect(cnRow['Where it is reported']).toBe('Already taken off B2C')
+    expect(cnRow['Place of supply']).toBe('27-Maharashtra')
+  })
+
+  it('drops a B2C row when everything for that rate is returned', async () => {
+    const s = sellOne(
+      'only',
+      null,
+      [{ variantId: soap, quantityMilli: 1000, unitPriceMinor: 50_00 }],
+      50_00
+    )
+    returnLines(s.saleId, [{ saleItemId: s.lines[0]!.saleItemId, quantityMilli: 1000 }], 50_00)
+
+    const book = await exportBook()
+    const b2c = readSheet(book, 'GSTR-1 B2C')
+    expect(b2c.data.filter((r) => r['Rate'] === 0.18)).toHaveLength(0)
+    expect(b2c.data).toHaveLength(0)
+  })
+
+  it('keeps a negative B2C row when a prior-month sale is returned in a later month', async () => {
+    const s = sellOne(
+      'oct-sale',
+      null,
+      [{ variantId: soap, quantityMilli: 1000, unitPriceMinor: 50_00 }],
+      50_00
+    )
+    bed.clock.time = Date.UTC(2026, 10, 5, 4, 30)
+    returnLines(
+      s.saleId,
+      [{ saleItemId: s.lines[0]!.saleItemId, quantityMilli: 1000 }],
+      50_00,
+      true
+    )
+
+    const book = await exportBook('2026-11-01', '2026-11-30')
+    const b2c = readSheet(book, 'GSTR-1 B2C')
+    expect(b2c.data).toHaveLength(1)
+    const row = b2c.data[0]!
+    expect(row['Place of supply']).toBe('27-Maharashtra')
+    expect(row['Rate']).toBe(0.18)
+    expect(paise(row['Taxable value'])).toBe(-42_38)
+    expect(paise(row['CGST'])).toBe(-3_81)
+    expect(paise(row['SGST'])).toBe(-3_81)
+    expect(paise(row['IGST'])).toBe(0)
+    expect(paise(row['Cess'])).toBe(0)
+  })
+
+  it('separates large and small inter-state unregistered returns across months', async () => {
+    const tnBuyer = makeCustomer('Madurai Retail', null, '33')
+
+    // Large inter-state sale (₹1.2 lakh) in October, partly returned in November.
+    const large = sellOne(
+      'tn-large',
+      tnBuyer,
+      [{ variantId: soap, quantityMilli: 2000, unitPriceMinor: 60_000_00 }],
+      1_20_000_00,
+      'inter'
+    )
+    bed.clock.time = Date.UTC(2026, 10, 5, 4, 30)
+    returnLines(
+      large.saleId,
+      [{ saleItemId: large.lines[0]!.saleItemId, quantityMilli: 1000 }],
+      60_000_00,
+      true
+    )
+    const novBook = await exportBook('2026-11-01', '2026-11-30')
+    const novCn = readSheet(novBook, 'Credit notes')
+    expect(novCn.data).toHaveLength(1)
+    expect(novCn.data[0]!['Where it is reported']).toBe('Credit notes, unregistered')
+    expect(novCn.data[0]!['Place of supply']).toBe('33-Tamil Nadu')
+    expect(readSheet(novBook, 'GSTR-1 B2C').data).toHaveLength(0)
+
+    // Small inter-state sale in December, partly returned in January.
+    bed.clock.time = Date.UTC(2026, 11, 5, 4, 30)
+    const small = sellOne(
+      'tn-small',
+      tnBuyer,
+      [{ variantId: soap, quantityMilli: 2000, unitPriceMinor: 50_00 }],
+      100_00,
+      'inter'
+    )
+    bed.clock.time = Date.UTC(2027, 0, 5, 4, 30)
+    returnLines(
+      small.saleId,
+      [{ saleItemId: small.lines[0]!.saleItemId, quantityMilli: 1000 }],
+      50_00,
+      true
+    )
+    const janBook = await exportBook('2027-01-01', '2027-01-31')
+    const janCn = readSheet(janBook, 'Credit notes')
+    expect(janCn.data).toHaveLength(1)
+    expect(janCn.data[0]!['Where it is reported']).toBe('Already taken off B2C')
+    expect(janCn.data[0]!['Place of supply']).toBe('33-Tamil Nadu')
+    const janB2c = readSheet(janBook, 'GSTR-1 B2C')
+    expect(janB2c.data).toHaveLength(1)
+    const janRow = janB2c.data[0]!
+    expect(janRow['Place of supply']).toBe('33-Tamil Nadu')
+    expect(paise(janRow['Taxable value'])).toBe(-42_37)
+    expect(paise(janRow['IGST'])).toBe(-7_63)
+    expect(paise(janRow['CGST'])).toBe(0)
+    expect(paise(janRow['SGST'])).toBe(0)
+  })
+
+  it('reports a registered buyer return under Credit notes, registered without changing B2C', async () => {
+    const regBuyer = makeCustomer('Anand Stores', '33AAPFU0939F1Z2', '33')
+    sellOne(
+      'walk-in',
+      null,
+      [{ variantId: soap, quantityMilli: 1000, unitPriceMinor: 50_00 }],
+      50_00
+    )
+    const b2bSale = sellOne(
+      'b2b-sale',
+      regBuyer,
+      [{ variantId: soap, quantityMilli: 2000, unitPriceMinor: 50_00 }],
+      100_00
+    )
+    returnLines(
+      b2bSale.saleId,
+      [{ saleItemId: b2bSale.lines[0]!.saleItemId, quantityMilli: 1000 }],
+      50_00
+    )
+
+    const book = await exportBook()
+    const cn = readSheet(book, 'Credit notes')
+    expect(cn.data).toHaveLength(1)
+    expect(cn.data[0]!['Where it is reported']).toBe('Credit notes, registered')
+    expect(cn.data[0]!['GSTIN of buyer']).toBe('33AAPFU0939F1Z2')
+
+    const b2c = readSheet(book, 'GSTR-1 B2C')
+    expect(b2c.data).toHaveLength(1)
+    expect(paise(b2c.data[0]!['Taxable value'])).toBe(42_38)
+    expect(paise(b2c.data[0]!['CGST'])).toBe(3_81)
+    expect(paise(b2c.data[0]!['SGST'])).toBe(3_81)
+  })
+
+  it('repeats the whole note value on multi-rate credit note rows and leaves the total empty', async () => {
+    const s = sellOne(
+      'two-rates',
+      null,
+      [
+        { variantId: rice, quantityMilli: 1000, unitPriceMinor: 320_00 },
+        { variantId: soap, quantityMilli: 1000, unitPriceMinor: 50_00 }
+      ],
+      370_00
+    )
+    returnLines(
+      s.saleId,
+      [
+        { saleItemId: s.lines[0]!.saleItemId, quantityMilli: 1000 },
+        { saleItemId: s.lines[1]!.saleItemId, quantityMilli: 1000 }
+      ],
+      370_00
+    )
+
+    const book = await exportBook()
+    const cn = readSheet(book, 'Credit notes')
+    expect(cn.data).toHaveLength(2)
+    expect(cn.data.map((r) => paise(r['Note value']))).toEqual([370_00, 370_00])
+    expect(cn.total!['Note value']).toBeNull()
+  })
+
+  it('cross-checks B2B, B2C, B2C large and credit notes against GSTR-3B 3.1 on a mixed month', async () => {
+    const actor = bed.actor()
+    const exemptTax = bed.taxClasses.findByName('GST 0% (exempt)')
+    const exemptVariant = exemptTax
+      ? bed.productService.create(actor, {
+          name: 'Sea Salt',
+          categoryId: null,
+          taxClassId: exemptTax.taxClassId,
+          hsnCode: '2501',
+          tracksInventory: true,
+          variants: [variant({ sku: 'SALT', sellingPriceMinor: 20_00, mrpMinor: null })]
+        }).variants[0]!.variantId
+      : soap
+    bed.inventoryService.adjust(actor, {
+      reasonCode: 'opening_stock',
+      notes: null,
+      items: [
+        { variantId: rice, quantityDeltaMilli: 500_000 },
+        { variantId: soap, quantityDeltaMilli: 500_000 },
+        ...(exemptTax ? [{ variantId: exemptVariant, quantityDeltaMilli: 500_000 }] : [])
+      ]
+    })
+
+    const regSame = makeCustomer('Mumbai Mart', '27AAPFU0939F1ZV', '27')
+    const regInter = makeCustomer('Chennai Traders', '33AAPFU0939F1Z2', '33')
+    const unregInter = makeCustomer('Madurai Retail', null, '33')
+    const items = [
+      { variantId: rice, price: 320_00 },
+      { variantId: soap, price: 50_00 },
+      { variantId: exemptVariant, price: 20_00 }
+    ]
+
+    const sales: ReturnType<typeof sellOne>[] = []
+    for (let i = 0; i < 30; i++) {
+      const buyerKind = i % 5
+      const item = items[(i + Math.floor(i / 5)) % items.length]!
+      const qtyUnits = (i % 2) + 2
+      const unitPriceMinor = buyerKind === 4 ? 60_000_00 : item.price
+      const customerId =
+        buyerKind === 0 ? null : buyerKind === 1 ? regSame : buyerKind === 2 ? regInter : unregInter
+      const supply = buyerKind === 3 || buyerKind === 4 ? 'inter' : undefined
+      const sale = sellOne(
+        `mix-${i}`,
+        customerId,
+        [{ variantId: item.variantId, quantityMilli: qtyUnits * 1000, unitPriceMinor }],
+        unitPriceMinor * qtyUnits,
+        supply
+      )
+      sales.push(sale)
+    }
+
+    for (let i = 0; i < sales.length; i++) {
+      const sale = sales[i]!
+      if (i % 7 === 6) {
+        bed.salesService.voidSale(actor, { saleId: sale.saleId, reason: 'Cross-check void' })
+        continue
+      }
+      if (i % 3 === 0) {
+        const line = [
+          {
+            saleItemId: sale.lines[0]!.saleItemId,
+            quantityMilli: 1000,
+            disposition: 'restock' as const,
+            returnReasonCode: null
+          }
+        ]
+        const refundMinor = bed.returnService.quoteRefund(actor, {
+          saleId: sale.saleId,
+          reason: null,
+          lines: line
+        }).refundDueMinor
+        returnLines(sale.saleId, line, refundMinor)
+      }
+    }
+
+    const book = await exportBook()
+    const b2b = readSheet(book, 'GSTR-1 B2B')
+    const b2c = readSheet(book, 'GSTR-1 B2C')
+    const b2cl = readSheet(book, 'GSTR-1 B2C large')
+    const cn = readSheet(book, 'Credit notes')
+    const gstr3b = readSheet(book, 'GSTR-3B 3.1')
+
+    expect(b2b.data.length).toBeGreaterThan(0)
+    expect(b2c.data.length).toBeGreaterThan(0)
+    expect(b2cl.data.length).toBeGreaterThan(0)
+    expect(cn.data.some((r) => r['Where it is reported'] === 'Credit notes, registered')).toBe(true)
+    expect(cn.data.some((r) => r['Where it is reported'] === 'Credit notes, unregistered')).toBe(
+      true
+    )
+    expect(cn.data.some((r) => r['Where it is reported'] === 'Already taken off B2C')).toBe(true)
+
+    const taxCols = ['Taxable value', 'CGST', 'SGST', 'IGST', 'Cess'] as const
+    const sumCols = (rows: SheetRow[]) =>
+      taxCols.map((col) => rows.reduce((sum, r) => sum + paise(r[col]), 0))
+
+    const b2bSum = sumCols(b2b.data)
+    const b2cSum = sumCols(b2c.data)
+    const b2clSum = sumCols(b2cl.data)
+    const cnNotInB2cSum = sumCols(
+      cn.data.filter((r) => r['Where it is reported'] !== 'Already taken off B2C')
+    )
+    const rowA = gstr3b.data.find((r) => String(r['Nature of supply']).startsWith('(a) '))!
+    const rowC = gstr3b.data.find((r) => String(r['Nature of supply']).startsWith('(c) '))!
+    const gstr3bSum = sumCols([rowA, rowC])
+
+    const netFromSheets = taxCols.map(
+      (_, idx) => b2bSum[idx]! + b2cSum[idx]! + b2clSum[idx]! - cnNotInB2cSum[idx]!
+    )
+    expect(netFromSheets).toEqual(gstr3bSum)
+  })
 })

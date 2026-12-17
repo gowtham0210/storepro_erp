@@ -8,6 +8,8 @@ export interface GstLine {
   number: string
   /** The invoice a credit note is against. */
   againstInvoice: string | null
+  /** Whole value of the original invoice a credit note is against; null on invoice lines. */
+  againstInvoiceValueMinor: number | null
   at: number
   customerName: string | null
   /** As typed on the sale; may be empty or not a real GSTIN. */
@@ -67,6 +69,7 @@ export interface GstData {
 interface LineRow {
   number: string
   against_invoice: string | null
+  against_invoice_value_minor: number | null
   at: number
   customer_name: string | null
   gstin: string | null
@@ -90,6 +93,7 @@ function toLine(r: LineRow): GstLine {
   return {
     number: r.number,
     againstInvoice: r.against_invoice,
+    againstInvoiceValueMinor: r.against_invoice_value_minor,
     at: r.at,
     customerName: r.customer_name,
     gstin: r.gstin,
@@ -124,7 +128,8 @@ export function collectGstData(db: Database, from: number, to: number): GstData 
     LEFT JOIN sale_customer_details d ON d.sale_id = s.sale_id
     LEFT JOIN customers c ON c.customer_id = s.customer_id`
   const invoiceRows = db.all<LineRow>(
-    `SELECT s.invoice_number AS number, NULL AS against_invoice, s.completed_at AS at,
+    `SELECT s.invoice_number AS number, NULL AS against_invoice,
+            NULL AS against_invoice_value_minor, s.completed_at AS at,
             coalesce(d.customer_name, c.name) AS customer_name,
             coalesce(d.tax_registration_number, c.tax_registration_number) AS gstin,
             s.place_of_supply_code,
@@ -146,7 +151,12 @@ export function collectGstData(db: Database, from: number, to: number): GstData 
     [from, to]
   )
   const creditRows = db.all<LineRow>(
-    `SELECT r.return_number AS number, s.invoice_number AS against_invoice, r.returned_at AS at,
+    `SELECT r.return_number AS number, s.invoice_number AS against_invoice,
+            (SELECT coalesce(sum(a2.total_minor), 0)
+             FROM sale_items si2
+             JOIN v_sale_item_amounts a2 ON a2.sale_item_id = si2.sale_item_id
+             WHERE si2.sale_id = s.sale_id) + s.round_off_minor AS against_invoice_value_minor,
+            r.returned_at AS at,
             coalesce(d.customer_name, c.name) AS customer_name,
             coalesce(d.tax_registration_number, c.tax_registration_number) AS gstin,
             s.place_of_supply_code,
@@ -354,22 +364,55 @@ function b2clInvoices(lines: readonly GstLine[]): Set<string> {
   return new Set([...values].filter(([, value]) => value > B2CL_LIMIT_MINOR).map(([n]) => n))
 }
 
+export type CreditNotePlace = 'registered' | 'unregistered' | 'b2c'
+
+/** Where a credit note line is reported: registered notes, large inter-state notes, or off B2C. */
+export function creditNotePlace(line: GstLine): CreditNotePlace {
+  if (isRegistered(line)) return 'registered'
+  if (
+    line.placeOfSupplyCode &&
+    line.againstInvoiceValueMinor !== null &&
+    line.againstInvoiceValueMinor > B2CL_LIMIT_MINOR
+  ) {
+    return 'unregistered'
+  }
+  return 'b2c'
+}
+
+const isZeroAmounts = (t: TaxAmounts): boolean =>
+  t.taxableMinor === 0 &&
+  t.cgstMinor === 0 &&
+  t.sgstMinor === 0 &&
+  t.igstMinor === 0 &&
+  t.cessMinor === 0
+
 /**
- * B2C small: every sale not in B2B or B2C large, added up by the state it was supplied in and the
- * rate. A sale inside the store's state carries the store's state.
+ * B2C small: every sale not in B2B or B2C large, minus credit notes reported in B2C, added up by
+ * the state it was supplied in and the rate. A sale inside the store's state carries the store's
+ * state. Rows where every amount nets to zero are dropped; negative rows from returns are kept.
  */
-export function groupB2c(lines: readonly GstLine[], storeGstin: string | null): RateRow[] {
+export function groupB2c(
+  lines: readonly GstLine[],
+  creditLines: readonly GstLine[],
+  storeGstin: string | null
+): RateRow[] {
   const large = b2clInvoices(lines)
   const rows = new Map<string, RateRow>()
-  for (const l of lines.filter((x) => !isRegistered(x) && !large.has(x.number))) {
+  const apply = (l: GstLine, sign: 1 | -1): void => {
     const state = stateOf(l, storeGstin)
     const key = `${state}|${l.rateBp}`
     const base = rows.get(key) ?? { ...ZERO, rateBp: l.rateBp, placeOfSupply: state }
-    rows.set(key, { ...base, ...add(base, l) })
+    rows.set(key, { ...base, ...add(base, l, sign) })
   }
-  return [...rows.values()].sort(
-    (a, b) => a.placeOfSupply.localeCompare(b.placeOfSupply) || a.rateBp - b.rateBp
-  )
+  for (const l of lines) {
+    if (!isRegistered(l) && !large.has(l.number)) apply(l, 1)
+  }
+  for (const l of creditLines) {
+    if (creditNotePlace(l) === 'b2c') apply(l, -1)
+  }
+  return [...rows.values()]
+    .filter((r) => !isZeroAmounts(r))
+    .sort((a, b) => a.placeOfSupply.localeCompare(b.placeOfSupply) || a.rateBp - b.rateBp)
 }
 
 /** B2C large: one row per invoice and rate, for an unregistered buyer in another state above ₹1 lakh. */
@@ -400,15 +443,24 @@ export interface CreditNoteRow extends TaxAmounts {
   date: number
   againstInvoice: string | null
   kind: 'Registered' | 'Unregistered'
+  place: CreditNotePlace
   customerName: string | null
   gstin: string
+  placeOfSupply: string
   rateBp: number
+  /** The whole credit note's value, repeated on each of its rate rows. */
   noteValueMinor: number
 }
 
-export function groupCreditNotes(lines: readonly GstLine[]): CreditNoteRow[] {
+/** Credit notes: one row per note and rate, with where each note is reported. */
+export function groupCreditNotes(
+  lines: readonly GstLine[],
+  storeGstin: string | null
+): CreditNoteRow[] {
   const rows = new Map<string, CreditNoteRow>()
+  const values = new Map<string, number>()
   for (const l of lines) {
+    values.set(l.number, (values.get(l.number) ?? 0) + l.lineTotalMinor)
     const key = `${l.number}|${l.rateBp}`
     const base: CreditNoteRow = rows.get(key) ?? {
       ...ZERO,
@@ -416,18 +468,16 @@ export function groupCreditNotes(lines: readonly GstLine[]): CreditNoteRow[] {
       date: l.at,
       againstInvoice: l.againstInvoice,
       kind: isRegistered(l) ? 'Registered' : 'Unregistered',
+      place: creditNotePlace(l),
       customerName: l.customerName,
       gstin: isRegistered(l) ? normaliseGstin(l.gstin) : '',
+      placeOfSupply: stateOf(l, storeGstin) || (placeOfSupply(l.gstin) ?? ''),
       rateBp: l.rateBp,
       noteValueMinor: 0
     }
-    rows.set(key, {
-      ...base,
-      ...add(base, l),
-      noteValueMinor: base.noteValueMinor + l.lineTotalMinor
-    })
+    rows.set(key, { ...base, ...add(base, l) })
   }
-  return [...rows.values()]
+  return [...rows.values()].map((r) => ({ ...r, noteValueMinor: values.get(r.number) ?? 0 }))
 }
 
 export interface HsnRow extends TaxAmounts {
