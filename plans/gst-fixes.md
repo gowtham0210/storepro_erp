@@ -1,6 +1,6 @@
 # GST fixes: correct figures in the GST workbook, invoice number length, supplier GSTIN
 
-Status: **approved 2026-12-17**.
+Status: **approved and built 2026-12-17** (T1 to T5). The GST practitioner's answers (section 7) are still open.
 Source: `docs/vyapar-gst-gap.md` section 2, problems 1, 2, 3, 4 and 6. All were checked again in `main` at `a71b7e0`.
 
 Claude plans and reviews. agy writes the code, one task at a time. Branch: `feat/gst-fixes`, from `main`.
@@ -124,3 +124,14 @@ differ.
 - Later items from the gap document: nil and exempt table, standard GST unit codes, GSTR-3B 3.2, GST on supplier returns, period
   lock, GSTR-1 JSON.
 - Customer CSV import does not check the last character of a GSTIN. The workbook already lists such customers in its notes.
+
+## 7. Questions for the GST practitioner
+
+1. **Invoice number:** is 16 characters the limit, counting every letter, digit and `-`?
+2. **Returns from buyers without a GSTIN:** are they taken off the B2C figures, by state and rate, in the month of the return?
+3. **More returns than sales:** is a figure below zero entered as it is?
+4. **Returns of a B2C large invoice** (above ₹1 lakh, another state): are they entered as credit notes for unregistered buyers, also when
+   the invoice is from an earlier month? Is ₹1 lakh still the limit?
+5. **IGST:** a buyer with a GSTIN in another state gets IGST by default, and the cashier can change it when the customer collects the
+   goods at the shop. Is this default right? (`docs/planning/GST_PHASE_C_PLAN.md`, section 3.)
+6. **Documents issued:** is one row for each series right, with cancelled invoices counted inside it?
