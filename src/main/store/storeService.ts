@@ -5,7 +5,9 @@ import type {
   StoreProfile,
   StoreProfileInput
 } from '@shared/ipc/contract'
+import { seriesLengthProblem } from '@shared/invoiceSeries'
 import { AppError } from '@shared/ipc/errors'
+import { taxRegimeOf } from '@shared/pricing'
 import { countryByCode, indianStateByCode } from '@shared/regions'
 import { changesBetween, type AuditLog, type AuditSubject } from '../audit/auditLog'
 import { assertCan, type Actor } from '../auth/access'
@@ -126,6 +128,11 @@ export class StoreService {
         'currencyCode',
         "The currency can't change after the first sale: past amounts would be read in the wrong currency"
       )
+    }
+    if (before && taxRegimeOf(input) === 'gst' && input.invoicePrefix !== before.invoicePrefix) {
+      const { minDigits, resetsYearly } = this.deps.store.standardInvoiceSeries()
+      const problem = seriesLengthProblem(input.invoicePrefix, minDigits, resetsYearly)
+      if (problem !== null) throw invalid('invoicePrefix', problem)
     }
   }
 

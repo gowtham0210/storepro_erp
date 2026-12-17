@@ -6,6 +6,8 @@ import { z } from 'zod'
 import type { BusinessDate } from './storeTime'
 
 export const SERIES_PREFIX_MAX = 8
+export const SERIES_MIN_DIGITS = 6
+export const GST_INVOICE_NUMBER_MAX = 16
 
 export interface InvoiceSeries {
   /** Null for the standard series. */
@@ -16,6 +18,8 @@ export interface InvoiceSeries {
   nextNumberText: string
   resetsYearly: boolean
   active: boolean
+  /** True when the store charges GST and the series' next number is longer than 16. */
+  tooLongForGst: boolean
 }
 
 export interface InvoiceSeriesInput {
@@ -57,4 +61,25 @@ export function formatInvoiceNumber(
   fy: string | null
 ): string {
   return `${prefix}${fy === null ? '' : fy + '-'}${String(count).padStart(minDigits, '0')}`
+}
+
+/** Length of an invoice number for a prefix, digit width and yearly-restart setting. */
+export function invoiceNumberLength(
+  prefix: string,
+  minDigits: number,
+  resetsYearly: boolean
+): number {
+  return formatInvoiceNumber(prefix, 1, minDigits, resetsYearly ? '26-27' : null).length
+}
+
+/** Reason a series breaks the GST 16-character invoice-number limit, or null when it fits. */
+export function seriesLengthProblem(
+  prefix: string,
+  minDigits: number,
+  resetsYearly: boolean
+): string | null {
+  const example = formatInvoiceNumber(prefix, 1, minDigits, resetsYearly ? '26-27' : null)
+  if (example.length <= GST_INVOICE_NUMBER_MAX) return null
+  const maxPrefix = GST_INVOICE_NUMBER_MAX - invoiceNumberLength('', minDigits, resetsYearly)
+  return `GST allows at most ${GST_INVOICE_NUMBER_MAX} characters in an invoice number, and ${example} has ${example.length}. Use a prefix of at most ${maxPrefix} characters.`
 }

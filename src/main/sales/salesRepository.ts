@@ -26,6 +26,8 @@ import { Repository } from '../db/repository'
 import type { Clock } from '../lib/clock'
 import type { PaymentRepository } from '../payments/paymentRepository'
 
+export type SeriesRow = Omit<InvoiceSeries, 'tooLongForGst'> & { minDigits: number }
+
 export const DEFAULT_PAGE_SIZE = 50
 
 export interface CheckoutVariantSnapshot {
@@ -501,11 +503,11 @@ export class SalesRepository extends Repository {
   }
 
   /** The standard series and the added ones, for the settings screen and the bill. */
-  listSeries(fy: string): InvoiceSeries[] {
+  listSeries(fy: string): SeriesRow[] {
     const standard = this.db.get<{ prefix: string; next_number: number; min_digits: number }>(
       "SELECT prefix, next_number, min_digits FROM document_sequences WHERE document_type = 'sale_invoice'"
     )
-    const out: InvoiceSeries[] = []
+    const out: SeriesRow[] = []
     if (standard) {
       const yearly = this.standardResetsYearly()
       const fresh = yearly && this.setting('invoice_standard_fy') !== fy
@@ -520,7 +522,8 @@ export class SalesRepository extends Repository {
           yearly ? fy : null
         ),
         resetsYearly: yearly,
-        active: true
+        active: true,
+        minDigits: standard.min_digits
       })
     }
     for (const row of this.db.all<{
@@ -545,7 +548,8 @@ export class SalesRepository extends Repository {
           yearly ? fy : null
         ),
         resetsYearly: yearly,
-        active: row.active === 1
+        active: row.active === 1,
+        minDigits: row.min_digits
       })
     }
     return out
