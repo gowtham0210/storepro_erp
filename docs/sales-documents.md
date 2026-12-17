@@ -32,7 +32,9 @@ document. Change the quantities or add more goods, then take payment. The bill l
   quantity less the part that came from a challan (`v_inventory_movements`, migration `0030`).
 - **Voiding the invoice reopens the document** by itself, with an audit entry (`…reopened`). The goods of a
   challan stay out. How much of a line is invoiced is never stored: it is worked out from `document_links`
-  of invoices that have not been voided (`v_sales_document_item_invoiced`).
+  of invoices that have not been voided (`v_sales_document_item_invoiced`). Once reopened, the document can
+  be edited and invoiced again, keeping the voided invoice's line links in place. An item that was on the
+  voided invoice cannot be removed, so change its quantity or cancel the document and make a new one instead.
 - A document with any of it on an invoice cannot be changed or cancelled.
 
 ## One invoice from several documents (M31-06)

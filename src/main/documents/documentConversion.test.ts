@@ -1,3 +1,4 @@
+import { multiplyByQuantity } from '@shared/money'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { checkIntegrity } from '../db/integrity'
 import { useMigratedDb } from '../db/test/testDb'
@@ -727,5 +728,645 @@ describe('Orders, challans and invoices (M31)', () => {
     )
     expect(second.message).toMatch(/Only 1 of this line/)
     expect(() => getDb().run('DELETE FROM document_links')).toThrow(/immutable/)
+  })
+
+  describe('editing a document reopened by voiding its invoice (A5)', () => {
+    let tea: number
+
+    beforeEach(() => {
+      const actor = bed.actor()
+      tea = bed.productService.create(actor, {
+        name: 'Assam Tea',
+        categoryId: null,
+        taxClassId: taxClassId(bed, 'GST 5%'),
+        hsnCode: null,
+        tracksInventory: true,
+        variants: [variant({ sku: 'TEA', sellingPriceMinor: 105_00, mrpMinor: null })]
+      }).variants[0]!.variantId
+      bed.inventoryService.adjust(actor, {
+        reasonCode: 'opening_stock',
+        notes: null,
+        items: [{ variantId: tea, quantityDeltaMilli: 20_000 }]
+      })
+    })
+
+    const billDoc = (
+      customerId: number | null,
+      items: {
+        variantId: number
+        quantityMilli: number
+        unitPriceMinor: number
+        documentItemId: number
+      }[],
+      payments?: { paymentMethodId: number; amountMinor: number }[]
+    ) => {
+      const total = items.reduce(
+        (sum, item) => sum + multiplyByQuantity(item.unitPriceMinor, item.quantityMilli),
+        0
+      )
+      return bed.salesService.checkout(bed.actor(), {
+        checkoutKey: `a5-${++keys}`,
+        customerId,
+        lines: items.map((item) => ({
+          variantId: item.variantId,
+          quantityMilli: item.quantityMilli,
+          unitPriceMinor: item.unitPriceMinor,
+          documentItems: [
+            { documentItemId: item.documentItemId, quantityMilli: item.quantityMilli }
+          ]
+        })),
+        payments: payments ?? [{ paymentMethodId: cash, amountMinor: total }]
+      })
+    }
+
+    const fkClean = () => {
+      expect(getDb().all('PRAGMA foreign_key_check')).toEqual([])
+      expect(checkIntegrity(getDb(), 'full')).toMatchObject({
+        ok: true,
+        foreignKeyViolations: [],
+        consistencyViolations: []
+      })
+    }
+
+    it.each(['estimate', 'sale_order', 'delivery_challan'] as const)(
+      'allows editing and re-invoicing a reopened %s',
+      (kind) => {
+        const doc = bed.documentService.create(bed.actor(), {
+          kind,
+          customerId: anand,
+          lines: [
+            { variantId: rice, quantityMilli: 2_000, unitPriceMinor: 210_00 },
+            { variantId: soap, quantityMilli: 2_000, unitPriceMinor: 59_00 }
+          ]
+        })
+        expect(doc.status).toBe('open')
+        expect(doc.grandTotalMinor).toBe(538_00)
+        expect(doc.taxableMinor).toBe(500_00)
+        expect(doc.taxMinor).toBe(38_00)
+        expect(doc.lines.map((l) => l.invoicedMilli)).toEqual([0, 0])
+        expect(doc.lines[0]!.taxes).toEqual([
+          { code: 'CGST', rateBp: 250, amountMinor: 10_00 },
+          { code: 'SGST', rateBp: 250, amountMinor: 10_00 }
+        ])
+        expect(doc.lines[1]!.taxes).toEqual([
+          { code: 'CGST', rateBp: 900, amountMinor: 9_00 },
+          { code: 'SGST', rateBp: 900, amountMinor: 9_00 }
+        ])
+        expect(doc.invoices).toEqual([])
+        const expectStock = (r: number, s: number, t: number) => {
+          expect([onHand(rice), onHand(soap), onHand(tea)]).toEqual([r, s, t])
+        }
+        if (kind === 'delivery_challan') expectStock(18_000, 18_000, 20_000)
+        else expectStock(20_000, 20_000, 20_000)
+        fkClean()
+
+        const inv1 = billDoc(anand, [
+          {
+            variantId: rice,
+            quantityMilli: 2_000,
+            unitPriceMinor: 210_00,
+            documentItemId: doc.lines[0]!.documentItemId
+          },
+          {
+            variantId: soap,
+            quantityMilli: 2_000,
+            unitPriceMinor: 59_00,
+            documentItemId: doc.lines[1]!.documentItemId
+          }
+        ])
+        const afterInv1 = status(doc.salesDocumentId)
+        expect(afterInv1.status).toBe('closed')
+        expect(afterInv1.grandTotalMinor).toBe(538_00)
+        expect(afterInv1.taxableMinor).toBe(500_00)
+        expect(afterInv1.taxMinor).toBe(38_00)
+        expect(afterInv1.lines.map((l) => l.invoicedMilli)).toEqual([2_000, 2_000])
+        expect(afterInv1.invoices).toMatchObject([
+          { invoiceNumber: inv1.invoiceNumber, voided: false, quantityMilli: 4_000 }
+        ])
+        expectStock(18_000, 18_000, 20_000)
+        fkClean()
+
+        bed.salesService.voidSale(bed.actor(), { saleId: inv1.saleId, reason: 'Wrong bill' })
+        const afterVoid = status(doc.salesDocumentId)
+        expect(afterVoid.status).toBe('open')
+        expect(afterVoid.grandTotalMinor).toBe(538_00)
+        expect(afterVoid.taxableMinor).toBe(500_00)
+        expect(afterVoid.taxMinor).toBe(38_00)
+        expect(afterVoid.lines.map((l) => l.invoicedMilli)).toEqual([0, 0])
+        expect(afterVoid.invoices).toMatchObject([
+          { invoiceNumber: inv1.invoiceNumber, voided: true, quantityMilli: 4_000 }
+        ])
+        if (kind === 'delivery_challan') expectStock(18_000, 18_000, 20_000)
+        else expectStock(20_000, 20_000, 20_000)
+        fkClean()
+
+        const edited = bed.documentService.update(bed.actor(), {
+          salesDocumentId: doc.salesDocumentId,
+          customerId: anand,
+          lines: [
+            { variantId: soap, quantityMilli: 2_000, unitPriceMinor: 59_00 },
+            { variantId: tea, quantityMilli: 4_000, unitPriceMinor: 105_00 },
+            { variantId: rice, quantityMilli: 3_000, unitPriceMinor: 105_00 }
+          ]
+        })
+        expect(edited.status).toBe('open')
+        expect(edited.lines.map((l) => [l.lineNumber, l.variantId])).toEqual([
+          [1, soap],
+          [2, tea],
+          [3, rice]
+        ])
+        expect(edited.lines[0]!.documentItemId).toBe(doc.lines[1]!.documentItemId)
+        expect(edited.lines[2]!.documentItemId).toBe(doc.lines[0]!.documentItemId)
+        expect(edited.lines.map((l) => l.invoicedMilli)).toEqual([0, 0, 0])
+        expect(edited.grandTotalMinor).toBe(853_00)
+        expect(edited.taxableMinor).toBe(800_00)
+        expect(edited.taxMinor).toBe(53_00)
+        expect(edited.lines[0]!.taxes).toEqual([
+          { code: 'CGST', rateBp: 900, amountMinor: 9_00 },
+          { code: 'SGST', rateBp: 900, amountMinor: 9_00 }
+        ])
+        expect(edited.lines[1]!.taxes).toEqual([
+          { code: 'CGST', rateBp: 250, amountMinor: 10_00 },
+          { code: 'SGST', rateBp: 250, amountMinor: 10_00 }
+        ])
+        expect(edited.lines[2]!.taxes).toEqual([
+          { code: 'CGST', rateBp: 250, amountMinor: 7_50 },
+          { code: 'SGST', rateBp: 250, amountMinor: 7_50 }
+        ])
+        expect(edited.taxSummary).toHaveLength(4)
+        expect(edited.taxSummary).toEqual(
+          expect.arrayContaining([
+            { code: 'CGST', rateBp: 900, taxableMinor: 100_00, amountMinor: 9_00 },
+            { code: 'SGST', rateBp: 900, taxableMinor: 100_00, amountMinor: 9_00 },
+            { code: 'CGST', rateBp: 250, taxableMinor: 700_00, amountMinor: 17_50 },
+            { code: 'SGST', rateBp: 250, taxableMinor: 700_00, amountMinor: 17_50 }
+          ])
+        )
+        expect(edited.invoices).toMatchObject([
+          { invoiceNumber: inv1.invoiceNumber, voided: true, quantityMilli: 4_000 }
+        ])
+        if (kind === 'delivery_challan') expectStock(17_000, 18_000, 16_000)
+        else expectStock(20_000, 20_000, 20_000)
+        fkClean()
+
+        const inv2 = billDoc(anand, [
+          {
+            variantId: soap,
+            quantityMilli: 2_000,
+            unitPriceMinor: 59_00,
+            documentItemId: edited.lines[0]!.documentItemId
+          },
+          {
+            variantId: tea,
+            quantityMilli: 4_000,
+            unitPriceMinor: 105_00,
+            documentItemId: edited.lines[1]!.documentItemId
+          },
+          {
+            variantId: rice,
+            quantityMilli: 3_000,
+            unitPriceMinor: 105_00,
+            documentItemId: edited.lines[2]!.documentItemId
+          }
+        ])
+        const afterInv2 = status(doc.salesDocumentId)
+        expect(afterInv2.status).toBe('closed')
+        expect(afterInv2.grandTotalMinor).toBe(853_00)
+        expect(afterInv2.taxableMinor).toBe(800_00)
+        expect(afterInv2.taxMinor).toBe(53_00)
+        expect(afterInv2.lines.map((l) => l.invoicedMilli)).toEqual([2_000, 4_000, 3_000])
+        expect(afterInv2.invoices).toMatchObject([
+          { invoiceNumber: inv1.invoiceNumber, voided: true, quantityMilli: 4_000 },
+          { invoiceNumber: inv2.invoiceNumber, voided: false, quantityMilli: 9_000 }
+        ])
+        expectStock(17_000, 18_000, 16_000)
+        if (kind === 'delivery_challan') {
+          expect(
+            getDb().get<{ n: number }>(
+              "SELECT count(*) AS n FROM v_inventory_movements WHERE movement_type = 'sale'"
+            )
+          ).toEqual({ n: 0 })
+        }
+        fkClean()
+      }
+    )
+
+    it('lets a part-invoiced document be voided and edited below the voided invoice quantity', () => {
+      const challan = bed.documentService.create(bed.actor(), {
+        kind: 'delivery_challan',
+        customerId: anand,
+        lines: [{ variantId: rice, quantityMilli: 5_000, unitPriceMinor: 210_00 }]
+      })
+      expect(onHand(rice)).toBe(15_000)
+
+      const inv1 = billDoc(anand, [
+        {
+          variantId: rice,
+          quantityMilli: 4_000,
+          unitPriceMinor: 210_00,
+          documentItemId: challan.lines[0]!.documentItemId
+        }
+      ])
+      expect(status(challan.salesDocumentId).status).toBe('partial')
+      expect(status(challan.salesDocumentId).lines[0]!.invoicedMilli).toBe(4_000)
+
+      bed.salesService.voidSale(bed.actor(), { saleId: inv1.saleId, reason: 'Void part bill' })
+      expect(status(challan.salesDocumentId).status).toBe('open')
+      expect(status(challan.salesDocumentId).lines[0]!.invoicedMilli).toBe(0)
+      expect(onHand(rice)).toBe(15_000)
+
+      const edited = bed.documentService.update(bed.actor(), {
+        salesDocumentId: challan.salesDocumentId,
+        customerId: anand,
+        lines: [{ variantId: rice, quantityMilli: 2_000, unitPriceMinor: 210_00 }]
+      })
+      expect(edited.lines[0]!.quantityMilli).toBe(2_000)
+      expect(edited.lines[0]!.invoicedMilli).toBe(0)
+      expect(edited.grandTotalMinor).toBe(420_00)
+      expect(edited.taxableMinor).toBe(400_00)
+      expect(edited.taxMinor).toBe(20_00)
+      expect(onHand(rice)).toBe(18_000)
+      fkClean()
+
+      const inv2 = billDoc(anand, [
+        {
+          variantId: rice,
+          quantityMilli: 2_000,
+          unitPriceMinor: 210_00,
+          documentItemId: edited.lines[0]!.documentItemId
+        }
+      ])
+      const done = status(challan.salesDocumentId)
+      expect(done.status).toBe('closed')
+      expect(done.lines[0]!.invoicedMilli).toBe(2_000)
+      expect(done.invoices).toMatchObject([
+        { invoiceNumber: inv1.invoiceNumber, voided: true, quantityMilli: 4_000 },
+        { invoiceNumber: inv2.invoiceNumber, voided: false, quantityMilli: 2_000 }
+      ])
+      expect(onHand(rice)).toBe(18_000)
+      fkClean()
+    })
+
+    it('refuses removing a linked item with the clear message and changes nothing', async () => {
+      const quote = bed.documentService.create(bed.actor(), {
+        kind: 'estimate',
+        customerId: anand,
+        lines: [
+          { variantId: rice, quantityMilli: 2_000, unitPriceMinor: 210_00 },
+          { variantId: soap, quantityMilli: 2_000, unitPriceMinor: 59_00 }
+        ]
+      })
+      const inv1 = billDoc(anand, [
+        {
+          variantId: rice,
+          quantityMilli: 2_000,
+          unitPriceMinor: 210_00,
+          documentItemId: quote.lines[0]!.documentItemId
+        }
+      ])
+      bed.salesService.voidSale(bed.actor(), { saleId: inv1.saleId, reason: 'Cancel' })
+
+      const refused = await rejection(() =>
+        bed.documentService.update(bed.actor(), {
+          salesDocumentId: quote.salesDocumentId,
+          customerId: anand,
+          lines: [{ variantId: soap, quantityMilli: 2_000, unitPriceMinor: 59_00 }]
+        })
+      )
+      expect(refused.code).toBe('CONFLICT')
+      expect(refused.message).toBe(
+        `Ponni Rice 5 kg was on invoice ${inv1.invoiceNumber}, which was cancelled, so it can't be taken off this quotation. Change its quantity, or cancel this quotation and make a new one.`
+      )
+      const unchanged = status(quote.salesDocumentId)
+      expect(unchanged.lines).toHaveLength(2)
+      expect(unchanged.grandTotalMinor).toBe(538_00)
+      fkClean()
+
+      // Multiple voided invoices are joined with ", " and use the real document label.
+      const order = bed.documentService.create(bed.actor(), {
+        kind: 'sale_order',
+        customerId: anand,
+        lines: [{ variantId: rice, quantityMilli: 2_000, unitPriceMinor: 210_00 }]
+      })
+      const s1 = billDoc(anand, [
+        {
+          variantId: rice,
+          quantityMilli: 1_000,
+          unitPriceMinor: 210_00,
+          documentItemId: order.lines[0]!.documentItemId
+        }
+      ])
+      bed.salesService.voidSale(bed.actor(), { saleId: s1.saleId, reason: 'First' })
+      const s2 = billDoc(anand, [
+        {
+          variantId: rice,
+          quantityMilli: 1_000,
+          unitPriceMinor: 210_00,
+          documentItemId: order.lines[0]!.documentItemId
+        }
+      ])
+      bed.salesService.voidSale(bed.actor(), { saleId: s2.saleId, reason: 'Second' })
+
+      const multiRefused = await rejection(() =>
+        bed.documentService.update(bed.actor(), {
+          salesDocumentId: order.salesDocumentId,
+          customerId: anand,
+          lines: [{ variantId: soap, quantityMilli: 1_000, unitPriceMinor: 59_00 }]
+        })
+      )
+      expect(multiRefused.code).toBe('CONFLICT')
+      expect(multiRefused.message).toBe(
+        `Ponni Rice 5 kg was on invoice ${s1.invoiceNumber}, ${s2.invoiceNumber}, which was cancelled, so it can't be taken off this sale order. Change its quantity, or cancel this sale order and make a new one.`
+      )
+      expect(status(order.salesDocumentId).lines.map((l) => l.variantId)).toEqual([rice])
+      fkClean()
+    })
+
+    it('lets a reopened document be edited twice, and lets an uninvoiced added item be removed', () => {
+      const challan = bed.documentService.create(bed.actor(), {
+        kind: 'delivery_challan',
+        customerId: anand,
+        lines: [{ variantId: rice, quantityMilli: 2_000, unitPriceMinor: 210_00 }]
+      })
+      const inv1 = billDoc(anand, [
+        {
+          variantId: rice,
+          quantityMilli: 2_000,
+          unitPriceMinor: 210_00,
+          documentItemId: challan.lines[0]!.documentItemId
+        }
+      ])
+      bed.salesService.voidSale(bed.actor(), { saleId: inv1.saleId, reason: 'Wrong bill' })
+
+      const firstEdit = bed.documentService.update(bed.actor(), {
+        salesDocumentId: challan.salesDocumentId,
+        customerId: anand,
+        lines: [
+          { variantId: rice, quantityMilli: 3_000, unitPriceMinor: 105_00 },
+          { variantId: soap, quantityMilli: 2_000, unitPriceMinor: 59_00 }
+        ]
+      })
+      expect(firstEdit.grandTotalMinor).toBe(433_00)
+      expect(onHand(rice)).toBe(17_000)
+      expect(onHand(soap)).toBe(18_000)
+      fkClean()
+
+      const secondEdit = bed.documentService.update(bed.actor(), {
+        salesDocumentId: challan.salesDocumentId,
+        customerId: anand,
+        lines: [{ variantId: rice, quantityMilli: 4_000, unitPriceMinor: 105_00 }]
+      })
+      expect(secondEdit.lines).toHaveLength(1)
+      expect(secondEdit.lines[0]!.documentItemId).toBe(challan.lines[0]!.documentItemId)
+      expect(secondEdit.grandTotalMinor).toBe(420_00)
+      expect(secondEdit.taxableMinor).toBe(400_00)
+      expect(secondEdit.taxMinor).toBe(20_00)
+      expect(onHand(rice)).toBe(16_000)
+      expect(onHand(soap)).toBe(20_000)
+      fkClean()
+
+      const inv2 = billDoc(anand, [
+        {
+          variantId: rice,
+          quantityMilli: 4_000,
+          unitPriceMinor: 105_00,
+          documentItemId: secondEdit.lines[0]!.documentItemId
+        }
+      ])
+      const done = status(challan.salesDocumentId)
+      expect(done.status).toBe('closed')
+      expect(done.invoices).toMatchObject([
+        { invoiceNumber: inv1.invoiceNumber, voided: true, quantityMilli: 2_000 },
+        { invoiceNumber: inv2.invoiceNumber, voided: false, quantityMilli: 4_000 }
+      ])
+      expect(onHand(rice)).toBe(16_000)
+      fkClean()
+    })
+
+    it('keeps correct stock on a challan for a pack linked to a smaller pack', () => {
+      const biscuits = bed.productService.create(bed.actor(), {
+        name: 'Biscuits',
+        categoryId: null,
+        taxClassId: taxClassId(bed, 'GST 5%'),
+        hsnCode: null,
+        tracksInventory: true,
+        variants: [
+          variant({
+            variantName: 'Piece',
+            unitCode: 'pcs',
+            sellingPriceMinor: 10_00,
+            mrpMinor: 10_00,
+            costPriceMinor: 8_00
+          }),
+          variant({
+            variantName: 'Box',
+            unitCode: 'box',
+            sellingPriceMinor: 105_00,
+            mrpMinor: 120_00,
+            costPriceMinor: 96_00
+          })
+        ]
+      })
+      const [piece, box] = biscuits.variants
+      if (!piece || !box) throw new Error('missing variants')
+      bed.inventoryService.adjust(bed.actor(), {
+        reasonCode: 'opening_stock',
+        notes: null,
+        items: [{ variantId: piece.variantId, quantityDeltaMilli: 60_000 }]
+      })
+      bed.packLinkService.link(bed.actor(), {
+        variantId: box.variantId,
+        stockVariantId: piece.variantId,
+        factorMilli: 12_000
+      })
+
+      const challan = bed.documentService.create(bed.actor(), {
+        kind: 'delivery_challan',
+        customerId: anand,
+        lines: [
+          { variantId: box.variantId, quantityMilli: 2_000, unitPriceMinor: 105_00 },
+          { variantId: soap, quantityMilli: 1_000, unitPriceMinor: 59_00 }
+        ]
+      })
+      expect(onHand(piece.variantId)).toBe(36_000)
+      expect(bed.packLinks.ownStockMilli(box.variantId)).toBe(0)
+      expect(onHand(soap)).toBe(19_000)
+
+      const inv1 = billDoc(anand, [
+        {
+          variantId: box.variantId,
+          quantityMilli: 2_000,
+          unitPriceMinor: 105_00,
+          documentItemId: challan.lines[0]!.documentItemId
+        },
+        {
+          variantId: soap,
+          quantityMilli: 1_000,
+          unitPriceMinor: 59_00,
+          documentItemId: challan.lines[1]!.documentItemId
+        }
+      ])
+      expect(onHand(piece.variantId)).toBe(36_000)
+
+      bed.salesService.voidSale(bed.actor(), { saleId: inv1.saleId, reason: 'Wrong bill' })
+      expect(onHand(piece.variantId)).toBe(36_000)
+
+      const editedUp = bed.documentService.update(bed.actor(), {
+        salesDocumentId: challan.salesDocumentId,
+        customerId: anand,
+        lines: [
+          { variantId: soap, quantityMilli: 1_000, unitPriceMinor: 59_00 },
+          { variantId: box.variantId, quantityMilli: 3_000, unitPriceMinor: 105_00 }
+        ]
+      })
+      expect(onHand(piece.variantId)).toBe(24_000)
+      expect(bed.packLinks.ownStockMilli(box.variantId)).toBe(0)
+      expect(editedUp.grandTotalMinor).toBe(374_00)
+      fkClean()
+
+      const editedDown = bed.documentService.update(bed.actor(), {
+        salesDocumentId: challan.salesDocumentId,
+        customerId: anand,
+        lines: [
+          { variantId: soap, quantityMilli: 1_000, unitPriceMinor: 59_00 },
+          { variantId: box.variantId, quantityMilli: 1_000, unitPriceMinor: 105_00 }
+        ]
+      })
+      expect(onHand(piece.variantId)).toBe(48_000)
+      expect(bed.packLinks.ownStockMilli(box.variantId)).toBe(0)
+      expect(editedDown.grandTotalMinor).toBe(164_00)
+      fkClean()
+
+      const inv2 = billDoc(anand, [
+        {
+          variantId: soap,
+          quantityMilli: 1_000,
+          unitPriceMinor: 59_00,
+          documentItemId: editedDown.lines[0]!.documentItemId
+        },
+        {
+          variantId: box.variantId,
+          quantityMilli: 1_000,
+          unitPriceMinor: 105_00,
+          documentItemId: editedDown.lines[1]!.documentItemId
+        }
+      ])
+      const done = status(challan.salesDocumentId)
+      expect(done.status).toBe('closed')
+      expect(done.invoices).toMatchObject([
+        { invoiceNumber: inv1.invoiceNumber, voided: true, quantityMilli: 3_000 },
+        { invoiceNumber: inv2.invoiceNumber, voided: false, quantityMilli: 2_000 }
+      ])
+      expect(onHand(piece.variantId)).toBe(48_000)
+      expect(bed.packLinks.ownStockMilli(box.variantId)).toBe(0)
+      fkClean()
+    })
+
+    it('keeps the advance on a sale order through voiding, editing and re-invoicing', () => {
+      const onAccount = bed.paymentService
+        .listMethods({ includeCredit: true })
+        .find((m) => m.kind === 'credit')!.paymentMethodId
+      const order = bed.documentService.create(bed.actor(), {
+        kind: 'sale_order',
+        customerId: anand,
+        lines: [
+          { variantId: rice, quantityMilli: 2_000, unitPriceMinor: 210_00 },
+          { variantId: soap, quantityMilli: 2_000, unitPriceMinor: 59_00 }
+        ]
+      })
+      const withAdv = bed.documentService.recordAdvance(bed.actor(), {
+        salesDocumentId: order.salesDocumentId,
+        requestKey: 'adv-a5',
+        amountMinor: 200_00,
+        paymentMethodId: cash,
+        reference: null,
+        note: null
+      })
+      expect(withAdv.advanceMinor).toBe(200_00)
+      expect(withAdv.advances).toHaveLength(1)
+
+      const inv1 = billDoc(
+        anand,
+        [
+          {
+            variantId: rice,
+            quantityMilli: 2_000,
+            unitPriceMinor: 210_00,
+            documentItemId: order.lines[0]!.documentItemId
+          },
+          {
+            variantId: soap,
+            quantityMilli: 2_000,
+            unitPriceMinor: 59_00,
+            documentItemId: order.lines[1]!.documentItemId
+          }
+        ],
+        [
+          { paymentMethodId: onAccount, amountMinor: 200_00 },
+          { paymentMethodId: cash, amountMinor: 338_00 }
+        ]
+      )
+      bed.salesService.voidSale(bed.actor(), { saleId: inv1.saleId, reason: 'Wrong bill' })
+
+      const afterVoid = status(order.salesDocumentId)
+      expect(afterVoid.status).toBe('open')
+      expect(afterVoid.advanceMinor).toBe(200_00)
+      expect(afterVoid.advances).toMatchObject([{ amountMinor: 200_00, reversed: false }])
+
+      const edited = bed.documentService.update(bed.actor(), {
+        salesDocumentId: order.salesDocumentId,
+        customerId: anand,
+        lines: [
+          { variantId: soap, quantityMilli: 2_000, unitPriceMinor: 59_00 },
+          { variantId: tea, quantityMilli: 4_000, unitPriceMinor: 105_00 },
+          { variantId: rice, quantityMilli: 3_000, unitPriceMinor: 105_00 }
+        ]
+      })
+      expect(edited.advanceMinor).toBe(200_00)
+      expect(edited.advances).toMatchObject([{ amountMinor: 200_00, reversed: false }])
+      expect(edited.grandTotalMinor).toBe(853_00)
+      expect(edited.lines.map((l) => l.invoicedMilli)).toEqual([0, 0, 0])
+      fkClean()
+
+      const inv2 = billDoc(
+        anand,
+        [
+          {
+            variantId: soap,
+            quantityMilli: 2_000,
+            unitPriceMinor: 59_00,
+            documentItemId: edited.lines[0]!.documentItemId
+          },
+          {
+            variantId: tea,
+            quantityMilli: 4_000,
+            unitPriceMinor: 105_00,
+            documentItemId: edited.lines[1]!.documentItemId
+          },
+          {
+            variantId: rice,
+            quantityMilli: 3_000,
+            unitPriceMinor: 105_00,
+            documentItemId: edited.lines[2]!.documentItemId
+          }
+        ],
+        [
+          { paymentMethodId: onAccount, amountMinor: 200_00 },
+          { paymentMethodId: cash, amountMinor: 653_00 }
+        ]
+      )
+      const done = status(order.salesDocumentId)
+      expect(done.status).toBe('closed')
+      expect(done.advanceMinor).toBe(200_00)
+      expect(done.advances).toMatchObject([{ amountMinor: 200_00, reversed: false }])
+      expect(done.invoices).toMatchObject([
+        { invoiceNumber: inv1.invoiceNumber, voided: true, quantityMilli: 4_000 },
+        { invoiceNumber: inv2.invoiceNumber, voided: false, quantityMilli: 9_000 }
+      ])
+      expect(
+        bed.creditService.getCreditStatus(bed.actor(), { customerId: anand }).balanceMinor
+      ).toBe(0)
+      fkClean()
+    })
   })
 })

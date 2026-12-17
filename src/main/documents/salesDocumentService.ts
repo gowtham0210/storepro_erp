@@ -114,6 +114,17 @@ export class SalesDocumentService implements SaleDocumentHooks {
           `This sale order has an advance (${numbers}), so its customer can't be changed. Reverse the advance on the customer's account first.`
         )
       }
+      const nextVariants = new Set(record.lines.map((l) => l.variantId))
+      for (const linked of documents.linkedLines(input.salesDocumentId)) {
+        if (!nextVariants.has(linked.variantId)) {
+          const label = LABEL[head.kind]
+          const numbers = linked.invoiceNumbers.join(', ')
+          throw new AppError(
+            'CONFLICT',
+            `${linked.description} was on invoice ${numbers}, which was cancelled, so it can't be taken off this ${label}. Change its quantity, or cancel this ${label} and make a new one.`
+          )
+        }
+      }
       const before = documents.quantitiesByVariant(input.salesDocumentId)
       this.assertStock(head.kind, record, before)
       documents.replace(input.salesDocumentId, record)
