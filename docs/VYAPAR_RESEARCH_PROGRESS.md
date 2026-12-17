@@ -1,6 +1,6 @@
 # Vyapar research progress
 
-**20 of 29 studies complete** · 1 of 10 in this backlog · 9 remaining
+**21 of 29 studies complete** · 2 of 10 in this backlog · 8 remaining
 
 The denominator is the agreed research list. Additional Vyapar features may exist. The [initial scan](vyapar-reverse-engineering.md) was incomplete. The starting point was 19 studies, 15 dedicated gap analyses and 14 plans at [61d8926](https://github.com/gowtham0210/storepro_erp/tree/61d8926/docs). Some topics below deepen earlier work.
 
@@ -9,7 +9,7 @@ A completed row means the static research, comparison and proposed acceptance ch
 | # | Priority | Module | Research status | Documents |
 |---|---|---|---|---|
 | 1 | P0 | Multi-Godown & Warehouse Management | Complete | [Research](vyapar-warehouse.md) · [Gap](vyapar-warehouse-gap.md) · [Plan](planning/VYAPAR_WAREHOUSE_GAP_PLAN.md) |
-| 2 | P0 | Purchase & Procurement Management | Pending | — |
+| 2 | P0 | Purchase & Procurement Management | Complete | [Research](vyapar-procurement.md) · [Gap](vyapar-procurement-gap.md) · [Plan](planning/VYAPAR_PROCUREMENT_GAP_PLAN.md) |
 | 3 | P0 | Advanced Pricing & Discount Management | Pending | — |
 | 4 | P1 | Online Store & E-commerce | Pending | — |
 | 5 | P1 | Fixed Assets & Depreciation | Pending | — |
@@ -29,3 +29,8 @@ Both REA runs recorded 22 integrity discrepancies with `record-and-continue`. Mi
 
 - Rows 1–5 · REA parent evidence `ev_1b68862c5299149c160957d4e50c6b729ce38d773900bb3cf55d51b0396f03bb`
 - Rows 6–10 · REA parent evidence `ev_9dc4d728376a6e72ba4173c14bafd72e659f3202e2a85b0e5065cec602798abe`
+
+
+## StorePro test baseline
+
+Vitest 5.0.5 passed 287 checks in 19 suites using disposable copies of the pinned source. The first run passed 243 checks in 17 suites. Two suites could not load because the temporary checkout omitted `licence-server`. Restoring that source in a fresh checkout let the remaining 44 tests pass. Coverage includes inventory, purchasing, supplier returns, pricing, document conversion, warranty, audit, printing, licensing, rollout and updates. These tests cover existing behavior. The proposed acceptance cases in the plans have not been implemented.
