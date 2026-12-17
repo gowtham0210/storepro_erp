@@ -185,7 +185,7 @@ describe('PrintingService, variable-weight barcodes & label printing (M13, M21, 
     expect(retryRes.printed).toBe(true)
   })
 
-  it('enforces sale.reprint permission on reprint, supports manager override, adds DUPLICATE banner, and logs sale.reprinted (M13-05)', async () => {
+  it('enforces sale.reprint permission on reprint, supports manager override, looks like the original, and logs sale.reprinted (M13-05)', async () => {
     const { bed, ipc, sale } = await setupStore()
 
     await ipc.invoke('users:create', {
@@ -214,7 +214,7 @@ describe('PrintingService, variable-weight barcodes & label printing (M13, M21, 
       }
     })
 
-    // Reprint preview includes *** DUPLICATE / REPRINT *** banner
+    // The reprint preview looks like the original bill
     const reprintPreview = await ipc.invoke('receipts:preview', {
       saleId: sale.saleId,
       isReprint: true

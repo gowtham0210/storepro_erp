@@ -275,7 +275,8 @@ the same A4 page as a PDF, so you can email it to the customer or the supplier. 
 without saving, nothing happens. A PDF of an invoice or credit note counts as a copy: the same reprint
 rules apply and it is written in the audit log.
 
-**Reprints.** A second print of an invoice says **DUPLICATE / REPRINT**. Within 15 minutes of the sale
+**Reprints.** A second print of an invoice looks like the original (before release
+1.3.0 it said **DUPLICATE / REPRINT**). A credit note still says it. Within 15 minutes of the sale
 the first print can be repeated; after that a reprint needs the reprint permission, or a manager's
 approval. Every reprint is written in the audit log. A voided invoice says **VOIDED INVOICE**.
 

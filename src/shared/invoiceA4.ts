@@ -28,7 +28,7 @@ export interface InvoiceCustomer {
 }
 
 export interface InvoiceA4Options {
-  /** Marks the invoice DUPLICATE / REPRINT, the same rule as the receipt (M13-05). */
+  /** A copy of an earlier print. It looks like the original, the same rule as the receipt (M13-05). */
   isReprint?: boolean
   /** The store's return window in days; null or left out prints no return line. */
   returnWindowDays?: number | null

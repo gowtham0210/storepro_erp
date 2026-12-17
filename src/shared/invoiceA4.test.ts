@@ -669,7 +669,7 @@ describe('A4 invoice, the page (A4-04)', () => {
     expect(copy).not.toContain('DUPLICATE')
   })
 
-  it('shows VOIDED on a voided sale, above a reprint banner when both apply', () => {
+  it('shows only VOIDED on a reprint of a voided sale', () => {
     const voided = saleOf([line(1)], {
       voidInfo: {
         voidedAt: 1,
