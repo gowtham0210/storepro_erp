@@ -1439,7 +1439,7 @@ export interface WeighBarcodeSettings {
 
 export interface PrintReceiptInput {
   saleId: number
-  /** True when reprinting a past sale; requires `sale.reprint` and marks "DUPLICATE / REPRINT" (M13-05). */
+  /** True when reprinting a past sale; requires `sale.reprint`. The copy looks like the original (M13-05). */
   isReprint?: boolean | undefined
   overrideId?: string | undefined
 }

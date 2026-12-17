@@ -241,7 +241,7 @@ describe('Printing, hardware & grocery UI workflows (M13, M21, M24)', () => {
     expect(fakeBackend.callsTo('receipts:print')).toHaveLength(2)
   })
 
-  it('reprints a past sale from SalesPage with manager override and shows DUPLICATE / REPRINT preview (M13-05)', async () => {
+  it('reprints a past sale from SalesPage with manager override and shows the preview (M13-05)', async () => {
     fakeBackend.authState = { status: 'signed-in', user: userWithRole('cashier') }
 
     const saleItem: SaleListItem = {
@@ -265,12 +265,8 @@ describe('Printing, hardware & grocery UI workflows (M13, M21, M24)', () => {
       columns: 48,
       isReprint: Boolean(isReprint),
       isVoided: false,
-      lines: [
-        'LAKSHMI STORES',
-        ...(isReprint ? ['*** DUPLICATE / REPRINT ***'] : []),
-        'Bill: INV000001'
-      ],
-      html: '<pre>*** DUPLICATE / REPRINT ***</pre>'
+      lines: ['LAKSHMI STORES', 'Bill: INV000001'],
+      html: '<pre>Bill: INV000001</pre>'
     }))
     fakeBackend.on('receipts:print', (input) => {
       if (input.isReprint && !input.overrideId) {
@@ -309,7 +305,7 @@ describe('Printing, hardware & grocery UI workflows (M13, M21, M24)', () => {
     await userEvent.click(within(approvalDialog).getByRole('button', { name: 'Approve' }))
 
     const previewPre = await screen.findByLabelText('Reprint receipt preview')
-    expect(previewPre.textContent).toContain('*** DUPLICATE / REPRINT ***')
+    expect(previewPre.textContent).toContain('Bill: INV000001')
     expect(fakeBackend.callsTo('receipts:print').at(-1)).toEqual({
       saleId: 101,
       isReprint: true,

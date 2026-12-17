@@ -256,7 +256,7 @@ describe('Printing the A4 invoice (A4-05)', () => {
     expect(reprints()).toHaveLength(0)
   })
 
-  it('marks a reprint DUPLICATE and records it once, with the A4 format', async () => {
+  it('prints a reprint like the original and records it once, with the A4 format', async () => {
     const sale = bed.sales.get(saleId)!
     await service.printInvoiceA4(bed.actor(), { saleId, isReprint: true })
 
@@ -328,7 +328,7 @@ describe('Printing the A4 invoice (A4-05)', () => {
       ).toEqual(['ORIGINAL FOR RECIPIENT', 'DUPLICATE FOR TRANSPORTER', 'TRIPLICATE FOR SUPPLIER'])
     })
 
-    it('prints a reprint as one DUPLICATE page whatever the copies setting', async () => {
+    it('prints a reprint as one page whatever the copies setting', async () => {
       service.setInvoicePrinterConfig(bed.actor(), { ...LASER, copies: 3 })
 
       await service.printInvoiceA4(bed.actor(), { saleId, isReprint: true })

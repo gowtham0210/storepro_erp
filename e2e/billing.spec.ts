@@ -70,7 +70,7 @@ test.describe('billing and payments (M11, M12)', () => {
     await goTo(ui, '/inventory')
     await expect(ui.getByRole('table', { name: 'Inventory' })).toContainText('8')
 
-    // Inspect, reprint (with DUPLICATE / REPRINT banner), and void the sale on Sales page.
+    // Inspect, reprint (the copy looks like the original bill), and void the sale on Sales page.
     await goTo(ui, '/sales')
     const salesTable = ui.getByRole('table', { name: 'Past sales invoices' })
     await expect(salesTable).toContainText('INV000001')
@@ -79,9 +79,9 @@ test.describe('billing and payments (M11, M12)', () => {
     const detailDialog = ui.getByRole('dialog', { name: 'Invoice INV000001' })
     await expect(detailDialog).toContainText('Tata Tea Gold')
     await detailDialog.getByRole('button', { name: 'Reprint receipt' }).click()
-    await expect(detailDialog.getByLabel('Duplicate receipt preview')).toContainText(
-      '*** DUPLICATE / REPRINT ***'
-    )
+    const reprintPreview = detailDialog.getByLabel('Reprint receipt preview')
+    await expect(reprintPreview).toContainText('INV000001')
+    await expect(reprintPreview).not.toContainText('DUPLICATE')
     await detailDialog.getByRole('button', { name: 'Void sale' }).click()
 
     const voidDialog = ui.getByRole('dialog', { name: 'Void invoice INV000001' })
