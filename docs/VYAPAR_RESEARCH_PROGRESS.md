@@ -1,8 +1,8 @@
 # Vyapar research progress
 
-**28 of 29 studies complete** · 9 of 10 in this backlog · 1 remaining
+**29 of 29 studies complete** · 10 of 10 in this backlog · 0 remaining
 
-The denominator is the agreed research list. Additional Vyapar features may exist. The [initial scan](vyapar-reverse-engineering.md) was incomplete. The starting point was 19 studies, 15 dedicated gap analyses and 14 plans at [61d8926](https://github.com/gowtham0210/storepro_erp/tree/61d8926/docs). Some topics below deepen earlier work.
+The denominator is the agreed research list. Additional Vyapar features may exist. The [initial scan](vyapar-reverse-engineering.md) was incomplete. The starting point was 19 studies, 15 dedicated gap analyses and 14 plans at [dc27853](https://github.com/gowtham0210/storepro_erp/tree/dc27853/docs). Some topics below deepen earlier work.
 
 A completed row means the static research, comparison and proposed acceptance checks have been documented. It makes no claim that StorePro implements the feature or that every Vyapar behavior was verified live. Priorities are research priorities. Each completed row and its three linked files are committed together.
 
@@ -17,7 +17,7 @@ A completed row means the static research, comparison and proposed acceptance ch
 | 7 | P1 | Service Reminders & After-Sales | Complete | [Research](vyapar-service-reminders.md) · [Gap](vyapar-service-reminders-gap.md) · [Plan](planning/VYAPAR_SERVICE_REMINDERS_GAP_PLAN.md) |
 | 8 | P1 | Audit Trail & Transaction Security | Complete | [Research](vyapar-audit-trail.md) · [Gap](vyapar-audit-trail-gap.md) · [Plan](planning/VYAPAR_AUDIT_TRAIL_GAP_PLAN.md) |
 | 9 | P2 | POS Hardware & EDC Integration | Complete | [Research](vyapar-pos-hardware.md) · [Gap](vyapar-pos-hardware-gap.md) · [Plan](planning/VYAPAR_POS_HARDWARE_GAP_PLAN.md) |
-| 10 | P2 | Subscription, Licensing & App Updates | Pending | — |
+| 10 | P2 | Subscription, Licensing & App Updates | Complete | [Research](vyapar-licensing-updates.md) · [Gap](vyapar-licensing-updates-gap.md) · [Plan](planning/VYAPAR_LICENSING_UPDATES_GAP_PLAN.md) |
 
 ## Evidence and verification
 
@@ -34,3 +34,16 @@ Both REA runs recorded 22 integrity discrepancies with `record-and-continue`. Mi
 ## StorePro test baseline
 
 Vitest 5.0.5 passed 287 checks in 19 suites using disposable copies of the pinned source. The first run passed 243 checks in 17 suites. Two suites could not load because the temporary checkout omitted `licence-server`. Restoring that source in a fresh checkout let the remaining 44 tests pass. Coverage includes inventory, purchasing, supplier returns, pricing, document conversion, warranty, audit, printing, licensing, rollout and updates. These tests cover existing behavior. The proposed acceptance cases in the plans have not been implemented.
+
+## Earlier research
+
+| Area | Studies |
+|---|---|
+| Sales and counterparties | [Sales transactions](vyapar-sales-transaction-types.md) · [Customer credit](vyapar-customer-credit.md) · [Supplier dues](vyapar-supplier-dues.md) · [Parties](vyapar-advanced-party-management.md) · [Loyalty](vyapar-loyalty-points.md) |
+| Finance | [Accounting](vyapar-accounting.md) · [Banking and payments](vyapar-banking-payments.md) · [Expenses and income](vyapar-expenses-income.md) · [GST](vyapar-gst-compliance.md) · [Reports](vyapar-reports-analytics.md) |
+| Operations | [Inventory](vyapar-inventory.md) · [Manufacturing](vyapar-manufacturing.md) · [Field and van sales](vyapar-field-sales-van-sales.md) · [Printing](vyapar-invoice-printing.md) |
+| Administration | [Settings](vyapar-business-settings.md) · [Messaging](vyapar-business-communication.md) · [Data management](vyapar-data-management.md) · [User access](vyapar-user-management.md) · [Device sync](vyapar-multi-device-sync.md) |
+
+## Maintenance
+
+Use `git log --oneline -- docs/VYAPAR_RESEARCH_PROGRESS.md` to find each completion commit. Add any newly discovered scope as a separate backlog before changing the denominator above.
