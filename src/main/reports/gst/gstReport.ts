@@ -1,5 +1,5 @@
 import { GST_STATES, isGstinShape, normaliseGstin, placeOfSupply } from '@shared/gst'
-import { gstinProblem } from '@shared/regions'
+import { isValidGstin } from '@shared/regions'
 import type { Database } from '../../db/database'
 
 /** One line of an invoice or a credit note, with the GST on it split by kind. All money is minor units. */
@@ -297,8 +297,7 @@ export const taxOf = (t: TaxAmounts): number =>
  * real state and the right last character. A number with a typing mistake is reported as unregistered
  * and listed in the notes.
  */
-export const isRegistered = (line: GstLine): boolean =>
-  isGstinShape(line.gstin) && gstinProblem(normaliseGstin(line.gstin)) === null
+export const isRegistered = (line: GstLine): boolean => isValidGstin(line.gstin)
 
 /** "33-Tamil Nadu", the way the place of supply is written in the tables. */
 export function stateLabel(code: string): string {
@@ -644,7 +643,7 @@ export const sumTax = (rows: readonly TaxAmounts[]): TaxAmounts =>
 // ---------------------------------------------------------------------------
 
 /** Why a purchase line does or does not carry tax that can be claimed. */
-export type PurchaseKind = 'claimable' | 'unregistered' | 'rate-missing'
+export type PurchaseKind = 'claimable' | 'unregistered' | 'gstin-wrong' | 'rate-missing'
 
 export interface PurchaseTaxLine extends TaxAmounts {
   line: PurchaseGstLine
@@ -659,8 +658,11 @@ export interface PurchaseTaxLine extends TaxAmounts {
  */
 export function purchaseTax(line: PurchaseGstLine, storeGstin: string | null): PurchaseTaxLine {
   const none = { ...ZERO, taxableMinor: line.taxableMinor }
-  if (!isGstinShape(line.supplierGstin)) {
+  if ((line.supplierGstin ?? '').trim() === '') {
     return { line, kind: 'unregistered', rateBp: line.rateBp, ...none }
+  }
+  if (!isValidGstin(line.supplierGstin)) {
+    return { line, kind: 'gstin-wrong', rateBp: line.rateBp, ...none }
   }
   if (line.rateBp === null) return { line, kind: 'rate-missing', rateBp: null, ...none }
   const tax = Math.round((line.taxableMinor * line.rateBp) / 10_000)
@@ -682,7 +684,7 @@ export function purchaseTax(line: PurchaseGstLine, storeGstin: string | null): P
 }
 
 export interface PurchaseTotals {
-  /** Tax that can be claimed, from suppliers with a GSTIN and a rate. */
+  /** Tax that can be claimed, from suppliers with a valid GSTIN and a rate. */
   itc: TaxAmounts
   /** Goods bought from suppliers with no valid GSTIN: no tax credit. */
   unregisteredTaxableMinor: number
@@ -696,7 +698,7 @@ export function purchaseTotals(lines: readonly PurchaseTaxLine[]): PurchaseTotal
   let missing = 0
   for (const l of lines) {
     if (l.kind === 'claimable') itc = add(itc, l)
-    else if (l.kind === 'unregistered') unregistered += l.taxableMinor
+    else if (l.kind === 'unregistered' || l.kind === 'gstin-wrong') unregistered += l.taxableMinor
     else missing += 1
   }
   return {

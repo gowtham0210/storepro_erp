@@ -365,6 +365,70 @@ describe('GST export', () => {
     expect(itc.getCell('D2').value).toBe(180)
   })
 
+  it('gives no credit for a supplier with a wrong GSTIN, marks it Check GSTIN and keeps null as No GSTIN', async () => {
+    const actor = bed.actor()
+    const typoId = bed.supplierRepository.create({
+      name: 'Typo Supply',
+      contactPerson: null,
+      phone: null,
+      email: null,
+      address: null,
+      taxRegistrationNumber: '27AAPFU0939F1ZX',
+      paymentTermsDays: null
+    })
+    const plainId = bed.supplierService.create(actor, {
+      name: 'Village Farm',
+      contactPerson: null,
+      phone: null,
+      email: null,
+      address: null,
+      taxRegistrationNumber: null,
+      paymentTermsDays: null
+    }).supplierId
+    const receive = (supplierId: number, key: string) =>
+      bed.purchaseService.saveReceipt(actor, {
+        supplierId,
+        purchaseOrderId: null,
+        supplierInvoiceNumber: key,
+        supplierInvoiceDate: '2026-10-19',
+        lines: [{ variantId: rice, quantityMilli: 10_000, unitCostMinor: 100_00, gstRateBp: 500 }],
+        post: true
+      })
+    receive(typoId, 'T-1')
+    receive(plainId, 'P-1')
+
+    const summary = bed.reportService.gstSummary(actor, range())
+    expect(summary.purchases.itc).toEqual({
+      taxableMinor: 0,
+      cgstMinor: 0,
+      sgstMinor: 0,
+      igstMinor: 0,
+      cessMinor: 0
+    })
+    expect(summary.purchases.unregisteredTaxableMinor).toBe(2_000_00)
+    expect(summary.notes).toContain(
+      'These suppliers have a GSTIN with a mistake, so no tax credit is counted for their goods: Typo Supply (27AAPFU0939F1ZX). Correct it in Suppliers.'
+    )
+    expect(summary.notes).toContain(
+      'No tax credit is counted for goods from suppliers with no GSTIN: Village Farm.'
+    )
+
+    const book = await exportBook()
+    const register = readSheet(book, 'Purchase register')
+    const typoRow = register.data.find((r) => r['Supplier'] === 'Typo Supply')!
+    const plainRow = register.data.find((r) => r['Supplier'] === 'Village Farm')!
+    expect(typoRow['Supplier GSTIN']).toBe('27AAPFU0939F1ZX')
+    expect(typoRow['Tax credit']).toBe('Check GSTIN')
+    expect(paise(typoRow['CGST'])).toBe(0)
+    expect(paise(typoRow['SGST'])).toBe(0)
+    expect(paise(typoRow['IGST'])).toBe(0)
+    expect(plainRow['Tax credit']).toBe('No GSTIN')
+    const itc = book.getWorksheet('GSTR-3B ITC')!
+    expect(itc.getCell('A5').value).toBe(
+      'Purchases from suppliers with no valid GSTIN (taxable value, no credit): 2000.00'
+    )
+  })
+
   it('needs permission to export, and cancelling saves nothing', async () => {
     const actor = bed.actor()
     bed.fileDialog.cancelNextSave = true

@@ -137,6 +137,32 @@ describe('Suppliers screen (M15-01)', () => {
     expect(await screen.findByText('Balaji Traders was added.')).toBeTruthy()
   })
 
+  it('shows a server GSTIN error under the GSTIN box and keeps Add supplier open', async () => {
+    const user = userEvent.setup()
+    serveSuppliers()
+    const message = 'This GSTIN has a typing mistake: its last character does not match'
+    fakeBackend.on('suppliers:create', () => {
+      throw new AppError('VALIDATION_FAILED', message, [{ path: 'taxRegistrationNumber', message }])
+    })
+    renderApp('/suppliers')
+
+    await user.click(await screen.findByRole('button', { name: 'Add supplier' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Add supplier' })
+    await user.type(within(dialog).getByLabelText(/Supplier name/), 'Bad GSTIN Co')
+    const gstin = within(dialog).getByLabelText(/GSTIN or tax number/)
+    await user.type(gstin, '33AAPFU0939F1Z3')
+    await user.click(within(dialog).getByRole('button', { name: 'Add supplier' }))
+
+    expect(await within(dialog).findByText(message)).toBeTruthy()
+    expect(gstin.getAttribute('aria-invalid')).toBe('true')
+    const errorId = gstin
+      .getAttribute('aria-describedby')
+      ?.split(' ')
+      .find((id) => id.endsWith('-error'))
+    expect(errorId ? document.getElementById(errorId)?.textContent : undefined).toBe(message)
+    expect(screen.getByRole('dialog', { name: 'Add supplier' })).toBeTruthy()
+  })
+
   it('shows payment terms and saves them with the supplier (M15-15)', async () => {
     const user = userEvent.setup()
     serveSuppliers()

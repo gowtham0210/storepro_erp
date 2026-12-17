@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { SupplierInput } from '@shared/ipc/contract'
+import { TEST_STORE } from '@shared/test/stores'
 import type { Testbed } from '../auth/test/testbed'
 import { useMigratedDb } from '../db/test/testDb'
 import { rejection, setUpStore } from '../test/store'
@@ -27,7 +28,7 @@ describe('SupplierService (M15-01)', () => {
     const created = create(bed, 'Sri Balaji Traders', {
       contactPerson: 'Balaji',
       phone: '98400 12345',
-      taxRegistrationNumber: '33AAAAA0000A1Z9'
+      taxRegistrationNumber: '33AAPFU0939F1Z2'
     })
     expect(created).toMatchObject({
       name: 'Sri Balaji Traders',
@@ -110,5 +111,80 @@ describe('SupplierService (M15-01)', () => {
         )
       ).code
     ).toBe('FORBIDDEN')
+  })
+
+  it('cleans and checks a GSTIN on create and update, while keeping null and letting bad stored numbers be archived or cleared', async () => {
+    const actor = bed.actor()
+    const before = bed.supplierService.list(actor).items.length
+    const badMessage = 'This GSTIN has a typing mistake: its last character does not match'
+
+    const createErr = await rejection(() =>
+      create(bed, 'Bad Supplier', { taxRegistrationNumber: '33AAPFU0939F1Z3' })
+    )
+    expect(createErr.code).toBe('VALIDATION_FAILED')
+    expect(createErr.details).toEqual([{ path: 'taxRegistrationNumber', message: badMessage }])
+    expect(bed.supplierService.list(actor).items).toHaveLength(before)
+
+    const clean = create(bed, 'Clean Traders', { taxRegistrationNumber: ' 33aapfu0939f1z2 ' })
+    expect(clean.taxRegistrationNumber).toBe('33AAPFU0939F1Z2')
+
+    const plain = create(bed, 'Plain Farm', { taxRegistrationNumber: null })
+    expect(plain.taxRegistrationNumber).toBeNull()
+
+    const updateErr = await rejection(() =>
+      bed.supplierService.update(actor, {
+        supplierId: plain.supplierId,
+        name: 'Plain Farm',
+        ...EMPTY,
+        taxRegistrationNumber: '33AAPFU0939F1Z3'
+      })
+    )
+    expect(updateErr.code).toBe('VALIDATION_FAILED')
+    expect(updateErr.details).toEqual([{ path: 'taxRegistrationNumber', message: badMessage }])
+    expect(bed.supplierRepository.find(plain.supplierId)?.taxRegistrationNumber).toBeNull()
+
+    // An existing supplier written directly with a bad GSTIN can be archived and cleared, not edited as-is.
+    const storedId = bed.supplierRepository.create({
+      name: 'Legacy Supply',
+      ...EMPTY,
+      taxRegistrationNumber: '33AAPFU0939F1Z3'
+    })
+    const blocked = await rejection(() =>
+      bed.supplierService.update(actor, {
+        supplierId: storedId,
+        name: 'Legacy Supply',
+        ...EMPTY,
+        phone: '98400 00000',
+        taxRegistrationNumber: '33AAPFU0939F1Z3'
+      })
+    )
+    expect(blocked.code).toBe('VALIDATION_FAILED')
+    expect(blocked.details).toEqual([{ path: 'taxRegistrationNumber', message: badMessage }])
+    expect(bed.supplierRepository.find(storedId)?.phone).toBeNull()
+
+    expect(
+      bed.supplierService.setActive(actor, { supplierId: storedId, active: false }).active
+    ).toBe(false)
+    const cleared = bed.supplierService.update(actor, {
+      supplierId: storedId,
+      name: 'Legacy Supply',
+      ...EMPTY,
+      taxRegistrationNumber: null
+    })
+    expect(cleared.taxRegistrationNumber).toBeNull()
+  })
+})
+
+describe('SupplierService without GST (M15-01)', () => {
+  const getDb = useMigratedDb()
+
+  it('keeps any tax registration number as typed when the store has no GSTIN', async () => {
+    const bed = await setUpStore(getDb(), { ...TEST_STORE, taxRegistrationNumber: null })
+    const saved = bed.supplierService.create(bed.actor(), {
+      name: 'Overseas Wholesale',
+      ...EMPTY,
+      taxRegistrationNumber: 'VAT-123'
+    })
+    expect(saved.taxRegistrationNumber).toBe('VAT-123')
   })
 })

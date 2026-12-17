@@ -19,6 +19,7 @@ import {
   type CreditNotePlace,
   type GstData,
   type GstLine,
+  type PurchaseKind,
   type TaxAmounts
 } from './gstReport'
 
@@ -75,7 +76,17 @@ export function gstNotes(input: GstWorkbookInput): string[] {
   )
   if (unregisteredSuppliers.size > 0) {
     notes.push(
-      `No tax credit is counted for goods from suppliers with no valid GSTIN: ${[...unregisteredSuppliers].join('; ')}.`
+      `No tax credit is counted for goods from suppliers with no GSTIN: ${[...unregisteredSuppliers].join('; ')}.`
+    )
+  }
+  const wrongSuppliers = new Set(
+    taxed
+      .filter((l) => l.kind === 'gstin-wrong')
+      .map((l) => `${l.line.supplierName} (${l.line.supplierGstin})`)
+  )
+  if (wrongSuppliers.size > 0) {
+    notes.push(
+      `These suppliers have a GSTIN with a mistake, so no tax credit is counted for their goods: ${[...wrongSuppliers].join('; ')}. Correct it in Suppliers.`
     )
   }
   const unset = new Set(
@@ -463,14 +474,15 @@ export async function buildGstWorkbook(input: GstWorkbookInput): Promise<Uint8Ar
     { header: 'Rate', kind: 'rate', width: 9 },
     ...taxCols
   ]
-  const kindLabel = {
+  const kindLabel: Record<PurchaseKind, string> = {
     claimable: 'Claimable',
     unregistered: 'No GSTIN',
+    'gstin-wrong': 'Check GSTIN',
     'rate-missing': 'Rate missing'
   }
   const purRows = purchases.map((t): Cell[] => [
     t.line.supplierName,
-    normaliseGstin(t.line.supplierGstin),
+    t.kind === 'gstin-wrong' ? (t.line.supplierGstin ?? '') : normaliseGstin(t.line.supplierGstin),
     t.line.billNumber ?? '',
     t.line.billDate ?? '',
     t.line.receiptNumber,
@@ -510,7 +522,7 @@ export async function buildGstWorkbook(input: GstWorkbookInput): Promise<Uint8Ar
       money(pt.itc.cessMinor)
     ],
     [
-      `Purchases from suppliers with no GSTIN (taxable value, no credit): ${money(pt.unregisteredTaxableMinor).toFixed(2)}`,
+      `Purchases from suppliers with no valid GSTIN (taxable value, no credit): ${money(pt.unregisteredTaxableMinor).toFixed(2)}`,
       null,
       null,
       null,

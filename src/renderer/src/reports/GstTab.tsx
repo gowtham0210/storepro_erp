@@ -182,7 +182,7 @@ export function GstTab({ range }: { range: ReportRangeState }): React.JSX.Elemen
             {s.purchases.rateMissingLines > 0 &&
               `${s.purchases.rateMissingLines} received ${s.purchases.rateMissingLines === 1 ? 'line has' : 'lines have'} no GST rate, so no credit is counted. `}
             {s.purchases.unregisteredTaxableMinor > 0 &&
-              'Some goods came from suppliers with no GSTIN, so no credit is counted for them.'}
+              'Some goods came from suppliers with no valid GSTIN, so no credit is counted for them.'}
           </p>
         )}
       </Card>

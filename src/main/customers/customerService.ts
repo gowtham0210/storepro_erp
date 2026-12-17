@@ -10,8 +10,7 @@ import { AppError } from '@shared/ipc/errors'
 import { changesBetween, type AuditLog } from '../audit/auditLog'
 import { assertCan, type Actor } from '../auth/access'
 import { conflict, invalid } from '../catalog/catalogService'
-import { normaliseGstin } from '@shared/gst'
-import { gstinProblem } from '@shared/regions'
+import { checkedGstin } from '@shared/regions'
 import { addDays, businessDateOf, startOfBusinessDay } from '@shared/storeTime'
 import type { CreditSettingsRepository } from '../credit/creditSettingsRepository'
 import type { Database } from '../db/database'
@@ -141,8 +140,8 @@ export class CustomerService {
   private checkedTaxNumber<T extends CustomerInput>(input: T): T {
     const typed = input.taxRegistrationNumber
     if (typed === null || !this.deps.chargesGst?.()) return input
-    const gstin = normaliseGstin(typed)
-    const problem = gstinProblem(gstin)
+    if (typed.trim() === '') return { ...input, taxRegistrationNumber: null }
+    const { gstin, problem } = checkedGstin(typed)
     if (problem !== null) throw invalid('taxRegistrationNumber', problem)
     return { ...input, taxRegistrationNumber: gstin }
   }
