@@ -55,6 +55,8 @@ invoice reopens every document it came from.
 needs `order.manage` and `credit.collect`). It is an ordinary customer repayment with nothing set against an invoice,
 so the customer's account holds the credit (a negative balance) and the order shows it in the **Advance** column. The
 repayment's receipt is on the customer's statement; reversing it, as any repayment, takes it off the order.
+While an order has an unreversed advance, its customer cannot be changed (everything else on the order can
+still be edited). Reverse the advance on the customer's account first if the order must move to another customer.
 
 The invoice made from the order **spends** it: choose **On account** as the payment for the amount held. Credit the
 store holds for a customer is theirs to spend, so this is allowed even for a customer who may not buy on credit (the

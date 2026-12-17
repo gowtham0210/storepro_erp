@@ -25,11 +25,13 @@ export interface PickedCustomer {
 export function CustomerBar({
   customer,
   onChoose,
-  onClear
+  onClear,
+  readOnly = false
 }: {
   customer: PickedCustomer | null
   onChoose: () => void
   onClear: () => void
+  readOnly?: boolean | undefined
 }): React.JSX.Element {
   return (
     <div
@@ -41,10 +43,12 @@ export function CustomerBar({
       <span className="text-fg-muted">Customer:</span>
       <span className="font-medium">{customer ? customer.name : 'Walk-in customer'}</span>
       {customer?.priceListName && <Badge>{`${customer.priceListName} prices`}</Badge>}
-      <Button size="sm" onClick={onChoose}>
-        {customer ? 'Change customer' : 'Add customer'}
-      </Button>
-      {customer && (
+      {!readOnly && (
+        <Button size="sm" onClick={onChoose}>
+          {customer ? 'Change customer' : 'Add customer'}
+        </Button>
+      )}
+      {!readOnly && customer && (
         <Button
           size="sm"
           variant="ghost"

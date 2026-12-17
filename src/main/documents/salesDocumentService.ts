@@ -103,6 +103,17 @@ export class SalesDocumentService implements SaleDocumentHooks {
     db.transaction(() => {
       this.assertEditable(head, 'changed')
       const record = this.record(actor, head.kind, input)
+      const activeAdvances = documents.advancesOf(input.salesDocumentId).filter((a) => !a.reversed)
+      if (
+        activeAdvances.length > 0 &&
+        record.customerId !== this.require(input.salesDocumentId).customerId
+      ) {
+        const numbers = activeAdvances.map((a) => a.receiptNumber).join(', ')
+        throw new AppError(
+          'CONFLICT',
+          `This sale order has an advance (${numbers}), so its customer can't be changed. Reverse the advance on the customer's account first.`
+        )
+      }
       const before = documents.quantitiesByVariant(input.salesDocumentId)
       this.assertStock(head.kind, record, before)
       documents.replace(input.salesDocumentId, record)

@@ -443,6 +443,70 @@ describe('An advance on a sale order', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Take advance' }))
     expect(await within(dialog).findByText(/is cancelled/)).toBeTruthy()
   })
+
+  it('locks the customer while editing an order that has an advance', async () => {
+    const user = userEvent.setup()
+    serve([orderRow])
+    fakeBackend.on('documents:get', () => ({
+      ...DETAIL,
+      kind: 'sale_order',
+      documentNumber: 'SO000001',
+      dueOn: null,
+      advanceMinor: 25_000,
+      advances: [
+        {
+          customerReceiptId: 1,
+          receiptNumber: 'RCP000001',
+          amountMinor: 25_000,
+          receivedAt: Date.UTC(2026, 11, 10, 6, 0),
+          methodName: 'Cash',
+          reversed: false
+        }
+      ]
+    }))
+    renderApp('/orders')
+    await user.click(await screen.findByRole('button', { name: 'Actions for SO000001' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Open' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Change sale order SO000001' })
+    expect(within(dialog).getByText('Anand Stores')).toBeTruthy()
+    expect(within(dialog).queryByRole('button', { name: 'Change customer' })).toBeNull()
+    expect(within(dialog).queryByRole('button', { name: 'Add customer' })).toBeNull()
+    expect(within(dialog).queryByRole('button', { name: /Remove Anand Stores/ })).toBeNull()
+    expect(
+      within(dialog).getByText("The customer can't be changed while the order has an advance.")
+    ).toBeTruthy()
+  })
+
+  it('lets the customer be changed again once the advance is reversed', async () => {
+    const user = userEvent.setup()
+    serve([{ ...orderRow, advanceMinor: 0 }])
+    fakeBackend.on('documents:get', () => ({
+      ...DETAIL,
+      kind: 'sale_order',
+      documentNumber: 'SO000001',
+      dueOn: null,
+      advanceMinor: 0,
+      advances: [
+        {
+          customerReceiptId: 1,
+          receiptNumber: 'RCP000001',
+          amountMinor: 25_000,
+          receivedAt: Date.UTC(2026, 11, 10, 6, 0),
+          methodName: 'Cash',
+          reversed: true
+        }
+      ]
+    }))
+    renderApp('/orders')
+    await user.click(await screen.findByRole('button', { name: 'Actions for SO000001' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Open' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Change sale order SO000001' })
+    expect(within(dialog).getByRole('button', { name: 'Change customer' })).toBeTruthy()
+    expect(within(dialog).getByRole('button', { name: /Remove Anand Stores/ })).toBeTruthy()
+    expect(
+      within(dialog).queryByText("The customer can't be changed while the order has an advance.")
+    ).toBeNull()
+  })
 })
 
 describe('One invoice from several documents', () => {
