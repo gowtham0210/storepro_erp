@@ -26,6 +26,7 @@ const PREVIEW_WITH_ERRORS: ProductImportPreview = {
     taxClass: 'tax_class',
     hsnCode: 'hsn_code',
     reorderLevel: 'reorder_level',
+    location: 'location',
     tracksInventory: 'tracks_inventory'
   },
   rows: [
@@ -126,5 +127,54 @@ describe('ProductImportDialog (M22-01 & M22-02)', () => {
     renderApp('/products')
     await screen.findByRole('button', { name: 'Add product' })
     expect(screen.queryByRole('button', { name: 'Import CSV' })).toBeNull()
+  })
+
+  it('shows custom fields found, location and custom values in rows, and Location in mapping', async () => {
+    const user = userEvent.setup()
+    fakeBackend.on('import:products-preview', () => ({
+      ...VALID_PREVIEW,
+      detectedHeaders: [
+        'product_name',
+        'unit_code',
+        'selling_price',
+        'location',
+        'Brand',
+        'Colour'
+      ],
+      customFields: ['Brand', 'Colour'],
+      rows: [
+        {
+          ...VALID_PREVIEW.rows[0]!,
+          location: 'Rack A3',
+          customValues: [
+            { name: 'Brand', value: 'Amul' },
+            { name: 'Colour', value: 'White' }
+          ]
+        }
+      ]
+    }))
+
+    renderApp('/products')
+    await user.click(await screen.findByRole('button', { name: 'Import CSV' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Import products from CSV' })
+
+    const csvInput = within(dialog).getByLabelText(/^CSV content/)
+    await user.type(
+      csvInput,
+      'product_name,unit_code,selling_price,location,Brand,Colour\nMilk,pcs,50,Rack A3,Amul,White'
+    )
+    await user.click(within(dialog).getByRole('button', { name: 'Validate & preview' }))
+
+    expect(await within(dialog).findByText('Your own fields found: Brand, Colour')).toBeTruthy()
+    expect(within(dialog).getByLabelText('Location')).toBeTruthy()
+
+    const table = within(dialog).getByRole('table', { name: 'CSV import preview' })
+    const headers = within(table).getAllByRole('columnheader')
+    expect(headers).toHaveLength(6)
+    const rows = within(table).getAllByRole('row')
+    const dataRowText = rows[1]?.textContent ?? ''
+    expect(dataRowText).toContain('Location: Rack A3')
+    expect(dataRowText).toContain('Brand: Amul')
+    expect(dataRowText).toContain('Colour: White')
   })
 })

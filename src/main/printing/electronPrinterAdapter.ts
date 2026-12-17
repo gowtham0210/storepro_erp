@@ -1,9 +1,10 @@
-import { writeFile } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { extname, join } from 'node:path'
 import { app, BrowserWindow, dialog } from 'electron'
 import type { InvoicePaperSize, PrinterDeviceInfo } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
-import type { PrinterAdapter } from './printingService'
+import type { PrinterAdapter, PrintPageSize } from './printingService'
 
 const FALLBACK_DEFAULT_PRINTER: PrinterDeviceInfo = {
   name: 'System Default Printer',
@@ -29,16 +30,51 @@ async function queryOsPrinters(): Promise<PrinterDeviceInfo[]> {
   }
 }
 
+/** Chromium refuses an address longer than 2 MB, which a page of a few hundred labels passes. */
+const MAX_DATA_URL_LENGTH = 1_500_000
+
+/** Shows a page in a hidden window, then runs `use`. A large page goes through a temporary file. */
+async function withPage<T>(win: BrowserWindow, html: string, use: () => Promise<T>): Promise<T> {
+  const dataUrl = `data:text/html;charset=utf-8,${encodeURIComponent(html)}`
+  if (dataUrl.length <= MAX_DATA_URL_LENGTH) {
+    await win.loadURL(dataUrl)
+    return use()
+  }
+  const folder = await mkdtemp(join(tmpdir(), 'storepro-print-'))
+  try {
+    const file = join(folder, 'page.html')
+    await writeFile(file, html, 'utf8')
+    await win.loadFile(file)
+    return await use()
+  } finally {
+    await rm(folder, { recursive: true, force: true }).catch(() => undefined)
+  }
+}
+
+function windowDimensionsFor(pageSize?: PrintPageSize): { width: number; height: number } {
+  if (pageSize === 'A4') return { width: 794, height: 1123 }
+  if (pageSize === 'A5') return { width: 794, height: 559 }
+  if (pageSize && typeof pageSize === 'object') {
+    return {
+      width: Math.max(100, Math.round((pageSize.widthMm * 96) / 25.4)),
+      height: Math.max(100, Math.round((pageSize.heightMm * 96) / 25.4))
+    }
+  }
+  return { width: 360, height: 600 }
+}
+
 async function silentPrintHtmlWindow(
   html: string,
   deviceName: string,
-  pageSize?: InvoicePaperSize
+  pageSize?: PrintPageSize,
+  margins?: 'none'
 ): Promise<void> {
+  const { width, height } = windowDimensionsFor(pageSize)
   const printWin = new BrowserWindow({
     show: false,
     // An A4 page is 794 × 1123 CSS pixels, A5 sideways 794 × 559; a receipt roll is narrow.
-    width: pageSize ? 794 : 360,
-    height: pageSize === 'A4' ? 1123 : pageSize === 'A5' ? 559 : 600,
+    width,
+    height,
     webPreferences: {
       sandbox: true,
       contextIsolation: true,
@@ -47,27 +83,51 @@ async function silentPrintHtmlWindow(
   })
 
   try {
-    const dataUrl = `data:text/html;charset=utf-8,${encodeURIComponent(html)}`
-    await printWin.loadURL(dataUrl)
-    await new Promise<void>((resolve, reject) => {
-      printWin.webContents.print(
-        {
-          silent: true,
-          printBackground: true,
-          deviceName,
-          ...(pageSize ? { pageSize, landscape: pageSize === 'A5' } : {})
-        },
-        (success, failureReason) => {
-          if (success) {
-            resolve()
-          } else {
-            reject(
-              new AppError('INTERNAL', `Printer failed: ${failureReason || 'unknown print error'}`)
-            )
+    const printPageOptions =
+      typeof pageSize === 'object'
+        ? {
+            pageSize: {
+              width: Math.round(pageSize.widthMm * 1000),
+              height: Math.round(pageSize.heightMm * 1000)
+            },
+            margins: { marginType: 'none' as const }
           }
-        }
-      )
-    })
+        : pageSize
+          ? {
+              pageSize,
+              landscape: pageSize === 'A5',
+              ...(margins === 'none' ? { margins: { marginType: 'none' as const } } : {})
+            }
+          : margins === 'none'
+            ? { margins: { marginType: 'none' as const } }
+            : {}
+    await withPage(
+      printWin,
+      html,
+      () =>
+        new Promise<void>((resolve, reject) => {
+          printWin.webContents.print(
+            {
+              silent: true,
+              printBackground: true,
+              deviceName,
+              ...printPageOptions
+            },
+            (success, failureReason) => {
+              if (success) {
+                resolve()
+              } else {
+                reject(
+                  new AppError(
+                    'INTERNAL',
+                    `Printer failed: ${failureReason || 'unknown print error'}`
+                  )
+                )
+              }
+            }
+          )
+        })
+    )
   } finally {
     if (!printWin.isDestroyed()) {
       printWin.destroy()
@@ -105,13 +165,14 @@ async function savePageAsPdf(
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false }
   })
   try {
-    await pdfWin.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
-    const pdf = await pdfWin.webContents.printToPDF({
-      pageSize: paperSize,
-      landscape: paperSize === 'A5',
-      printBackground: true,
-      preferCSSPageSize: true
-    })
+    const pdf = await withPage(pdfWin, html, () =>
+      pdfWin.webContents.printToPDF({
+        pageSize: paperSize,
+        landscape: paperSize === 'A5',
+        printBackground: true,
+        preferCSSPageSize: true
+      })
+    )
     await writeFile(filePath, pdf)
     return filePath
   } catch (failure) {
@@ -138,7 +199,7 @@ export function createElectronPrinterAdapter(): PrinterAdapter {
       return osPrinters
     },
 
-    async printHtml(html, { printerName, pageSize }): Promise<void> {
+    async printHtml(html, { printerName, pageSize, margins }): Promise<void> {
       if (printerName === null || printerName === FALLBACK_DEFAULT_PRINTER.name) {
         return
       }
@@ -150,7 +211,7 @@ export function createElectronPrinterAdapter(): PrinterAdapter {
           `Printer “${printerName}” is not available on this computer`
         )
       }
-      await silentPrintHtmlWindow(html, matched.name, pageSize)
+      await silentPrintHtmlWindow(html, matched.name, pageSize, margins)
     },
 
     savePdf(html, { suggestedName, paperSize }): Promise<string | null> {

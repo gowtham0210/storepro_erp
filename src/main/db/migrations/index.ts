@@ -33,6 +33,8 @@ import saleReferences from './0032_sale_references.sql?raw'
 import saleItemNote from './0033_sale_item_note.sql?raw'
 import paymentTerms from './0034_payment_terms.sql?raw'
 import invoiceSeries from './0035_invoice_series.sql?raw'
+import itemLocation from './0036_item_location.sql?raw'
+import customFields from './0037_custom_fields.sql?raw'
 import warrantyClaimsAndSupplierDevices from './0025_warranty_claims_and_supplier_devices.sql?raw'
 
 /**
@@ -94,5 +96,9 @@ export const migrations: readonly Migration[] = [
   // Payment terms per customer, kept on each credit sale (Phase E, M11-17).
   { version: 34, name: 'payment_terms', sql: paymentTerms },
   // More than one invoice number series (Phase E, M13-07).
-  { version: 35, name: 'invoice_series', sql: invoiceSeries }
+  { version: 35, name: 'invoice_series', sql: invoiceSeries },
+  // Shelf or rack location on each pack size.
+  { version: 36, name: 'item_location', sql: itemLocation },
+  // Custom product fields and values, included in item search.
+  { version: 37, name: 'custom_fields', sql: customFields }
 ]

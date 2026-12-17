@@ -1,8 +1,10 @@
+import { stockCountSchema } from '@shared/schemas/inventory'
 import { TEST_STORE } from '@shared/test/stores'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { OWNER, type Testbed } from '../auth/test/testbed'
 import {
   insertGoodsReceipt,
+  insertProduct,
   insertReturn,
   insertSale,
   insertSupplier,
@@ -153,6 +155,7 @@ describe('InventoryService (M14)', () => {
       adjustmentNumber: 'ADJ000002',
       reason: 'Damaged',
       notes: 'Torn packet',
+      itemCount: 1,
       items: [{ item: 'Neem Soap', change: '-2 pcs', onHandAfter: '18 pcs' }]
     })
   })
@@ -289,6 +292,7 @@ describe('InventoryService (M14)', () => {
     expect(JSON.parse(auditEntry!.details ?? '{}')).toEqual({
       adjustmentNumber: 'ADJ000002',
       notes: 'Monthly shelf count',
+      itemCount: 1,
       items: [
         {
           item: 'Sona Masoori Rice 1 kg',
@@ -381,5 +385,117 @@ describe('InventoryService (M14)', () => {
     // M14-08: ledger consistency check passes both via InventoryService and checkIntegrity.
     expect(bed.inventoryService.verifyLedgerConsistency()).toEqual({ ok: true, mismatches: [] })
     expect(checkIntegrity(db, 'quick').ok).toBe(true)
+  })
+
+  it('returns the pack size location on the stock list without indexing it for search', () => {
+    const actor = bed.actor()
+    const gst5 =
+      bed.catalogService.listTaxClasses(actor).find((t) => t.rateBp === 500)?.taxClassId ?? 1
+    bed.productService.create(actor, {
+      name: 'Coriander Powder',
+      categoryId: null,
+      taxClassId: gst5,
+      hsnCode: null,
+      tracksInventory: true,
+      variants: [
+        {
+          variantName: '200 g',
+          sku: 'CORI-200',
+          unitCode: 'pcs',
+          sellingPriceMinor: 3500,
+          mrpMinor: null,
+          costPriceMinor: null,
+          reorderLevelMilli: null,
+          location: 'Rack A3',
+          barcodes: []
+        }
+      ]
+    })
+
+    const list = bed.inventoryService.list(actor, {})
+    const coriander = list.items.find((i) => i.sku === 'CORI-200')
+    const soap = list.items.find((i) => i.sku === 'SOAP-100')
+    expect(coriander?.location).toBe('Rack A3')
+    expect(soap?.location).toBeNull()
+    expect(bed.inventoryService.list(actor, { search: 'Rack' }).items).toEqual([])
+  })
+
+  it('reconciles 2000 counted items in one go, recording one adjustment for only those that differ', () => {
+    const db = getDb()
+    const actor = bed.actor()
+    const gst5 =
+      bed.catalogService.listTaxClasses(actor).find((t) => t.rateBp === 500)?.taxClassId ?? 1
+
+    const { variantIds } = db.transaction(() =>
+      insertProduct(db, {
+        name: 'Bulk Item',
+        taxClassId: gst5,
+        tracksInventory: true,
+        variants: Array.from({ length: 2000 }, (_, index) => ({
+          variantName: `V${index + 1}`,
+          sku: `BULK-${index + 1}`,
+          unitCode: 'pcs',
+          priceMinor: 1000
+        }))
+      })
+    )
+
+    bed.inventoryService.adjust(actor, {
+      reasonCode: 'opening_stock',
+      notes: null,
+      items: variantIds.slice(0, 10).map((variantId) => ({ variantId, quantityDeltaMilli: 5000 }))
+    })
+
+    const expectedCounts = new Map<number, number>(
+      variantIds.map((variantId, index) => [
+        variantId,
+        index < 5 ? 5000 : index < 10 ? 3000 : index < 400 ? 4000 : 0
+      ])
+    )
+    const reconciled = bed.inventoryService.reconcile(actor, {
+      notes: 'Full 2000-item count',
+      items: variantIds.map((variantId) => ({
+        variantId,
+        countedMilli: expectedCounts.get(variantId)!
+      }))
+    })
+
+    expect(reconciled).not.toBeNull()
+    expect(reconciled?.reasonCode).toBe('count_correction')
+    expect(reconciled?.items).toHaveLength(395)
+    // The audit entry names the first few and says how many there are.
+    const details = JSON.parse(bed.audit().at(-1)?.details ?? '{}')
+    expect(details).toMatchObject({ itemCount: 395, moreItems: 380 })
+    expect(details.items).toHaveLength(15)
+    expect(
+      bed.inventoryService.listAdjustments(actor, { reasonCode: 'count_correction' }).total
+    ).toBe(1)
+
+    const stockRows = db.all<{ variant_id: number; on_hand_milli: number }>(
+      'SELECT variant_id, on_hand_milli FROM v_stock_on_hand WHERE variant_id >= ? AND variant_id <= ?',
+      [variantIds[0]!, variantIds[variantIds.length - 1]!]
+    )
+    expect(stockRows).toHaveLength(2000)
+    for (const row of stockRows) {
+      expect(row.on_hand_milli).toBe(expectedCounts.get(row.variant_id))
+    }
+    expect(bed.inventoryService.verifyLedgerConsistency()).toEqual({ ok: true, mismatches: [] })
+  })
+
+  it('stockCountSchema accepts 5000 lines and refuses 5001 lines', () => {
+    const lines = Array.from({ length: 5000 }, (_, index) => ({
+      variantId: index + 1,
+      countedMilli: 1000
+    }))
+    expect(stockCountSchema.safeParse({ notes: null, items: lines }).success).toBe(true)
+
+    const tooMany = stockCountSchema.safeParse({
+      notes: null,
+      items: [...lines, { variantId: 5001, countedMilli: 1000 }]
+    })
+    expect(tooMany.success).toBe(false)
+    if (!tooMany.success) {
+      expect(tooMany.error.issues[0]?.message).toBe('At most 5000 items can be counted at once')
+    }
   })
 })

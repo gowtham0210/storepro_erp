@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { variantInputSchema, variantLocation } from '@shared/schemas/catalog'
 import { TEST_STORE } from '@shared/test/stores'
 import { insertSale, insertUser } from '../db/dev/builders'
 import { useMigratedDb } from '../db/test/testDb'
@@ -399,6 +400,101 @@ describe('products (M09-02)', () => {
         })
       )
     ).toMatchObject({ code: 'FORBIDDEN' })
+  })
+
+  it('stores, preserves, updates and clears a pack size location', async () => {
+    const { bed, gst5 } = await store()
+    const created = bed.productService.create(bed.actor(), {
+      name: 'Turmeric Powder',
+      categoryId: null,
+      taxClassId: gst5,
+      hsnCode: null,
+      tracksInventory: true,
+      variants: [
+        variant({ variantName: '100 g', sku: 'TURM-100', location: 'Rack A3' }),
+        variant({ variantName: '500 g', sku: 'TURM-500' })
+      ]
+    })
+    const [small, large] = created.variants
+    if (!small || !large) throw new Error('missing variants')
+    expect(small.location).toBe('Rack A3')
+    expect(large.location).toBeNull()
+    expect(bed.productService.get(bed.actor(), { productId: created.productId })).toEqual(created)
+
+    // Leaving location out on update keeps it and records no audit entry.
+    const auditBeforeNoop = bed.audit().length
+    const afterOmitted = bed.productService.updateVariant(bed.actor(), {
+      variantId: small.variantId,
+      ...variant({ variantName: '100 g', sku: 'TURM-100' })
+    })
+    expect(afterOmitted.variants.find((v) => v.variantId === small.variantId)?.location).toBe(
+      'Rack A3'
+    )
+    expect(bed.audit().length).toBe(auditBeforeNoop)
+
+    // Updating location audits product.updated with old and new values.
+    const afterMoved = bed.productService.updateVariant(bed.actor(), {
+      variantId: small.variantId,
+      ...variant({ variantName: '100 g', sku: 'TURM-100', location: 'Shelf B1' })
+    })
+    expect(afterMoved.variants.find((v) => v.variantId === small.variantId)?.location).toBe(
+      'Shelf B1'
+    )
+    expect(bed.audit().at(-1)).toMatchObject({ action: 'product.updated' })
+    expect(JSON.parse(bed.audit().at(-1)?.details ?? '{}')).toEqual({
+      item: 'Turmeric Powder 100 g',
+      variantId: small.variantId,
+      changes: { location: { from: 'Rack A3', to: 'Shelf B1' } }
+    })
+
+    // Changing only a price without passing location keeps it and only audits the price change.
+    const auditBeforePrice = bed.audit().length
+    const afterPrice = bed.productService.updateVariant(bed.actor(), {
+      variantId: small.variantId,
+      ...variant({ variantName: '100 g', sku: 'TURM-100', sellingPriceMinor: 4700 })
+    })
+    expect(afterPrice.variants.find((v) => v.variantId === small.variantId)?.location).toBe(
+      'Shelf B1'
+    )
+    expect(
+      bed
+        .audit()
+        .slice(auditBeforePrice)
+        .map((e) => e.action)
+    ).toEqual(['product.price_changed'])
+
+    // Passing null clears the location.
+    const afterCleared = bed.productService.updateVariant(bed.actor(), {
+      variantId: small.variantId,
+      ...variant({
+        variantName: '100 g',
+        sku: 'TURM-100',
+        sellingPriceMinor: 4700,
+        location: null
+      })
+    })
+    expect(afterCleared.variants.find((v) => v.variantId === small.variantId)?.location).toBeNull()
+    expect(JSON.parse(bed.audit().at(-1)?.details ?? '{}')).toEqual({
+      item: 'Turmeric Powder 100 g',
+      variantId: small.variantId,
+      changes: { location: { from: 'Shelf B1', to: null } }
+    })
+  })
+
+  it('validates pack size location in the schema', () => {
+    expect(variantLocation.optional().parse(undefined)).toBeUndefined()
+    expect(variantInputSchema.parse(variant()).location).toBeUndefined()
+    expect(variantInputSchema.parse({ ...variant(), location: '  Rack A3  ' }).location).toBe(
+      'Rack A3'
+    )
+    expect(variantInputSchema.parse({ ...variant(), location: '  ' }).location).toBeNull()
+    expect(variantInputSchema.parse({ ...variant(), location: '' }).location).toBeNull()
+    expect(variantInputSchema.safeParse({ ...variant(), location: 'A'.repeat(60) }).success).toBe(
+      true
+    )
+    expect(variantInputSchema.safeParse({ ...variant(), location: 'A'.repeat(61) }).success).toBe(
+      false
+    )
   })
 })
 

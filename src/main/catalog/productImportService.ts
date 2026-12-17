@@ -1,5 +1,11 @@
-import { buildProductImportTemplate, parseCsv, resolveCsvColumnMapping } from '@shared/csv'
+import {
+  buildProductImportTemplate,
+  normaliseHeader,
+  parseCsv,
+  resolveCsvColumnMapping
+} from '@shared/csv'
 import type {
+  ProductFieldInfo,
   ProductImportCommitResult,
   ProductImportInput,
   ProductImportPreview,
@@ -15,10 +21,12 @@ import { parseQuantity } from '@shared/quantity'
 import {
   barcode as barcodeSchema,
   categoryName as categoryNameSchema,
+  fieldValue as fieldValueSchema,
   hsnCode as hsnCodeSchema,
   productName as productNameSchema,
   sku as skuSchema,
   splitBarcodes,
+  variantLocation as variantLocationSchema,
   variantName as variantNameSchema
 } from '@shared/schemas/catalog'
 import { summariseLines, type AuditLog } from '../audit/auditLog'
@@ -54,7 +62,9 @@ interface ValidatedImportRow {
   taxClassName: string
   hsnCode: string | null
   reorderLevelMilli: number | null
+  location: string | null
   tracksInventory: boolean
+  customValues: { productFieldId: number; value: string }[]
 }
 
 /**
@@ -68,7 +78,11 @@ export class ProductImportService {
 
   getTemplate(actor: Actor): ProductImportTemplate {
     assertCan(actor, 'data.import')
-    return buildProductImportTemplate()
+    const activeFields = this.deps.catalog
+      .listFields()
+      .filter((f) => f.active)
+      .map((f) => f.name)
+    return buildProductImportTemplate(activeFields)
   }
 
   preview(actor: Actor, input: ProductImportInput): ProductImportPreview {
@@ -134,6 +148,9 @@ export class ProductImportService {
           hsnCode: first.hsnCode,
           tracksInventory: first.tracksInventory
         })
+        if (first.customValues.length > 0) {
+          products.setCustomValues(productId, first.customValues)
+        }
         createdProductCount++
 
         for (const variantRow of groupRows) {
@@ -146,6 +163,7 @@ export class ProductImportService {
             mrpMinor: variantRow.mrpMinor,
             costPriceMinor: variantRow.costPriceMinor,
             reorderLevelMilli: variantRow.reorderLevelMilli,
+            location: variantRow.location,
             barcodes: variantRow.barcodes
           })
           createdVariantCount++
@@ -192,6 +210,21 @@ export class ProductImportService {
     }
 
     const resolvedMapping = resolveCsvColumnMapping(parsed.headers, input.mapping)
+    const activeFields = this.deps.catalog.listFields().filter((f) => f.active)
+    const usedBuiltInHeaders = new Set(Object.values(resolvedMapping))
+    const matchedCustomFields: { field: ProductFieldInfo; header: string }[] = []
+    for (const field of activeFields) {
+      const normName = normaliseHeader(field.name)
+      const header = parsed.headers.find(
+        (h) => !usedBuiltInHeaders.has(h) && normaliseHeader(h) === normName
+      )
+      if (header) {
+        matchedCustomFields.push({ field, header })
+        usedBuiltInHeaders.add(header)
+      }
+    }
+    const customFields = matchedCustomFields.map((m) => m.field.name)
+
     const minorUnits = this.deps.currency().minorUnits
 
     const unitsByCode = new Map<string, UnitInfo>()
@@ -224,6 +257,7 @@ export class ProductImportService {
         taxClassId: number | null
         hsnCode: string | null
         tracksInventory: boolean
+        customValues: Map<number, string | null>
       }
     >()
 
@@ -492,7 +526,42 @@ export class ProductImportService {
         }
       }
 
-      // 12. Product-level variant grouping & consistency rules
+      // 12. Location
+      const rawLocation = getVal('location')
+      const parsedLocation = variantLocationSchema.safeParse(rawLocation)
+      const location = parsedLocation.success ? parsedLocation.data : null
+      if (!parsedLocation.success) {
+        issues.push({
+          field: 'location',
+          message:
+            parsedLocation.error.issues[0]?.message ?? 'Location must be 60 characters or fewer'
+        })
+      }
+
+      // 13. Shop's own product fields
+      const rowCustomMap = new Map<number, string | null>()
+      const rowCustomValues: { name: string; value: string }[] = []
+      const validatedCustomValues: { productFieldId: number; value: string }[] = []
+      for (const { field, header } of matchedCustomFields) {
+        const rawFieldVal = (rawRow.values[header] ?? '').trim()
+        const parsedFieldVal = fieldValueSchema.safeParse(rawFieldVal)
+        const val = parsedFieldVal.success ? parsedFieldVal.data : null
+        if (!parsedFieldVal.success) {
+          issues.push({
+            field: field.name,
+            message:
+              parsedFieldVal.error.issues[0]?.message ??
+              'Field value must be 80 characters or fewer'
+          })
+        }
+        rowCustomMap.set(field.productFieldId, val)
+        if (val !== null) {
+          rowCustomValues.push({ name: field.name, value: val })
+          validatedCustomValues.push({ productFieldId: field.productFieldId, value: val })
+        }
+      }
+
+      // 14. Product-level variant grouping & consistency rules
       if (parsedProductName.success) {
         const prodKey = productName.toLowerCase()
         const variantKey = variantName === null ? '__default__' : variantName.toLowerCase()
@@ -519,7 +588,8 @@ export class ProductImportService {
             categoryKey: catKey,
             taxClassId: taxId,
             hsnCode,
-            tracksInventory
+            tracksInventory,
+            customValues: rowCustomMap
           })
         } else {
           if (prevSnap.categoryKey !== catKey) {
@@ -539,6 +609,16 @@ export class ProductImportService {
               field: 'hsnCode',
               message: `All pack sizes of "${productName}" must share the same HSN code (differs from row ${prevSnap.rowNumber})`
             })
+          }
+          for (const { field } of matchedCustomFields) {
+            const prevVal = prevSnap.customValues.get(field.productFieldId) ?? null
+            const curVal = rowCustomMap.get(field.productFieldId) ?? null
+            if (prevVal !== curVal) {
+              issues.push({
+                field: field.name,
+                message: `All pack sizes of "${productName}" must share the same ${field.name} (differs from row ${prevSnap.rowNumber})`
+              })
+            }
           }
         }
       }
@@ -560,7 +640,9 @@ export class ProductImportService {
         taxClassName: resolvedTax?.name ?? (rawTax || null),
         hsnCode,
         reorderLevelMilli,
+        ...(location !== null ? { location } : {}),
         tracksInventory,
+        ...(rowCustomValues.length > 0 ? { customValues: rowCustomValues } : {}),
         issues
       })
 
@@ -588,7 +670,9 @@ export class ProductImportService {
           taxClassName: resolvedTax.name,
           hsnCode,
           reorderLevelMilli,
-          tracksInventory
+          location,
+          tracksInventory,
+          customValues: validatedCustomValues
         })
       }
     }
@@ -611,6 +695,7 @@ export class ProductImportService {
         categoriesToCreate: [...newCategoriesMap.values()],
         detectedHeaders: parsed.headers,
         resolvedMapping,
+        ...(customFields.length > 0 ? { customFields } : {}),
         rows: previewRows
       },
       validatedRows

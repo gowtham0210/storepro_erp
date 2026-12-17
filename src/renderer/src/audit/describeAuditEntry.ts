@@ -247,19 +247,25 @@ export function describeAuditEntry(entry: AuditLogEntry): string {
     }
     case 'product.updated':
     case 'product.price_changed':
-      return `${text(d['item'] ?? d['name'] ?? subject)}: ${changes(d['changes'], PRODUCT_FIELD_LABELS)}`
+      return `${text(d['item'] ?? d['name'] ?? subject)}: ${changes(d['changes'], PRODUCT_FIELD_LABELS)}${d['bulk'] === true ? ' (bulk change)' : ''}`
     case 'product.archived':
     case 'product.restored':
+      return `${text(d['name'] ?? subject)}${d['bulk'] === true ? ' (bulk change)' : ''}`
     case 'category.created':
     case 'category.archived':
     case 'category.restored':
+    case 'product_field.created':
+    case 'product_field.archived':
+    case 'product_field.restored':
       return text(d['name'] ?? subject)
     case 'category.updated':
+    case 'product_field.updated':
       return changes(d['changes'], { name: 'name' })
     case 'variant.created':
+      return text(d['item'])
     case 'variant.archived':
     case 'variant.restored':
-      return text(d['item'])
+      return `${text(d['item'])}${d['bulk'] === true ? ' (bulk change)' : ''}`
     case 'unit.created':
       return `${text(d['name'])} (${text(d['code'])})${d['fractions'] === 'yes' ? ', sold in fractions' : ''}`
     case 'unit.updated':
@@ -270,8 +276,9 @@ export function describeAuditEntry(entry: AuditLogEntry): string {
             .map((line) => `${text(line.item)} (${text(line.change)})`)
             .join(', ')
         : ''
+      const more = typeof d['moreItems'] === 'number' ? ` and ${d['moreItems']} more` : ''
       const note = d['notes'] ? ` — ${text(d['notes'])}` : ''
-      return `${text(d['adjustmentNumber'] ?? subject)} · ${text(d['reason'])}: ${items}${note}`
+      return `${text(d['adjustmentNumber'] ?? subject)} · ${text(d['reason'])}: ${items}${more}${note}`
     }
     case 'stock.counted': {
       const items = Array.isArray(d['items'])
@@ -286,8 +293,9 @@ export function describeAuditEntry(entry: AuditLogEntry): string {
             .map((line) => `${text(line.item)} ${text(line.recorded)} → ${text(line.counted)}`)
             .join(', ')
         : ''
+      const more = typeof d['moreItems'] === 'number' ? ` and ${d['moreItems']} more` : ''
       const note = d['notes'] ? ` — ${text(d['notes'])}` : ''
-      return `${text(d['adjustmentNumber'] ?? subject)}: ${items}${note}`
+      return `${text(d['adjustmentNumber'] ?? subject)}: ${items}${more}${note}`
     }
     case 'customer.created':
       return [text(d['name'] ?? subject), d['phone'] ? text(d['phone']) : '']

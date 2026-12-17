@@ -11,7 +11,26 @@ const id = z.number().int().positive()
 
 export const BARCODE_MAX_LENGTH = 64
 
+export const MAX_PRODUCT_FIELDS = 6
+
 export const categoryName = requiredText('a category name', 60)
+
+export const fieldName = requiredText('the field name', 30)
+
+export const fieldValue = optionalText('the field value', 80)
+
+export const customValues = z
+  .array(
+    z.object({
+      productFieldId: id,
+      value: fieldValue
+    })
+  )
+  .max(MAX_PRODUCT_FIELDS, `At most ${MAX_PRODUCT_FIELDS} fields per product`)
+  .refine(
+    (items) => new Set(items.map((item) => item.productFieldId)).size === items.length,
+    'A field is listed twice'
+  )
 
 export const unitCode = z
   .string()
@@ -38,6 +57,8 @@ export const hsnCode = z
   .nullable()
 
 export const variantName = optionalText('the pack size', 40)
+
+export const variantLocation = optionalText('the location', 60)
 
 export const sku = z
   .string()
@@ -82,6 +103,7 @@ export function variantFields(minorUnits = 2) {
     mrpMinor: optionalMoney('the MRP', { minorUnits }),
     costPriceMinor: optionalMoney('the cost price', { minorUnits }),
     reorderLevelMilli: optionalQuantity('the low-stock level', { allowsFraction: true }),
+    location: variantLocation.optional(),
     barcodes: barcodeList
   }
 }
@@ -107,7 +129,8 @@ export const productFields = {
   taxClassId: id,
   hsnCode,
   tracksInventory: z.boolean(),
-  returnable: z.boolean().optional()
+  returnable: z.boolean().optional(),
+  customValues: customValues.optional()
 }
 
 export const newProductSchema = z.object({
@@ -132,8 +155,64 @@ export const productListFilterSchema = z.object({
   search: z.string().max(200).optional(),
   categoryId: id.optional(),
   status: z.enum(['active', 'archived', 'all']).optional(),
+  notSoldDays: z.number().int().min(1).max(3650).optional(),
   offset: z.number().int().min(0).optional(),
   limit: z.number().int().min(1).max(200).optional()
+})
+
+export const bulkItemListFilterSchema = z.object({
+  search: z.string().max(200).optional(),
+  categoryId: id.optional(),
+  offset: z.number().int().min(0).optional(),
+  limit: z.number().int().min(1).max(200).optional()
+})
+
+export const BULK_UPDATE_MAX_ITEMS = 500
+
+export function bulkItemFields(minorUnits = 2) {
+  const fields = variantFields(minorUnits)
+  return {
+    variantId: id,
+    sellingPriceMinor: fields.sellingPriceMinor.optional(),
+    mrpMinor: fields.mrpMinor.optional(),
+    costPriceMinor: fields.costPriceMinor.optional(),
+    reorderLevelMilli: fields.reorderLevelMilli.optional(),
+    location: variantLocation.optional(),
+    categoryId: id.nullable().optional()
+  }
+}
+
+export const bulkItemChangeSchema = z
+  .object(bulkItemFields())
+  .refine(
+    (item) =>
+      item.sellingPriceMinor !== undefined ||
+      item.mrpMinor !== undefined ||
+      item.costPriceMinor !== undefined ||
+      item.reorderLevelMilli !== undefined ||
+      item.location !== undefined ||
+      item.categoryId !== undefined,
+    'Change at least one field'
+  )
+
+export const bulkUpdateSchema = z.object({
+  items: z
+    .array(bulkItemChangeSchema)
+    .min(1, 'Choose at least one item')
+    .max(BULK_UPDATE_MAX_ITEMS, `At most ${BULK_UPDATE_MAX_ITEMS} items can be updated at once`)
+    .refine(
+      (items) => new Set(items.map((item) => item.variantId)).size === items.length,
+      'An item is listed twice'
+    )
+})
+
+export const bulkSetActiveSchema = z.object({
+  variantIds: z
+    .array(id)
+    .min(1, 'Choose at least one item')
+    .max(BULK_UPDATE_MAX_ITEMS, `At most ${BULK_UPDATE_MAX_ITEMS} items can be updated at once`)
+    .refine((ids) => new Set(ids).size === ids.length, 'An item is listed twice'),
+  active: z.boolean()
 })
 
 export const productSearchSchema = z.object({
@@ -146,7 +225,9 @@ export const idSchemas = {
   productActive: z.object({ productId: id, active: z.boolean() }),
   variantActive: z.object({ variantId: id, active: z.boolean() }),
   category: z.object({ categoryId: id, name: categoryName }),
-  categoryActive: z.object({ categoryId: id, active: z.boolean() })
+  categoryActive: z.object({ categoryId: id, active: z.boolean() }),
+  field: z.object({ productFieldId: id, name: fieldName }),
+  fieldActive: z.object({ productFieldId: id, active: z.boolean() })
 }
 
 /** Field names as people read them: audit log changes. */
@@ -166,5 +247,6 @@ export const PRODUCT_FIELD_LABELS: Record<string, string> = {
   mrp: 'MRP',
   costPrice: 'cost price',
   reorderLevel: 'low-stock level',
+  location: 'location',
   barcodes: 'barcodes'
 }

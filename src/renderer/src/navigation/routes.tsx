@@ -22,6 +22,7 @@ const UsersPage = lazy(() => import('../pages/UsersPage'))
 const AuditLogPage = lazy(() => import('../pages/AuditLogPage'))
 const SettingsPage = lazy(() => import('../pages/SettingsPage'))
 const ProductsPage = lazy(() => import('../pages/ProductsPage'))
+const BulkUpdatePage = lazy(() => import('../pages/BulkUpdatePage'))
 const InventoryPage = lazy(() => import('../pages/InventoryPage'))
 const SuppliersPage = lazy(() => import('../pages/SuppliersPage'))
 const PurchasesPage = lazy(() => import('../pages/PurchasesPage'))
@@ -101,6 +102,25 @@ export function createRoutes(options: { includeDevTools: boolean }): RouteObject
       </RequireAccess>
     )
   }))
+  const productsItem = NAVIGATION.flatMap((group) => group.items).find(
+    (item) => item.id === 'products'
+  )
+  const bulkRoute: RouteObject[] = productsItem
+    ? [
+        {
+          path: 'products/bulk',
+          element: (
+            <RequireAccess
+              item={{ ...productsItem, label: 'Bulk update', permission: 'product.manage' }}
+            >
+              <Suspense fallback={<Spinner label="Loading" />}>
+                <BulkUpdatePage />
+              </Suspense>
+            </RequireAccess>
+          )
+        }
+      ]
+    : []
   const devTools: RouteObject[] = options.includeDevTools
     ? DEV_NAVIGATION.items.map((item) => ({
         path: item.path.slice(1),
@@ -120,6 +140,7 @@ export function createRoutes(options: { includeDevTools: boolean }): RouteObject
         // The packaged app's entry document, should anything load it by name.
         { path: 'index.html', element: <Home /> },
         ...screens,
+        ...bulkRoute,
         ...devTools,
         { path: '*', element: <NotFoundPage /> }
       ]

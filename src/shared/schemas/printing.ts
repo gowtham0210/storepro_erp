@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { isUpiId } from '../a4Extras'
 import { isStoreLogoDataUrl } from '../a4Page'
+import { MAX_LABELS } from '../labelSheet'
 
 export const printerConfigSchema = z.object({
   printerName: z
@@ -104,15 +105,67 @@ export const printReceiptSchema = z.object({
 /** A4-14: the A4 invoice can also be saved as a PDF file. */
 export const printInvoiceSchema = printReceiptSchema.extend({ pdf: z.boolean().optional() })
 
-export const printLabelSchema = z.object({
-  variantId: z.number().int().positive(),
-  copies: z.number().int().min(1).max(50).optional(),
+export const labelSizeIdSchema = z.enum([
+  'roll-50x30',
+  'roll-50x25',
+  'roll-38x25',
+  'roll-100x50',
+  'a4-24',
+  'a4-65'
+])
+
+export const labelFieldsSchema = z.object({
+  shopName: z.boolean(),
+  price: z.boolean(),
+  mrp: z.boolean(),
+  sku: z.boolean(),
+  packedDate: z.boolean(),
+  location: z.boolean()
+})
+
+export const labelPrinterConfigSchema = z.object({
+  printerName: z
+    .string()
+    .trim()
+    .max(200, 'Printer name must be 200 characters or fewer')
+    .nullable()
+    .transform((v) => (v === '' ? null : v)),
+  sizeId: labelSizeIdSchema,
+  fields: labelFieldsSchema
+})
+
+export const printLabelsSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        variantId: z.number().int().positive(),
+        copies: z.number().int().min(1).max(MAX_LABELS)
+      })
+    )
+    .min(1, 'Choose at least one item')
+    .max(MAX_LABELS, `Print at most ${MAX_LABELS} items at a time`)
+    .superRefine((items, ctx) => {
+      const seen = new Set<number>()
+      items.forEach((item, index) => {
+        if (seen.has(item.variantId)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [index, 'variantId'],
+            message: 'Each item can only be listed once'
+          })
+        }
+        seen.add(item.variantId)
+      })
+    }),
   packedDate: z
     .string()
     .trim()
     .max(30, 'Packed date must be 30 characters or fewer')
     .nullable()
-    .optional()
+    .optional(),
+  sizeId: labelSizeIdSchema.optional(),
+  fields: labelFieldsSchema.optional(),
+  startAt: z.number().int().min(1).max(65).optional()
 })
 
 export const PRINTER_FIELD_LABELS: Record<string, string> = {
@@ -128,6 +181,9 @@ export const PRINTER_FIELD_LABELS: Record<string, string> = {
   a4Logo: 'invoice logo',
   a4Only: 'A4 is the only printer',
   a4AutoPrint: 'auto-print invoice after checkout',
+  labelPrinter: 'label printer',
+  labelSize: 'label size',
+  labelFields: 'label fields',
   enabled: 'scale barcodes enabled',
   weightPrefix: 'weight prefix',
   pricePrefix: 'price prefix'

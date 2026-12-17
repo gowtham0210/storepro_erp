@@ -193,4 +193,167 @@ describe('ProductImportService (M22-01 & M22-02)', () => {
     const auditActions = bed.audit().map((a) => a.action)
     expect(auditActions).toContain('data.products_imported')
   })
+
+  it('imports variant location (trimmed, blank as null, alias Rack) and refuses > 60 chars', async () => {
+    const { bed, actor } = await setupStore()
+
+    const csvText = [
+      'product_name,variant_name,unit_code,selling_price,location',
+      'Toor Dal,1 kg,kg,140.00,"  Rack A3  "',
+      'Moong Dal,1 kg,kg,120.00,'
+    ].join('\n')
+
+    const preview = bed.productImportService.preview(actor, { csvText })
+    expect(preview.errorRowCount).toBe(0)
+    expect(preview.rows[0]!.location).toBe('Rack A3')
+    expect(preview.rows[1]!.location).toBeUndefined()
+
+    bed.productImportService.commit(actor, { csvText })
+    const items = bed.productService.list(actor, {}).items
+    const toor = bed.productService.get(actor, {
+      productId: items.find((i) => i.productName === 'Toor Dal')!.productId
+    })
+    const moong = bed.productService.get(actor, {
+      productId: items.find((i) => i.productName === 'Moong Dal')!.productId
+    })
+    expect(toor.variants[0]!.location).toBe('Rack A3')
+    expect(moong.variants[0]!.location).toBeNull()
+
+    const rackCsv = ['product_name,unit_code,selling_price,Rack', 'Salt,kg,25.00,Bin 4'].join('\n')
+    const rackPreview = bed.productImportService.preview(actor, { csvText: rackCsv })
+    expect(rackPreview.resolvedMapping.location).toBe('Rack')
+    expect(rackPreview.rows[0]!.location).toBe('Bin 4')
+
+    const tooLongCsv = [
+      'product_name,unit_code,selling_price,location',
+      `Pepper,kg,500.00,${'R'.repeat(61)}`
+    ].join('\n')
+    const badPreview = bed.productImportService.preview(actor, { csvText: tooLongCsv })
+    expect(badPreview.errorRowCount).toBe(1)
+    expect(badPreview.rows[0]!.issues).toEqual([expect.objectContaining({ field: 'location' })])
+    expect(() => bed.productImportService.commit(actor, { csvText: tooLongCsv })).toThrow()
+    expect(bed.productService.list(actor, {}).items).toHaveLength(2)
+  })
+
+  it('matches active custom fields, ignores switched-off fields, and lets built-in size win', async () => {
+    const { bed, actor } = await setupStore()
+
+    bed.catalogService.createField(actor, { name: 'Brand' })
+    bed.catalogService.createField(actor, { name: 'Shade No' })
+    const material = bed.catalogService.createField(actor, { name: 'Material' })
+    bed.catalogService.setFieldActive(actor, {
+      productFieldId: material.productFieldId,
+      active: false
+    })
+    bed.catalogService.createField(actor, { name: 'Size' })
+
+    const csvWithBuiltInSize = [
+      'product_name,size,unit_code,selling_price,brand,shade_no,Material',
+      'Lipstick,4 g,pcs,450.00,Lakme,S12,Wax'
+    ].join('\n')
+
+    const preview1 = bed.productImportService.preview(actor, { csvText: csvWithBuiltInSize })
+    expect(preview1.errorRowCount).toBe(0)
+    expect(preview1.customFields).toEqual(['Brand', 'Shade No'])
+    expect(preview1.rows[0]!.variantName).toBe('4 g')
+    expect(preview1.rows[0]!.customValues).toEqual([
+      { name: 'Brand', value: 'Lakme' },
+      { name: 'Shade No', value: 'S12' }
+    ])
+
+    bed.productImportService.commit(actor, { csvText: csvWithBuiltInSize })
+    const lipstick = bed.productService.get(actor, {
+      productId: bed.productService.list(actor, {}).items[0]!.productId
+    })
+    expect(lipstick.customValues?.map((v) => ({ name: v.name, value: v.value }))).toEqual([
+      { name: 'Brand', value: 'Lakme' },
+      { name: 'Shade No', value: 'S12' }
+    ])
+    expect(bed.productService.search(actor, { query: 'S12' }).map((i) => i.name)).toEqual([
+      'Lipstick 4 g'
+    ])
+
+    const csvWithVariantAndSize = [
+      'product_name,variant_name,Size,unit_code,selling_price',
+      'Cotton Shirt,Pack of 1,XL,pcs,799.00'
+    ].join('\n')
+
+    const preview2 = bed.productImportService.preview(actor, { csvText: csvWithVariantAndSize })
+    expect(preview2.errorRowCount).toBe(0)
+    expect(preview2.customFields).toEqual(['Size'])
+    expect(preview2.rows[0]!.variantName).toBe('Pack of 1')
+    expect(preview2.rows[0]!.customValues).toEqual([{ name: 'Size', value: 'XL' }])
+
+    bed.productImportService.commit(actor, { csvText: csvWithVariantAndSize })
+    expect(bed.productService.search(actor, { query: 'XL' }).map((i) => i.name)).toEqual([
+      'Cotton Shirt Pack of 1'
+    ])
+  })
+
+  it('refuses pack sizes that disagree on a custom field and values > 80 chars without saving', async () => {
+    const { bed, actor } = await setupStore()
+    bed.catalogService.createField(actor, { name: 'Brand' })
+
+    const disagreeCsv = [
+      'product_name,variant_name,unit_code,selling_price,Brand',
+      'Toor Dal,500 g,kg,85.00,Tata',
+      'Toor Dal,1 kg,kg,160.00,24 Mantra'
+    ].join('\n')
+
+    const preview1 = bed.productImportService.preview(actor, { csvText: disagreeCsv })
+    expect(preview1.errorRowCount).toBe(1)
+    expect(preview1.rows[1]!.issues).toEqual([
+      {
+        field: 'Brand',
+        message: 'All pack sizes of "Toor Dal" must share the same Brand (differs from row 2)'
+      }
+    ])
+    expect(() => bed.productImportService.commit(actor, { csvText: disagreeCsv })).toThrow()
+    expect(bed.productService.list(actor, {}).items).toHaveLength(0)
+
+    const tooLongCsv = [
+      'product_name,unit_code,selling_price,Brand',
+      `Oats,kg,120.00,${'B'.repeat(81)}`
+    ].join('\n')
+    const preview2 = bed.productImportService.preview(actor, { csvText: tooLongCsv })
+    expect(preview2.errorRowCount).toBe(1)
+    expect(preview2.rows[0]!.issues).toEqual([expect.objectContaining({ field: 'Brand' })])
+    expect(() => bed.productImportService.commit(actor, { csvText: tooLongCsv })).toThrow()
+    expect(bed.productService.list(actor, {}).items).toHaveLength(0)
+  })
+
+  it('includes location and active custom fields in template and keeps old-column behaviour', async () => {
+    const { bed, actor } = await setupStore()
+    bed.catalogService.createField(actor, { name: 'Brand, Main' })
+    bed.catalogService.createField(actor, { name: 'Shade "A"' })
+    const hidden = bed.catalogService.createField(actor, { name: 'Hidden' })
+    bed.catalogService.setFieldActive(actor, {
+      productFieldId: hidden.productFieldId,
+      active: false
+    })
+
+    const template = bed.productImportService.getTemplate(actor)
+    const reorderIdx = template.columns.findIndex((c) => c.header === 'reorder_level')
+    expect(template.columns[reorderIdx + 1]?.header).toBe('location')
+    expect(template.columns.slice(-2).map((c) => c.header)).toEqual(['Brand, Main', 'Shade "A"'])
+
+    const tplPreview = bed.productImportService.preview(actor, { csvText: template.csvText })
+    expect(tplPreview.errorRowCount).toBe(0)
+    expect(tplPreview.customFields).toEqual(['Brand, Main', 'Shade "A"'])
+    expect(tplPreview.rows[0]!.location).toBe('Rack A3')
+
+    const oldCsv = ['product_name,unit_code,selling_price', 'Sugar,kg,48.00'].join('\n')
+    const oldPreview = bed.productImportService.preview(actor, { csvText: oldCsv })
+    expect(oldPreview.customFields).toBeUndefined()
+    expect(oldPreview.rows[0]!.location).toBeUndefined()
+    expect(oldPreview.rows[0]!.customValues).toBeUndefined()
+
+    const result = bed.productImportService.commit(actor, { csvText: oldCsv })
+    expect(result).toEqual({
+      importedRowCount: 1,
+      createdProductCount: 1,
+      createdVariantCount: 1,
+      createdCategoryCount: 0
+    })
+  })
 })

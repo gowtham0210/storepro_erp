@@ -49,6 +49,7 @@ interface StockRow {
   on_hand_milli: number
   reserved_milli: number
   reorder_level_milli: number | null
+  location: string | null
 }
 
 interface VariantStockRow {
@@ -240,7 +241,7 @@ export class InventoryRepository extends Repository {
       `SELECT v.variant_id, p.product_id, p.name AS product_name, v.variant_name, v.sku,
               ${BARCODES} AS barcodes, c.name AS category_name, v.unit_code, u.allows_fraction,
               v.selling_price_minor, v.cost_price_minor, s.on_hand_milli,
-              coalesce(rs.reserved_milli, 0) AS reserved_milli, v.reorder_level_milli
+              coalesce(rs.reserved_milli, 0) AS reserved_milli, v.reorder_level_milli, v.location
        ${from}
        ${whereSql}
        ORDER BY p.name COLLATE NOCASE, p.product_id, v.variant_name IS NOT NULL, v.variant_name, v.variant_id
@@ -268,6 +269,7 @@ export class InventoryRepository extends Repository {
         onHandMilli: row.on_hand_milli,
         reservedMilli: row.reserved_milli,
         reorderLevelMilli: row.reorder_level_milli,
+        location: row.location,
         isLowStock:
           row.on_hand_milli <= 0 ||
           (row.reorder_level_milli !== null && row.on_hand_milli <= row.reorder_level_milli)

@@ -1,5 +1,11 @@
-import type { CategorySummary, TaxClassSummary, UnitInfo } from '@shared/ipc/contract'
+import type {
+  CategorySummary,
+  ProductFieldInfo,
+  TaxClassSummary,
+  UnitInfo
+} from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
+import { MAX_PRODUCT_FIELDS } from '@shared/schemas/catalog'
 import type { AuditLog } from '../audit/auditLog'
 import { assertCan, type Actor } from '../auth/access'
 import type { Database } from '../db/database'
@@ -144,6 +150,69 @@ export class CatalogService {
     return this.deps.taxClasses.list()
   }
 
+  listFields(actor: Actor): ProductFieldInfo[] {
+    assertCan(actor, 'product.view')
+    return this.deps.catalog.listFields()
+  }
+
+  createField(actor: Actor, { name }: { name: string }): ProductFieldInfo {
+    assertCan(actor, 'product.manage')
+    const { db, catalog, audit } = this.deps
+    const fieldId = db.transaction(() => {
+      this.assertFieldNameFree(name, null)
+      this.assertFieldLimit()
+      const id = catalog.createField(name)
+      audit.change({
+        action: 'product_field.created',
+        actor,
+        entity: { type: 'product_field', id },
+        details: { name }
+      })
+      return id
+    })
+    return this.requireField(fieldId)
+  }
+
+  renameField(actor: Actor, input: { productFieldId: number; name: string }): ProductFieldInfo {
+    assertCan(actor, 'product.manage')
+    const { db, catalog, audit } = this.deps
+    db.transaction(() => {
+      const before = this.requireField(input.productFieldId)
+      if (before.name === input.name) return
+      this.assertFieldNameFree(input.name, input.productFieldId)
+      catalog.renameField(input.productFieldId, input.name)
+      audit.change({
+        action: 'product_field.updated',
+        actor,
+        entity: { type: 'product_field', id: input.productFieldId },
+        details: { changes: { name: { from: before.name, to: input.name } } }
+      })
+    })
+    return this.requireField(input.productFieldId)
+  }
+
+  /** Switched-off fields keep their values on products, hidden from screens and search. */
+  setFieldActive(
+    actor: Actor,
+    { productFieldId, active }: { productFieldId: number; active: boolean }
+  ): ProductFieldInfo {
+    assertCan(actor, 'product.manage')
+    const { db, catalog, audit } = this.deps
+    db.transaction(() => {
+      const before = this.requireField(productFieldId)
+      if (before.active === active) return
+      if (active) this.assertFieldLimit()
+      catalog.setFieldActive(productFieldId, active)
+      audit.change({
+        action: active ? 'product_field.restored' : 'product_field.archived',
+        actor,
+        entity: { type: 'product_field', id: productFieldId },
+        details: { name: before.name }
+      })
+    })
+    return this.requireField(productFieldId)
+  }
+
   private assertCategoryNameFree(name: string, exceptId: number | null): void {
     const other = this.deps.catalog.findCategoryByName(name)
     if (other && other.categoryId !== exceptId) {
@@ -166,6 +235,33 @@ export class CatalogService {
     const unit = this.deps.catalog.findUnit(unitCode)
     if (!unit) throw new AppError('NOT_FOUND', 'That unit no longer exists.')
     return unit
+  }
+
+  private assertFieldNameFree(name: string, exceptId: number | null): void {
+    const other = this.deps.catalog.findFieldByName(name)
+    if (other && other.productFieldId !== exceptId) {
+      throw conflict(
+        'name',
+        other.active
+          ? `There is already a field called “${other.name}”`
+          : `There is a field called “${other.name}” that is switched off. Switch it on instead.`
+      )
+    }
+  }
+
+  private assertFieldLimit(): void {
+    if (this.deps.catalog.countActiveFields() >= MAX_PRODUCT_FIELDS) {
+      throw new AppError(
+        'CONFLICT',
+        `A shop can have at most ${MAX_PRODUCT_FIELDS} fields. Switch one off first.`
+      )
+    }
+  }
+
+  private requireField(productFieldId: number): ProductFieldInfo {
+    const field = this.deps.catalog.findField(productFieldId)
+    if (!field) throw new AppError('NOT_FOUND', 'That field no longer exists.')
+    return field
   }
 }
 

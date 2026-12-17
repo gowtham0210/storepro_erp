@@ -198,6 +198,21 @@ describe('schema rules', () => {
       ).toThrow(/CHECK/)
     })
 
+    it('rejects a blank or overlong location on a variant', () => {
+      expect(() =>
+        db.run("UPDATE product_variants SET location = '' WHERE variant_id = ?", [soap])
+      ).toThrow(/CHECK/)
+      expect(() =>
+        db.run("UPDATE product_variants SET location = '   ' WHERE variant_id = ?", [soap])
+      ).toThrow(/CHECK/)
+      expect(() =>
+        db.run('UPDATE product_variants SET location = ? WHERE variant_id = ?', [
+          'A'.repeat(61),
+          soap
+        ])
+      ).toThrow(/CHECK/)
+    })
+
     it('rejects values of the wrong type instead of silently storing them', () => {
       expect(() =>
         db.run('UPDATE product_variants SET selling_price_minor = ? WHERE variant_id = ?', [

@@ -17,6 +17,7 @@ import type { CreditNoteA4Document } from '../creditNoteA4'
 import type { InvoiceA4Document } from '../invoiceA4'
 import type { InvoiceSeries, InvoiceSeriesInput } from '../invoiceSeries'
 import type { LicenceStatus } from '../licence'
+import type { LabelContent, LabelFields, LabelSizeId } from '../labelSheet'
 import type { UpdateStatus } from '../updates'
 import type { ModuleCode } from '../modules'
 import type { AppliedOffer, OfferKind } from '../offers'
@@ -299,6 +300,13 @@ export interface UnitInfo {
   inUse: boolean
 }
 
+/** A shop's own product field (such as Brand, Material or Author). */
+export interface ProductFieldInfo {
+  productFieldId: number
+  name: string
+  active: boolean
+}
+
 /** A tax class: the rate products are taxed at (M09, M10). */
 export interface TaxClassSummary {
   taxClassId: number
@@ -316,6 +324,8 @@ export interface ProductListFilter {
   search?: string | undefined
   categoryId?: number | undefined
   status?: ProductStatusFilter | undefined
+  /** Items with no non-voided sale in this many days (created before the cutoff). */
+  notSoldDays?: number | undefined
   offset?: number | undefined
   limit?: number | undefined
 }
@@ -338,12 +348,62 @@ export interface ProductListItem {
   onHandMilli: number | null
   /** The item and its product are both active. */
   active: boolean
+  productActive?: boolean | undefined
+  variantActive?: boolean | undefined
+  /** Newest non-voided sale timestamp, filled only when `notSoldDays` is given (null: never sold). */
+  lastSoldAt?: number | null | undefined
 }
 
 export interface ProductListPage {
   items: ProductListItem[]
   /** Items matching the filter, on every page. */
   total: number
+}
+
+export interface BulkItemListFilter {
+  /** Name, SKU or barcode; words match as prefixes. */
+  search?: string | undefined
+  categoryId?: number | undefined
+  offset?: number | undefined
+  limit?: number | undefined
+}
+
+/** One active sellable item in the bulk-edit list, without stock. */
+export interface BulkItemRow {
+  variantId: number
+  productId: number
+  /** Product and pack size together: "Toor Dal 1 kg". */
+  name: string
+  sku: string
+  unitCode: string
+  allowsFraction: boolean
+  categoryId: number | null
+  categoryName: string | null
+  /** Active pack sizes of this product. */
+  packSizeCount: number
+  sellingPriceMinor: number
+  mrpMinor: number | null
+  costPriceMinor: number | null
+  reorderLevelMilli: number | null
+  location: string | null
+  tracksInventory: boolean
+}
+
+export interface BulkItemListPage {
+  items: BulkItemRow[]
+  /** Active items matching the filter, on every page. */
+  total: number
+}
+
+/** Fields that can be changed in bulk for one pack size; omitted keys stay as they are. */
+export interface BulkItemChange {
+  variantId: number
+  sellingPriceMinor?: number | undefined
+  mrpMinor?: number | null | undefined
+  costPriceMinor?: number | null | undefined
+  reorderLevelMilli?: number | null | undefined
+  location?: string | null | undefined
+  categoryId?: number | null | undefined
 }
 
 export interface VariantDetail {
@@ -355,6 +415,7 @@ export interface VariantDetail {
   mrpMinor: number | null
   costPriceMinor: number | null
   reorderLevelMilli: number | null
+  location?: string | null | undefined
   barcodes: string[]
   active: boolean
   onHandMilli: number | null
@@ -375,6 +436,8 @@ export interface ProductDetail {
   createdAt: number
   updatedAt: number
   variants: VariantDetail[]
+  /** Active custom fields that have a value, in field order. */
+  customValues?: { productFieldId: number; name: string; value: string }[] | undefined
 }
 
 /** What applies to every pack size of a product. */
@@ -387,6 +450,11 @@ export interface ProductInput {
   tracksInventory: boolean
   /** M16-08: false for a product that can't be returned. Left out: a new product is returnable, an edit keeps what it had. */
   returnable?: boolean | undefined
+  /**
+   * The shop's own fields; left out, an edit keeps them; a listed field with null or '' is cleared;
+   * a field not listed is kept.
+   */
+  customValues?: { productFieldId: number; value: string | null }[] | undefined
 }
 
 /** M25-03: what a product says about serial numbers (Electronics module). */
@@ -418,6 +486,11 @@ export interface VariantInput {
   costPriceMinor: number | null
   /** Low-stock threshold (M14-05); null for none. */
   reorderLevelMilli: number | null
+  /**
+   * Where it is kept in the shop, e.g. "Rack A3"; left out: a new pack size has none, an edit
+   * keeps what it had.
+   */
+  location?: string | null | undefined
   barcodes: string[]
 }
 
@@ -512,6 +585,7 @@ export interface StockListItem {
   /** Promised to customers on open sale orders and not yet invoiced. It is still on the shelf. */
   reservedMilli: number
   reorderLevelMilli: number | null
+  location?: string | null | undefined
   isLowStock: boolean
 }
 
@@ -1272,6 +1346,13 @@ export interface InvoicePrinterConfig {
   autoPrintAfterCheckout: InvoiceAutoPrint
 }
 
+export interface LabelPrinterConfig {
+  /** Selected OS printer name; null uses the receipt printer's name. */
+  printerName: string | null
+  sizeId: LabelSizeId
+  fields: LabelFields
+}
+
 /** A4-16: the shop's logo for A4 documents, a PNG or JPEG data URL under 150 KB; null when none. */
 export interface StoreLogo {
   dataUrl: string | null
@@ -1343,24 +1424,25 @@ export interface InvoicePreview {
   html: string
 }
 
-export interface PrintLabelInput {
+export interface PrintLabelItemInput {
   variantId: number
-  copies?: number | undefined
+  copies: number
+}
+
+export interface PrintLabelsInput {
+  items: PrintLabelItemInput[]
   packedDate?: string | null | undefined
+  sizeId?: LabelSizeId | undefined
+  fields?: LabelFields | undefined
+  startAt?: number | undefined
 }
 
 export interface LabelPreview {
-  variantId: number
-  title: string
-  storeName: string
-  codeText: string
-  priceText: string
-  mrpText: string | null
-  unitCode: string
-  packedDate: string | null
-  copies: number
-  svgBarcode: string
-  html: string
+  sizeId: LabelSizeId
+  labelCount: number
+  pageCount: number
+  warnings: string[]
+  first: LabelContent
 }
 
 export interface PrintJobResult {
@@ -3987,6 +4069,7 @@ export interface ProductCsvColumnMapping {
   taxClass?: string | undefined
   hsnCode?: string | undefined
   reorderLevel?: string | undefined
+  location?: string | undefined
   tracksInventory?: string | undefined
 }
 
@@ -4018,7 +4101,9 @@ export interface ProductImportRowPreview {
   taxClassName: string | null
   hsnCode: string | null
   reorderLevelMilli: number | null
+  location?: string | null | undefined
   tracksInventory: boolean
+  customValues?: { name: string; value: string }[] | undefined
   issues: ProductImportRowIssue[]
 }
 
@@ -4031,6 +4116,7 @@ export interface ProductImportPreview {
   categoriesToCreate: string[]
   detectedHeaders: string[]
   resolvedMapping: Required<ProductCsvColumnMapping>
+  customFields?: string[] | undefined
   rows: ProductImportRowPreview[]
 }
 
@@ -4352,6 +4438,16 @@ export interface IpcContract {
     output: UnitInfo
   }
   'catalog:rename-unit': { input: { unitCode: string; name: string }; output: UnitInfo }
+  'catalog:list-fields': { input: void; output: ProductFieldInfo[] }
+  'catalog:create-field': { input: { name: string }; output: ProductFieldInfo }
+  'catalog:rename-field': {
+    input: { productFieldId: number; name: string }
+    output: ProductFieldInfo
+  }
+  'catalog:set-field-active': {
+    input: { productFieldId: number; active: boolean }
+    output: ProductFieldInfo
+  }
   'tax:list-classes': { input: void; output: TaxClassSummary[] }
   'tax:create-class': { input: TaxClassInput; output: TaxClassSummary }
   'tax:update-class': { input: TaxClassInput & { taxClassId: number }; output: TaxClassSummary }
@@ -4362,6 +4458,11 @@ export interface IpcContract {
   'pricing:get-settings': { input: void; output: PricingSettings }
   'pricing:update-policy': { input: PricingPolicy; output: PricingSettings }
   'products:list': { input: ProductListFilter; output: ProductListPage }
+  'products:bulk-list': { input: BulkItemListFilter; output: BulkItemListPage }
+  'products:bulk-update': {
+    input: { items: BulkItemChange[] }
+    output: { updatedItems: number }
+  }
   'products:get': { input: { productId: number }; output: ProductDetail }
   'products:create': { input: NewProduct; output: ProductDetail }
   'products:update': { input: ProductUpdate; output: ProductDetail }
@@ -4371,6 +4472,10 @@ export interface IpcContract {
   'products:set-variant-active': {
     input: { variantId: number; active: boolean }
     output: ProductDetail
+  }
+  'products:bulk-set-active': {
+    input: { variantIds: number[]; active: boolean }
+    output: { changedItems: number }
   }
   'products:find-by-barcode': { input: { barcode: string }; output: ItemLookup | null }
   'products:search': { input: { query: string; limit?: number | undefined }; output: ItemLookup[] }
@@ -4430,6 +4535,8 @@ export interface IpcContract {
   'printers:get-invoice-config': { input: void; output: InvoicePrinterConfig }
   'printers:set-invoice-config': { input: InvoicePrinterConfig; output: InvoicePrinterConfig }
   'printers:test-invoice-print': { input: void; output: InvoicePrintJobResult }
+  'printers:get-label-config': { input: void; output: LabelPrinterConfig }
+  'printers:set-label-config': { input: LabelPrinterConfig; output: LabelPrinterConfig }
   'printers:get-a4-extras': { input: void; output: A4ExtrasSettings }
   'printers:set-a4-extras': { input: A4ExtrasSettings; output: A4ExtrasSettings }
   'invoices:get-logo': { input: void; output: StoreLogo }
@@ -4438,8 +4545,8 @@ export interface IpcContract {
   'invoices:print': { input: PrintInvoiceInput; output: InvoicePrintJobResult }
   'receipts:preview': { input: PreviewReceiptInput; output: ReceiptPreview }
   'receipts:print': { input: PrintReceiptInput; output: PrintJobResult }
-  'labels:preview': { input: PrintLabelInput; output: LabelPreview }
-  'labels:print': { input: PrintLabelInput; output: PrintJobResult }
+  'labels:preview': { input: PrintLabelsInput; output: LabelPreview }
+  'labels:print': { input: PrintLabelsInput; output: PrintJobResult & { labelCount: number } }
   'grocery:get-weigh-barcode': { input: void; output: WeighBarcodeSettings }
   'grocery:set-weigh-barcode': { input: WeighBarcodeSettings; output: WeighBarcodeSettings }
   'suppliers:list': { input: SupplierListFilter; output: SupplierListPage }
@@ -4800,6 +4907,10 @@ const channelRegistry: Record<IpcChannel, true> = {
   'catalog:list-units': true,
   'catalog:create-unit': true,
   'catalog:rename-unit': true,
+  'catalog:list-fields': true,
+  'catalog:create-field': true,
+  'catalog:rename-field': true,
+  'catalog:set-field-active': true,
   'tax:list-classes': true,
   'tax:create-class': true,
   'tax:update-class': true,
@@ -4807,6 +4918,8 @@ const channelRegistry: Record<IpcChannel, true> = {
   'pricing:get-settings': true,
   'pricing:update-policy': true,
   'products:list': true,
+  'products:bulk-list': true,
+  'products:bulk-update': true,
   'products:get': true,
   'products:create': true,
   'products:update': true,
@@ -4814,6 +4927,7 @@ const channelRegistry: Record<IpcChannel, true> = {
   'products:update-variant': true,
   'products:set-active': true,
   'products:set-variant-active': true,
+  'products:bulk-set-active': true,
   'products:find-by-barcode': true,
   'products:search': true,
   'inventory:list-reasons': true,
@@ -4860,6 +4974,8 @@ const channelRegistry: Record<IpcChannel, true> = {
   'printers:get-invoice-config': true,
   'printers:set-invoice-config': true,
   'printers:test-invoice-print': true,
+  'printers:get-label-config': true,
+  'printers:set-label-config': true,
   'printers:get-a4-extras': true,
   'printers:set-a4-extras': true,
   'invoices:get-logo': true,

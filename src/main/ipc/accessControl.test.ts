@@ -87,6 +87,10 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
   'catalog:list-units': [],
   'catalog:create-unit': [{ unitCode: 'tray', name: 'Trays', allowsFraction: false }],
   'catalog:rename-unit': [{ unitCode: 'pcs', name: 'Units' }],
+  'catalog:list-fields': [],
+  'catalog:create-field': [{ name: 'Brand' }],
+  'catalog:rename-field': [{ productFieldId: 1, name: 'Make' }],
+  'catalog:set-field-active': [{ productFieldId: 1, active: false }],
   'tax:list-classes': [],
   'tax:create-class': [{ name: 'GST 99%', rateBp: 9900, cessRateBp: 0 }],
   'tax:update-class': [{ taxClassId: 1, name: 'GST 0%', rateBp: 9000, cessRateBp: 0 }],
@@ -94,6 +98,8 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
   'pricing:get-settings': [],
   'pricing:update-policy': [{ roundingMinor: 1, maxDiscountBp: 10_000, minMarginBp: 0 }],
   'products:list': [{}],
+  'products:bulk-list': [{}],
+  'products:bulk-update': [{ items: [{ variantId: 1, sellingPriceMinor: 100 }] }],
   'products:get': [{ productId: 1 }],
   'products:create': [
     {
@@ -119,6 +125,7 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
   'products:update-variant': [{ variantId: 1, ...SAMPLE_VARIANT, sellingPriceMinor: 1 }],
   'products:set-active': [{ productId: 1, active: false }],
   'products:set-variant-active': [{ variantId: 1, active: false }],
+  'products:bulk-set-active': [{ variantIds: [1], active: false }],
   'products:find-by-barcode': [{ barcode: '8901234567890' }],
   'products:search': [{ query: 'rice' }],
   'inventory:list-reasons': [],
@@ -233,14 +240,29 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
     }
   ],
   'printers:test-invoice-print': [],
+  'printers:get-label-config': [],
+  'printers:set-label-config': [
+    {
+      printerName: null,
+      sizeId: 'roll-50x30',
+      fields: {
+        shopName: true,
+        price: true,
+        mrp: true,
+        sku: false,
+        packedDate: true,
+        location: false
+      }
+    }
+  ],
   'invoices:get-logo': [],
   'invoices:set-logo': [{ dataUrl: null }],
   'invoices:preview': [{ saleId: 1 }],
   'invoices:print': [{ saleId: 1 }],
   'receipts:preview': [{ saleId: 1 }],
   'receipts:print': [{ saleId: 1 }],
-  'labels:preview': [{ variantId: 1 }],
-  'labels:print': [{ variantId: 1 }],
+  'labels:preview': [{ items: [{ variantId: 1, copies: 1 }] }],
+  'labels:print': [{ items: [{ variantId: 1, copies: 1 }] }],
   'grocery:get-weigh-barcode': [],
   'grocery:set-weigh-barcode': [{ enabled: true, weightPrefix: '20', pricePrefix: '21' }],
   'suppliers:list': [{}],

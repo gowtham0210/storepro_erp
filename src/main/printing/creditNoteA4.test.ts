@@ -10,7 +10,7 @@ import { ReturnPolicyRepository } from '../returns/returnPolicyRepository'
 import { ReturnReasonRepository } from '../returns/returnReasonRepository'
 import { ORIGINAL_RECEIPT_WINDOW_MS, ReturnService } from '../returns/returnService'
 import { rejection, setUpStore, taxClassId, variant } from '../test/store'
-import { PrintingService, type PrinterAdapter } from './printingService'
+import { PrintingService, type PrinterAdapter, type PrintPageSize } from './printingService'
 
 const LASER: InvoicePrinterConfig = {
   enabled: true,
@@ -35,7 +35,7 @@ describe('The A4 credit note (A4-08)', () => {
   let bed: Awaited<ReturnType<typeof setUpStore>>
   let printing: PrintingService
   let returns: ReturnService
-  let sent: { html: string; pageSize: 'A4' | 'A5' | undefined }[]
+  let sent: { html: string; pageSize: PrintPageSize | undefined }[]
   let saved: { html: string; suggestedName: string }[]
   let pdfPath: string | null
   let offline: boolean

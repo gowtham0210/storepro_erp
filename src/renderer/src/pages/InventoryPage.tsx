@@ -128,7 +128,10 @@ export default function InventoryPage(): React.JSX.Element {
         <div>
           <span className="font-medium">{item.productName}</span>
           {item.variantName && <span> · {item.variantName}</span>}
-          <div className="text-sm text-fg-muted">{item.sku}</div>
+          <div className="text-sm text-fg-muted">
+            {item.sku}
+            {item.location && ` · ${item.location}`}
+          </div>
         </div>
       )
     },

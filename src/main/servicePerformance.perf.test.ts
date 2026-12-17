@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Actor } from './auth/access'
 import { createTestbed, type Testbed } from './auth/test/testbed'
 import { Database } from './db/database'
+import { BASE_TIME } from './db/dev/builders'
 import { seedPerfData, type SeedSummary } from './db/dev/seedPerfData'
 import { migrate } from './db/migrator'
 import { migrations } from './db/migrations'
@@ -172,11 +173,65 @@ describe('service performance (10,000 products, 30 days)', () => {
     record(`stock detail report, 30 days (${summary.variants} variants)`, ms, 3000)
   })
 
+  it('loads and saves a stock count of the whole catalogue in reasonable time', () => {
+    const load = () => {
+      const limit = 5000
+      const items = []
+      for (let offset = 0; ; offset += limit) {
+        const page = bed.inventoryService.list(actor, { limit, offset })
+        items.push(...page.items)
+        if (items.length >= page.total || page.items.length === 0) return items
+      }
+    }
+    const { value: items, ms } = time(load)
+    record(`count sheet, all ${items.length} items`, ms, 6000)
+    const counted = items.slice(0, 5000)
+    const { ms: saveMs } = time(() =>
+      bed.inventoryService.reconcile(actor, {
+        notes: null,
+        items: counted.map((i) => ({
+          variantId: i.variantId,
+          countedMilli: Math.max(0, i.onHandMilli) + (i.variantId % 10 === 0 ? 1000 : 0)
+        }))
+      })
+    )
+    record('saving a count of 5,000 items', saveMs, 6000)
+  })
+
   it('exports the monthly sales report as CSV in under 3 s', async () => {
     const { value, ms } = await timeAsync(() =>
       bed.reportService.exportReport(actor, { report: 'sales', ...MONTH })
     )
     expect(value.status).toBe('saved')
     record('sales CSV export, 30 days', ms, 3000)
+  })
+
+  it('lists items not sold in 90 days across 10,000 products in under 2 s', () => {
+    const previousTime = bed.clock.time
+    bed.clock.time = BASE_TIME + 125 * 86_400_000
+    try {
+      const { value, ms } = time(() =>
+        bed.productService.list(actor, { notSoldDays: 90, limit: 50 })
+      )
+      expect(value.items).toHaveLength(50)
+      record('products list, not sold in 90 days (limit 50)', ms, 2000)
+    } finally {
+      bed.clock.time = previousTime
+    }
+  })
+
+  it('bulk-updates 500 pack sizes in under 2 s', () => {
+    const items = bed.productService
+      .listBulk(actor, { limit: 500 })
+      .items.filter((row) => row.sellingPriceMinor > 1)
+      .slice(0, 500)
+      .map((row) => ({
+        variantId: row.variantId,
+        sellingPriceMinor: row.sellingPriceMinor - 1
+      }))
+    expect(items).toHaveLength(500)
+    const { value, ms } = time(() => bed.productService.bulkUpdate(actor, { items }))
+    expect(value).toEqual({ updatedItems: 500 })
+    record('bulk update, 500 pack sizes', ms, 2000)
   })
 })

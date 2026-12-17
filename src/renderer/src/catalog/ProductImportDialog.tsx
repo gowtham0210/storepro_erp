@@ -82,6 +82,8 @@ const previewColumns: Column<ProductImportRowPreview>[] = [
         <div className="text-xs text-fg-muted">
           {row.sku ? `SKU: ${row.sku}` : 'SKU: Auto'}
           {row.barcodes.length > 0 ? ` · Barcode: ${row.barcodes.join(', ')}` : ''}
+          {row.location ? ` · Location: ${row.location}` : ''}
+          {row.customValues?.map((field) => ` · ${field.name}: ${field.value}`).join('') ?? ''}
         </div>
       </div>
     )
@@ -318,7 +320,8 @@ export function ProductImportDialog({ onClose }: { onClose: () => void }): React
                   ['category', 'Category'],
                   ['sku', 'SKU'],
                   ['barcode', 'Barcode'],
-                  ['taxClass', 'Tax rate']
+                  ['taxClass', 'Tax rate'],
+                  ['location', 'Location']
                 ] as const
               ).map(([fieldKey, label]) => (
                 <Field key={fieldKey} label={label}>
@@ -338,6 +341,12 @@ export function ProductImportDialog({ onClose }: { onClose: () => void }): React
               ))}
             </div>
           </details>
+        )}
+
+        {preview?.customFields && preview.customFields.length > 0 && (
+          <p className="text-sm text-fg-muted">
+            Your own fields found: {preview.customFields.join(', ')}
+          </p>
         )}
 
         {/* Validation summary & row-by-row preview */}

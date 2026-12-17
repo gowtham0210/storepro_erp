@@ -37,7 +37,12 @@ Clicking **Download CSV template** in **Stock → Products → Import CSV** down
 | `tax_class`        | No       | Active tax class name (`GST 5%`) or rate (`5%`, `5`). Defaults to the lowest active tax rate if left blank      |
 | `hsn_code`         | No       | 4, 6, or 8 digits                                                                                               |
 | `reorder_level`    | No       | Low-stock threshold in the item's unit. Fractional values are rejected if the unit does not allow fractions     |
+| `location`         | No       | Where it is kept, at most 60 characters. Also read from a `rack`, `shelf` or `bin` column                       |
 | `tracks_inventory` | No       | `yes` / `no` (`true` / `false`, `1` / `0`). Defaults to `yes`                                                   |
+
+A column named like one of the shop's own fields (Brand, Colour) fills that field, up to 80 characters. Letter case, spaces and hyphens do
+not matter. All pack sizes of a product must have the same value. A column already used for a standard field is not used again, and columns of
+switched-off fields are ignored. The template has a column for each field.
 
 ## 3. Header auto-detection and custom column mapping
 

@@ -9,6 +9,7 @@ import type {
   InvoicePrinterConfig,
   InvoicePrintJobResult,
   LabelPreview,
+  LabelPrinterConfig,
   PreviewInvoiceInput,
   PrintInvoiceInput,
   ReturnPolicy,
@@ -16,7 +17,7 @@ import type {
   PrinterConfig,
   PrinterDeviceInfo,
   PrintJobResult,
-  PrintLabelInput,
+  PrintLabelsInput,
   PrintReceiptInput,
   ReceiptPreview,
   SaleDetail,
@@ -48,7 +49,7 @@ import {
   type InvoiceCustomer
 } from '@shared/invoiceA4'
 import { RETURN_DISPOSITION_LABELS } from '@shared/returns'
-import { buildPriceLabel } from '@shared/label'
+import { buildLabels, LABEL_SIZES, type LabelFields, type LabelItem } from '@shared/labelSheet'
 import { DEFAULT_CURRENCY } from '@shared/money'
 import { withSaleSerials, type SoldDevice } from '@shared/serials'
 import {
@@ -69,12 +70,17 @@ import type { SalesRepository } from '../sales/salesRepository'
 import type { StoreRepository } from '../store/storeRepository'
 import type { PrinterRepository } from './printerRepository'
 
+export type PrintPageSize = InvoicePaperSize | { widthMm: number; heightMm: number }
+
+export interface PrintHtmlOptions {
+  printerName: string | null
+  pageSize?: PrintPageSize | undefined
+  margins?: 'none' | undefined
+}
+
 export interface PrinterAdapter {
   listPrinters(): Promise<PrinterDeviceInfo[]>
-  printHtml(
-    html: string,
-    options: { printerName: string | null; pageSize?: InvoicePaperSize }
-  ): Promise<void>
+  printHtml(html: string, options: PrintHtmlOptions): Promise<void>
   printEscPos(
     bytes: Uint8Array,
     options: { printerName: string | null; fallbackHtml: string }
@@ -216,6 +222,26 @@ function readableWeighConfig(config: WeighBarcodeSettings): Record<string, strin
   }
 }
 
+function readableLabelFields(fields: LabelFields): string {
+  const enabled: string[] = []
+  if (fields.shopName) enabled.push('shop name')
+  if (fields.price) enabled.push('price')
+  if (fields.mrp) enabled.push('MRP')
+  if (fields.sku) enabled.push('SKU')
+  if (fields.packedDate) enabled.push('packed date')
+  if (fields.location) enabled.push('location')
+  return enabled.length > 0 ? enabled.join(', ') : 'none'
+}
+
+function readableLabelPrinterConfig(config: LabelPrinterConfig): Record<string, string> {
+  const size = LABEL_SIZES.find((entry) => entry.id === config.sizeId)
+  return {
+    labelPrinter: config.printerName ?? 'Same as receipt printer',
+    labelSize: size?.name ?? config.sizeId,
+    labelFields: readableLabelFields(config.fields)
+  }
+}
+
 /**
  * Receipt printing, label printing, printer configuration, and grocery scale
  * barcode settings (M13-02 to M13-05, M21-02 to M21-04, M24-02, M24-03).
@@ -318,6 +344,33 @@ export class PrintingService {
       const changes = changesBetween(
         readableInvoicePrinterConfig(before),
         readableInvoicePrinterConfig(saved)
+      )
+      if (changes) {
+        audit.change({
+          action: 'printer.updated',
+          actor,
+          entity: { type: 'business', id: 1 },
+          details: { changes }
+        })
+      }
+      return saved
+    })
+  }
+
+  getLabelPrinterConfig(actor: Actor): LabelPrinterConfig {
+    assertCan(actor, 'product.view')
+    return this.deps.printers.getLabelPrinterConfig()
+  }
+
+  setLabelPrinterConfig(actor: Actor, input: LabelPrinterConfig): LabelPrinterConfig {
+    assertCan(actor, 'settings.edit')
+    const { db, printers, audit } = this.deps
+    return db.transaction(() => {
+      const before = printers.getLabelPrinterConfig()
+      const saved = printers.setLabelPrinterConfig(input)
+      const changes = changesBetween(
+        readableLabelPrinterConfig(before),
+        readableLabelPrinterConfig(saved)
       )
       if (changes) {
         audit.change({
@@ -630,24 +683,47 @@ export class PrintingService {
     return result
   }
 
-  previewLabel(actor: Actor, input: PrintLabelInput): LabelPreview {
+  previewLabels(actor: Actor, input: PrintLabelsInput): LabelPreview {
     assertCan(actor, 'product.view')
-    this.deps.modules.assertEnabled('grocery')
-    return this.buildVariantLabel(input)
+    const { built, sizeId } = this.buildLabelBatch(input)
+    return {
+      sizeId,
+      labelCount: built.labelCount,
+      pageCount: built.pageCount,
+      warnings: built.warnings,
+      first: built.first
+    }
   }
 
-  async printLabel(actor: Actor, input: PrintLabelInput): Promise<PrintJobResult> {
+  async printLabels(
+    actor: Actor,
+    input: PrintLabelsInput
+  ): Promise<PrintJobResult & { labelCount: number }> {
     assertCan(actor, 'product.view')
-    this.deps.modules.assertEnabled('grocery')
-    const label = this.buildVariantLabel(input)
-    const config = this.deps.printers.getPrinterConfig()
-    await this.adapter.printHtml(label.html, { printerName: config.printerName })
+    const { built, sizeId, labelConfig } = this.buildLabelBatch(input)
+    const receiptConfig = this.deps.printers.getPrinterConfig()
+    const printerName = labelConfig.printerName ?? receiptConfig.printerName
+    if (printerName === null) {
+      throw new AppError(
+        'CONFLICT',
+        'Choose a printer for labels first, in Settings under Label printer.'
+      )
+    }
+    const size = LABEL_SIZES.find((entry) => entry.id === sizeId)
+    const pageSize: PrintPageSize =
+      size && size.sheet === null ? { widthMm: size.widthMm, heightMm: size.heightMm } : 'A4'
+    await this.adapter.printHtml(built.html, {
+      printerName,
+      pageSize,
+      margins: 'none'
+    })
     return {
       printed: true,
-      printerName: config.printerName,
+      printerName,
       printMode: 'driver',
-      paperWidthMm: config.paperWidthMm,
-      escPosByteLength: null
+      paperWidthMm: receiptConfig.paperWidthMm,
+      escPosByteLength: null,
+      labelCount: built.labelCount
     }
   }
 
@@ -856,28 +932,48 @@ export class PrintingService {
       : null
   }
 
-  private buildVariantLabel(input: PrintLabelInput): LabelPreview {
-    const variant = this.deps.products.findVariantForLabel(input.variantId)
-    if (!variant) {
-      throw new AppError('NOT_FOUND', 'That product pack size could not be found')
-    }
-    const store = this.deps.store.get()
-    const preview = buildPriceLabel({
-      storeName: store?.name ?? 'StorePro',
-      productName: variant.productName,
-      variantName: variant.variantName,
-      sku: variant.sku,
-      barcode: variant.barcode,
-      unitCode: variant.unitCode,
-      sellingPriceMinor: variant.sellingPriceMinor,
-      mrpMinor: variant.mrpMinor,
-      currency: store?.currency ?? DEFAULT_CURRENCY,
-      packedDate: input.packedDate ?? null,
-      copies: input.copies ?? 1
+  private buildLabelBatch(input: PrintLabelsInput) {
+    const labelItems: LabelItem[] = input.items.map((entry) => {
+      const variant = this.deps.products.findVariantForLabel(entry.variantId)
+      if (!variant) {
+        throw new AppError('NOT_FOUND', 'That product pack size could not be found')
+      }
+      return {
+        productName: variant.productName,
+        variantName: variant.variantName,
+        sku: variant.sku,
+        barcode: variant.barcode,
+        unitCode: variant.unitCode,
+        sellingPriceMinor: variant.sellingPriceMinor,
+        mrpMinor: variant.mrpMinor,
+        location: variant.location,
+        copies: entry.copies
+      }
     })
-    return {
-      variantId: variant.variantId,
-      ...preview
+
+    const labelConfig = this.deps.printers.getLabelPrinterConfig()
+    const sizeId = input.sizeId ?? labelConfig.sizeId
+    const fields = input.fields ?? labelConfig.fields
+    const store = this.deps.store.get()
+
+    try {
+      const built = buildLabels({
+        items: labelItems,
+        sizeId,
+        fields,
+        storeName: store?.name ?? 'StorePro',
+        currency: store?.currency ?? DEFAULT_CURRENCY,
+        packedDate: input.packedDate ?? null,
+        startAt: input.startAt
+      })
+      return { built, sizeId, labelConfig }
+    } catch (error) {
+      if (error instanceof RangeError) {
+        throw new AppError('VALIDATION_FAILED', error.message, [
+          { path: 'items', message: error.message }
+        ])
+      }
+      throw error
     }
   }
 

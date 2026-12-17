@@ -1,12 +1,28 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { ChevronLeft, ChevronRight, FolderTree, Package, Plus, Ruler, Upload } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import {
+  ChevronLeft,
+  ChevronRight,
+  FolderTree,
+  ListPlus,
+  Package,
+  Plus,
+  Ruler,
+  TableProperties,
+  Upload
+} from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router'
 import type { ProductListFilter, ProductListItem, ProductStatusFilter } from '@shared/ipc/contract'
+import { formatStoreTime } from '@shared/storeTime'
 import { useCan } from '../auth/permissions'
+import {
+  BulkArchiveBar,
+  type BulkArchiveError,
+  type SelectedProductItem
+} from '../catalog/BulkArchiveBar'
 import { NewProductDialog, ProductDialog } from '../catalog/ProductDialog'
 import { ProductImportDialog } from '../catalog/ProductImportDialog'
-import { CategoriesDialog, UnitsDialog } from '../catalog/ReferenceDialogs'
+import { CategoriesDialog, FieldsDialog, UnitsDialog } from '../catalog/ReferenceDialogs'
 import {
   Alert,
   Badge,
@@ -24,9 +40,17 @@ import {
 import { invoke } from '../ipc/client'
 import { useIpcQuery } from '../ipc/hooks'
 import { describeError } from '../lib/describeError'
+import { useStoreTimeZone } from '../store/storeContext'
+
+type ShowFilter = ProductStatusFilter | 'unsold'
 
 const PAGE_SIZE = 50
-const STATUSES: ProductStatusFilter[] = ['active', 'archived', 'all']
+const UNSOLD_DAYS = 90
+const SHOW_FILTERS: readonly ShowFilter[] = ['active', 'archived', 'all', 'unsold']
+
+function itemName(item: ProductListItem): string {
+  return item.variantName ? `${item.productName} ${item.variantName}` : item.productName
+}
 
 type DialogState =
   | { kind: 'new' }
@@ -34,6 +58,7 @@ type DialogState =
   | { kind: 'product'; productId: number }
   | { kind: 'categories' }
   | { kind: 'units' }
+  | { kind: 'fields' }
   | null
 
 /** Typing settles for a moment before the list is searched again. */
@@ -46,7 +71,7 @@ function useSettled<T>(value: T, delayMs = 200): T {
   return settled
 }
 
-const columns: Column<ProductListItem>[] = [
+const baseColumns: Column<ProductListItem>[] = [
   {
     id: 'item',
     header: 'Item',
@@ -125,21 +150,27 @@ const columns: Column<ProductListItem>[] = [
 
 /** M09-05: every item the store sells, searchable by name, SKU and barcode. */
 export default function ProductsPage(): React.JSX.Element {
+  const navigate = useNavigate()
   const can = useCan()
   const canManage = can('product.manage')
   const canImport = can('data.import')
+  const timeZone = useStoreTimeZone()
   const [params, setParams] = useSearchParams()
   const [dialog, setDialog] = useState<DialogState>(null)
   const [search, setSearch] = useState(params.get('q') ?? '')
   const settledSearch = useSettled(search.trim())
   const categories = useIpcQuery('catalog:list-categories')
+  const [selected, setSelected] = useState<Map<number, SelectedProductItem>>(() => new Map())
+  const [bulkError, setBulkError] = useState<BulkArchiveError | null>(null)
+  const selectAllRef = useRef<HTMLInputElement>(null)
 
   const statusParam = params.get('status')
-  const status: ProductStatusFilter = STATUSES.includes(statusParam as ProductStatusFilter)
-    ? (statusParam as ProductStatusFilter)
+  const show: ShowFilter = SHOW_FILTERS.includes(statusParam as ShowFilter)
+    ? (statusParam as ShowFilter)
     : 'active'
   const category = Number(params.get('category')) || undefined
   const page = Math.max(0, Number(params.get('page')) || 0)
+  const querySearch = params.get('q') ?? ''
 
   const setParam = (name: string, value: string): void => {
     setParams(
@@ -160,15 +191,25 @@ export default function ProductsPage(): React.JSX.Element {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the search settles
   }, [settledSearch])
 
+  const filterKey = `${querySearch}|${category ?? ''}|${show}`
+  const prevFilterKey = useRef(filterKey)
+  useEffect(() => {
+    if (prevFilterKey.current === filterKey) return
+    prevFilterKey.current = filterKey
+    setSelected((current) => (current.size === 0 ? current : new Map()))
+    setBulkError(null)
+  }, [filterKey])
+
   const filter: ProductListFilter = useMemo(
     () => ({
-      ...(params.get('q') ? { search: params.get('q') ?? '' } : {}),
+      ...(querySearch ? { search: querySearch } : {}),
       ...(category === undefined ? {} : { categoryId: category }),
-      status,
+      status: show === 'unsold' ? 'active' : show,
+      ...(show === 'unsold' ? { notSoldDays: UNSOLD_DAYS } : {}),
       offset: page * PAGE_SIZE,
       limit: PAGE_SIZE
     }),
-    [params, category, status, page]
+    [querySearch, category, show, page]
   )
   const list = useQuery({
     queryKey: ['products:list', filter],
@@ -179,7 +220,105 @@ export default function ProductsPage(): React.JSX.Element {
   const total = list.data?.total ?? 0
   const first = total === 0 ? 0 : page * PAGE_SIZE + 1
   const last = Math.min(total, (page + 1) * PAGE_SIZE)
-  const filtered = Boolean(params.get('q') || category !== undefined || status !== 'active')
+  const lastPage = Math.max(0, Math.ceil(total / PAGE_SIZE) - 1)
+  const pastTheEnd = list.data !== undefined && !list.isPlaceholderData && page > lastPage
+
+  // Archiving everything on the last page leaves it empty: go to the last page that has items.
+  useEffect(() => {
+    if (pastTheEnd) setParam('page', lastPage === 0 ? '' : String(lastPage))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the page no longer exists
+  }, [pastTheEnd, lastPage])
+  const filtered = Boolean(querySearch || category !== undefined || show !== 'active')
+  const unsoldOnly = show === 'unsold' && !querySearch && category === undefined
+
+  const selectedOnPageCount = items.filter((item) => selected.has(item.variantId)).length
+  const allOnPageSelected = items.length > 0 && selectedOnPageCount === items.length
+  const someOnPageSelected = selectedOnPageCount > 0 && !allOnPageSelected
+
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate = someOnPageSelected
+    }
+  }, [someOnPageSelected])
+
+  const toggleItem = (item: ProductListItem): void => {
+    setSelected((current) => {
+      const next = new Map(current)
+      if (next.has(item.variantId)) {
+        next.delete(item.variantId)
+      } else {
+        next.set(item.variantId, {
+          name: itemName(item),
+          active: item.active,
+          onHandMilli: item.onHandMilli,
+          productId: item.productId
+        })
+      }
+      return next
+    })
+  }
+
+  const toggleSelectAllOnPage = (): void => {
+    setSelected((current) => {
+      const next = new Map(current)
+      if (allOnPageSelected) {
+        for (const item of items) next.delete(item.variantId)
+      } else {
+        for (const item of items) {
+          next.set(item.variantId, {
+            name: itemName(item),
+            active: item.active,
+            onHandMilli: item.onHandMilli,
+            productId: item.productId
+          })
+        }
+      }
+      return next
+    })
+  }
+
+  const columns: Column<ProductListItem>[] = [
+    ...(canManage
+      ? [
+          {
+            id: 'select',
+            header: 'Select',
+            width: '3rem',
+            align: 'center' as const,
+            cell: (item: ProductListItem) => (
+              <div
+                className="-mx-4 -my-2.5 flex items-center justify-center px-4 py-2.5"
+                onClick={(event) => event.stopPropagation()}
+              >
+                <input
+                  type="checkbox"
+                  aria-label={`Select ${itemName(item)}`}
+                  checked={selected.has(item.variantId)}
+                  onChange={() => toggleItem(item)}
+                />
+              </div>
+            )
+          } satisfies Column<ProductListItem>
+        ]
+      : []),
+    ...baseColumns,
+    ...(show === 'unsold'
+      ? [
+          {
+            id: 'lastSold',
+            header: 'Last sold',
+            cell: (item: ProductListItem) =>
+              item.lastSoldAt == null ? (
+                <span className="text-fg-muted">Never</span>
+              ) : (
+                <span className="text-fg-muted">
+                  {formatStoreTime(item.lastSoldAt, timeZone, 'date')}
+                </span>
+              )
+          } satisfies Column<ProductListItem>
+        ]
+      : [])
+  ]
 
   return (
     <>
@@ -194,9 +333,17 @@ export default function ProductsPage(): React.JSX.Element {
             <Button icon={<Ruler />} onClick={() => setDialog({ kind: 'units' })}>
               Units
             </Button>
+            <Button icon={<ListPlus />} onClick={() => setDialog({ kind: 'fields' })}>
+              Fields
+            </Button>
             {canImport && (
               <Button icon={<Upload />} onClick={() => setDialog({ kind: 'import' })}>
                 Import CSV
+              </Button>
+            )}
+            {canManage && (
+              <Button icon={<TableProperties />} onClick={() => void navigate('/products/bulk')}>
+                Bulk update
               </Button>
             )}
             {canManage && (
@@ -217,7 +364,14 @@ export default function ProductsPage(): React.JSX.Element {
           <TextInput
             type="search"
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event) => {
+              const next = event.target.value
+              setSearch(next)
+              if (next.trim() !== search.trim()) {
+                setSelected((current) => (current.size === 0 ? current : new Map()))
+                setBulkError(null)
+              }
+            }}
           />
         </Field>
         <Field label="Category">
@@ -233,14 +387,15 @@ export default function ProductsPage(): React.JSX.Element {
         </Field>
         <Field label="Show">
           <Select
-            value={status}
+            value={show}
             onChange={(event) =>
               setParam('status', event.target.value === 'active' ? '' : event.target.value)
             }
             options={[
               { value: 'active', label: 'On sale' },
               { value: 'archived', label: 'Archived' },
-              { value: 'all', label: 'All items' }
+              { value: 'all', label: 'All items' },
+              { value: 'unsold', label: 'Not sold in 90 days' }
             ]}
           />
         </Field>
@@ -251,6 +406,32 @@ export default function ProductsPage(): React.JSX.Element {
         </Alert>
       ) : (
         <>
+          {bulkError && (
+            <Alert tone="danger" className="mb-4" onDismiss={() => setBulkError(null)}>
+              <p>{bulkError.message}</p>
+              {bulkError.itemMessages.length > 0 && (
+                <ul className="mt-1 list-disc pl-5 text-sm">
+                  {bulkError.itemMessages.map((msg, index) => (
+                    <li key={index}>{msg}</li>
+                  ))}
+                </ul>
+              )}
+            </Alert>
+          )}
+          {canManage && (
+            <div className="mb-2">
+              <label className="inline-flex items-center gap-2 text-sm font-medium text-fg">
+                <input
+                  ref={selectAllRef}
+                  type="checkbox"
+                  checked={allOnPageSelected}
+                  disabled={items.length === 0 || list.isPending}
+                  onChange={toggleSelectAllOnPage}
+                />
+                <span>Select all on this page</span>
+              </label>
+            </div>
+          )}
           <DataTable
             caption="Products"
             columns={columns}
@@ -261,13 +442,21 @@ export default function ProductsPage(): React.JSX.Element {
             empty={
               <EmptyState
                 icon={<Package />}
-                title={filtered ? 'No products match' : 'No products yet'}
+                title={
+                  unsoldOnly
+                    ? 'No unsold items'
+                    : filtered
+                      ? 'No products match'
+                      : 'No products yet'
+                }
                 description={
-                  filtered
-                    ? 'Try other words, or clear the filters.'
-                    : canManage
-                      ? 'Add the items you sell, with their prices and barcodes.'
-                      : undefined
+                  unsoldOnly
+                    ? 'Every item was sold in the last 90 days, or is new.'
+                    : filtered
+                      ? 'Try other words, or clear the filters.'
+                      : canManage
+                        ? 'Add the items you sell, with their prices and barcodes.'
+                        : undefined
                 }
                 action={
                   !filtered && canManage ? (
@@ -306,6 +495,16 @@ export default function ProductsPage(): React.JSX.Element {
               </span>
             )}
           </div>
+          {canManage && (
+            <BulkArchiveBar
+              selected={selected}
+              onClear={() => {
+                setSelected(new Map())
+                setBulkError(null)
+              }}
+              onError={setBulkError}
+            />
+          )}
         </>
       )}
       {dialog?.kind === 'new' && (
@@ -319,6 +518,7 @@ export default function ProductsPage(): React.JSX.Element {
       )}
       {dialog?.kind === 'categories' && <CategoriesDialog onClose={() => setDialog(null)} />}
       {dialog?.kind === 'units' && <UnitsDialog onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'fields' && <FieldsDialog onClose={() => setDialog(null)} />}
       {dialog?.kind === 'import' && <ProductImportDialog onClose={() => setDialog(null)} />}
     </>
   )

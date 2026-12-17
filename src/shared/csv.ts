@@ -197,6 +197,7 @@ export const DEFAULT_CSV_HEADERS: Required<ProductCsvColumnMapping> = {
   taxClass: 'tax_class',
   hsnCode: 'hsn_code',
   reorderLevel: 'reorder_level',
+  location: 'location',
   tracksInventory: 'tracks_inventory'
 }
 
@@ -213,10 +214,11 @@ const HEADER_ALIASES: Record<keyof ProductCsvColumnMapping, readonly string[]> =
   taxClass: ['tax_class', 'taxclass', 'tax', 'gst', 'tax_rate'],
   hsnCode: ['hsn_code', 'hsncode', 'hsn'],
   reorderLevel: ['reorder_level', 'reorderlevel', 'min_stock', 'low_stock_level', 'reorder'],
+  location: ['location', 'rack', 'shelf', 'bin'],
   tracksInventory: ['tracks_inventory', 'tracksinventory', 'track_stock', 'track_inventory']
 }
 
-function normaliseHeader(header: string): string {
+export function normaliseHeader(header: string): string {
   return header
     .trim()
     .toLowerCase()
@@ -258,7 +260,9 @@ export function resolveCsvColumnMapping(
   return resolved
 }
 
-export function buildProductImportTemplate(): ProductImportTemplate {
+export function buildProductImportTemplate(
+  customFieldNames: readonly string[] = []
+): ProductImportTemplate {
   const columns: ProductImportTemplate['columns'] = [
     {
       header: 'product_name',
@@ -333,14 +337,26 @@ export function buildProductImportTemplate(): ProductImportTemplate {
       example: '10'
     },
     {
+      header: 'location',
+      required: false,
+      description: 'Where it is kept in the shop, up to 60 characters',
+      example: 'Rack A3'
+    },
+    {
       header: 'tracks_inventory',
       required: false,
       description: 'yes / no (defaults to yes)',
       example: 'yes'
-    }
+    },
+    ...customFieldNames.map((name) => ({
+      header: name,
+      required: false,
+      description: 'Your own field',
+      example: ''
+    }))
   ]
 
-  const headerLine = columns.map((c) => c.header).join(',')
+  const headerLine = columns.map((c) => escapeCsvCell(c.header)).join(',')
   const sampleRow1 = [
     'Sona Masoori Rice',
     '5 kg',
@@ -354,7 +370,9 @@ export function buildProductImportTemplate(): ProductImportTemplate {
     'GST 5%',
     '1006',
     '10',
-    'yes'
+    'Rack A3',
+    'yes',
+    ...customFieldNames.map(() => '')
   ]
     .map(escapeCsvCell)
     .join(',')
@@ -371,7 +389,9 @@ export function buildProductImportTemplate(): ProductImportTemplate {
     'GST 5%',
     '1006',
     '25',
-    'yes'
+    'Rack A4',
+    'yes',
+    ...customFieldNames.map(() => '')
   ]
     .map(escapeCsvCell)
     .join(',')

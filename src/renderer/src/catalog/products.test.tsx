@@ -113,6 +113,7 @@ describe('products screen (M09-05, M09-06)', () => {
           mrpMinor: 5000,
           costPriceMinor: null,
           reorderLevelMilli: null,
+          location: null,
           barcodes: ['8901234567890', '2000000000017']
         }
       ]
@@ -192,5 +193,109 @@ describe('products screen (M09-05, M09-06)', () => {
     ).toBe(true)
     expect(within(dialog).queryByRole('button', { name: 'Save product' })).toBeNull()
     expect(within(dialog).queryByRole('button', { name: /Edit/ })).toBeNull()
+  })
+
+  it('trims a pack-size location when adding, and shows the saved location when editing', async () => {
+    const user = userEvent.setup()
+    let product = detailOf(
+      {
+        name: 'Sona Masoori Rice',
+        categoryId: null,
+        taxClassId: 2,
+        hsnCode: '1006',
+        tracksInventory: true,
+        variants: [
+          {
+            variantName: '5 kg',
+            sku: 'RICE-5',
+            unitCode: 'pcs',
+            sellingPriceMinor: 32000,
+            mrpMinor: 34000,
+            costPriceMinor: null,
+            reorderLevelMilli: null,
+            location: 'Shelf B1',
+            barcodes: []
+          }
+        ]
+      },
+      1
+    )
+    let addedLocation: string | null | undefined
+    let updatedLocation: string | null | undefined
+    fakeBackend.on('products:list', () => ({ items: [RICE], total: 1 }))
+    fakeBackend.on('products:get', () => product)
+    fakeBackend.on('products:add-variant', (input) => {
+      addedLocation = input.location
+      product = {
+        ...product,
+        variants: [
+          ...product.variants,
+          {
+            variantId: 101,
+            variantName: input.variantName,
+            sku: input.sku ?? 'ITEM-00101',
+            unitCode: input.unitCode,
+            sellingPriceMinor: input.sellingPriceMinor,
+            mrpMinor: input.mrpMinor,
+            costPriceMinor: input.costPriceMinor,
+            reorderLevelMilli: input.reorderLevelMilli,
+            location: input.location,
+            barcodes: input.barcodes,
+            active: true,
+            onHandMilli: 0,
+            hasHistory: false
+          }
+        ]
+      }
+      return product
+    })
+    fakeBackend.on('products:update-variant', (input) => {
+      updatedLocation = input.location
+      product = {
+        ...product,
+        variants: product.variants.map((v) =>
+          v.variantId === input.variantId
+            ? {
+                ...v,
+                variantName: input.variantName,
+                sku: input.sku ?? v.sku,
+                unitCode: input.unitCode,
+                sellingPriceMinor: input.sellingPriceMinor,
+                mrpMinor: input.mrpMinor,
+                costPriceMinor: input.costPriceMinor,
+                reorderLevelMilli: input.reorderLevelMilli,
+                location: input.location,
+                barcodes: input.barcodes
+              }
+            : v
+        )
+      }
+      return product
+    })
+
+    renderApp('/products')
+    await user.click(await screen.findByText('Sona Masoori Rice'))
+    const productDialog = await screen.findByRole('dialog', { name: 'Sona Masoori Rice' })
+    expect(within(productDialog).getByText('RICE-5 · Shelf B1')).toBeTruthy()
+
+    await user.click(within(productDialog).getByRole('button', { name: 'Edit 5 kg' }))
+    const editDialog = await screen.findByRole('dialog', { name: 'Edit 5 kg' })
+    const locationInput = within(editDialog).getByLabelText(/^Location/) as HTMLInputElement
+    expect(locationInput.value).toBe('Shelf B1')
+
+    await user.clear(locationInput)
+    await user.click(within(editDialog).getByRole('button', { name: 'Save pack size' }))
+    await waitFor(() => expect(updatedLocation).toBeNull())
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit 5 kg' })).toBeNull())
+
+    await user.click(within(productDialog).getByRole('button', { name: 'Add pack size' }))
+    const addDialog = await screen.findByRole('dialog', {
+      name: 'Add a pack size of Sona Masoori Rice'
+    })
+    await user.type(within(addDialog).getByLabelText(/^Pack size/), '1 kg')
+    await user.type(within(addDialog).getByLabelText(/^Selling price/), '70')
+    await user.type(within(addDialog).getByLabelText(/^Location/), '  Rack A3  ')
+    await user.click(within(addDialog).getByRole('button', { name: 'Add pack size' }))
+    await waitFor(() => expect(addedLocation).toBe('Rack A3'))
   })
 })

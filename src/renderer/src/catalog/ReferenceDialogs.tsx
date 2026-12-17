@@ -1,9 +1,24 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Archive, ArchiveRestore, Check, Pencil, Plus, X } from 'lucide-react'
+import {
+  Archive,
+  ArchiveRestore,
+  Check,
+  Pencil,
+  Plus,
+  ToggleLeft,
+  ToggleRight,
+  X
+} from 'lucide-react'
 import { useState } from 'react'
 import { z } from 'zod'
-import type { CategorySummary, UnitInfo } from '@shared/ipc/contract'
-import { categoryName, unitCode, unitName } from '@shared/schemas/catalog'
+import type { CategorySummary, ProductFieldInfo, UnitInfo } from '@shared/ipc/contract'
+import {
+  categoryName,
+  fieldName,
+  MAX_PRODUCT_FIELDS,
+  unitCode,
+  unitName
+} from '@shared/schemas/catalog'
 import { useCan } from '../auth/permissions'
 import {
   Alert,
@@ -190,6 +205,190 @@ function RenameCategory({
         Save
       </Button>
       <Button size="sm" variant="ghost" icon={<X />} onClick={() => void onDone()}>
+        Cancel
+      </Button>
+    </form>
+  )
+}
+
+/** The shop's own product fields (such as Brand or Colour), up to 6 active at once. */
+export function FieldsDialog({ onClose }: { onClose: () => void }): React.JSX.Element {
+  const canManage = useCan()('product.manage')
+  const fields = useIpcQuery('catalog:list-fields')
+  const queryClient = useQueryClient()
+  const toast = useToast()
+  const [renaming, setRenaming] = useState<number | null>(null)
+  const reload = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['catalog:list-fields'] }),
+      queryClient.invalidateQueries({ queryKey: ['products:list'] }),
+      queryClient.invalidateQueries({ queryKey: ['products:get'] }),
+      queryClient.invalidateQueries({ queryKey: ['products:search'] })
+    ])
+
+  const add = useForm({
+    schema: z.object({ name: fieldName }),
+    initialValues: { name: '' },
+    onSubmit: async ({ name }) => {
+      try {
+        await invoke('catalog:create-field', { name })
+        toast.success(`${name} was added.`)
+        add.reset()
+        await reload()
+      } catch (failure) {
+        if (!add.applyServerError(failure)) toast.error(describeError(failure).message)
+      }
+    }
+  })
+
+  const toggle = async (field: ProductFieldInfo): Promise<void> => {
+    try {
+      await invoke('catalog:set-field-active', {
+        productFieldId: field.productFieldId,
+        active: !field.active
+      })
+      toast.success(`${field.name} was ${field.active ? 'switched off' : 'switched on'}.`)
+      await reload()
+    } catch (failure) {
+      toast.error(describeError(failure).message)
+    }
+  }
+
+  const activeCount = (fields.data ?? []).filter((f) => f.active).length
+  const atLimit = activeCount >= MAX_PRODUCT_FIELDS
+
+  const columns: Column<ProductFieldInfo>[] = [
+    {
+      id: 'name',
+      header: 'Field',
+      cell: (f) =>
+        renaming === f.productFieldId ? (
+          <RenameField
+            field={f}
+            onDone={async (saved) => {
+              setRenaming(null)
+              if (saved) await reload()
+            }}
+          />
+        ) : (
+          <span>
+            {f.name} {!f.active && <Badge>Switched off</Badge>}
+          </span>
+        )
+    },
+    ...(canManage
+      ? [
+          {
+            id: 'actions',
+            header: 'Actions',
+            align: 'right' as const,
+            cell: (f: ProductFieldInfo) =>
+              renaming === f.productFieldId ? null : (
+                <span className="inline-flex gap-1">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon={<Pencil />}
+                    aria-label={`Rename ${f.name}`}
+                    onClick={() => setRenaming(f.productFieldId)}
+                  >
+                    Rename
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon={f.active ? <ToggleLeft /> : <ToggleRight />}
+                    aria-label={`${f.active ? 'Switch off' : 'Switch on'} ${f.name}`}
+                    onClick={() => void toggle(f)}
+                  >
+                    {f.active ? 'Switch off' : 'Switch on'}
+                  </Button>
+                </span>
+              )
+          }
+        ]
+      : [])
+  ]
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      size="lg"
+      title="Your own fields"
+      description="Up to 6 details of your own for each product, such as Brand or Colour. They also work in item search."
+      footer={<Button onClick={onClose}>Close</Button>}
+    >
+      {canManage &&
+        (atLimit ? (
+          <p className="mb-4 text-sm text-fg-muted">
+            You have {MAX_PRODUCT_FIELDS} fields, the most a shop can have. Switch one off to add
+            another.
+          </p>
+        ) : (
+          <form
+            noValidate
+            onSubmit={(event) => void add.handleSubmit(event)}
+            className="mb-4 flex items-end gap-3"
+          >
+            <Field label="New field" error={add.errors['name']} className="flex-1">
+              <TextInput {...add.field('name')} maxLength={30} autoFocus />
+            </Field>
+            <Button type="submit" icon={<Plus />} loading={add.submitting}>
+              Add
+            </Button>
+          </form>
+        ))}
+      {fields.error ? (
+        <Alert tone="danger">{describeError(fields.error).message}</Alert>
+      ) : (
+        <DataTable
+          caption="Your own fields"
+          columns={columns}
+          rows={fields.data ?? []}
+          getRowId={(f) => f.productFieldId}
+          loading={fields.isPending}
+          density="compact"
+          empty={<p className="px-4 py-6 text-center text-fg-muted">No fields yet.</p>}
+        />
+      )}
+    </Dialog>
+  )
+}
+
+function RenameField({
+  field,
+  onDone
+}: {
+  field: ProductFieldInfo
+  onDone: (saved: boolean) => Promise<void>
+}): React.JSX.Element {
+  const toast = useToast()
+  const form = useForm({
+    schema: z.object({ name: fieldName }),
+    initialValues: { name: field.name },
+    onSubmit: async ({ name }) => {
+      try {
+        await invoke('catalog:rename-field', { productFieldId: field.productFieldId, name })
+        await onDone(true)
+      } catch (failure) {
+        if (!form.applyServerError(failure)) toast.error(describeError(failure).message)
+      }
+    }
+  })
+  return (
+    <form
+      noValidate
+      onSubmit={(event) => void form.handleSubmit(event)}
+      className="flex items-start gap-2"
+    >
+      <Field label={`New name for ${field.name}`} hideLabel error={form.errors['name']}>
+        <TextInput {...form.field('name')} maxLength={30} autoFocus />
+      </Field>
+      <Button type="submit" size="sm" icon={<Check />} loading={form.submitting}>
+        Save
+      </Button>
+      <Button size="sm" variant="ghost" icon={<X />} onClick={() => void onDone(false)}>
         Cancel
       </Button>
     </form>

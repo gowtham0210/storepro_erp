@@ -52,6 +52,11 @@ recorded stock:
    variance, and records `stock.counted` in the audit log with recorded, counted and delta
    quantities. If every counted item already matches recorded stock, no adjustment row is created.
 
+- The sheet loads every active tracked item before it opens (`loadAllStock`), or shows an error: it never opens with part of them. It shows 100 at
+  a time, keeps typed counts across pages and searches, and saves at most 5,000 items in one count. 11,000 items load in about 3 seconds.
+- The audit entry of a count or an adjustment lists the first 15 items and how many more there are (`summariseLines`). Every line is in
+  `stock_adjustment_items`.
+
 ## 5. Low-stock alerts and movement history (M14-05, M14-07)
 
 - Each pack size has an optional `reorder_level_milli`. An active tracked item is flagged as **Out
@@ -62,6 +67,8 @@ recorded stock:
   (`stockAfterBill` in `src/renderer/src/sales/cart.ts`). It only informs. Goods that already left on a delivery challan are not
   counted again. When the quantity is more than the stock, the "Stock" badge turns to a warning instead.
 - **Reports → Stock detail** gives opening, in, out and closing stock for any period (`docs/reports.md` §2).
+- An item's **location** (Rack A3) shows after its SKU here and on the count sheet. **Sort by: Location** on the count sheet puts A2 before A10
+  and items without a location last.
 - Clicking any row or **Movements** opens the item's movement history (`inventory:movements`),
   newest first, with the running balance (`SUM(...) OVER (...)`) after each movement, the source
   document number (`INV…`, `CN…`, `GRN…`, `ADJ…`), the reason or note, and who recorded it.

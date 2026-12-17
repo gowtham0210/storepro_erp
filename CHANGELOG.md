@@ -13,8 +13,51 @@
 - **Low-stock warning on the bill.** A bill line shows "Low: 5 left" when the sale would leave the item at or below its
   low-stock level. It does not stop the sale.
 
+### Added (inventory Phase 2, Part A; plan: `plans/inventory-phase-2.md`)
+
+- **Location of an item.** Each pack size has a **Location** box, for example "Rack A3". It shows under the item in Inventory and on the
+  count sheet, which can be sorted by location so the shop can be counted in walking order.
+- **Your own fields on products.** **Products → Fields** lets a shop add up to 6 details of its own, such as Brand or Colour. They are on the
+  product form and work in every item search, including the bill screen. A field can be renamed or switched off; switching it off
+  hides its values and keeps them.
+- **CSV import** takes a `location` column and a column for each of the shop's own fields. Files without them work as before.
+- The database moves to version 37 (migrations 0036 and 0037). A backup is made first, as with every upgrade. An older StorePro version
+  cannot open it afterwards.
+
+### Added (inventory Phase 2, Part B)
+
+- **Bulk update.** **Products → Bulk update** changes the selling price, MRP, cost price, low-stock level, location and category of many items
+  on one page, up to 500 at a time. Changed cells are marked and show the old value. Everything is saved or nothing is, and a wrong item says
+  what is wrong. Each changed item has its own audit entry, marked "(bulk change)". There is no undo.
+- **Archive or restore many items.** Tick items on the Products page and archive or restore them together. The question before it says how many
+  still have stock.
+- **Items not sold in 90 days.** **Show: Not sold in 90 days** on the Products page, with the date each item was last sold. New items are left
+  out until they are 90 days old, and voided bills do not count.
+
+### Added (inventory Phase 2, Part C)
+
+- **Label printer.** **Settings → Label printer** chooses the printer for labels, the usual size and what is printed on them. Before, labels went to
+  the receipt printer; they still do until a label printer is chosen. If neither is chosen, StorePro now says so instead of reporting the label as
+  printed.
+- **Label sizes.** Rolls of 50 × 30, 50 × 25, 38 × 25 and 100 × 50 mm, and A4 sheets of 24 and 65 labels. A part-used sheet can start at any label.
+- **What is on the label.** Shop name, price, MRP, SKU, packed date and location can each be switched on or off.
+- **Labels from a purchase.** **Print labels** on a posted goods receipt offers one label for each piece received, and one for each loose item. The
+  numbers can be changed. Up to 500 labels in one go.
+- Labels work in every shop, not only with the Grocery module.
+
+### Fixed
+
+- **Long pages can be printed and saved.** A page with a few hundred labels, or a very long A4 document, was too large for the print window.
+- **Counting and adjusting stock in a shop with more than 200 items.** The count sheet and the item list in Adjust stock held only the first
+  200 items and did not say so. The count sheet now has every item, 100 on a page; counts already typed are kept when the page or the search
+  changes, and up to 5,000 items are saved in one count. Adjust stock has a search box for the item.
+- **A count or adjustment with many changed items could not be saved**, because its audit entry became too long. The entry now lists the first
+  15 items and the number of the others. The adjustment itself keeps every line.
+- Pressing Enter in the search box of these two windows, as a barcode scanner does, no longer saves the count or the adjustment.
+
 ### Changed
 
+- Barcodes on labels use fewer bars for numbers, so a 13-digit barcode is easier to scan on a small label.
 - **Reports has a list of reports on the left**, under the headings Sales, Stock and purchases, Accounts, Money owed and Devices, in place of
   the rows of buttons. In a narrow window, or with large text, it becomes a Report dropdown. Links to a report still work.
 - The quantity box on a bill line keeps a readable width in a small window.
