@@ -6,6 +6,8 @@ import type {
   PurchaseLineDetail,
   PurchaseOrderDetail
 } from '@shared/ipc/contract'
+import { multiplyByQuantity, parseMoney, toDecimalString } from '@shared/money'
+import { MAX_PURCHASE_ROUND_OFF_MINOR, purchaseBillTotals } from '@shared/purchaseBill'
 import { formatStoreTime } from '@shared/storeTime'
 import { useCan } from '../auth/permissions'
 import {
@@ -16,6 +18,7 @@ import {
   Dialog,
   Field,
   Money,
+  NumberInput,
   Spinner,
   TextInput,
   useConfirm,
@@ -37,6 +40,7 @@ import { describeError, fieldErrorsFrom } from '../lib/describeError'
 import { useEnabledModules, useStore, useStoreTimeZone } from '../store/storeContext'
 import { useIpcQuery } from '../ipc/hooks'
 import {
+  draftBillTotals,
   draftTotal,
   ItemPicker,
   LineEditor,
@@ -49,6 +53,26 @@ import {
 import { labelsForReceipt } from './receiptLabels'
 import { refreshPurchases } from './refresh'
 import { RECEIPT_STATUS } from './status'
+
+type ParsedRoundOff = { ok: true; minor: number } | { ok: false; message: string }
+
+function parseRoundOff(text: string, minorUnits: number): ParsedRoundOff {
+  const trimmed = text.trim()
+  if (trimmed === '') return { ok: true, minor: 0 }
+  if (trimmed === '-' || trimmed === '.' || trimmed === '-.') {
+    return { ok: false, message: 'Enter a valid round-off, for example -0.40' }
+  }
+  const normalised = trimmed.startsWith('-.')
+    ? `-0${trimmed.slice(1)}`
+    : trimmed.startsWith('.')
+      ? `0${trimmed}`
+      : trimmed
+  try {
+    return { ok: true, minor: parseMoney(normalised, minorUnits) }
+  } catch {
+    return { ok: false, message: 'Enter a valid round-off, for example -0.40' }
+  }
+}
 
 function CostUpdateOption({
   checked,
@@ -115,6 +139,9 @@ export function GoodsReceiptDialog({
   )
   const [billNumber, setBillNumber] = useState(receipt?.supplierInvoiceNumber ?? '')
   const [billDate, setBillDate] = useState(receipt?.supplierInvoiceDate ?? '')
+  const [roundOffText, setRoundOffText] = useState(() =>
+    receipt && receipt.roundOffMinor !== 0 ? toDecimalString(receipt.roundOffMinor, minorUnits) : ''
+  )
   const [updateCosts, setUpdateCosts] = useState(false)
   const [lines, setLines] = useState<DraftLine[]>(() => {
     if (receipt) {
@@ -185,6 +212,33 @@ export function GoodsReceiptDialog({
       setLines(parsed.lines)
       return
     }
+    const parsedRoundOff = takesGst
+      ? parseRoundOff(roundOffText, minorUnits)
+      : { ok: true as const, minor: 0 }
+    if (!parsedRoundOff.ok) {
+      setErrors({ roundOffMinor: parsedRoundOff.message })
+      return
+    }
+    if (takesGst) {
+      if (
+        parsedRoundOff.minor < -MAX_PURCHASE_ROUND_OFF_MINOR ||
+        parsedRoundOff.minor > MAX_PURCHASE_ROUND_OFF_MINOR
+      ) {
+        setErrors({ roundOffMinor: 'Round-off can be at most 10.00 either way' })
+        return
+      }
+      const submitTotals = purchaseBillTotals(
+        parsed.lines.map((l) => ({
+          goodsMinor: multiplyByQuantity(l.unitCostMinor, l.quantityMilli),
+          rateBp: l.gstRateBp ?? null
+        })),
+        parsedRoundOff.minor
+      )
+      if (submitTotals.totalMinor < 0) {
+        setErrors({ roundOffMinor: "Round-off can't make the bill total negative" })
+        return
+      }
+    }
     if (
       post &&
       !(await confirm({
@@ -231,6 +285,7 @@ export function GoodsReceiptDialog({
         supplierInvoiceNumber: billNumber.trim() === '' ? null : billNumber.trim(),
         supplierInvoiceDate: billDate === '' ? null : billDate,
         lines: parsed.lines,
+        ...(takesGst ? { roundOffMinor: parsedRoundOff.minor } : {}),
         post,
         updateCosts: post && updateCosts,
         ...(serials ? { serials } : {})
@@ -269,6 +324,12 @@ export function GoodsReceiptDialog({
     }
   }
 
+  const parsedRoundOff = parseRoundOff(roundOffText, minorUnits)
+  const billTotals = draftBillTotals(
+    lines,
+    minorUnits,
+    parsedRoundOff.ok ? parsedRoundOff.minor : 0
+  )
   const total = draftTotal(lines, minorUnits)
   const title = receipt
     ? `Edit receipt ${receipt.receiptNumber}`
@@ -382,11 +443,59 @@ export function GoodsReceiptDialog({
               posting.
             </Alert>
           )}
-          {lines.length > 0 && (
-            <p className="text-right text-lg">
-              Receipt total <Money minor={total} className="font-semibold" />
-            </p>
-          )}
+          {lines.length > 0 &&
+            (takesGst ? (
+              <div className="ml-auto w-full max-w-sm space-y-2">
+                <dl className="space-y-1 text-base">
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-fg-muted">Goods</dt>
+                    <dd>
+                      <Money minor={billTotals.goodsMinor} />
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-fg-muted">GST</dt>
+                    <dd>
+                      <Money minor={billTotals.gstMinor} />
+                    </dd>
+                  </div>
+                </dl>
+                <Field
+                  label="Round-off"
+                  hint="To match the supplier's bill, for example -0.40"
+                  error={errors.roundOffMinor}
+                >
+                  <NumberInput
+                    value={roundOffText}
+                    onValueChange={(value) => {
+                      setRoundOffText(value)
+                      setErrors((current) => {
+                        if (!current.roundOffMinor) return current
+                        const { roundOffMinor: _, ...rest } = current
+                        return rest
+                      })
+                    }}
+                    decimals={minorUnits}
+                    allowNegative
+                    inputMode="decimal"
+                  />
+                </Field>
+                {billTotals.gstMissingLines > 0 && (
+                  <p className="text-right text-sm text-fg-muted">
+                    GST % missing on {billTotals.gstMissingLines}{' '}
+                    {billTotals.gstMissingLines === 1 ? 'line' : 'lines'}
+                  </p>
+                )}
+                <div className="flex items-baseline justify-between gap-4 border-t border-border-subtle pt-2 text-lg">
+                  <span className="font-medium">Bill total</span>
+                  <Money minor={billTotals.totalMinor} className="font-semibold" />
+                </div>
+              </div>
+            ) : (
+              <p className="text-right text-lg">
+                Receipt total <Money minor={total} className="font-semibold" />
+              </p>
+            ))}
           {can('product.manage') && (
             <CostUpdateOption checked={updateCosts} onChange={setUpdateCosts} />
           )}
@@ -409,6 +518,8 @@ export function GoodsReceiptDetailDialog({
   onOpenOrder: (purchaseOrderId: number) => void
 }): React.JSX.Element {
   const can = useCan()
+  const store = useStore()
+  const takesGst = store.countryCode === 'IN' && Boolean(store.taxRegistrationNumber)
   const timeZone = useStoreTimeZone()
   const queryClient = useQueryClient()
   const toast = useToast()
@@ -510,7 +621,33 @@ export function GoodsReceiptDetailDialog({
       align: 'right',
       cell: (l) => <Money minor={l.unitCostMinor} />
     },
-    { id: 'total', header: 'Total', align: 'right', cell: (l) => <Money minor={l.totalMinor} /> }
+    {
+      id: 'total',
+      header: takesGst ? 'Before GST' : 'Total',
+      align: 'right',
+      cell: (l) => <Money minor={l.totalMinor} />
+    },
+    ...(takesGst
+      ? [
+          {
+            id: 'gstRate',
+            header: 'GST %',
+            align: 'right' as const,
+            cell: (l: PurchaseLineDetail) =>
+              l.gstRateBp === undefined || l.gstRateBp === null ? (
+                <span className="text-fg-muted">–</span>
+              ) : (
+                <span className="tabular">{`${l.gstRateBp / 100}%`}</span>
+              )
+          },
+          {
+            id: 'gst',
+            header: 'GST',
+            align: 'right' as const,
+            cell: (l: PurchaseLineDetail) => <Money minor={l.gstMinor ?? 0} />
+          }
+        ]
+      : [])
   ]
 
   return (
@@ -625,9 +762,50 @@ export function GoodsReceiptDetailDialog({
               getRowId={(l) => l.variantId}
               density="compact"
             />
-            <p className="text-right text-lg">
-              Receipt total <Money minor={receipt.totalMinor} className="font-semibold" />
-            </p>
+            {takesGst ? (
+              <div className="ml-auto w-full max-w-sm space-y-2">
+                <dl className="space-y-1 text-base">
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-fg-muted">Goods</dt>
+                    <dd>
+                      <Money minor={receipt.goodsMinor} />
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-fg-muted">GST</dt>
+                    <dd>
+                      <Money minor={receipt.gstMinor} />
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-fg-muted">Round-off</dt>
+                    <dd>
+                      <Money minor={receipt.roundOffMinor} />
+                    </dd>
+                  </div>
+                </dl>
+                {receipt.gstNotIncluded && (
+                  <p className="text-right text-sm text-fg-muted">
+                    GST not included. This bill was received before StorePro added GST to supplier
+                    bills.
+                  </p>
+                )}
+                {!receipt.gstNotIncluded && receipt.gstMissingLines > 0 && (
+                  <p className="text-right text-sm text-fg-muted">
+                    GST % missing on {receipt.gstMissingLines}{' '}
+                    {receipt.gstMissingLines === 1 ? 'line' : 'lines'}
+                  </p>
+                )}
+                <div className="flex items-baseline justify-between gap-4 border-t border-border-subtle pt-2 text-lg">
+                  <span className="font-medium">Bill total</span>
+                  <Money minor={receipt.totalMinor} className="font-semibold" />
+                </div>
+              </div>
+            ) : (
+              <p className="text-right text-lg">
+                Receipt total <Money minor={receipt.totalMinor} className="font-semibold" />
+              </p>
+            )}
             {receipt.status === 'draft' && can('purchase.manage') && can('product.manage') && (
               <CostUpdateOption checked={updateCosts} onChange={setUpdateCosts} />
             )}

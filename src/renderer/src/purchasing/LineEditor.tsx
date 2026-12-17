@@ -7,6 +7,7 @@ import { NewProductDialog } from '../catalog/ProductDialog'
 import { fieldErrorsFrom } from '../lib/describeError'
 import { multiplyByQuantity, parseMoney, toDecimalString } from '@shared/money'
 import { itemStockText, packPiecesText, type PackConversion } from '@shared/packs'
+import { purchaseBillTotals, type PurchaseBillTotals } from '@shared/purchaseBill'
 import { formatQuantity, parseQuantity } from '@shared/quantity'
 import {
   Button,
@@ -172,6 +173,25 @@ export function draftTotal(lines: readonly DraftLine[], minorUnits: number): num
     const p = parseLine(line, minorUnits)
     return p.ok ? sum + multiplyByQuantity(p.unitCostMinor, p.quantityMilli) : sum
   }, 0)
+}
+
+/** Goods, GST, round-off and bill total for the lines filled in correctly so far. */
+export function draftBillTotals(
+  lines: readonly DraftLine[],
+  minorUnits: number,
+  roundOffMinor: number
+): PurchaseBillTotals {
+  const parsedLines = lines.flatMap((line) => {
+    const p = parseLine(line, minorUnits)
+    if (!p.ok) return []
+    return [
+      {
+        goodsMinor: multiplyByQuantity(p.unitCostMinor, p.quantityMilli),
+        rateBp: p.gstRateBp ?? null
+      }
+    ]
+  })
+  return purchaseBillTotals(parsedLines, roundOffMinor)
 }
 
 /** Find an item by name, SKU or barcode and pick it. Only active, stock-tracked items can be bought. */
@@ -357,7 +377,11 @@ export function LineEditor({
                   {piecesText}
                 </div>
               )}
-              <Field label={`Cost per ${line.unitCode}`} className="sm:col-start-2 sm:row-start-1">
+              <Field
+                label={`Cost per ${line.unitCode}`}
+                hint={showGst ? 'Before GST' : undefined}
+                className="sm:col-start-2 sm:row-start-1"
+              >
                 <NumberInput
                   value={line.costText}
                   onValueChange={(value) => update(line.variantId, { costText: value })}
@@ -383,7 +407,7 @@ export function LineEditor({
               <div
                 className={`pb-2 text-right sm:row-start-1 ${showGst ? 'sm:col-start-4' : 'sm:col-start-3'}`}
               >
-                <div className="text-sm text-fg-muted">Line total</div>
+                <div className="text-sm text-fg-muted">{showGst ? 'Before GST' : 'Line total'}</div>
                 {parsed.ok ? (
                   <Money
                     minor={multiplyByQuantity(parsed.unitCostMinor, parsed.quantityMilli)}

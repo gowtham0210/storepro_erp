@@ -1,4 +1,5 @@
 import { GST_STATES, isGstinShape, normaliseGstin, placeOfSupply } from '@shared/gst'
+import { purchaseGstMinor } from '@shared/purchaseBill'
 import { isValidGstin } from '@shared/regions'
 import type { Database } from '../../db/database'
 
@@ -665,7 +666,7 @@ export function purchaseTax(line: PurchaseGstLine, storeGstin: string | null): P
     return { line, kind: 'gstin-wrong', rateBp: line.rateBp, ...none }
   }
   if (line.rateBp === null) return { line, kind: 'rate-missing', rateBp: null, ...none }
-  const tax = Math.round((line.taxableMinor * line.rateBp) / 10_000)
+  const tax = purchaseGstMinor(line.taxableMinor, line.rateBp)
   const sameState =
     !isGstinShape(storeGstin) ||
     normaliseGstin(storeGstin).slice(0, 2) === normaliseGstin(line.supplierGstin).slice(0, 2)

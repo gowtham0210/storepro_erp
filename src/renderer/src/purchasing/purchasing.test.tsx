@@ -15,7 +15,7 @@ import type {
   SupplierStatementEntry,
   SupplierListItem
 } from '@shared/ipc/contract'
-import { fakeBackend, userWithRole } from '../test/fakeBackend'
+import { fakeBackend, STORE, userWithRole } from '../test/fakeBackend'
 import { renderApp } from '../test/renderApp'
 import { chooseMore, openMore } from '../test/menu'
 
@@ -998,7 +998,12 @@ describe('Purchases screen (M15-02 to M15-06)', () => {
       postedAt: Date.UTC(2026, 9, 19, 5, 0),
       postedByName: 'Ravi Kumar',
       paymentDueDate: '2026-11-03',
+      goodsMinor: 44_800,
+      gstMinor: 0,
+      roundOffMinor: 0,
       totalMinor: 44_800,
+      gstMissingLines: 0,
+      gstNotIncluded: false,
       lines: []
     }
     fakeBackend.on('purchases:save-receipt', () => saved)
@@ -1036,6 +1041,7 @@ describe('Purchases screen (M15-02 to M15-06)', () => {
               gstRateBp: null
             }
           ],
+          roundOffMinor: 0,
           post: true,
           updateCosts: false
         }
@@ -1075,6 +1081,251 @@ describe('Purchases screen (M15-02 to M15-06)', () => {
         })
       ])
     )
+  })
+
+  it('shows GST summary while typing, sends round-off, and keeps it when editing a draft', async () => {
+    const user = userEvent.setup()
+    const OIL: ItemLookup = {
+      variantId: 12,
+      productId: 3,
+      name: 'Groundnut Oil',
+      sku: 'OIL-1L',
+      unitCode: 'l',
+      allowsFraction: true,
+      sellingPriceMinor: 20_000,
+      mrpMinor: null,
+      taxClassId: 99,
+      tracksInventory: true,
+      onHandMilli: 0
+    }
+    serveSuppliers()
+    fakeBackend.on('purchases:list-orders', () => ({ items: [], total: 0 }))
+    fakeBackend.on('purchases:list-receipts', () => ({ items: [], total: 0 }))
+    fakeBackend.on('products:search', ({ query }) =>
+      query.toLowerCase().includes('oil') ? [OIL] : [SOAP]
+    )
+    const saved: GoodsReceiptDetail = {
+      goodsReceiptId: 12,
+      receiptNumber: 'GRN000012',
+      status: 'draft',
+      supplierId: 1,
+      supplierName: 'Anand Wholesale',
+      purchaseOrderId: null,
+      orderNumber: null,
+      supplierInvoiceNumber: null,
+      supplierInvoiceDate: null,
+      createdByName: 'Ravi Kumar',
+      createdAt: Date.UTC(2026, 9, 19, 5, 0),
+      postedAt: null,
+      postedByName: null,
+      paymentDueDate: null,
+      goodsMinor: 20_000,
+      gstMinor: 3600,
+      roundOffMinor: -40,
+      totalMinor: 23_560,
+      gstMissingLines: 0,
+      gstNotIncluded: false,
+      lines: [
+        {
+          lineNumber: 1,
+          variantId: SOAP.variantId,
+          name: SOAP.name,
+          sku: SOAP.sku,
+          unitCode: 'pcs',
+          allowsFraction: false,
+          quantityMilli: 2000,
+          unitCostMinor: 10_000,
+          totalMinor: 20_000,
+          gstRateBp: 1800,
+          gstMinor: 3600
+        }
+      ]
+    }
+    fakeBackend.on('purchases:save-receipt', () => saved)
+    fakeBackend.on('purchases:get-receipt', () => saved)
+    renderApp('/purchases')
+
+    await user.click(await screen.findByRole('button', { name: 'Receive without order' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Receive goods without an order' })
+    await user.selectOptions(await within(dialog).findByRole('combobox', { name: /Supplier/ }), '1')
+    const search = within(dialog).getByLabelText(/Add an item/)
+    await user.type(search, 'soap')
+    await user.click(await within(dialog).findByRole('button', { name: /Neem Soap/ }))
+
+    // Cost per field and line total label say "Before GST".
+    expect(within(dialog).getAllByText('Before GST')).toHaveLength(2)
+
+    await user.type(within(dialog).getByLabelText('Quantity (pcs)'), '2')
+    await user.type(within(dialog).getByLabelText('Cost per pcs'), '100')
+    const gst = within(dialog).getByLabelText(/GST %/)
+    await user.clear(gst)
+    await user.type(gst, '18')
+
+    expect(within(dialog).getByText('Goods').nextSibling?.textContent).toBe('₹200.00')
+    expect(within(dialog).getByText('GST').nextSibling?.textContent).toBe('₹36.00')
+    expect(within(dialog).getByText('Bill total').nextSibling?.textContent).toBe('₹236.00')
+
+    const roundOff = within(dialog).getByLabelText(/Round-off/)
+    expect(within(dialog).getByText("To match the supplier's bill, for example -0.40")).toBeTruthy()
+    await user.type(roundOff, '-0.40')
+    expect(within(dialog).getByText('Bill total').nextSibling?.textContent).toBe('₹235.60')
+
+    // Missing GST % lines are counted.
+    await user.clear(gst)
+    expect(within(dialog).getByText('GST % missing on 1 line')).toBeTruthy()
+    await user.type(search, 'oil')
+    await user.click(await within(dialog).findByRole('button', { name: /Groundnut Oil/ }))
+    await user.type(within(dialog).getByLabelText('Quantity (l)'), '1')
+    await user.type(within(dialog).getByLabelText('Cost per l'), '50')
+    expect(within(dialog).getByText('GST % missing on 2 lines')).toBeTruthy()
+
+    // Remove second item, put 18% back, and save draft.
+    await user.click(within(dialog).getByRole('button', { name: 'Remove Groundnut Oil' }))
+    await user.type(within(dialog).getByLabelText(/GST %/), '18')
+    await user.click(within(dialog).getByRole('button', { name: 'Save draft' }))
+
+    await waitFor(() =>
+      expect(fakeBackend.callsTo('purchases:save-receipt').at(-1)).toMatchObject({
+        roundOffMinor: -40,
+        lines: [
+          {
+            variantId: SOAP.variantId,
+            quantityMilli: 2000,
+            unitCostMinor: 10_000,
+            gstRateBp: 1800
+          }
+        ],
+        post: false
+      })
+    )
+
+    // Saved receipt view opens with GST columns, summary, and editing keeps the round-off.
+    const detailDialog = await screen.findByRole('dialog', { name: 'Receipt GRN000012' })
+    expect(within(detailDialog).getByRole('columnheader', { name: 'Before GST' })).toBeTruthy()
+    expect(within(detailDialog).getByRole('columnheader', { name: 'GST %' })).toBeTruthy()
+    expect(within(detailDialog).getByRole('columnheader', { name: 'GST' })).toBeTruthy()
+    expect(within(detailDialog).getByText('Round-off').nextSibling?.textContent).toBe('-₹0.40')
+    expect(within(detailDialog).getByText('Bill total').nextSibling?.textContent).toBe('₹235.60')
+
+    await user.click(within(detailDialog).getByRole('button', { name: 'Edit' }))
+    const editDialog = await screen.findByRole('dialog', { name: 'Edit receipt GRN000012' })
+    expect(within(editDialog).getByLabelText(/Round-off/)).toHaveProperty('value', '-0.40')
+    await user.click(within(editDialog).getByRole('button', { name: 'Save draft' }))
+    await waitFor(() => expect(fakeBackend.callsTo('purchases:save-receipt')).toHaveLength(2))
+    expect(fakeBackend.callsTo('purchases:save-receipt').at(-1)).toMatchObject({
+      goodsReceiptId: 12,
+      roundOffMinor: -40
+    })
+  })
+
+  it('shows the old form and sends no roundOffMinor when the shop has no GSTIN', async () => {
+    const user = userEvent.setup()
+    servePurchases()
+    fakeBackend.on('store:get-profile', () => ({
+      ...STORE,
+      taxRegistrationNumber: null
+    }))
+    fakeBackend.on('purchases:save-receipt', () => {
+      throw new Error('stop')
+    })
+    renderApp('/purchases')
+
+    await user.click(await screen.findByRole('button', { name: 'Receive without order' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Receive goods without an order' })
+    await user.selectOptions(await within(dialog).findByRole('combobox', { name: /Supplier/ }), '1')
+    await user.type(within(dialog).getByLabelText(/Add an item/), 'soap')
+    await user.click(await within(dialog).findByRole('button', { name: /Neem Soap/ }))
+
+    expect(within(dialog).queryByLabelText(/Round-off/)).toBeNull()
+    expect(within(dialog).queryByLabelText(/GST %/)).toBeNull()
+    expect(within(dialog).queryByText('Before GST')).toBeNull()
+    expect(within(dialog).getByText('Line total')).toBeTruthy()
+
+    await user.type(within(dialog).getByLabelText('Quantity (pcs)'), '2')
+    await user.type(within(dialog).getByLabelText('Cost per pcs'), '100')
+    expect(within(dialog).getByText(/Receipt total/)).toBeTruthy()
+    expect(within(dialog).queryByText('Bill total')).toBeNull()
+
+    await user.click(within(dialog).getByRole('button', { name: 'Save draft' }))
+    await waitFor(() => expect(fakeBackend.callsTo('purchases:save-receipt')).toHaveLength(1))
+    expect(fakeBackend.callsTo('purchases:save-receipt')[0]).not.toHaveProperty('roundOffMinor')
+  })
+
+  it('shows the gstNotIncluded note on pre-B1 receipts and "before GST" on purchase orders', async () => {
+    const user = userEvent.setup()
+    servePurchases()
+    const preB1: GoodsReceiptDetail = {
+      goodsReceiptId: 15,
+      receiptNumber: 'GRN000015',
+      status: 'posted',
+      supplierId: 1,
+      supplierName: 'Anand Wholesale',
+      purchaseOrderId: null,
+      orderNumber: null,
+      supplierInvoiceNumber: 'OLD-5',
+      supplierInvoiceDate: null,
+      createdByName: 'Ravi Kumar',
+      createdAt: Date.UTC(2026, 9, 1, 5, 0),
+      postedAt: Date.UTC(2026, 9, 1, 5, 0),
+      postedByName: 'Ravi Kumar',
+      paymentDueDate: null,
+      goodsMinor: 388_700,
+      gstMinor: 0,
+      roundOffMinor: 0,
+      totalMinor: 388_700,
+      gstMissingLines: 0,
+      gstNotIncluded: true,
+      lines: [
+        {
+          lineNumber: 1,
+          variantId: SOAP.variantId,
+          name: SOAP.name,
+          sku: SOAP.sku,
+          unitCode: 'pcs',
+          allowsFraction: false,
+          quantityMilli: 1000,
+          unitCostMinor: 388_700,
+          totalMinor: 388_700,
+          gstRateBp: 500,
+          gstMinor: 0
+        }
+      ]
+    }
+    fakeBackend.on('purchases:list-receipts', () => ({
+      items: [
+        {
+          goodsReceiptId: preB1.goodsReceiptId,
+          receiptNumber: preB1.receiptNumber,
+          status: preB1.status,
+          supplierId: preB1.supplierId,
+          supplierName: preB1.supplierName,
+          orderNumber: null,
+          supplierInvoiceNumber: preB1.supplierInvoiceNumber,
+          occurredAt: preB1.postedAt!,
+          lineCount: 1,
+          totalMinor: preB1.totalMinor,
+          paymentStatus: 'unpaid',
+          paymentDueDate: null
+        }
+      ],
+      total: 1
+    }))
+    fakeBackend.on('purchases:get-receipt', () => preB1)
+    renderApp('/purchases')
+
+    await user.click(await screen.findByText('PO000005'))
+    const orderDialog = await screen.findByRole('dialog', { name: 'Order PO000005' })
+    expect(await within(orderDialog).findByText(/Order total \(before GST\)/)).toBeTruthy()
+    await user.click(within(orderDialog).getByRole('button', { name: 'Close window' }))
+
+    await user.click(screen.getByRole('tab', { name: 'Goods received' }))
+    await user.click(await screen.findByText('GRN000015'))
+    const receiptDialog = await screen.findByRole('dialog', { name: 'Receipt GRN000015' })
+    expect(
+      await within(receiptDialog).findByText(
+        'GST not included. This bill was received before StorePro added GST to supplier bills.'
+      )
+    ).toBeTruthy()
   })
 
   it('hides ordering and receiving from someone who can only view purchases', async () => {

@@ -127,7 +127,12 @@ const POSTED_RECEIPT: GoodsReceiptDetail = {
   postedAt: Date.UTC(2026, 9, 19, 5, 0),
   postedByName: 'Ravi Kumar',
   paymentDueDate: '2026-11-03',
+  goodsMinor: 60_800,
+  gstMinor: 0,
+  roundOffMinor: 0,
   totalMinor: 60_800,
+  gstMissingLines: 0,
+  gstNotIncluded: false,
   lines: [
     {
       lineNumber: 1,

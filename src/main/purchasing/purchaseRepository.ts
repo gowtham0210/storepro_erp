@@ -95,6 +95,7 @@ interface LineRow {
   unit_cost_minor: number
   received_milli?: number
   gst_rate_bp?: number | null
+  gst_minor?: number
   pack_factor_milli: number | null
   stock_unit_code: string | null
 }
@@ -114,6 +115,12 @@ interface ReceiptRow {
   posted_at: number | null
   posted_by_name: string | null
   payment_due_date: string | null
+  goods_minor: number
+  gst_minor: number
+  round_off_minor: number
+  total_minor: number
+  gst_missing_lines: number
+  gst_not_included: number
 }
 
 /** Quantity × cost per line, rounded exactly as `multiplyByQuantity` does (half up). */
@@ -131,10 +138,13 @@ const RECEIPT_SELECT = `SELECT g.goods_receipt_id, g.receipt_number,
          g.supplier_id, s.name AS supplier_name, link.purchase_order_id,
          po.order_number, g.supplier_invoice_number, g.supplier_invoice_date,
          cu.display_name AS created_by_name, g.created_at, g.posted_at,
-         pu.display_name AS posted_by_name, g.payment_due_date
+         pu.display_name AS posted_by_name, g.payment_due_date,
+         gt.goods_minor, gt.gst_minor, gt.round_off_minor, gt.total_minor,
+         gt.gst_missing_lines, gt.gst_not_included
   FROM goods_receipts g
   JOIN suppliers s ON s.supplier_id = g.supplier_id
   JOIN users cu ON cu.user_id = g.created_by_user_id
+  JOIN v_goods_receipt_totals gt ON gt.goods_receipt_id = g.goods_receipt_id
   LEFT JOIN users pu ON pu.user_id = g.posted_by_user_id
   LEFT JOIN goods_receipt_purchase_orders link ON link.goods_receipt_id = g.goods_receipt_id
   LEFT JOIN purchase_orders po ON po.purchase_order_id = link.purchase_order_id`
@@ -151,6 +161,7 @@ function toLine(row: LineRow): PurchaseLineDetail {
     unitCostMinor: row.unit_cost_minor,
     totalMinor: multiplyByQuantity(row.unit_cost_minor, row.quantity_milli),
     gstRateBp: row.gst_rate_bp ?? null,
+    ...(row.gst_minor === undefined ? {} : { gstMinor: row.gst_minor }),
     ...(row.pack_factor_milli !== null && row.stock_unit_code !== null
       ? { pack: { factorMilli: row.pack_factor_milli, stockUnitCode: row.stock_unit_code } }
       : {})
@@ -473,6 +484,7 @@ export class PurchaseRepository extends Repository {
     purchaseOrderId: number | null
     supplierInvoiceNumber: string | null
     supplierInvoiceDate: string | null
+    roundOffMinor: number
     userId: number
     lines: readonly PurchaseLineInput[]
   }): number {
@@ -487,6 +499,7 @@ export class PurchaseRepository extends Repository {
       supplier_id: input.supplierId,
       supplier_invoice_number: input.supplierInvoiceNumber,
       supplier_invoice_date: input.supplierInvoiceDate,
+      round_off_minor: input.roundOffMinor,
       created_by_user_id: input.userId
     })
     if (input.purchaseOrderId !== null) this.linkReceipt(id, input.purchaseOrderId)
@@ -502,13 +515,15 @@ export class PurchaseRepository extends Repository {
       purchaseOrderId: number | null
       supplierInvoiceNumber: string | null
       supplierInvoiceDate: string | null
+      roundOffMinor: number
       lines: readonly PurchaseLineInput[]
     }
   ): void {
     this.update('goods_receipts', 'goods_receipt_id', goodsReceiptId, {
       supplier_id: input.supplierId,
       supplier_invoice_number: input.supplierInvoiceNumber,
-      supplier_invoice_date: input.supplierInvoiceDate
+      supplier_invoice_date: input.supplierInvoiceDate,
+      round_off_minor: input.roundOffMinor
     })
     this.db.run('DELETE FROM goods_receipt_purchase_orders WHERE goods_receipt_id = ?', [
       goodsReceiptId
@@ -591,8 +606,7 @@ export class PurchaseRepository extends Repository {
   private receiptTotal(goodsReceiptId: number): number {
     return (
       this.db.get<{ total: number }>(
-        `SELECT coalesce(sum(${LINE_TOTAL}), 0) AS total
-         FROM goods_receipt_items l WHERE l.goods_receipt_id = ?`,
+        'SELECT total_minor AS total FROM v_goods_receipt_totals WHERE goods_receipt_id = ?',
         [goodsReceiptId]
       )?.total ?? 0
     )
@@ -603,11 +617,12 @@ export class PurchaseRepository extends Repository {
       .all<LineRow>(
         `SELECT l.line_number, l.variant_id, p.name AS product_name, v.variant_name, v.sku,
                 v.unit_code, un.allows_fraction, l.quantity_milli, l.unit_cost_minor,
-                l.gst_rate_bp,
+                l.gst_rate_bp, a.gst_minor,
                 CASE WHEN g.posted_at IS NOT NULL THEN l.pack_factor_milli ELSE pl.factor_milli END AS pack_factor_milli,
                 sv.unit_code AS stock_unit_code
          FROM goods_receipt_items l
          JOIN goods_receipts g ON g.goods_receipt_id = l.goods_receipt_id
+         JOIN v_goods_receipt_item_amounts a ON a.goods_receipt_item_id = l.goods_receipt_item_id
          JOIN product_variants v ON v.variant_id = l.variant_id
          JOIN products p ON p.product_id = v.product_id
          JOIN units un ON un.unit_code = v.unit_code
@@ -642,7 +657,12 @@ export class PurchaseRepository extends Repository {
       postedAt: row.posted_at,
       postedByName: row.posted_by_name,
       paymentDueDate: row.payment_due_date,
-      totalMinor: sumTotals(lines),
+      goodsMinor: row.goods_minor,
+      gstMinor: row.gst_minor,
+      roundOffMinor: row.round_off_minor,
+      totalMinor: row.total_minor,
+      gstMissingLines: row.gst_missing_lines,
+      gstNotIncluded: row.gst_not_included === 1,
       lines
     }
   }
@@ -693,12 +713,12 @@ export class PurchaseRepository extends Repository {
               g.supplier_invoice_number, coalesce(g.posted_at, g.created_at) AS occurred_at,
               (SELECT count(*) FROM goods_receipt_items l
                WHERE l.goods_receipt_id = g.goods_receipt_id) AS line_count,
-              (SELECT coalesce(sum(${LINE_TOTAL}), 0) FROM goods_receipt_items l
-               WHERE l.goods_receipt_id = g.goods_receipt_id) AS total_minor,
+              gt.total_minor,
               (SELECT b.payment_status FROM v_supplier_bills b
                WHERE b.goods_receipt_id = g.goods_receipt_id) AS payment_status,
               g.payment_due_date
        ${from}
+       JOIN v_goods_receipt_totals gt ON gt.goods_receipt_id = g.goods_receipt_id
        ${whereSql}
        ORDER BY occurred_at DESC, g.goods_receipt_id DESC
        LIMIT ? OFFSET ?`,

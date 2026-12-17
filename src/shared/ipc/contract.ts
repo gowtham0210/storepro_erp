@@ -1969,13 +1969,15 @@ export interface PurchaseLineDetail {
   allowsFraction: boolean
   quantityMilli: number
   unitCostMinor: number
-  /** Quantity × unit cost, rounded to the minor unit. */
+  /** Quantity × unit cost, rounded to the minor unit (before GST). */
   totalMinor: number
   /**
    * On a receipt: the GST rate entered for the line, or null. On an order: the item's current GST
    * rate, offered as the starting point when the goods arrive.
    */
   gstRateBp?: number | null | undefined
+  /** GST on this receipt line, from v_goods_receipt_item_amounts. */
+  gstMinor?: number | undefined
   /** Linked pack conversion to the smaller stock-holding pack, if linked. */
   pack?: { factorMilli: number; stockUnitCode: string } | undefined
 }
@@ -2503,6 +2505,8 @@ export interface GoodsReceiptInput {
   /** YYYY-MM-DD */
   supplierInvoiceDate: string | null
   lines: PurchaseLineInput[]
+  /** Round-off in minor units, up to ₹10 either way, to match the supplier's bill. */
+  roundOffMinor?: number | undefined
   /** Post now (adds the goods to stock) instead of saving a draft. */
   post: boolean
   /** On posting, set each item's cost price to what was paid (M15-05). */
@@ -2534,7 +2538,14 @@ export interface GoodsReceiptDetail {
   postedByName: string | null
   /** M15-15: set when it is posted, from the supplier's payment terms. */
   paymentDueDate: string | null
+  goodsMinor: number
+  gstMinor: number
+  roundOffMinor: number
+  /** Bill total (goods + GST + round-off, or goods only for pre-B1 bills). */
   totalMinor: number
+  gstMissingLines: number
+  /** True for a posted receipt from before StorePro added GST to supplier bills. */
+  gstNotIncluded: boolean
   lines: PurchaseLineDetail[]
 }
 
