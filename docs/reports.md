@@ -73,7 +73,8 @@ screen without asking; a period is at most 731 days.
 - **Items by party** counts a return on the day of the return, returns without an invoice included, so a customer can have a negative row.
   Sales amounts include tax and leave out round-off; they add up to **Sales by category** less its refunds. The supplier side adds up to
   **Purchases**: posted receipts only, and goods sent back are not taken off.
-- **Purchases** are valued at the cost entered on the receipt, before any GST input credit.
+- **Purchases** are the supplier bills posted in the period: goods, GST and total (with round-off). Bills posted before
+  GST was added to them count at their old total and are marked "GST not included".
 - **Top items:** quantities in different units (kg and pieces) aren't comparable, so rank by value to
   compare across them.
 - **Expenses** carry a business date, not a time, so they are matched on that date as entered.

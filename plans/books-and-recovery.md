@@ -1,6 +1,6 @@
 # Correct books and safe recovery: plan from the StorePro gap analysis
 
-Status: **Part A built 2026-12-17** on branch `fix/books-and-recovery`, with a one-time code (D1). **Part B approved 2026-12-17** with the suggested answers (D2, D3).
+Status: **Part A built 2026-12-17** on branch `fix/books-and-recovery`, with a one-time code (D1). **Part B built 2026-12-17** with the suggested answers (D2, D3).
 Source: `docs/planning/STOREPRO_GAP_ANALYSIS.md` on branch `origin/docs/vyapar` (commit `9fcde75`). It was written against
 StorePro 1.3.0 on GitHub. Every correctness point was checked again in the code on local `main` at `0adbc6a`, which is newer.
 The checks were made by reading code. Each task starts with a test that shows the fault.

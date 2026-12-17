@@ -42,7 +42,7 @@ deleting a draft leaves a gap; the sequence only has to be unique.
 
 ### Goods receipts (M15-03, M15-04)
 
-In a store with a GSTIN, each receipt line also has a **GST %**: what the supplier charged on it (the cost is before GST). It feeds the GST export's purchase register and input tax credit (`docs/reports.md` section 3g). Leaving it blank is allowed; the export lists such lines as "Rate missing".
+In a store with a GSTIN, each receipt line also has a **GST %**: what the supplier charged on it (the cost is before GST). It feeds the GST export's purchase register and input tax credit (`docs/reports.md` section 3g). Leaving it blank is allowed; the export lists such lines as "Rate missing", and they add no GST to the bill.
 
 A receipt records what actually arrived and what was paid. It is either:
 
@@ -75,9 +75,21 @@ Each item appears once per document.
 ### Totals
 
 A line is `quantity × cost each`, rounded to the minor unit exactly as billing rounds
-(`multiplyByQuantity`). Order and receipt totals are the sum of their lines. The lists compute the
-same figure in SQL, and a test checks it against the detail view. Costs are recorded as paid:
-**GST input credit is not tracked** in this release.
+(`multiplyByQuantity`). An order total is the sum of its lines, before GST.
+
+A receipt is the supplier's bill, so its total is **goods + GST + round-off** (migration `0039`, the view
+`v_goods_receipt_totals`; the same sums for the form are in `src/shared/purchaseBill.ts`, and a test checks that they
+agree):
+
+- **GST** is worked out on each line from its GST %, rounded half up as in the GST workbook.
+- **Round-off** is typed, up to 10.00 either way, to match the supplier's paper bill.
+- **Cost, cost history, stock value and profit stay before GST.**
+- **Receipts posted before migration `0039` keep their old total**, so what a shop owes did not change with the update
+  (`total_includes_gst = 0`). They show "GST not included".
+- A store without a GSTIN sees no GST and no round-off; its total is the sum of the lines, as before.
+
+Posting also keeps the supplier's name and GSTIN, and each item's name and HSN code, as they are that day. The GST workbook
+reads these, so an old period does not change when the supplier or the product is edited (`docs/reports.md` section 3g).
 
 ## 3. Purchase cost (M15-05)
 
@@ -129,9 +141,8 @@ receipt of about 80 lines could not be posted at all.
 
 ## 7. Not done yet
 
-- **GST on supplier returns.** See §17.
+- **GST on supplier returns in the GST workbook.** See §17.
 - **Printing** purchase orders or receipts, and emailing an order to the supplier.
-- **GST input credit** and tax on purchases, including on goods sent back.
 - **Purchase reports** by supplier and date (M19-07).
 - **Date filters** on the purchase lists. They search by number, supplier and bill.
 - **Batches and expiry** (pharmacy, M27).
@@ -373,11 +384,12 @@ Two ways the supplier gives you credit. Both lower what you owe. The ledger desi
   return**.
 - **Audit:** `supplier.credit_note_recorded`, `supplier.credit_note_allocated` and
   `supplier.credit_note_reversed`.
-- **GST:** no tax is worked out on a supplier return or credit note. StorePro 1.1 does not track
-  purchase GST or input credit ("Costs are recorded as paid"), so there is nothing to adjust.
-  The forms say that GST on supplier returns is kept outside StorePro until a GST practitioner
-  confirms how to treat it. The open decision now covers only the tax part. This is still so in
-  Release 1.2.2 (decided 2026-12-09, D7).
+- **GST:** goods sent back from a bill that includes GST give back their GST too (`supplierReturnCredits` in
+  `src/shared/purchaseBill.ts`). The last part of a line takes the paise that are left, and the return that empties the
+  bill also takes its round-off, so sending everything back, in any number of parts, credits exactly the bill total.
+  Goods from an older bill ("GST not included") go back at cost, as before. A credit note without goods is the whole
+  amount typed. This is about money owed only: the GST workbook does not take returns off the tax credit until a GST
+  practitioner confirms how to report them.
 - **Devices with serial numbers (Release 1.2.2, `M15-20`).** In 1.2 and 1.2.1 a purchase return of a
   product that tracks serial numbers was refused. From 1.2.2 the return names the serial of each device
   (`serialUnitIds` on each item of `suppliers:record-return`; `suppliers:list-returnable` lists the
