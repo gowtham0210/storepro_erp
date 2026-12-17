@@ -1,6 +1,6 @@
 # Vyapar research progress
 
-**21 of 29 studies complete** · 2 of 10 in this backlog · 8 remaining
+**22 of 29 studies complete** · 3 of 10 in this backlog · 7 remaining
 
 The denominator is the agreed research list. Additional Vyapar features may exist. The [initial scan](vyapar-reverse-engineering.md) was incomplete. The starting point was 19 studies, 15 dedicated gap analyses and 14 plans at [61d8926](https://github.com/gowtham0210/storepro_erp/tree/61d8926/docs). Some topics below deepen earlier work.
 
@@ -10,7 +10,7 @@ A completed row means the static research, comparison and proposed acceptance ch
 |---|---|---|---|---|
 | 1 | P0 | Multi-Godown & Warehouse Management | Complete | [Research](vyapar-warehouse.md) · [Gap](vyapar-warehouse-gap.md) · [Plan](planning/VYAPAR_WAREHOUSE_GAP_PLAN.md) |
 | 2 | P0 | Purchase & Procurement Management | Complete | [Research](vyapar-procurement.md) · [Gap](vyapar-procurement-gap.md) · [Plan](planning/VYAPAR_PROCUREMENT_GAP_PLAN.md) |
-| 3 | P0 | Advanced Pricing & Discount Management | Pending | — |
+| 3 | P0 | Advanced Pricing & Discount Management | Complete | [Research](vyapar-pricing-discounts.md) · [Gap](vyapar-pricing-discounts-gap.md) · [Plan](planning/VYAPAR_PRICING_DISCOUNTS_GAP_PLAN.md) |
 | 4 | P1 | Online Store & E-commerce | Pending | — |
 | 5 | P1 | Fixed Assets & Depreciation | Pending | — |
 | 6 | P1 | Loan & EMI Management | Pending | — |
