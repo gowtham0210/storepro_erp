@@ -31,6 +31,8 @@ export interface GstLine {
   lineTotalMinor: number
   /** Invoice round-off, carried on the invoice's first line only. */
   roundOffMinor: number
+  /** True when the sale had a customer but no saved snapshot row, so today's record is used. */
+  customerFromToday?: boolean | undefined
 }
 
 /** One received line from a posted goods receipt. Cost is before GST. */
@@ -42,6 +44,12 @@ export interface PurchaseGstLine {
   postedAt: number
   supplierName: string
   supplierGstin: string | null
+  /** The supplier's GSTIN saved when the receipt was posted. */
+  savedGstin: string | null
+  /** The supplier's GSTIN on their record today. */
+  todayGstin: string | null
+  /** True when today's valid GSTIN replaced a blank or wrong saved one. */
+  supplierGstinCorrected: boolean
   description: string
   hsn: string | null
   unitCode: string
@@ -74,6 +82,7 @@ interface LineRow {
   at: number
   customer_name: string | null
   gstin: string | null
+  customer_from_today: number
   place_of_supply_code: string | null
   description: string
   hsn_code: string | null
@@ -110,7 +119,8 @@ function toLine(r: LineRow): GstLine {
     igstMinor: r.igst,
     cessMinor: r.cess,
     lineTotalMinor: r.total_minor,
-    roundOffMinor: r.first_line ? r.round_off_minor : 0
+    roundOffMinor: r.first_line ? r.round_off_minor : 0,
+    ...(r.customer_from_today ? { customerFromToday: true } : {})
   }
 }
 
@@ -131,8 +141,10 @@ export function collectGstData(db: Database, from: number, to: number): GstData 
   const invoiceRows = db.all<LineRow>(
     `SELECT s.invoice_number AS number, NULL AS against_invoice,
             NULL AS against_invoice_value_minor, s.completed_at AS at,
-            coalesce(d.customer_name, c.name) AS customer_name,
-            coalesce(d.tax_registration_number, c.tax_registration_number) AS gstin,
+            CASE WHEN d.sale_id IS NOT NULL THEN d.customer_name ELSE c.name END AS customer_name,
+            CASE WHEN d.sale_id IS NOT NULL THEN d.tax_registration_number
+                 ELSE c.tax_registration_number END AS gstin,
+            (s.customer_id IS NOT NULL AND d.sale_id IS NULL) AS customer_from_today,
             s.place_of_supply_code,
             si.description, si.hsn_code, si.unit_code, si.quantity_milli,
             a.taxable_minor, a.total_minor, s.round_off_minor,
@@ -158,8 +170,10 @@ export function collectGstData(db: Database, from: number, to: number): GstData 
              JOIN v_sale_item_amounts a2 ON a2.sale_item_id = si2.sale_item_id
              WHERE si2.sale_id = s.sale_id) + s.round_off_minor AS against_invoice_value_minor,
             r.returned_at AS at,
-            coalesce(d.customer_name, c.name) AS customer_name,
-            coalesce(d.tax_registration_number, c.tax_registration_number) AS gstin,
+            CASE WHEN d.sale_id IS NOT NULL THEN d.customer_name ELSE c.name END AS customer_name,
+            CASE WHEN d.sale_id IS NOT NULL THEN d.tax_registration_number
+                 ELSE c.tax_registration_number END AS gstin,
+            (s.customer_id IS NOT NULL AND d.sale_id IS NULL) AS customer_from_today,
             s.place_of_supply_code,
             si.description, si.hsn_code, si.unit_code, ri.quantity_milli,
             CASE WHEN s.prices_include_tax = 1 THEN ri.credit_amount_minor - ra.tax_minor
@@ -189,7 +203,8 @@ export function collectGstData(db: Database, from: number, to: number): GstData 
     bill_date: string | null
     posted_at: number
     supplier_name: string
-    supplier_gstin: string | null
+    saved_gstin: string | null
+    today_gstin: string | null
     description: string
     hsn_code: string | null
     unit_code: string
@@ -198,11 +213,16 @@ export function collectGstData(db: Database, from: number, to: number): GstData 
     gst_rate_bp: number | null
   }>(
     `SELECT g.receipt_number, g.supplier_invoice_number AS bill_number,
-            g.supplier_invoice_date AS bill_date, g.posted_at, sp.name AS supplier_name,
-            sp.tax_registration_number AS supplier_gstin,
-            CASE WHEN v.variant_name IS NULL THEN p.name ELSE p.name || ' ' || v.variant_name END
-              AS description,
-            p.hsn_code, v.unit_code, gi.quantity_milli,
+            g.supplier_invoice_date AS bill_date, g.posted_at,
+            coalesce(g.supplier_name, sp.name) AS supplier_name,
+            g.supplier_tax_number AS saved_gstin,
+            sp.tax_registration_number AS today_gstin,
+            coalesce(
+              gi.item_name,
+              CASE WHEN v.variant_name IS NULL THEN p.name ELSE p.name || ' ' || v.variant_name END
+            ) AS description,
+            CASE WHEN gi.item_name IS NOT NULL THEN gi.hsn_code ELSE p.hsn_code END AS hsn_code,
+            v.unit_code, gi.quantity_milli,
             (gi.quantity_milli * gi.unit_cost_minor * 2 + 1000) / 2000 AS taxable_minor,
             gi.gst_rate_bp
      FROM goods_receipts g
@@ -241,20 +261,33 @@ export function collectGstData(db: Database, from: number, to: number): GstData 
     )
     .map((r) => r.prefix)
   return {
-    purchaseLines: purchaseRows.map((r) => ({
-      receiptNumber: r.receipt_number,
-      billNumber: r.bill_number,
-      billDate: r.bill_date,
-      postedAt: r.posted_at,
-      supplierName: r.supplier_name,
-      supplierGstin: r.supplier_gstin,
-      description: r.description,
-      hsn: r.hsn_code,
-      unitCode: r.unit_code,
-      quantityMilli: r.quantity_milli,
-      taxableMinor: r.taxable_minor,
-      rateBp: r.gst_rate_bp
-    })),
+    purchaseLines: purchaseRows.map((r) => {
+      const savedGstin = r.saved_gstin
+      const todayGstin = r.today_gstin
+      const supplierGstinCorrected = !isValidGstin(savedGstin) && isValidGstin(todayGstin)
+      const supplierGstin = isValidGstin(savedGstin)
+        ? savedGstin
+        : isValidGstin(todayGstin)
+          ? todayGstin
+          : savedGstin
+      return {
+        receiptNumber: r.receipt_number,
+        billNumber: r.bill_number,
+        billDate: r.bill_date,
+        postedAt: r.posted_at,
+        supplierName: r.supplier_name,
+        supplierGstin,
+        savedGstin,
+        todayGstin,
+        supplierGstinCorrected,
+        description: r.description,
+        hsn: r.hsn_code,
+        unitCode: r.unit_code,
+        quantityMilli: r.quantity_milli,
+        taxableMinor: r.taxable_minor,
+        rateBp: r.gst_rate_bp
+      }
+    }),
     invoiceLines: invoiceRows.map(toLine),
     creditNoteLines: creditRows.map(toLine),
     allInvoiceNumbers: invoices.map((i) => i.invoice_number),
