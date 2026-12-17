@@ -10,7 +10,7 @@ Bundles read: Party Statement report, Party Report, Payment Reminder, Set Party 
 ### Party model
 - Party has: name, phone, email, GSTIN, address, billing name/address, group, **credit limit**
 - Party report columns: Party Name, Phone No., **Receivable Balance**, **Payable Balance**, **Credit Limit**; totals "Total Receivable" / "Total Payable"; group filter ("All Groups"), date filter, Excel export, print
-- One party can be both receivable and payable (separate balance columns) — i.e. customer and supplier are one entity
+- Follow-up on 17 December 2026 — the [Party Report export](vyapar-advanced-party-management.md) places a single signed amount in one of the two columns. Whether the underlying account can carry both gross balances simultaneously remains unverified.
 - Party active/inactive toggle (dialogs in parties bundle)
 - Party can be saved inline from the sale form ("Party save direct from sale")
 

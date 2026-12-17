@@ -4,9 +4,9 @@ Step 2 of Vyapar gap analysis. Method as in `vyapar-customer-credit.md`: decoded
 
 ## Observed in Vyapar (labels)
 
-Vyapar has no separate "supplier dues" module. Suppliers are parties; payables reuse the same party, payment and statement machinery as customer credit.
+The reviewed screens show payables in party, payment and statement workflows. The scope of any separate supplier module remains unverified.
 
-- **Party payable side:** Party Report has "Payable Balance" column and "Total Payable". One party can hold receivable and payable at once.
+- **Party payable side** — Party Report includes a payable column and total. The [follow-up export trace](vyapar-advanced-party-management.md) found that each row places one signed amount on one side. Simultaneous gross receivables and payables remain unverified.
 - **Purchase bill form:** Bill Number, Bill Date, **Payment Terms**, **Due Date**, Total Paid, Balance Due, Round Off, Discount, Billing Name/Address, Terms & Conditions, "Last 5 Purchase Prices" shown per item.
 - **Payment out:** Paid Amount, Payment Type, Payment Ref No., **Linked Amount**, link/delink to bills, **Advance Amount / Unused Balance** (overpayment kept on account).
 - **Link integrity:** "One of the Payments linked to this invoice has changed. Please rectify the link before you can save."
