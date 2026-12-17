@@ -16,7 +16,8 @@ import type {
   SupplierSummary
 } from '@shared/ipc/contract'
 import { AppError } from '@shared/ipc/errors'
-import { formatMoney, multiplyByQuantity } from '@shared/money'
+import { formatMoney } from '@shared/money'
+import { supplierReturnCredits, type SupplierReturnCreditLine } from '@shared/purchaseBill'
 import { formatQuantity, QUANTITY_SCALE } from '@shared/quantity'
 import { addDays, businessDateOf, startOfBusinessDay } from '@shared/storeTime'
 import type { AuditLog } from '../audit/auditLog'
@@ -84,9 +85,10 @@ const DEFAULT_PAGE_SIZE = 50
  *
  * A **purchase return** sends goods from a received bill back to the supplier.
  * It takes the goods out of stock and lowers what the store owes by their cost
- * on that bill. It can't send back more than was received (less what already
- * went back), or more than is on the shelf. By default its value is set against
- * the bill the goods came from.
+ * on that bill, plus their GST (and remaining bill round-off once the whole bill
+ * has gone back) when the bill included GST. It can't send back more than was
+ * received (less what already went back), or more than is on the shelf. By
+ * default its value is set against the bill the goods came from.
  *
  * A **supplier credit note** is a credit with no goods going back: a rate
  * difference, a discount, compensation. It lowers what the store owes and
@@ -101,9 +103,8 @@ const DEFAULT_PAGE_SIZE = 50
  * reversal takes the amount back onto the balance and puts any goods back in
  * stock. The note stays in the list and the statement, marked reversed.
  *
- * No tax is worked out here. GST on supplier returns, and the input tax credit
- * that goes with it, are handled outside StorePro until a GST practitioner has
- * confirmed the treatment.
+ * Money owed now includes GST; GST input credit on returns in the GST workbook
+ * still waits for the practitioner.
  */
 export class SupplierReturnService {
   constructor(private readonly deps: SupplierReturnServiceDeps) {}
@@ -190,6 +191,21 @@ export class SupplierReturnService {
         }
       }
 
+      const chosenByBill = new Map<number, Map<number, number>>()
+      for (const { row, quantityMilli } of lines) {
+        const map = chosenByBill.get(row.goodsReceiptId) ?? new Map<number, number>()
+        map.set(row.goodsReceiptItemId, quantityMilli)
+        chosenByBill.set(row.goodsReceiptId, map)
+      }
+      const creditByItem = new Map<number, SupplierReturnCreditLine>()
+      for (const [goodsReceiptId, chosen] of chosenByBill) {
+        const bill = returns.findBillForReturn(goodsReceiptId)
+        if (!bill) continue
+        for (const credit of supplierReturnCredits(bill, chosen)) {
+          creditByItem.set(credit.goodsReceiptItemId, credit)
+        }
+      }
+
       const id = returns.insertNote({
         requestKey: input.requestKey,
         isReturn: true,
@@ -201,20 +217,25 @@ export class SupplierReturnService {
       })
       const valueByBill = new Map<number, number>()
       const noteItemIds = new Map<number, number>()
+      let totalGstMinor = 0
       lines.forEach(({ row, quantityMilli }, index) => {
-        const creditAmountMinor = multiplyByQuantity(row.unitCostMinor, quantityMilli)
+        const credit = creditByItem.get(row.goodsReceiptItemId)
+        if (!credit)
+          throw new AppError('INTERNAL', 'The value of the return could not be worked out')
         const noteItemId = returns.insertGoodsLine({
           supplierCreditNoteId: id,
           lineNumber: index + 1,
           goodsReceiptItemId: row.goodsReceiptItemId,
           quantityMilli,
-          creditAmountMinor
+          creditAmountMinor: credit.creditMinor,
+          gstMinor: credit.gstMinor
         })
         noteItemIds.set(row.goodsReceiptItemId, noteItemId)
         valueByBill.set(
           row.goodsReceiptId,
-          (valueByBill.get(row.goodsReceiptId) ?? 0) + creditAmountMinor
+          (valueByBill.get(row.goodsReceiptId) ?? 0) + credit.creditMinor
         )
+        totalGstMinor += credit.gstMinor
       })
 
       // The devices go back with their lines, in the same transaction (a trigger checks each one).
@@ -250,6 +271,7 @@ export class SupplierReturnService {
           number: saved.creditNoteNumber,
           supplier: supplier.name,
           amount: this.formatAmount(saved.totalMinor),
+          ...(totalGstMinor !== 0 ? { gst: this.formatAmount(totalGstMinor) } : {}),
           reason: saved.reason,
           returnedOn: input.returnedOn,
           ...(input.supplierReference ? { supplierReference: input.supplierReference } : {}),

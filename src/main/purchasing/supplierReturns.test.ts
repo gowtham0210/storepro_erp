@@ -9,7 +9,7 @@ import {
   supplierBalance
 } from '../db/dev/builders'
 import { useMigratedDb } from '../db/test/testDb'
-import { rejection, setUpStore } from '../test/store'
+import { rejection, setUpStore, taxClassId, variant } from '../test/store'
 
 /**
  * M15-13 and M15-14: goods sent back to a supplier, and supplier credit notes.
@@ -510,6 +510,420 @@ describe('Supplier returns and credit notes (M15-13, M15-14)', () => {
         }).success
       ).toBe(false)
       expect(supplierCreditNoteSchema.safeParse({ ...note, lines: [] }).success).toBe(false)
+    })
+  })
+
+  describe('GST on purchase returns (Part B, B3)', () => {
+    let gstSupplierId: number
+    let itemA: number
+    let itemB: number
+
+    const receive = (
+      lines: {
+        variantId: number
+        quantityMilli: number
+        unitCostMinor: number
+        gstRateBp?: number | null | undefined
+      }[],
+      roundOffMinor = 0
+    ) =>
+      bed.purchaseService.saveReceipt(bed.actor(), {
+        supplierId: gstSupplierId,
+        purchaseOrderId: null,
+        supplierInvoiceNumber: null,
+        supplierInvoiceDate: null,
+        lines,
+        roundOffMinor,
+        post: true
+      })
+
+    const lineIds = (goodsReceiptId: number): number[] =>
+      bed.supplierReturnService
+        .listReturnable(bed.actor(), { supplierId: gstSupplierId, goodsReceiptId })
+        .map((l) => l.goodsReceiptItemId)
+
+    const returnItems = (
+      rows: {
+        goodsReceiptItemId: number
+        quantityMilli: number
+        serialUnitIds?: number[] | undefined
+      }[]
+    ) =>
+      bed.supplierReturnService.recordReturn(bed.actor(), {
+        requestKey: `gst-key-${++keys}`,
+        supplierId: gstSupplierId,
+        returnedOn: '2026-10-18',
+        reason: 'Damaged in transit',
+        note: null,
+        supplierReference: null,
+        items: rows
+      })
+
+    const billStatus = (goodsReceiptId: number) =>
+      bed.supplierAccountService
+        .listBills(bed.actor(), { supplierId: gstSupplierId, status: 'all' })
+        .find((b) => b.goodsReceiptId === goodsReceiptId)!
+
+    beforeEach(() => {
+      gstSupplierId = bed.supplierService.create(bed.actor(), {
+        name: 'Kaveri GST Distributors',
+        contactPerson: null,
+        phone: null,
+        email: null,
+        address: null,
+        taxRegistrationNumber: '27AAPFU0939F1ZV'
+      }).supplierId
+      itemA = bed.productService.create(bed.actor(), {
+        name: 'Mixer Grinder',
+        categoryId: null,
+        taxClassId: taxClassId(bed, 'GST 18%'),
+        hsnCode: null,
+        tracksInventory: true,
+        variants: [variant({ sku: 'MIX-1', mrpMinor: null, sellingPriceMinor: 200_00 })]
+      }).variants[0]!.variantId
+      itemB = bed.productService.create(bed.actor(), {
+        name: 'Kettle',
+        categoryId: null,
+        taxClassId: taxClassId(bed, 'GST 5%'),
+        hsnCode: null,
+        tracksInventory: true,
+        variants: [variant({ sku: 'KET-1', mrpMinor: null, sellingPriceMinor: 100_00 })]
+      }).variants[0]!.variantId
+    })
+
+    it('full return of 118.00 leaves 0 owed and 0 credit, and records gst in the audit log', () => {
+      const receipt = receive([
+        { variantId: itemA, quantityMilli: 1_000, unitCostMinor: 100_00, gstRateBp: 1800 }
+      ])
+      expect(supplierBalance(getDb(), gstSupplierId)).toBe(118_00)
+      const [lineId] = lineIds(receipt.goodsReceiptId)
+
+      const result = returnItems([{ goodsReceiptItemId: lineId!, quantityMilli: 1_000 }])
+      expect(result.balanceMinor).toBe(0)
+      expect(supplierBalance(getDb(), gstSupplierId)).toBe(0)
+      expect(result.creditNote).toMatchObject({
+        totalMinor: 118_00,
+        allocatedMinor: 118_00,
+        availableMinor: 0,
+        lines: [{ amountMinor: 118_00, gstMinor: 18_00 }]
+      })
+      expect(billStatus(receipt.goodsReceiptId)).toMatchObject({
+        outstandingMinor: 0,
+        paymentStatus: 'paid'
+      })
+      const entry = bed.audit().findLast((e) => e.action === 'supplier.return_recorded')
+      expect(JSON.parse(entry?.details ?? '{}')).toMatchObject({
+        amount: '₹118.00',
+        gst: '₹18.00'
+      })
+    })
+
+    it('settles round-off +0.40 and -0.40 on a full return', () => {
+      const plus = receive(
+        [{ variantId: itemA, quantityMilli: 1_000, unitCostMinor: 100_00, gstRateBp: 1800 }],
+        40
+      )
+      expect(plus.totalMinor).toBe(118_40)
+      const [plusLine] = lineIds(plus.goodsReceiptId)
+      const resPlus = returnItems([{ goodsReceiptItemId: plusLine!, quantityMilli: 1_000 }])
+      expect(resPlus.creditNote).toMatchObject({
+        totalMinor: 118_40,
+        availableMinor: 0,
+        lines: [{ amountMinor: 118_40, gstMinor: 18_00 }]
+      })
+      expect(resPlus.balanceMinor).toBe(0)
+      expect(billStatus(plus.goodsReceiptId).paymentStatus).toBe('paid')
+
+      const minus = receive(
+        [{ variantId: itemA, quantityMilli: 1_000, unitCostMinor: 100_00, gstRateBp: 1800 }],
+        -40
+      )
+      expect(minus.totalMinor).toBe(117_60)
+      const [minusLine] = lineIds(minus.goodsReceiptId)
+      const resMinus = returnItems([{ goodsReceiptItemId: minusLine!, quantityMilli: 1_000 }])
+      expect(resMinus.creditNote).toMatchObject({
+        totalMinor: 117_60,
+        availableMinor: 0,
+        lines: [{ amountMinor: 117_60, gstMinor: 18_00 }]
+      })
+      expect(resMinus.balanceMinor).toBe(0)
+      expect(billStatus(minus.goodsReceiptId).paymentStatus).toBe('paid')
+    })
+
+    it('sums three part returns of an awkward price (3 x 33.33 at 18% and at 5%) exactly', () => {
+      const r18 = receive([
+        { variantId: itemA, quantityMilli: 3_000, unitCostMinor: 33_33, gstRateBp: 1800 }
+      ])
+      expect(r18.totalMinor).toBe(117_99)
+      const [l18] = lineIds(r18.goodsReceiptId)
+      const parts18 = [1, 2, 3].map(
+        () => returnItems([{ goodsReceiptItemId: l18!, quantityMilli: 1_000 }]).creditNote
+      )
+      expect(parts18.map((c) => c.totalMinor)).toEqual([39_33, 39_33, 39_33])
+      expect(parts18.reduce((sum, c) => sum + c.totalMinor, 0)).toBe(117_99)
+      expect(supplierBalance(getDb(), gstSupplierId)).toBe(0)
+
+      const r5 = receive([
+        { variantId: itemB, quantityMilli: 3_000, unitCostMinor: 33_33, gstRateBp: 500 }
+      ])
+      expect(r5.totalMinor).toBe(104_99)
+      const [l5] = lineIds(r5.goodsReceiptId)
+      const parts5 = [1, 2, 3].map(
+        () => returnItems([{ goodsReceiptItemId: l5!, quantityMilli: 1_000 }]).creditNote
+      )
+      expect(parts5.map((c) => c.lines[0]!.gstMinor)).toEqual([1_67, 1_67, 1_66])
+      expect(parts5.map((c) => c.totalMinor)).toEqual([35_00, 35_00, 34_99])
+      expect(parts5.reduce((sum, c) => sum + c.totalMinor, 0)).toBe(104_99)
+      expect(supplierBalance(getDb(), gstSupplierId)).toBe(0)
+    })
+
+    it('leaves the right unused credit after a part payment and a part return', () => {
+      const receipt = receive([
+        { variantId: itemA, quantityMilli: 2_000, unitCostMinor: 100_00, gstRateBp: 1800 }
+      ])
+      expect(receipt.totalMinor).toBe(236_00)
+      bed.supplierAccountService.recordPayment(bed.actor(), {
+        requestKey: 'gst-pay-1',
+        supplierId: gstSupplierId,
+        amountMinor: 200_00,
+        method: 'bank_transfer',
+        paidOn: '2026-10-18',
+        reference: 'UTR-1',
+        note: null,
+        allocations: [{ goodsReceiptId: receipt.goodsReceiptId, amountMinor: 200_00 }]
+      })
+      const [lineId] = lineIds(receipt.goodsReceiptId)
+      const result = returnItems([{ goodsReceiptItemId: lineId!, quantityMilli: 1_000 }])
+      expect(result.creditNote).toMatchObject({
+        totalMinor: 118_00,
+        allocatedMinor: 36_00,
+        availableMinor: 82_00
+      })
+      expect(result.balanceMinor).toBe(-82_00)
+      expect(billStatus(receipt.goodsReceiptId)).toMatchObject({
+        outstandingMinor: 0,
+        paymentStatus: 'paid'
+      })
+    })
+
+    it('reverses a part return and lets it be returned again to exact bill total', () => {
+      const receipt = receive(
+        [{ variantId: itemA, quantityMilli: 2_000, unitCostMinor: 100_00, gstRateBp: 1800 }],
+        40
+      )
+      const [lineId] = lineIds(receipt.goodsReceiptId)
+      const first = returnItems([{ goodsReceiptItemId: lineId!, quantityMilli: 1_000 }]).creditNote
+      expect(first.totalMinor).toBe(118_00)
+      const second = returnItems([{ goodsReceiptItemId: lineId!, quantityMilli: 1_000 }]).creditNote
+      expect(second.totalMinor).toBe(118_40)
+      expect(supplierBalance(getDb(), gstSupplierId)).toBe(0)
+
+      // Reverse the first part; second (which took the +0.40 round-off) stays on record.
+      bed.supplierReturnService.reverse(bed.actor(), {
+        supplierCreditNoteId: first.supplierCreditNoteId,
+        reason: 'Wrong batch'
+      })
+      expect(supplierBalance(getDb(), gstSupplierId)).toBe(118_00)
+      const [listed] = bed.supplierReturnService.listReturnable(bed.actor(), {
+        supplierId: gstSupplierId,
+        goodsReceiptId: receipt.goodsReceiptId
+      })
+      expect(listed).toMatchObject({
+        returnedMilli: 1_000,
+        creditedGoodsMinor: 100_40,
+        creditedGstMinor: 18_00,
+        billCreditedMinor: 118_40,
+        billTotalMinor: 236_40,
+        billIncludesGst: true
+      })
+
+      const third = returnItems([{ goodsReceiptItemId: lineId!, quantityMilli: 1_000 }]).creditNote
+      expect(third.totalMinor).toBe(118_00)
+      expect(third.lines[0]!.gstMinor).toBe(18_00)
+      expect(supplierBalance(getDb(), gstSupplierId)).toBe(0)
+    })
+
+    it('lets two lines of one bill in one return share the bill round-off', () => {
+      const receipt = receive(
+        [
+          { variantId: itemA, quantityMilli: 2_000, unitCostMinor: 100_00, gstRateBp: 1800 },
+          { variantId: itemB, quantityMilli: 1_000, unitCostMinor: 50_00, gstRateBp: 1200 }
+        ],
+        40
+      )
+      expect(receipt.totalMinor).toBe(292_40)
+      const [lineA, lineB] = lineIds(receipt.goodsReceiptId)
+      const result = returnItems([
+        { goodsReceiptItemId: lineA!, quantityMilli: 2_000 },
+        { goodsReceiptItemId: lineB!, quantityMilli: 1_000 }
+      ])
+      expect(result.creditNote.totalMinor).toBe(292_40)
+      expect(result.creditNote.lines.map((l) => [l.amountMinor, l.gstMinor])).toEqual([
+        [236_00, 36_00],
+        [56_40, 6_00]
+      ])
+      expect(result.balanceMinor).toBe(0)
+      expect(billStatus(receipt.goodsReceiptId).paymentStatus).toBe('paid')
+      const entry = bed.audit().findLast((e) => e.action === 'supplier.return_recorded')
+      expect(JSON.parse(entry?.details ?? '{}').gst).toBe('₹42.00')
+    })
+
+    it('handles two bills in one return independently', () => {
+      const r1 = receive(
+        [{ variantId: itemA, quantityMilli: 1_000, unitCostMinor: 100_00, gstRateBp: 1800 }],
+        40
+      )
+      const r2 = receive(
+        [{ variantId: itemB, quantityMilli: 1_000, unitCostMinor: 50_00, gstRateBp: 1200 }],
+        -20
+      )
+      const [l1] = lineIds(r1.goodsReceiptId)
+      const [l2] = lineIds(r2.goodsReceiptId)
+      const result = returnItems([
+        { goodsReceiptItemId: l1!, quantityMilli: 1_000 },
+        { goodsReceiptItemId: l2!, quantityMilli: 1_000 }
+      ])
+      expect(result.creditNote.totalMinor).toBe(118_40 + 55_80)
+      expect(result.creditNote.lines.map((l) => [l.amountMinor, l.gstMinor])).toEqual([
+        [118_40, 18_00],
+        [55_80, 6_00]
+      ])
+      expect(result.balanceMinor).toBe(0)
+      expect(billStatus(r1.goodsReceiptId).paymentStatus).toBe('paid')
+      expect(billStatus(r2.goodsReceiptId).paymentStatus).toBe('paid')
+    })
+
+    it('treats an older bill (total_includes_gst = 0) and a line with no rate without GST', () => {
+      const draft = bed.purchaseService.saveReceipt(bed.actor(), {
+        supplierId: gstSupplierId,
+        purchaseOrderId: null,
+        supplierInvoiceNumber: null,
+        supplierInvoiceDate: null,
+        lines: [{ variantId: itemA, quantityMilli: 1_000, unitCostMinor: 100_00, gstRateBp: 1800 }],
+        post: false
+      })
+      getDb().run(
+        `UPDATE goods_receipts SET posted_at = ?, posted_by_user_id = ?, total_includes_gst = 0
+         WHERE goods_receipt_id = ?`,
+        [bed.clock.now(), bed.actor().userId, draft.goodsReceiptId]
+      )
+      const [oldListed] = bed.supplierReturnService.listReturnable(bed.actor(), {
+        supplierId: gstSupplierId,
+        goodsReceiptId: draft.goodsReceiptId
+      })
+      expect(oldListed).toMatchObject({
+        billIncludesGst: false,
+        gstRateBp: 1800,
+        billTotalMinor: 100_00
+      })
+      const oldRes = returnItems([
+        { goodsReceiptItemId: oldListed!.goodsReceiptItemId, quantityMilli: 1_000 }
+      ])
+      expect(oldRes.creditNote).toMatchObject({
+        totalMinor: 100_00,
+        lines: [{ amountMinor: 100_00, gstMinor: 0 }]
+      })
+      expect(
+        JSON.parse(
+          bed.audit().findLast((e) => e.action === 'supplier.return_recorded')?.details ?? '{}'
+        ).gst
+      ).toBeUndefined()
+
+      // A new bill line with no GST rate (gstRateBp: null) also credits 0 GST.
+      const noRate = receive([
+        { variantId: itemA, quantityMilli: 1_000, unitCostMinor: 100_00, gstRateBp: null }
+      ])
+      const [noRateLine] = lineIds(noRate.goodsReceiptId)
+      const noRateRes = returnItems([{ goodsReceiptItemId: noRateLine!, quantityMilli: 1_000 }])
+      expect(noRateRes.creditNote).toMatchObject({
+        totalMinor: 100_00,
+        lines: [{ amountMinor: 100_00, gstMinor: 0 }]
+      })
+      expect(noRateRes.balanceMinor).toBe(0)
+    })
+
+    it('keeps serial-tracked devices working with GST and round-off, and puts the whole credit back on reversal', () => {
+      bed.moduleService.setEnabled(bed.actor(), { code: 'electronics', enabled: true })
+      const phone = bed.productService.create(bed.actor(), {
+        name: 'Phone Pro',
+        categoryId: null,
+        taxClassId: taxClassId(bed, 'GST 18%'),
+        hsnCode: null,
+        tracksInventory: true,
+        variants: [variant({ sku: 'PH-PRO', sellingPriceMinor: 10_000_00, mrpMinor: 10_000_00 })]
+      })
+      const phoneVariantId = phone.variants[0]!.variantId
+      bed.serialService.setTracking(bed.actor(), {
+        productId: phone.productId,
+        tracksSerials: true,
+        warrantyMonths: 12
+      })
+      const receipt = bed.purchaseService.saveReceipt(bed.actor(), {
+        supplierId: gstSupplierId,
+        purchaseOrderId: null,
+        supplierInvoiceNumber: null,
+        supplierInvoiceDate: null,
+        lines: [
+          {
+            variantId: phoneVariantId,
+            quantityMilli: 2_000,
+            unitCostMinor: 8_000_00,
+            gstRateBp: 1800
+          }
+        ],
+        roundOffMinor: 40,
+        post: true,
+        serials: {
+          lines: [
+            { lineNumber: 1, entries: [{ serialPrimary: 'IMEI-1' }, { serialPrimary: 'IMEI-2' }] }
+          ]
+        }
+      })
+      expect(receipt.totalMinor).toBe(18_880_40)
+
+      const returnable = bed.supplierReturnService.listReturnable(bed.actor(), {
+        supplierId: gstSupplierId,
+        goodsReceiptId: receipt.goodsReceiptId
+      })[0]!
+      expect(returnable.devices).toHaveLength(2)
+
+      const first = returnItems([
+        {
+          goodsReceiptItemId: returnable.goodsReceiptItemId,
+          quantityMilli: 1_000,
+          serialUnitIds: [returnable.devices![0]!.serialUnitId]
+        }
+      ])
+      expect(first.creditNote).toMatchObject({
+        totalMinor: 9_440_00,
+        lines: [{ amountMinor: 9_440_00, gstMinor: 1_440_00 }]
+      })
+
+      const second = returnItems([
+        {
+          goodsReceiptItemId: returnable.goodsReceiptItemId,
+          quantityMilli: 1_000,
+          serialUnitIds: [returnable.devices![1]!.serialUnitId]
+        }
+      ])
+      expect(second.creditNote).toMatchObject({
+        totalMinor: 9_440_40,
+        lines: [{ amountMinor: 9_440_40, gstMinor: 1_440_00 }]
+      })
+      expect(second.balanceMinor).toBe(0)
+      expect(getDb().all('SELECT * FROM v_serial_stock_parity')).toEqual([])
+
+      // Reversing puts the whole credit (goods + GST + round-off) back.
+      const reversed = bed.supplierReturnService.reverse(bed.actor(), {
+        supplierCreditNoteId: second.creditNote.supplierCreditNoteId,
+        reason: 'Kept by shop'
+      })
+      expect(reversed.balanceMinor).toBe(9_440_40)
+      expect(billStatus(receipt.goodsReceiptId)).toMatchObject({
+        outstandingMinor: 9_440_40,
+        paymentStatus: 'part_paid'
+      })
+      expect(getDb().all('SELECT * FROM v_serial_stock_parity')).toEqual([])
     })
   })
 })

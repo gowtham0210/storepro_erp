@@ -2,8 +2,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { SupplierReturnableLine, SupplierSummary } from '@shared/ipc/contract'
-import { formatMoney, multiplyByQuantity, parseMoney } from '@shared/money'
+import { formatMoney, parseMoney } from '@shared/money'
 import { packPiecesText } from '@shared/packs'
+import { supplierReturnCredits, type SupplierReturnCreditLine } from '@shared/purchaseBill'
 import { formatQuantity, parseQuantity } from '@shared/quantity'
 import { businessDateOf } from '@shared/storeTime'
 import {
@@ -22,7 +23,7 @@ import {
 } from '../components/ui'
 import { invoke } from '../ipc/client'
 import { describeError, fieldErrorsFrom } from '../lib/describeError'
-import { useStoreTimeZone } from '../store/storeContext'
+import { useStore, useStoreTimeZone } from '../store/storeContext'
 import { refreshSupplierReturns } from './refresh'
 
 function newRequestKey(): string {
@@ -42,7 +43,9 @@ export const RETURN_REASONS = [
 ] as const
 
 const GST_NOTE =
-  'GST on supplier returns is not worked out here. Keep it with your accountant until it is confirmed.'
+  'What you owe goes down by the goods and their GST. For your GST return, ask your accountant how to report this.'
+const CREDIT_NOTE_GST_NOTE =
+  'Enter the whole amount, GST included. For your GST return, ask your accountant how to report this.'
 
 /**
  * M15-13: send goods back to a supplier. Pick the quantities from the supplier's received
@@ -56,6 +59,8 @@ export function SendGoodsBackDialog({
   onClose: () => void
 }): React.JSX.Element {
   const currency = useCurrency()
+  const store = useStore()
+  const chargesGst = store.countryCode === 'IN' && Boolean(store.taxRegistrationNumber)
   const timeZone = useStoreTimeZone()
   const toast = useToast()
   const queryClient = useQueryClient()
@@ -122,12 +127,60 @@ export function SendGoodsBackDialog({
 
   const chosen = returnable.flatMap((line) => {
     const value = read(line)
-    return value && 'milli' in value ? [{ line, milli: value.milli }] : []
+    if (!value || !('milli' in value)) return []
+    const left = line.receivedMilli - line.returnedMilli
+    return value.milli <= left ? [{ line, milli: value.milli }] : []
   })
-  const totalMinor = chosen.reduce(
-    (sum, { line, milli }) => sum + multiplyByQuantity(line.unitCostMinor, milli),
-    0
-  )
+  const previewByItem = new Map<number, SupplierReturnCreditLine>()
+  if (chosen.length > 0) {
+    const byBill = new Map<number, SupplierReturnableLine[]>()
+    for (const line of lines.data ?? []) {
+      const list = byBill.get(line.goodsReceiptId) ?? []
+      list.push(line)
+      byBill.set(line.goodsReceiptId, list)
+    }
+    const chosenByBill = new Map<number, Map<number, number>>()
+    for (const { line, milli } of chosen) {
+      const map = chosenByBill.get(line.goodsReceiptId) ?? new Map<number, number>()
+      map.set(line.goodsReceiptItemId, milli)
+      chosenByBill.set(line.goodsReceiptId, map)
+    }
+    for (const [goodsReceiptId, billChosen] of chosenByBill) {
+      const billLines = byBill.get(goodsReceiptId) ?? []
+      const first = billLines[0]
+      if (!first) continue
+      try {
+        const credits = supplierReturnCredits(
+          {
+            totalMinor: first.billTotalMinor,
+            includesGst: first.billIncludesGst,
+            creditedMinor: first.billCreditedMinor,
+            lines: billLines
+          },
+          billChosen
+        )
+        for (const credit of credits) {
+          previewByItem.set(credit.goodsReceiptItemId, credit)
+        }
+      } catch {
+        // Invalid or inconsistent draft input produces no preview rather than breaking typing.
+      }
+    }
+  }
+  const totalMinor = [...previewByItem.values()].reduce((sum, c) => sum + c.creditMinor, 0)
+  const totalGstMinor = [...previewByItem.values()].reduce((sum, c) => sum + c.gstMinor, 0)
+
+  const linePreview = (preview: SupplierReturnCreditLine | undefined): React.JSX.Element | null =>
+    preview === undefined ? null : (
+      <>
+        <Money minor={preview.creditMinor} />
+        {chargesGst && preview.gstMinor > 0 && (
+          <span className="block text-sm text-fg-muted tabular">
+            includes GST {formatMoney(preview.gstMinor, currency)}
+          </span>
+        )}
+      </>
+    )
 
   const save = async (): Promise<void> => {
     setError(null)
@@ -241,6 +294,7 @@ export function SendGoodsBackDialog({
               <ul className="mt-2 divide-y divide-border rounded-md border border-border">
                 {shown.map((line) => {
                   const value = read(line)
+                  const preview = previewByItem.get(line.goodsReceiptItemId)
                   const fieldError = errors[`qty-${line.goodsReceiptItemId}`]
                   const inputId = `qty-${line.goodsReceiptItemId}`
                   const unit = line.pack ? ` ${line.unitCode}` : ''
@@ -261,6 +315,11 @@ export function SendGoodsBackDialog({
                             ` · In stock ${formatQuantity(line.onHandMilli)}${unit}`}{' '}
                           · <Money minor={line.unitCostMinor} /> each
                         </span>
+                        {chargesGst && !line.billIncludesGst && (line.gstRateBp ?? 0) > 0 && (
+                          <span className="block text-sm text-fg-muted">
+                            GST not included in this bill
+                          </span>
+                        )}
                         {fieldError && (
                           <span role="alert" className="block text-sm text-danger">
                             {fieldError}
@@ -309,10 +368,8 @@ export function SendGoodsBackDialog({
                               )
                             })}
                           </fieldset>
-                          <span className="w-20 text-right text-sm">
-                            {value && 'milli' in value ? (
-                              <Money minor={multiplyByQuantity(line.unitCostMinor, value.milli)} />
-                            ) : null}
+                          <span className="w-36 shrink-0 text-right text-sm">
+                            {linePreview(preview)}
                           </span>
                         </span>
                       ) : (
@@ -336,10 +393,8 @@ export function SendGoodsBackDialog({
                               })
                             }
                           />
-                          <span className="w-20 text-right text-sm">
-                            {value && 'milli' in value ? (
-                              <Money minor={multiplyByQuantity(line.unitCostMinor, value.milli)} />
-                            ) : null}
+                          <span className="w-36 shrink-0 text-right text-sm">
+                            {linePreview(preview)}
                           </span>
                         </span>
                       )}
@@ -404,10 +459,14 @@ export function SendGoodsBackDialog({
 
         {totalMinor > 0 && (
           <p role="status" className="text-fg-muted">
-            Lowers what you owe {supplier.name} by <Money minor={totalMinor} />.
+            Lowers what you owe {supplier.name} by <Money minor={totalMinor} />
+            {chargesGst && totalGstMinor > 0 && (
+              <span> (includes GST {formatMoney(totalGstMinor, currency)})</span>
+            )}
+            .
           </p>
         )}
-        <p className="text-sm text-fg-muted">{GST_NOTE}</p>
+        {chargesGst && <p className="text-sm text-fg-muted">{GST_NOTE}</p>}
         <button type="submit" hidden />
       </form>
     </Dialog>
@@ -432,6 +491,8 @@ export function SupplierCreditNoteDialog({
   onClose: () => void
 }): React.JSX.Element {
   const currency = useCurrency()
+  const store = useStore()
+  const chargesGst = store.countryCode === 'IN' && Boolean(store.taxRegistrationNumber)
   const timeZone = useStoreTimeZone()
   const toast = useToast()
   const queryClient = useQueryClient()
@@ -607,7 +668,7 @@ export function SupplierCreditNoteDialog({
             Lowers what you owe {supplier.name} by <Money minor={totalMinor} />.
           </p>
         )}
-        <p className="text-sm text-fg-muted">{GST_NOTE}</p>
+        {chargesGst && <p className="text-sm text-fg-muted">{CREDIT_NOTE_GST_NOTE}</p>}
         <button type="submit" hidden />
       </form>
     </Dialog>

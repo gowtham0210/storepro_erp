@@ -1720,7 +1720,7 @@ export interface SupplierPaymentListPage {
 }
 
 // ---- Goods sent back to a supplier, and supplier credit notes (M15-13, M15-14) -------------------
-// No tax is worked out. GST on supplier returns is handled outside StorePro for now.
+// Money owed includes GST when the bill included it. GST input credit on returns waits for the practitioner.
 
 /** A line of a posted bill that goods can still go back from. */
 export interface SupplierReturnableLine {
@@ -1734,9 +1734,21 @@ export interface SupplierReturnableLine {
   unitCode: string
   allowsFraction: boolean
   unitCostMinor: number
+  /** GST rate on this bill line in basis points, or null when no rate was entered. */
+  gstRateBp: number | null
   receivedMilli: number
   /** Sent back already, not counting returns that were reversed. */
   returnedMilli: number
+  /** Goods value already credited on this line, leaving out reversed notes. */
+  creditedGoodsMinor: number
+  /** GST already credited on this line, leaving out reversed notes. */
+  creditedGstMinor: number
+  /** Total of the bill this line came from (goods + GST + round-off, or goods only for older bills). */
+  billTotalMinor: number
+  /** Total already credited against lines of this bill, leaving out reversed notes. */
+  billCreditedMinor: number
+  /** True when the bill's total includes GST (bills received after Part B). */
+  billIncludesGst: boolean
   /** On the shelf now; null when the item's stock is not tracked. */
   onHandMilli: number | null
   /** The most that can go back now: what is left of the bill line, and no more than is on the shelf. */
@@ -1835,6 +1847,8 @@ export interface SupplierCreditNoteLine {
   /** The bill the goods came from. */
   receiptNumber: string | null
   amountMinor: number
+  /** GST part of `amountMinor`; 0 for older bills, credit notes without goods, or lines with no rate. */
+  gstMinor: number
   /** M15-20: the devices that went back on this line, with the state each was in. */
   devices: { serialPrimary: string; serialSecondary: string | null; faulty: boolean }[]
 }
