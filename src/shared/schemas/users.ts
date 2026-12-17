@@ -86,6 +86,16 @@ export const recoveryKeyResetSchema = z.object({
   newPassword
 })
 
+export const helpRequestSchema = z.object({
+  username: z.string().trim().min(1, 'Enter your username').max(64)
+})
+
+export const helpCodeResetSchema = z.object({
+  username: z.string().trim().min(1, 'Enter your username').max(64),
+  helpCode: z.string().trim().min(1, 'Paste the help code').max(400, 'That help code is too long'),
+  newPassword
+})
+
 export const createRecoveryKeySchema = z.object({ currentPassword: enteredPassword })
 
 export const passwordResetSchema = z.object({

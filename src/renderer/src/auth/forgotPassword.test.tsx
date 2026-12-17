@@ -6,12 +6,24 @@ import { fakeBackend } from '../test/fakeBackend'
 import { renderApp } from '../test/renderApp'
 
 const KEY = '7KQM-2XWD-ABCD-EFGH-JKMN-PQRS'
+const REQUEST_CODE = 'ABCD-2345-EFGH-6789-JKMN'
+const HELP_CODE = 'H1.2f5a0.c2lnbmF0dXJl'
 
 async function openForgotPassword(): Promise<void> {
   fakeBackend.authState = { status: 'signed-out' }
   renderApp('/billing')
   await userEvent.click(await screen.findByRole('button', { name: 'Forgot your password?' }))
   await screen.findByRole('heading', { level: 1, name: 'Forgot your password?' })
+}
+
+async function openHelpCodeForm(username = 'owner'): Promise<void> {
+  await openForgotPassword()
+  await userEvent.click(screen.getByRole('button', { name: "I don't have my recovery key" }))
+  await screen.findByRole('heading', { level: 1, name: 'Get a help code' })
+  expect(screen.getByText(/Ask an administrator to open Users/)).toBeTruthy()
+  expect(screen.queryByLabelText('Help code')).toBeNull()
+  await userEvent.type(screen.getByLabelText('Username'), username)
+  await userEvent.click(screen.getByRole('button', { name: 'Show request code' }))
 }
 
 async function fillForm(key: string, password = 'fresh-shop-pass-7'): Promise<void> {
@@ -69,6 +81,81 @@ describe('forgot password', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Set new password' }))
     expect(await screen.findByText(/username or recovery key is incorrect/)).toBeTruthy()
     expect(screen.getByRole('button', { name: /Try again in/ })).toHaveProperty('disabled', true)
+  })
+})
+
+describe('forgot password with a help code', () => {
+  it('shows the code, sends the help code, and returns to sign-in with the username', async () => {
+    fakeBackend.on('auth:get-help-request', () => ({ requestCode: REQUEST_CODE }))
+    fakeBackend.on('auth:reset-with-help-code', () => undefined)
+    await openHelpCodeForm()
+
+    expect((await screen.findByTestId('help-request-code')).textContent).toBe(REQUEST_CODE)
+    expect(fakeBackend.callsTo('auth:get-help-request')).toEqual([{ username: 'owner' }])
+    expect(screen.getByText(/Deep Web Studio \(8883666063\)/)).toBeTruthy()
+
+    await userEvent.type(screen.getByLabelText('Help code'), HELP_CODE)
+    await userEvent.type(screen.getByLabelText('New password'), 'fresh-shop-pass-7')
+    await userEvent.type(screen.getByLabelText('Confirm new password'), 'fresh-shop-pass-7')
+    await userEvent.click(screen.getByRole('button', { name: 'Set new password' }))
+
+    expect(await screen.findByText(/Your password was changed/)).toBeTruthy()
+    expect(fakeBackend.callsTo('auth:reset-with-help-code')).toEqual([
+      { username: 'owner', helpCode: HELP_CODE, newPassword: 'fresh-shop-pass-7' }
+    ])
+    expect((screen.getByLabelText('Username') as HTMLInputElement).value).toBe('owner')
+    expect(screen.getByRole('heading', { level: 1, name: 'Sign in' })).toBeTruthy()
+  })
+
+  it('catches mismatched passwords before the call, and switches back', async () => {
+    fakeBackend.on('auth:get-help-request', () => ({ requestCode: REQUEST_CODE }))
+    await openHelpCodeForm()
+    await screen.findByTestId('help-request-code')
+
+    await userEvent.type(screen.getByLabelText('Help code'), HELP_CODE)
+    await userEvent.type(screen.getByLabelText('New password'), 'fresh-shop-pass-7')
+    await userEvent.type(screen.getByLabelText('Confirm new password'), 'something-else-1')
+    await userEvent.click(screen.getByRole('button', { name: 'Set new password' }))
+
+    expect(await screen.findByText("The passwords don't match")).toBeTruthy()
+    expect(fakeBackend.callsTo('auth:reset-with-help-code')).toEqual([])
+
+    await userEvent.click(screen.getByRole('button', { name: 'Use my recovery key instead' }))
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Forgot your password?' })
+    ).toBeTruthy()
+  })
+
+  it('shows a refusal and the wait countdown when blocked', async () => {
+    fakeBackend.on('auth:get-help-request', () => ({ requestCode: REQUEST_CODE }))
+    fakeBackend.on('auth:reset-with-help-code', () => {
+      throw new AppError(
+        'UNAUTHENTICATED',
+        'The username or help code is incorrect, or the code has expired.',
+        { retryAfterMs: 30_000 }
+      )
+    })
+    await openHelpCodeForm()
+    await screen.findByTestId('help-request-code')
+
+    await userEvent.type(screen.getByLabelText('Help code'), HELP_CODE)
+    await userEvent.type(screen.getByLabelText('New password'), 'fresh-shop-pass-7')
+    await userEvent.type(screen.getByLabelText('Confirm new password'), 'fresh-shop-pass-7')
+    await userEvent.click(screen.getByRole('button', { name: 'Set new password' }))
+
+    expect(await screen.findByText(/help code is incorrect, or the code has expired/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Try again in/ })).toHaveProperty('disabled', true)
+  })
+
+  it('hides the request code when the username changes', async () => {
+    fakeBackend.on('auth:get-help-request', () => ({ requestCode: REQUEST_CODE }))
+    await openHelpCodeForm()
+    await screen.findByTestId('help-request-code')
+    expect(screen.getByLabelText('Help code')).toBeTruthy()
+
+    await userEvent.type(screen.getByLabelText('Username'), '2')
+    expect(screen.queryByTestId('help-request-code')).toBeNull()
+    expect(screen.queryByLabelText('Help code')).toBeNull()
   })
 })
 

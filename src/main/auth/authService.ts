@@ -1,6 +1,9 @@
 import type {
   AuthState,
   Credentials,
+  HelpCodeReset,
+  HelpRequest,
+  HelpRequestCode,
   NewAdministrator,
   OverrideApproval,
   OverrideRequest,
@@ -16,9 +19,11 @@ import type { PermissionCode } from '@shared/permissions'
 import { normaliseRecoveryKey } from '@shared/recoveryKey'
 import type { AuditEntry, AuditLog } from '../audit/auditLog'
 import type { Database } from '../db/database'
+import type { Clock } from '../lib/clock'
 import type { Logger } from '../logging/logger'
 import { toSessionUser, type UserRecord, type UserRepository } from '../users/userRepository'
 import { can, forbidden, type Actor, type HandlerAccess } from './access'
+import { helpRequestFor, readHelpCode } from './helpCode'
 import type { LoginThrottle } from './loginThrottle'
 import type { OverrideGrants } from './overrideGrants'
 import type { PasswordHasher } from './passwords'
@@ -36,10 +41,14 @@ export interface AuthServiceDeps {
   recovery: RecoveryKeyRepository
   audit: AuditLog
   logger: Logger
+  machineCode: () => string
+  helpCodePublicKey: string
+  clock: Clock
 }
 
 const WRONG_CREDENTIALS = 'The username or password is incorrect.'
 const WRONG_RECOVERY = 'The username or recovery key is incorrect.'
+const WRONG_HELP_CODE = 'The username or help code is incorrect, or the code has expired.'
 const ADMINISTRATORS_ONLY = 'Only an administrator can have a recovery key.'
 
 /**
@@ -178,51 +187,71 @@ export class AuthService {
     recoveryKey,
     newPassword
   }: RecoveryKeyReset): Promise<void> {
-    const { db, users, recovery, hasher, throttle, audit } = this.deps
-    const counter = `recovery:${username}`
-    const retryAfterMs = throttle.retryAfterMs(counter)
-    if (retryAfterMs > 0) {
-      throw new AppError('RATE_LIMITED', 'Too many attempts. Wait a moment and try again.', {
-        retryAfterMs
-      })
-    }
-    // Depends only on what was typed, so it says nothing about which accounts exist.
-    const problem = passwordProblem(newPassword, username)
-    if (problem) {
-      throw new AppError('VALIDATION_FAILED', problem, [{ path: 'newPassword', message: problem }])
-    }
+    const { db, users, recovery, hasher } = this.deps
+    const counter = this.beginRecovery(username, newPassword)
     const user = users.findByUsername(username)
     const saved =
       user?.active && user.roleCode === 'administrator' ? recovery.find(user.userId) : null
     const typed = normaliseRecoveryKey(recoveryKey)
     const valid = await hasher.verify(typed, saved?.keyHash ?? (await this.getDummyHash()))
     if (!user || !saved || !valid) {
-      throttle.recordFailure(counter)
-      audit.event({
-        action: 'user.recovery_failed',
-        userId: user?.userId ?? null,
-        details: { username: username.trim().slice(0, 64) }
-      })
-      const lockedFor = throttle.retryAfterMs(counter)
-      throw new AppError(
-        'UNAUTHENTICATED',
-        WRONG_RECOVERY,
-        lockedFor > 0 ? { retryAfterMs: lockedFor } : undefined
-      )
+      throw this.failRecovery(counter, username, user?.userId ?? null, WRONG_RECOVERY)
     }
     const passwordHash = await hasher.hash(newPassword)
     db.transaction(() => {
-      users.setPassword(user.userId, passwordHash, false)
-      // A recovery key works once.
-      recovery.remove(user.userId)
-      throttle.clear(counter)
-      throttle.clear(user.username)
-      audit.change({
-        action: 'user.password_recovered',
-        userId: user.userId,
-        entity: { type: 'user', id: user.userId }
-      })
+      this.finishRecovery(user, counter, passwordHash)
     })
+  }
+
+  /**
+   * Request code for an administrator who lost both their password and recovery key. The code is
+   * tied to the current password hash so it stays identical across retries, hides which accounts
+   * exist, and stops working as soon as the password changes.
+   */
+  getHelpRequest({ username }: HelpRequest): HelpRequestCode {
+    const trimmed = username.trim()
+    const found = this.deps.users.findByUsername(trimmed)
+    const admin = found?.active && found.roleCode === 'administrator' ? found : null
+    return { requestCode: this.helpRequestForUser(trimmed, admin) }
+  }
+
+  /**
+   * Resets an administrator's password using a signed one-time help code. Signs nobody in.
+   * Re-checks the password hash inside the transaction so a second window cannot reuse the code.
+   */
+  async resetWithHelpCode({ username, helpCode, newPassword }: HelpCodeReset): Promise<void> {
+    const { db, users, hasher, helpCodePublicKey, clock } = this.deps
+    const counter = this.beginRecovery(username, newPassword)
+    const trimmed = username.trim()
+    const found = users.findByUsername(trimmed)
+    const admin = found?.active && found.roleCode === 'administrator' ? found : null
+    const request = this.helpRequestForUser(trimmed, admin)
+    const valid = readHelpCode(helpCode, request, helpCodePublicKey, clock.now())
+    // Run one scrypt check against the dummy hash so timing matches resetWithRecoveryKey.
+    await hasher.verify(helpCode, await this.getDummyHash())
+    if (!admin || !valid) {
+      throw this.failRecovery(counter, username, found?.userId ?? null, WRONG_HELP_CODE, {
+        method: 'help_code'
+      })
+    }
+    const passwordHash = await hasher.hash(newPassword)
+    const saved = db.transaction(() => {
+      const current = users.findById(admin.userId)
+      if (
+        !current?.active ||
+        current.roleCode !== 'administrator' ||
+        current.passwordHash !== admin.passwordHash
+      ) {
+        return false
+      }
+      this.finishRecovery(current, counter, passwordHash, { method: 'help_code' })
+      return true
+    })
+    if (!saved) {
+      throw this.failRecovery(counter, username, admin.userId, WRONG_HELP_CODE, {
+        method: 'help_code'
+      })
+    }
   }
 
   /** Does the signed-in administrator have a recovery key? Other roles can't have one. */
@@ -446,6 +475,72 @@ export class AuthService {
     }
     throttle.clear(username)
     return user
+  }
+
+  private helpRequestForUser(username: string, admin: UserRecord | null): string {
+    return helpRequestFor({
+      machineCode: this.deps.machineCode(),
+      username,
+      stamp: admin ? admin.passwordHash : 'none'
+    })
+  }
+
+  private beginRecovery(username: string, newPassword: string): string {
+    const counter = `recovery:${username}`
+    const retryAfterMs = this.deps.throttle.retryAfterMs(counter)
+    if (retryAfterMs > 0) {
+      throw new AppError('RATE_LIMITED', 'Too many attempts. Wait a moment and try again.', {
+        retryAfterMs
+      })
+    }
+    // Depends only on what was typed, so it says nothing about which accounts exist.
+    const problem = passwordProblem(newPassword, username)
+    if (problem) {
+      throw new AppError('VALIDATION_FAILED', problem, [{ path: 'newPassword', message: problem }])
+    }
+    return counter
+  }
+
+  private failRecovery(
+    counter: string,
+    username: string,
+    userId: number | null,
+    message: string,
+    extraDetails?: Record<string, unknown>
+  ): AppError {
+    const { throttle, audit } = this.deps
+    throttle.recordFailure(counter)
+    audit.event({
+      action: 'user.recovery_failed',
+      userId,
+      details: { username: username.trim().slice(0, 64), ...extraDetails }
+    })
+    const lockedFor = throttle.retryAfterMs(counter)
+    return new AppError(
+      'UNAUTHENTICATED',
+      message,
+      lockedFor > 0 ? { retryAfterMs: lockedFor } : undefined
+    )
+  }
+
+  private finishRecovery(
+    user: UserRecord,
+    counter: string,
+    passwordHash: string,
+    auditDetails?: Record<string, unknown>
+  ): void {
+    const { users, recovery, throttle, audit } = this.deps
+    users.setPassword(user.userId, passwordHash, false)
+    // A recovery key works once; a help-code reset also removes any old key.
+    recovery.remove(user.userId)
+    throttle.clear(counter)
+    throttle.clear(user.username)
+    audit.change({
+      action: 'user.password_recovered',
+      userId: user.userId,
+      entity: { type: 'user', id: user.userId },
+      ...(auditDetails ? { details: auditDetails } : {})
+    })
   }
 
   private getDummyHash(): Promise<string> {

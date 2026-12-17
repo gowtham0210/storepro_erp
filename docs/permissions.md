@@ -159,6 +159,16 @@ successful reset lifts the user's sign-in block. It signs nobody in. Making a ke
 administrators have no key: an administrator resets their password in Users. The plan is in
 [`planning/FORGOT_PASSWORD_PLAN.md`](planning/FORGOT_PASSWORD_PLAN.md).
 
+If an administrator has also lost their recovery key, `auth:get-help-request` shows a 20-character
+request code derived from the computer's machine code, the username and their current password hash
+(or `'none'` for non-administrators or unknown usernames, so the shape never reveals who exists).
+Deep Web Studio signs that request code offline with the licence Ed25519 private key (`H1.<expiry>.<signature>`,
+valid for 24 hours), and `auth:reset-with-help-code` checks that signed answer against the built-in
+public key and clears any old recovery key. This works without internet because the app verifies the
+signature locally, and without a database table because tying the request code to the current
+password hash invalidates it as soon as the password changes, so it works only once. Wrong tries
+share the `recovery:<username>` throttle counter and return the same failure answer and timing.
+
 ## 5. Manager approval (M06-05)
 
 Some restricted actions at the counter, such as a void or a discount above the limit, can be

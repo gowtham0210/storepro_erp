@@ -119,6 +119,22 @@ export interface NewRecoveryKey {
   recoveryKey: string
 }
 
+/** Request code for an administrator who lost both their password and recovery key. */
+export interface HelpRequest {
+  username: string
+}
+
+export interface HelpRequestCode {
+  requestCode: string
+}
+
+/** Reset an administrator's password using a one-time help code. Signs nobody in. */
+export interface HelpCodeReset {
+  username: string
+  helpCode: string
+  newPassword: string
+}
+
 export interface UserSummary {
   userId: number
   username: string
@@ -4453,6 +4469,8 @@ export interface IpcContract {
   'auth:change-password': { input: PasswordChange; output: SessionUser }
   'auth:approve-override': { input: OverrideRequest; output: OverrideApproval }
   'auth:reset-with-recovery-key': { input: RecoveryKeyReset; output: void }
+  'auth:get-help-request': { input: HelpRequest; output: HelpRequestCode }
+  'auth:reset-with-help-code': { input: HelpCodeReset; output: void }
   'auth:get-recovery-key-status': { input: void; output: RecoveryKeyStatus }
   'auth:create-recovery-key': { input: { currentPassword: string }; output: NewRecoveryKey }
   'users:list': { input: void; output: UserSummary[] }
@@ -4936,6 +4954,8 @@ const channelRegistry: Record<IpcChannel, true> = {
   'auth:change-password': true,
   'auth:approve-override': true,
   'auth:reset-with-recovery-key': true,
+  'auth:get-help-request': true,
+  'auth:reset-with-help-code': true,
   'auth:get-recovery-key-status': true,
   'auth:create-recovery-key': true,
   'users:list': true,

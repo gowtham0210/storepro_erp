@@ -52,6 +52,14 @@ const SAMPLE_INPUTS: { [C in IpcChannel]: IpcArgs<C> } = {
       newPassword: 'taken-over-123'
     }
   ],
+  'auth:get-help-request': [{ username: 'owner' }],
+  'auth:reset-with-help-code': [
+    {
+      username: 'owner',
+      helpCode: 'H1.0.not-a-real-help-code',
+      newPassword: 'taken-over-123'
+    }
+  ],
   'auth:get-recovery-key-status': [],
   'auth:create-recovery-key': [{ currentPassword: 'wrong-password' }],
   'users:list': [],
@@ -667,6 +675,8 @@ describe('access control over IPC', () => {
       'auth:lock',
       'auth:unlock',
       'auth:reset-with-recovery-key',
+      'auth:get-help-request',
+      'auth:reset-with-help-code',
       'setup:get-options',
       'setup:complete',
       'sample:load'
