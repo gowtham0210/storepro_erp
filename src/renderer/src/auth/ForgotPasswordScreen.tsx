@@ -101,7 +101,7 @@ export function ForgotPasswordScreen({ onBack }: ForgotPasswordScreenProps): Rea
         </Field>
         <Field
           label="Recovery key"
-          hint="The 24 letters and numbers you saved, like 7KQM-2XWD-…, or the code from Deep Web Studio. Dashes and spaces don't matter."
+          hint="The 24 letters and numbers you saved, like 7KQM-2XWD-…. Dashes and spaces don't matter."
           error={form.errors['recoveryKey']}
         >
           <TextInput

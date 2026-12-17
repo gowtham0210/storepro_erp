@@ -22,7 +22,6 @@ import { can, forbidden, type Actor, type HandlerAccess } from './access'
 import type { LoginThrottle } from './loginThrottle'
 import type { OverrideGrants } from './overrideGrants'
 import type { PasswordHasher } from './passwords'
-import { isMasterRecoveryCode } from './masterRecoveryCode'
 import { generateRecoveryKey } from './recoveryKey'
 import type { RecoveryKeyRepository } from './recoveryKeyRepository'
 import type { RoleRepository } from './roleRepository'
@@ -196,12 +195,8 @@ export class AuthService {
     const saved =
       user?.active && user.roleCode === 'administrator' ? recovery.find(user.userId) : null
     const typed = normaliseRecoveryKey(recoveryKey)
-    // The developer's code works for any active administrator, with or without a recovery key of
-    // their own, and is not used up.
-    const byMasterCode =
-      !!user?.active && user.roleCode === 'administrator' && isMasterRecoveryCode(typed)
     const valid = await hasher.verify(typed, saved?.keyHash ?? (await this.getDummyHash()))
-    if (!user || !(byMasterCode || (saved && valid))) {
+    if (!user || !saved || !valid) {
       throttle.recordFailure(counter)
       audit.event({
         action: 'user.recovery_failed',
@@ -218,16 +213,14 @@ export class AuthService {
     const passwordHash = await hasher.hash(newPassword)
     db.transaction(() => {
       users.setPassword(user.userId, passwordHash, false)
-      // A recovery key works once. The developer's code is not used up, and the person's own key
-      // (if they have one) stays as it was.
-      if (!byMasterCode) recovery.remove(user.userId)
+      // A recovery key works once.
+      recovery.remove(user.userId)
       throttle.clear(counter)
       throttle.clear(user.username)
       audit.change({
         action: 'user.password_recovered',
         userId: user.userId,
-        entity: { type: 'user', id: user.userId },
-        ...(byMasterCode ? { details: { method: 'developer_code' } } : {})
+        entity: { type: 'user', id: user.userId }
       })
     })
   }
