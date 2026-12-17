@@ -97,7 +97,11 @@ const BILL: SupplierBill = {
   postedAt: Date.UTC(2026, 9, 10, 5, 0),
   dueDate: '2026-10-25',
   overdue: false,
+  goodsMinor: 32_000,
+  gstMinor: 0,
+  roundOffMinor: 0,
   totalMinor: 32_000,
+  gstNotIncluded: false,
   paidMinor: 0,
   outstandingMinor: 32_000,
   paymentStatus: 'unpaid'

@@ -18,6 +18,7 @@ import {
 import { invoke } from '../ipc/client'
 import { describeError } from '../lib/describeError'
 import { useSettled } from '../lib/useSettled'
+import { useStore } from '../store/storeContext'
 import { ExportButton } from './ExportButton'
 import { Pager } from './Pager'
 import { Stat } from './Stat'
@@ -65,9 +66,13 @@ export function PartyItemsTab({ range }: { range: ReportRangeState }): React.JSX
   // While the other side loads, its predecessor's rows must not show under the new headings.
   const data = report.data?.side === side ? report.data : undefined
 
+  const store = useStore()
+  const takesGst = store.countryCode === 'IN' && Boolean(store.taxRegistrationNumber)
   const partyLabel = side === 'sales' ? 'Customer' : 'Supplier'
   const tableTitle = side === 'sales' ? 'Items by customer' : 'Items by supplier'
   const metric = side === 'sales' ? REPORT_METRICS.partyItemsSold : REPORT_METRICS.partyItemsBought
+  const beforeGstNote = side === 'purchases' && takesGst
+  const totalLabel = beforeGstNote ? `${metric.label} (before GST)` : metric.label
 
   const columns: Column<PartyItemRow>[] = [
     {
@@ -99,7 +104,7 @@ export function PartyItemsTab({ range }: { range: ReportRangeState }): React.JSX
     },
     {
       id: 'amount',
-      header: 'Amount',
+      header: beforeGstNote ? 'Amount (before GST)' : 'Amount',
       align: 'right',
       cell: (r) => (
         <Money
@@ -163,11 +168,7 @@ export function PartyItemsTab({ range }: { range: ReportRangeState }): React.JSX
       ) : (
         <>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Stat
-              label={metric.label}
-              minor={data.totalAmountMinor}
-              definition={metric.definition}
-            />
+            <Stat label={totalLabel} minor={data.totalAmountMinor} definition={metric.definition} />
           </div>
           <Card
             title={tableTitle}

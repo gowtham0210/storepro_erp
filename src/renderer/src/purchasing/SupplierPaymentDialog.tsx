@@ -265,6 +265,12 @@ export function SupplierPaymentDialog({
                         Received {formatDate(businessDateOf(bill.postedAt, timeZone))}
                         {bill.dueDate && ` · Due ${formatDate(bill.dueDate)}`} · Still owed{' '}
                         <Money minor={bill.outstandingMinor} />
+                        {bill.gstNotIncluded && (
+                          <>
+                            {' '}
+                            · <span>GST not included</span>
+                          </>
+                        )}
                       </span>
                     </label>
                     <span className="text-right text-sm">

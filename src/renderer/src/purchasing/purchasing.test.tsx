@@ -601,19 +601,26 @@ describe('Supplier statement (M15-16)', () => {
 })
 
 describe('Supplier dues and Pay supplier (M15-17)', () => {
-  const bill = (overrides: Partial<SupplierBill> & Pick<SupplierBill, 'goodsReceiptId'>) => ({
-    receiptNumber: `GRN00000${overrides.goodsReceiptId}`,
-    supplierInvoiceNumber: null,
-    supplierInvoiceDate: null,
-    postedAt: Date.UTC(2026, 9, 1, 6, 30),
-    dueDate: null,
-    overdue: false,
-    totalMinor: 0,
-    paidMinor: 0,
-    outstandingMinor: 0,
-    paymentStatus: 'unpaid' as const,
-    ...overrides
-  })
+  const bill = (overrides: Partial<SupplierBill> & Pick<SupplierBill, 'goodsReceiptId'>) => {
+    const totalMinor = overrides.totalMinor ?? 0
+    return {
+      receiptNumber: `GRN00000${overrides.goodsReceiptId}`,
+      supplierInvoiceNumber: null,
+      supplierInvoiceDate: null,
+      postedAt: Date.UTC(2026, 9, 1, 6, 30),
+      dueDate: null,
+      overdue: false,
+      goodsMinor: overrides.goodsMinor ?? totalMinor,
+      gstMinor: 0,
+      roundOffMinor: 0,
+      totalMinor,
+      gstNotIncluded: false,
+      paidMinor: 0,
+      outstandingMinor: 0,
+      paymentStatus: 'unpaid' as const,
+      ...overrides
+    }
+  }
   const BILLS: SupplierBill[] = [
     bill({
       goodsReceiptId: 1,
@@ -752,6 +759,28 @@ describe('Supplier dues and Pay supplier (M15-17)', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Record payment' }))
     expect(await screen.findByText(/Payment PV000004 of ₹500.00/)).toBeTruthy()
     expect(fakeBackend.callsTo('suppliers:print-payment-voucher')).toHaveLength(0)
+  })
+
+  it('marks an older bill whose total excludes GST in the pay dialog', async () => {
+    const user = userEvent.setup()
+    serveSuppliers()
+    fakeBackend.on('suppliers:list-bills', () => [
+      BILLS[0]!,
+      { ...BILLS[1]!, gstNotIncluded: true }
+    ])
+    renderApp('/suppliers')
+
+    await user.click(await screen.findByRole('button', { name: 'Pay Anand Wholesale' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Pay Anand Wholesale' })
+    await within(dialog).findByLabelText(/GRN000001/)
+    expect(within(dialog).getAllByText('GST not included')).toHaveLength(1)
+    expect(
+      within(
+        within(dialog)
+          .getByText(/GRN000002/)
+          .closest('label')!
+      ).getByText('GST not included')
+    ).toBeTruthy()
   })
 
   it('is not offered to someone who cannot pay suppliers', async () => {

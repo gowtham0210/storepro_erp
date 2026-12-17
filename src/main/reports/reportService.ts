@@ -30,6 +30,7 @@ import type {
   ReturnsReportProduct,
   PurchasesReport,
   PurchasesReportFilter,
+  PurchaseSupplierRow,
   StockDetailFilter,
   StockDetailReport,
   StockMovementsFilter,
@@ -91,6 +92,25 @@ import type {
   ReturnLineFigures
 } from './reportRepository'
 import { RETURN_DISPOSITION_LABELS } from '@shared/returns'
+
+function purchasesSummary(bySupplier: PurchaseSupplierRow[]): {
+  receiptCount: number
+  goodsMinor: number
+  gstMinor: number
+  roundOffMinor: number
+  totalMinor: number
+} {
+  return bySupplier.reduce(
+    (acc, row) => ({
+      receiptCount: acc.receiptCount + row.receiptCount,
+      goodsMinor: acc.goodsMinor + row.goodsMinor,
+      gstMinor: acc.gstMinor + row.gstMinor,
+      roundOffMinor: acc.roundOffMinor + row.roundOffMinor,
+      totalMinor: acc.totalMinor + row.totalMinor
+    }),
+    { receiptCount: 0, goodsMinor: 0, gstMinor: 0, roundOffMinor: 0, totalMinor: 0 }
+  )
+}
 
 export interface ReportServiceDeps {
   reports: ReportRepository
@@ -459,8 +479,7 @@ export class ReportService {
     return {
       from: filter.from,
       to: filter.to,
-      receiptCount: bySupplier.reduce((sum, row) => sum + row.receiptCount, 0),
-      totalMinor: bySupplier.reduce((sum, row) => sum + row.totalMinor, 0),
+      ...purchasesSummary(bySupplier),
       bySupplier,
       receipts: reports.purchaseReceipts(from, to, {
         supplierId: filter.supplierId,
@@ -1172,18 +1191,17 @@ export class ReportService {
       case 'purchases': {
         const range = businessDayRange(request.from, request.to, ctx.timeZone)
         const bySupplier = reports.purchasesBySupplier(range.from, range.to, request.supplierId)
-        const receiptCount = bySupplier.reduce((sum, row) => sum + row.receiptCount, 0)
-        if (receiptCount > MAX_EXPORT_ROWS) tooMany('receipts')
+        const summary = purchasesSummary(bySupplier)
+        if (summary.receiptCount > MAX_EXPORT_ROWS) tooMany('receipts')
         const receipts = reports.purchaseReceipts(range.from, range.to, {
           supplierId: request.supplierId,
           offset: 0,
           limit: MAX_EXPORT_ROWS
         })
-        const report = {
+        const report: PurchasesReport = {
           from: request.from,
           to: request.to,
-          receiptCount,
-          totalMinor: bySupplier.reduce((sum, row) => sum + row.totalMinor, 0),
+          ...summary,
           bySupplier,
           receipts
         }

@@ -1652,7 +1652,11 @@ export interface SupplierBill {
   dueDate: string | null
   /** Past its due date with something still to pay. */
   overdue: boolean
+  goodsMinor: number
+  gstMinor: number
+  roundOffMinor: number
   totalMinor: number
+  gstNotIncluded: boolean
   /** Set against it by payments that have not been reversed. */
   paidMinor: number
   outstandingMinor: number
@@ -3579,6 +3583,9 @@ export interface PurchaseSupplierRow {
   supplierId: number
   supplierName: string
   receiptCount: number
+  goodsMinor: number
+  gstMinor: number
+  roundOffMinor: number
   totalMinor: number
 }
 
@@ -3590,7 +3597,11 @@ export interface PurchaseReceiptRow {
   postedAt: number
   supplierInvoiceNumber: string | null
   orderNumber: string | null
+  goodsMinor: number
+  gstMinor: number
+  roundOffMinor: number
   totalMinor: number
+  gstNotIncluded: boolean
 }
 
 export interface PurchasesReportFilter {
@@ -3606,6 +3617,9 @@ export interface PurchasesReport {
   to: string
   /** Posted goods receipts in the period. */
   receiptCount: number
+  goodsMinor: number
+  gstMinor: number
+  roundOffMinor: number
   totalMinor: number
   bySupplier: PurchaseSupplierRow[]
   /** The receipts themselves, newest first, one page. */

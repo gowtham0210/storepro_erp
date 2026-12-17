@@ -1,6 +1,5 @@
 import type {
   SupplierBill,
-  SupplierBillPaymentStatus,
   SupplierPaymentAllocation,
   SupplierPaymentMethod,
   SupplierPaymentReversal,
@@ -195,35 +194,38 @@ export class SupplierLedgerRepository extends Repository {
 
   /** A supplier's posted bills, oldest first, with how much of each is still owed. */
   listBills(supplierId: number, outstandingOnly: boolean): Omit<SupplierBill, 'overdue'>[] {
-    return this.db.all<
-      Omit<SupplierBill, 'paymentStatus'> & { paymentStatus: SupplierBillPaymentStatus }
-    >(
-      `SELECT goods_receipt_id AS goodsReceiptId, receipt_number AS receiptNumber,
+    return this.db
+      .all<SupplierBillRow>(
+        `SELECT goods_receipt_id AS goodsReceiptId, receipt_number AS receiptNumber,
                 supplier_invoice_number AS supplierInvoiceNumber,
                 supplier_invoice_date AS supplierInvoiceDate, posted_at AS postedAt,
-                payment_due_date AS dueDate, total_minor AS totalMinor, allocated_minor AS paidMinor,
+                payment_due_date AS dueDate, goods_minor AS goodsMinor, gst_minor AS gstMinor,
+                round_off_minor AS roundOffMinor, total_minor AS totalMinor,
+                gst_not_included AS gstNotIncluded, allocated_minor AS paidMinor,
                 outstanding_minor AS outstandingMinor, payment_status AS paymentStatus
          FROM v_supplier_bills
          WHERE supplier_id = ? ${outstandingOnly ? 'AND outstanding_minor > 0' : ''}
          ORDER BY posted_at, goods_receipt_id`,
-      [supplierId]
-    )
+        [supplierId]
+      )
+      .map((row) => ({ ...row, gstNotIncluded: row.gstNotIncluded === 1 }))
   }
 
   findBill(
     goodsReceiptId: number
   ): (Omit<SupplierBill, 'overdue'> & { supplierId: number }) | null {
-    return (
-      this.db.get<Omit<SupplierBill, 'overdue'> & { supplierId: number }>(
-        `SELECT goods_receipt_id AS goodsReceiptId, receipt_number AS receiptNumber,
-                supplier_id AS supplierId, supplier_invoice_number AS supplierInvoiceNumber,
-                supplier_invoice_date AS supplierInvoiceDate, posted_at AS postedAt,
-                payment_due_date AS dueDate, total_minor AS totalMinor, allocated_minor AS paidMinor,
-                outstanding_minor AS outstandingMinor, payment_status AS paymentStatus
-         FROM v_supplier_bills WHERE goods_receipt_id = ?`,
-        [goodsReceiptId]
-      ) ?? null
+    const row = this.db.get<SupplierBillRow & { supplierId: number }>(
+      `SELECT goods_receipt_id AS goodsReceiptId, receipt_number AS receiptNumber,
+              supplier_id AS supplierId, supplier_invoice_number AS supplierInvoiceNumber,
+              supplier_invoice_date AS supplierInvoiceDate, posted_at AS postedAt,
+              payment_due_date AS dueDate, goods_minor AS goodsMinor, gst_minor AS gstMinor,
+              round_off_minor AS roundOffMinor, total_minor AS totalMinor,
+              gst_not_included AS gstNotIncluded, allocated_minor AS paidMinor,
+              outstanding_minor AS outstandingMinor, payment_status AS paymentStatus
+       FROM v_supplier_bills WHERE goods_receipt_id = ?`,
+      [goodsReceiptId]
     )
+    return row ? { ...row, gstNotIncluded: row.gstNotIncluded === 1 } : null
   }
 
   /** The bills a payment is set against, in the order they were set. */
@@ -352,6 +354,10 @@ export class SupplierLedgerRepository extends Repository {
     )
     return rows.map((row) => ({ ...row, reversed: row.reversed === 1 }))
   }
+}
+
+type SupplierBillRow = Omit<SupplierBill, 'overdue' | 'gstNotIncluded'> & {
+  gstNotIncluded: number
 }
 
 export interface StatementRow {

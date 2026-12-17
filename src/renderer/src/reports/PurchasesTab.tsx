@@ -15,7 +15,7 @@ import {
 } from '../components/ui'
 import { invoke } from '../ipc/client'
 import { describeError } from '../lib/describeError'
-import { useStoreTimeZone } from '../store/storeContext'
+import { useStore } from '../store/storeContext'
 import { ExportButton } from './ExportButton'
 import { Pager } from './Pager'
 import { Stat } from './Stat'
@@ -24,9 +24,29 @@ import { PurchasesChart } from './TabCharts'
 
 const PAGE_SIZE = 100
 
+function totalCell(
+  totalMinor: number,
+  roundOffMinor: number,
+  { bold = false, gstNotIncluded = false } = {}
+): React.JSX.Element {
+  return (
+    <div>
+      <Money minor={totalMinor} {...(bold ? { className: 'font-medium' } : {})} />
+      {roundOffMinor !== 0 && (
+        <div className="text-xs text-fg-muted">
+          round-off <Money minor={roundOffMinor} />
+        </div>
+      )}
+      {gstNotIncluded && <div className="text-xs text-fg-muted">GST not included</div>}
+    </div>
+  )
+}
+
 /** M19-07: goods received in the period, by supplier and one by one. Drafts aren't purchases yet. */
 export function PurchasesTab({ range }: { range: ReportRangeState }): React.JSX.Element {
-  const timeZone = useStoreTimeZone()
+  const store = useStore()
+  const timeZone = store.timeZone
+  const takesGst = store.countryCode === 'IN' && Boolean(store.taxRegistrationNumber)
   const [supplier, setSupplier] = useState('')
   const [page, setPage] = useState(0)
   const { from, to } = range
@@ -52,12 +72,35 @@ export function PurchasesTab({ range }: { range: ReportRangeState }): React.JSX.
   const supplierColumns: Column<PurchaseSupplierRow>[] = [
     { id: 'supplier', header: 'Supplier', cell: (r) => r.supplierName },
     { id: 'receipts', header: 'Receipts', align: 'right', cell: (r) => r.receiptCount },
-    {
-      id: 'total',
-      header: 'Bought for',
-      align: 'right',
-      cell: (r) => <Money minor={r.totalMinor} className="font-medium" />
-    }
+    ...(takesGst
+      ? ([
+          {
+            id: 'goods',
+            header: 'Before GST',
+            align: 'right',
+            cell: (r) => <Money minor={r.goodsMinor} />
+          },
+          {
+            id: 'gst',
+            header: 'GST',
+            align: 'right',
+            cell: (r) => <Money minor={r.gstMinor} />
+          },
+          {
+            id: 'total',
+            header: 'Total',
+            align: 'right',
+            cell: (r) => totalCell(r.totalMinor, r.roundOffMinor, { bold: true })
+          }
+        ] satisfies Column<PurchaseSupplierRow>[])
+      : ([
+          {
+            id: 'total',
+            header: 'Bought for',
+            align: 'right',
+            cell: (r) => <Money minor={r.totalMinor} className="font-medium" />
+          }
+        ] satisfies Column<PurchaseSupplierRow>[]))
   ]
   const receiptColumns: Column<PurchaseReceiptRow>[] = [
     {
@@ -81,7 +124,36 @@ export function PurchasesTab({ range }: { range: ReportRangeState }): React.JSX.
       header: 'Supplier bill',
       cell: (r) => r.supplierInvoiceNumber ?? <span className="text-fg-muted">–</span>
     },
-    { id: 'total', header: 'Total', align: 'right', cell: (r) => <Money minor={r.totalMinor} /> }
+    ...(takesGst
+      ? ([
+          {
+            id: 'goods',
+            header: 'Before GST',
+            align: 'right',
+            cell: (r) => <Money minor={r.goodsMinor} />
+          },
+          {
+            id: 'gst',
+            header: 'GST',
+            align: 'right',
+            cell: (r) => <Money minor={r.gstMinor} />
+          },
+          {
+            id: 'total',
+            header: 'Total',
+            align: 'right',
+            cell: (r) =>
+              totalCell(r.totalMinor, r.roundOffMinor, { gstNotIncluded: r.gstNotIncluded })
+          }
+        ] satisfies Column<PurchaseReceiptRow>[])
+      : ([
+          {
+            id: 'total',
+            header: 'Total',
+            align: 'right',
+            cell: (r) => <Money minor={r.totalMinor} />
+          }
+        ] satisfies Column<PurchaseReceiptRow>[]))
   ]
 
   return (
@@ -110,18 +182,43 @@ export function PurchasesTab({ range }: { range: ReportRangeState }): React.JSX.
         <Spinner label="Loading the figures" />
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Stat
-              label="Bought for"
-              minor={report.data.totalMinor}
-              definition="The cost on goods receipts posted in the period, as paid, before any GST input credit."
-            />
-            <Stat
-              label="Goods receipts"
-              value={report.data.receiptCount}
-              definition="Posted receipts. Drafts don't count until they are posted."
-            />
-          </div>
+          {takesGst ? (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <Stat
+                label="Bought for"
+                minor={report.data.totalMinor}
+                definition="What suppliers' bills posted in the period come to, with GST."
+              />
+              <Stat
+                label="Before GST"
+                minor={report.data.goodsMinor}
+                definition="Cost of the goods on those bills, before GST."
+              />
+              <Stat
+                label="GST"
+                minor={report.data.gstMinor}
+                definition="GST charged on those bills."
+              />
+              <Stat
+                label="Goods receipts"
+                value={report.data.receiptCount}
+                definition="Posted receipts. Drafts don't count until they are posted."
+              />
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Stat
+                label="Bought for"
+                minor={report.data.totalMinor}
+                definition="The cost on goods receipts posted in the period, as paid, before any GST input credit."
+              />
+              <Stat
+                label="Goods receipts"
+                value={report.data.receiptCount}
+                definition="Posted receipts. Drafts don't count until they are posted."
+              />
+            </div>
+          )}
           <PurchasesChart bySupplier={report.data.bySupplier} />
           <Card
             title="By supplier"

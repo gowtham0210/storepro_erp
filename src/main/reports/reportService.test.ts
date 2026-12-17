@@ -705,6 +705,285 @@ describe('ReportService (M19)', () => {
       expect(paged.receipts.map((r) => r.receiptNumber)).toEqual([a1.receiptNumber])
       expect(paged.receiptCount).toBe(3)
     })
+
+    it('keeps a 118.00 GST bill equal across purchases, payables, statements and supplier balance through payments, returns and reversals', async () => {
+      const w = await world()
+      const actor = w.bed.actor()
+      const supplierId = w.bed.supplierService.create(actor, {
+        name: 'Anand Wholesale',
+        contactPerson: null,
+        phone: null,
+        email: null,
+        address: null,
+        taxRegistrationNumber: '33AAPFU0939F1Z2',
+        paymentTermsDays: 0
+      }).supplierId
+
+      w.bed.clock.time = IST(2026, 10, 19, 11)
+      const bill = w.bed.purchaseService.saveReceipt(actor, {
+        supplierId,
+        purchaseOrderId: null,
+        supplierInvoiceNumber: 'AW-118',
+        supplierInvoiceDate: '2026-10-19',
+        lines: [
+          { variantId: w.riceId, quantityMilli: 2_000, unitCostMinor: 5_000, gstRateBp: 1800 }
+        ],
+        roundOffMinor: 0,
+        post: true
+      })
+      expect(bill.totalMinor).toBe(11_800)
+
+      const period = { from: '2026-10-19', to: '2026-10-19' }
+      const purchases = w.bed.reportService.purchases(actor, period)
+      await w.bed.reportService.exportReport(actor, { report: 'purchases', ...period })
+      const csvRows = parseCsv(w.bed.savedFiles.at(-1)!.content)
+
+      expect(w.bed.purchaseService.listReceipts(actor).items[0]?.totalMinor).toBe(11_800)
+      expect(purchases).toMatchObject({
+        receiptCount: 1,
+        goodsMinor: 10_000,
+        gstMinor: 1_800,
+        roundOffMinor: 0,
+        totalMinor: 11_800
+      })
+      expect(purchases.bySupplier[0]).toMatchObject({
+        goodsMinor: 10_000,
+        gstMinor: 1_800,
+        roundOffMinor: 0,
+        totalMinor: 11_800
+      })
+      expect(purchases.receipts[0]).toMatchObject({
+        goodsMinor: 10_000,
+        gstMinor: 1_800,
+        roundOffMinor: 0,
+        totalMinor: 11_800,
+        gstNotIncluded: false
+      })
+      expect(csvRows.find((r) => r[0] === 'Anand Wholesale')).toEqual([
+        'Anand Wholesale',
+        '1',
+        '100.00',
+        '18.00',
+        '0.00',
+        '118.00'
+      ])
+      expect(csvRows.find((r) => r[0] === bill.receiptNumber)?.slice(6)).toEqual([
+        '100.00',
+        '18.00',
+        '0.00',
+        '118.00'
+      ])
+      expect(
+        w.bed.supplierAccountService.getStatement(actor, { supplierId }).totals.billedMinor
+      ).toBe(11_800)
+
+      const expectOwed = (expected: number) => {
+        const listed = w.bed.supplierAccountService.listBills(actor, {
+          supplierId,
+          status: 'all'
+        })[0]!
+        expect(listed.totalMinor).toBe(11_800)
+        expect(listed.outstandingMinor).toBe(expected)
+        expect(
+          w.bed.supplierAccountService.getStatement(actor, { supplierId }).closingBalanceMinor
+        ).toBe(expected)
+        const payables = w.bed.reportService.payables(actor)
+        expect(payables.totalOwedMinor).toBe(expected)
+        expect(payables.dueThisWeekMinor).toBe(expected)
+        expect(payables.ageing.days0to30).toBe(expected)
+        expect(payables.items.find((i) => i.supplierId === supplierId)?.balanceMinor ?? 0).toBe(
+          expected
+        )
+        expect(
+          w.bed.supplierService.list(actor).items.find((s) => s.supplierId === supplierId)!
+            .balanceMinor
+        ).toBe(expected)
+      }
+
+      expectOwed(11_800)
+
+      const fullPay = w.bed.supplierAccountService.recordPayment(actor, {
+        requestKey: 'pay-full',
+        supplierId,
+        amountMinor: 11_800,
+        method: 'cash',
+        paidOn: '2026-10-19',
+        reference: null,
+        note: null,
+        allocations: [{ goodsReceiptId: bill.goodsReceiptId, amountMinor: 11_800 }]
+      })
+      expectOwed(0)
+
+      w.bed.supplierAccountService.reversePayment(actor, {
+        supplierPaymentId: fullPay.payment.supplierPaymentId,
+        reason: 'Wrong bill'
+      })
+      expectOwed(11_800)
+
+      const partPay = w.bed.supplierAccountService.recordPayment(actor, {
+        requestKey: 'pay-part',
+        supplierId,
+        amountMinor: 5_000,
+        method: 'cash',
+        paidOn: '2026-10-19',
+        reference: null,
+        note: null,
+        allocations: [{ goodsReceiptId: bill.goodsReceiptId, amountMinor: 5_000 }]
+      })
+      expectOwed(6_800)
+
+      const item = w.bed.supplierReturnService.listReturnable(actor, {
+        supplierId,
+        goodsReceiptId: bill.goodsReceiptId
+      })[0]!
+      w.bed.supplierReturnService.recordReturn(actor, {
+        requestKey: 'ret-1',
+        supplierId,
+        returnedOn: '2026-10-19',
+        reason: 'Damaged in transit',
+        note: null,
+        supplierReference: null,
+        settleAgainstBills: true,
+        items: [{ goodsReceiptItemId: item.goodsReceiptItemId, quantityMilli: 1_000 }]
+      })
+      expectOwed(900)
+
+      w.bed.supplierAccountService.reversePayment(actor, {
+        supplierPaymentId: partPay.payment.supplierPaymentId,
+        reason: 'Reversed cheque'
+      })
+      expectOwed(5_900)
+    })
+
+    it('adds up multiple receipts across suppliers with GST and round-off and marks old bills', async () => {
+      const w = await world()
+      const actor = w.bed.actor()
+      const mk = (name: string, taxRegistrationNumber: string | null) =>
+        w.bed.supplierService.create(actor, {
+          name,
+          contactPerson: null,
+          phone: null,
+          email: null,
+          address: null,
+          taxRegistrationNumber
+        }).supplierId
+      const anand = mk('Anand Wholesale', '33AAPFU0939F1Z2')
+      const balaji = mk('Balaji Traders', '27AAPFU0939F1ZV')
+
+      w.bed.clock.time = IST(2026, 10, 19, 10)
+      w.bed.purchaseService.saveReceipt(actor, {
+        supplierId: anand,
+        purchaseOrderId: null,
+        supplierInvoiceNumber: 'AW-1',
+        supplierInvoiceDate: null,
+        lines: [
+          { variantId: w.riceId, quantityMilli: 2_000, unitCostMinor: 10_000, gstRateBp: 1800 }
+        ],
+        roundOffMinor: -40,
+        post: true
+      })
+      w.bed.clock.time = IST(2026, 10, 19, 11)
+      w.bed.purchaseService.saveReceipt(actor, {
+        supplierId: anand,
+        purchaseOrderId: null,
+        supplierInvoiceNumber: 'AW-2',
+        supplierInvoiceDate: null,
+        lines: [
+          { variantId: w.oilId, quantityMilli: 1_000, unitCostMinor: 10_000, gstRateBp: 500 }
+        ],
+        roundOffMinor: 10,
+        post: true
+      })
+      w.bed.clock.time = IST(2026, 10, 19, 12)
+      w.bed.purchaseService.saveReceipt(actor, {
+        supplierId: balaji,
+        purchaseOrderId: null,
+        supplierInvoiceNumber: 'BT-1',
+        supplierInvoiceDate: null,
+        lines: [
+          { variantId: w.riceId, quantityMilli: 1_000, unitCostMinor: 5_000, gstRateBp: 1800 }
+        ],
+        roundOffMinor: 0,
+        post: true
+      })
+      const oldDraft = w.bed.purchaseService.saveReceipt(actor, {
+        supplierId: balaji,
+        purchaseOrderId: null,
+        supplierInvoiceNumber: 'BT-OLD',
+        supplierInvoiceDate: null,
+        lines: [
+          { variantId: w.oilId, quantityMilli: 1_000, unitCostMinor: 4_000, gstRateBp: 1800 }
+        ],
+        roundOffMinor: 0,
+        post: false
+      })
+      getDb().run(
+        `UPDATE goods_receipts SET posted_at = ?, posted_by_user_id = ?, total_includes_gst = 0
+         WHERE goods_receipt_id = ?`,
+        [IST(2026, 10, 19, 13), actor.userId, oldDraft.goodsReceiptId]
+      )
+
+      const period = { from: '2026-10-19', to: '2026-10-19' }
+      const report = w.bed.reportService.purchases(actor, period)
+      expect(report).toMatchObject({
+        receiptCount: 4,
+        goodsMinor: 39_000,
+        gstMinor: 5_000,
+        roundOffMinor: -30,
+        totalMinor: 43_970
+      })
+      expect(report.bySupplier).toEqual([
+        {
+          supplierId: anand,
+          supplierName: 'Anand Wholesale',
+          receiptCount: 2,
+          goodsMinor: 30_000,
+          gstMinor: 4_100,
+          roundOffMinor: -30,
+          totalMinor: 34_070
+        },
+        {
+          supplierId: balaji,
+          supplierName: 'Balaji Traders',
+          receiptCount: 2,
+          goodsMinor: 9_000,
+          gstMinor: 900,
+          roundOffMinor: 0,
+          totalMinor: 9_900
+        }
+      ])
+      expect(
+        report.receipts.find((r) => r.goodsReceiptId === oldDraft.goodsReceiptId)
+      ).toMatchObject({
+        goodsMinor: 4_000,
+        gstMinor: 0,
+        roundOffMinor: 0,
+        totalMinor: 4_000,
+        gstNotIncluded: true
+      })
+      expect(
+        w.bed.supplierAccountService
+          .listBills(actor, { supplierId: balaji, status: 'all' })
+          .find((b) => b.goodsReceiptId === oldDraft.goodsReceiptId)
+      ).toMatchObject({
+        goodsMinor: 4_000,
+        gstMinor: 0,
+        roundOffMinor: 0,
+        totalMinor: 4_000,
+        gstNotIncluded: true
+      })
+
+      await w.bed.reportService.exportReport(actor, { report: 'purchases', ...period })
+      const csvRows = parseCsv(w.bed.savedFiles.at(-1)!.content)
+      expect(csvRows.find((r) => r[0] === 'Total')).toEqual([
+        'Total',
+        '4',
+        '390.00',
+        '50.00',
+        '-0.30',
+        '439.70'
+      ])
+    })
   })
 
   describe('expenses (M19-08)', () => {
@@ -885,9 +1164,25 @@ describe('ReportService (M19)', () => {
       expect(row(purchasesCsv.rows, 'Anand Wholesale')).toEqual([
         'Anand Wholesale',
         '1',
+        dec(purchases.goodsMinor),
+        dec(purchases.gstMinor),
+        dec(purchases.roundOffMinor),
         dec(purchases.totalMinor)
       ])
-      expect(row(purchasesCsv.rows, 'GRN000001')[6]).toBe(dec(purchases.receipts[0]!.totalMinor))
+      expect(row(purchasesCsv.rows, 'Total')).toEqual([
+        'Total',
+        '1',
+        dec(purchases.goodsMinor),
+        dec(purchases.gstMinor),
+        dec(purchases.roundOffMinor),
+        dec(purchases.totalMinor)
+      ])
+      expect(row(purchasesCsv.rows, 'GRN000001').slice(6)).toEqual([
+        dec(purchases.receipts[0]!.goodsMinor),
+        dec(purchases.receipts[0]!.gstMinor),
+        dec(purchases.receipts[0]!.roundOffMinor),
+        dec(purchases.receipts[0]!.totalMinor)
+      ])
     })
 
     it('exports every stock row, not just the first page, and keeps names from being formulas', async () => {
